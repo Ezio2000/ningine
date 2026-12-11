@@ -16,10 +16,14 @@ import {
   viewOf,
 } from '../sim';
 import { createView } from '../view';
+import { formatDeterminism, runDeterminismNow } from './determinism';
 
 // 一帧最多补多少个物理步。卡顿之后不追帧，宁可让模拟慢下来。
 const MAX_STEPS_PER_FRAME = 5;
 const STEP_MS = PHYSICS_DT * 1000;
+
+// 画出头几帧之后再跑确定性校验（它会卡住一小会儿，先让画面出来）
+const FRAMES_BEFORE_DETERMINISM_CHECK = 3;
 
 // 点击冲量：沿视线的水平分量推一把，再加一点向上的分量
 const CLICK_IMPULSE_FORWARD = 4;
@@ -60,10 +64,18 @@ export async function run(platform: Platform): Promise<App> {
     },
   });
 
+  platform.showDebugText('确定性校验：计算中…');
+  let framesUntilCheck = FRAMES_BEFORE_DETERMINISM_CHECK;
+
   let last = platform.now();
   let accumulator = 0;
 
   function frame(): void {
+    if (framesUntilCheck > 0 && --framesUntilCheck === 0) {
+      // 用独立的 sim 跑 600 步，和屏幕上这个场景互不影响
+      platform.showDebugText(formatDeterminism(runDeterminismNow()));
+    }
+
     const now = platform.now();
     accumulator += now - last;
     last = now;

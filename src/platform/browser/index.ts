@@ -38,6 +38,16 @@ export function createBrowserPlatform(canvasId = 'app'): Platform {
       notify();
     },
 
+    showDebugText(text) {
+      let element = document.getElementById('debug');
+      if (element === null) {
+        element = document.createElement('pre');
+        element.id = 'debug';
+        document.body.append(element);
+      }
+      element.textContent = text;
+    },
+
     onPointerDown(callback) {
       canvas.addEventListener('pointerdown', (event) => {
         const rect = canvas.getBoundingClientRect();

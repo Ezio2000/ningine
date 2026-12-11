@@ -4,7 +4,7 @@
 //
 // 产物：
 //   dist/web/   浏览器版：index.html + main.js + rapier_wasm3d_bg.wasm
-//   dist/test/  确定性测试包：determinism.mjs + rapier_wasm3d_bg.wasm
+//   dist/test/  测试包：determinism.mjs + simTest.mjs + rapier_wasm3d_bg.wasm
 
 import { copyFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -63,8 +63,9 @@ const webOptions = {
 
 const testOptions = {
   ...common,
-  entryPoints: [join(root, 'src/app/determinism.ts')],
-  outfile: join(root, 'dist/test/determinism.mjs'),
+  entryPoints: [join(root, 'src/app/determinism.ts'), join(root, 'src/app/simTest.ts')],
+  outdir: join(root, 'dist/test'),
+  outExtension: { '.js': '.mjs' },
   // neutral = 不假设 Node 或浏览器，同一份产物给 Node 和 Bun 跑。
   // neutral 下 esbuild 默认不读 package.json 的入口字段，要显式指定。
   platform: 'neutral',

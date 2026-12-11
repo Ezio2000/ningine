@@ -8,8 +8,9 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.sim.json && tsc -p tsconfig.json",
     "check:layers": "node scripts/check-layers.mjs",
+    "test:sim": "node scripts/build.mjs && node scripts/test-sim.mjs",
     "test:determinism": "node scripts/build.mjs && node scripts/test-determinism.mjs",
-    "test": "npm run typecheck && npm run check:layers && npm run test:determinism"
+    "test": "npm run typecheck && npm run check:layers && npm run test:sim && npm run test:determinism"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic": "0.21.0",

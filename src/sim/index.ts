@@ -8,6 +8,7 @@ export type { RayHit, WasmImports, WasmInstantiate } from './physics';
 export {
   clearEvents,
   createSim,
+  destroySim,
   enqueueCommand,
   hashTransforms,
   loadScene,

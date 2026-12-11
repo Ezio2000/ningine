@@ -28,6 +28,12 @@ export interface Platform {
   onResize(callback: (width: number, height: number, pixelRatio: number) => void): void;
 
   /**
+   * 在屏幕角落显示几行调试文字（多行用 \n 分隔），再次调用会替换之前的内容。
+   * 用来显示确定性校验的哈希，方便在真机上核对。
+   */
+  showDebugText(text: string): void;
+
+  /**
    * 按下（鼠标或触摸）时调用 callback。
    * x、y 是画布内的相对位置：左上角 (0, 0)，右下角 (1, 1)。
    */

@@ -69,6 +69,11 @@ export function createSim(): Sim {
   return sim;
 }
 
+/** 释放 sim 占用的 wasm 内存。之后不能再使用这个 sim。 */
+export function destroySim(sim: Sim): void {
+  sim.physics.free();
+}
+
 /** 生成一个物体和它的部位点。返回物体编号。 */
 export function spawnObject(sim: Sim, desc: ObjectDesc): number {
   const id = sim.physics.addBody({
