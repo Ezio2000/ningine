@@ -1,18 +1,20 @@
-// sim 的行为测试：活跃列表、规律、事件、输入命令、只读查询。
-// 由 scripts/test-sim.mjs 运行（npm run test:sim）。
+// sim 的行为测试。由 scripts/test-sim.mjs 运行（npm run test:sim）。
 // 不依赖任何平台——wasm 的实例化函数由调用方传入。
 //
-// 这里为了直接测活跃列表，import 了 sim 的内部文件；正常的上层代码只从 '../sim' import。
+// 测试规模的规矩见 README：每项功能固定几条，不写功能之间的两两组合。
+// 这里为了直接测活跃列表和空间索引，import 了 sim 的内部文件；正常的上层代码只从 '../sim' import。
 
 import { debugScene } from '../data/debugScene';
 import { MATERIALS, MaterialId } from '../data/materials';
+import { SCENES } from '../data/scenes';
+import type { ObjectDesc } from '../data/sceneTypes';
 import type { RuleContext, Sim, WasmInstantiate } from '../sim';
 import {
   clearEvents,
   createSim,
   destroySim,
   enqueueCommand,
-  hashTransforms,
+  hashState,
   initPhysics,
   loadScene,
   PHYSICS_STEPS_PER_RULE_STEP,
@@ -24,6 +26,9 @@ import {
 } from '../sim';
 import type { ActiveList } from '../sim/active';
 import { activate, createActiveList, deactivate, isActive, normalize } from '../sim/active';
+import { HASH_SEED, hashFloat32 } from '../sim/hash';
+import { createSpatialIndex, queryRadius, rebuild, reserve } from '../sim/spatial';
+import { replayScenario, runScenario } from './determinism';
 
 export interface TestResult {
   name: string;
@@ -47,6 +52,21 @@ function newScene(): Sim {
   loadScene(sim, debugScene);
   return sim;
 }
+
+/** 只看位置和旋转的哈希（hashState 还包含点的状态） */
+function hashTransforms(sim: Sim): number {
+  return hashFloat32(HASH_SEED, sim.transforms, sim.objectCount * TRANSFORM_STRIDE);
+}
+
+/** 测试里用来生成的小物体：一个盒子，两个点 */
+const SMALL_BOX: ObjectDesc = {
+  shape: { kind: 'box', hx: 0.25, hy: 0.25, hz: 0.25 },
+  position: [5, 3, 5],
+  points: [
+    { offset: [0, 0.2, 0], material: MaterialId.wood },
+    { offset: [0, -0.2, 0], material: MaterialId.iron },
+  ],
+};
 
 function stepN(sim: Sim, steps: number): void {
   for (let i = 0; i < steps; i++) stepSim(sim);
@@ -383,7 +403,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   test('命令：对固定物体和不存在的物体施加冲量没有任何效果', () => {
     const control = newScene();
     stepN(control, 200);
-    const expected = hashTransforms(control);
+    const expected = hashState(control);
     destroySim(control);
 
     const sim = newScene();
@@ -392,9 +412,9 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     enqueueCommand(sim, { type: 'impulse', object: 9999, ix: 50, iy: 50, iz: 50, px: 0, py: 0, pz: 0 });
     enqueueCommand(sim, { type: 'impulse', object: -1, ix: 50, iy: 50, iz: 50, px: 0, py: 0, pz: 0 });
     stepN(sim, 100);
-    const actual = hashTransforms(sim);
+    const actual = hashState(sim);
     destroySim(sim);
-    equal(actual, expected, '位置和旋转的哈希');
+    equal(actual, expected, '状态哈希');
   });
 
   // ---------------------------------------------------------------- 只读查询
@@ -418,7 +438,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   test('射线查询：是只读的，穿插在模拟中间不改变结果', () => {
     const control = newScene();
     stepN(control, 300);
-    const expected = hashTransforms(control);
+    const expected = hashState(control);
     destroySim(control);
 
     const sim = newScene();
@@ -431,11 +451,338 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       }
       stepSim(sim);
     }
-    const actual = hashTransforms(sim);
+    const actual = hashState(sim);
     destroySim(sim);
     equal(hits > 1000, true, `大部分射线应该命中（命中 ${hits} 次）`);
-    equal(actual, expected, '位置和旋转的哈希');
+    equal(actual, expected, '状态哈希');
   });
+
+  // -------------------------------------------------------------------- 回放
+
+  test('回放：按命令日志重跑，每 100 步的哈希都和原始运行相同', () => {
+    const original = runScenario();
+    equal(original.log.map((entry) => `${entry.tick}:${entry.command.type}`), [
+      '120:impulse', '180:spawn', '200:spawn', '300:impulse', '420:remove', '450:impulse',
+    ], '日志里记下的命令');
+    equal(original.checkpoints.length, 6, '检查点个数');
+
+    equal(replayScenario(original.log), original.checkpoints, '回放的哈希');
+    // 日志是普通数据：转成 JSON 文本再读回来，回放结果不变
+    const restored = JSON.parse(JSON.stringify(original.log)) as typeof original.log;
+    equal(replayScenario(restored), original.checkpoints, '日志经 JSON 往返后回放的哈希');
+    // 反过来验证这个比较是有效的：少一条命令，后面的哈希就应该不同
+    const shortened = original.log.filter((entry) => entry.tick !== 300);
+    const diverged = replayScenario(shortened);
+    equal(diverged.slice(0, 3), original.checkpoints.slice(0, 3), '少了第 300 步的命令：前 300 步仍然相同');
+    equal(diverged[3] !== original.checkpoints[3], true, '少了第 300 步的命令：第 400 步应该不同');
+  });
+
+  // ------------------------------------------------------------ 生成和移除
+
+  test('生成：通过命令在下一步生成，物体和点的编号接着往后排', () => {
+    const sim = newScene();
+    const view = viewOf(sim);
+    const objectsBefore = view.objectCount;
+    const pointsBefore = view.pointCount;
+    stepN(sim, 10);
+    enqueueCommand(sim, { type: 'spawn', desc: SMALL_BOX });
+    enqueueCommand(sim, { type: 'spawn', desc: SMALL_BOX });
+    equal(view.objectCount, objectsBefore, '入队后、执行前的物体数');
+    stepSim(sim);
+    equal(view.objectCount, objectsBefore + 2, '执行后的物体数');
+    equal(view.liveObjectCount, objectsBefore + 2, '还在的物体数');
+    equal([view.objectFirstPoint(objectsBefore), view.objectFirstPoint(objectsBefore + 1)], [pointsBefore, pointsBefore + 2], '新物体的第一个点');
+    equal(view.pointCount, pointsBefore + 4, '点数');
+    equal(view.objectAlive(objectsBefore + 1), true, '新物体还在');
+    const y = view.transforms[objectsBefore * TRANSFORM_STRIDE + 1]!;
+    equal(Math.abs(y - 3) < 0.01, true, `新物体出现在指定位置（y = ${y}）`);
+    destroySim(sim);
+  });
+
+  test('移除：通过命令移除后物体和它的点都不在了，编号不回收', () => {
+    const sim = newScene();
+    const view = viewOf(sim);
+    const total = view.objectCount;
+    const target = FIRST_BOX + 3; // 盒子堆最上面一个
+    const point = view.objectFirstPoint(target);
+    const hit = { body: -1, distance: 0 };
+    stepN(sim, 1);
+    view.raycast(-3, 20, 0, 0, -1, 0, 100, hit);
+    equal(hit.body, target, '移除前射线命中的物体');
+
+    enqueueCommand(sim, { type: 'remove', object: target });
+    stepSim(sim);
+    equal(view.objectAlive(target), false, '物体还在吗');
+    equal(view.pointAlive[point], 0, '它的点还在吗');
+    equal([view.objectCount, view.liveObjectCount], [total, total - 1], '总数不变，还在的少一个');
+    view.raycast(-3, 20, 0, 0, -1, 0, 100, hit);
+    equal(hit.body, target - 1, '移除后射线命中的是下面那个盒子');
+
+    // 再移除一次、移除不存在的、对已移除的施加冲量：都没有效果，也不报错
+    enqueueCommand(sim, { type: 'remove', object: target });
+    enqueueCommand(sim, { type: 'remove', object: 9999 });
+    enqueueCommand(sim, { type: 'impulse', object: target, ix: 9, iy: 9, iz: 9, px: 0, py: 0, pz: 0 });
+    enqueueCommand(sim, { type: 'spawn', desc: SMALL_BOX });
+    stepSim(sim);
+    equal(view.liveObjectCount, total, '重复移除不会多减，新生成的加一个');
+    equal(view.objectCount, total + 1, '新物体拿到的是新编号，不占用被移除的编号');
+    equal(view.objectAlive(target), false, '被移除的编号没有被复用');
+    destroySim(sim);
+  });
+
+  test('移除：规律申请的移除在本规律步结束时统一执行，结果和申请的先后无关', () => {
+    // 点 0、3、7 分别属于物体 5、8、12
+    function runWith(order: readonly number[]): { during: boolean[]; after: boolean[]; live: number; hash: number } {
+      const sim = newScene();
+      const view = viewOf(sim);
+      const during: boolean[] = [];
+      let step = 0;
+      registerRule(sim, {
+        name: 'request',
+        step(ctx) {
+          step++;
+          if (step === 2) for (const point of order) ctx.requestRemoval(point);
+        },
+      });
+      // 移除之后再生成几个挤在一起的物体：物理引擎会把空出来的内部位置分给它们，
+      // 所以如果移除的执行顺序不固定，后面的碰撞结果就可能不同
+      const spawnAfter = (x: number, y: number): void =>
+        enqueueCommand(sim, { type: 'spawn', desc: { ...SMALL_BOX, position: [x, y, 0.1 * y] } });
+      registerRule(sim, {
+        name: 'observe',
+        step() {
+          if (step === 2) during.push(view.objectAlive(5), view.objectAlive(8), view.objectAlive(12));
+        },
+      });
+      stepN(sim, 20);
+      for (let i = 0; i < 6; i++) spawnAfter(-3 + 0.15 * i, 3 + 0.6 * i);
+      stepN(sim, 280);
+      const result = {
+        during,
+        after: [view.objectAlive(5), view.objectAlive(8), view.objectAlive(12)],
+        live: view.objectCount - view.liveObjectCount,
+        hash: hashState(sim),
+      };
+      destroySim(sim);
+      return result;
+    }
+    const a = runWith([7, 0, 3, 0, 7]); // 乱序，还有重复
+    const b = runWith([0, 3, 7]);
+    equal(a.during, [true, true, true], '同一个规律步里，后面的规律看到物体还在');
+    equal(a.after, [false, false, false], '规律步结束后');
+    equal(a.live, 3, '被移除的物体数（重复申请不会多移除）');
+    equal(a.hash, b.hash, '乱序申请和按顺序申请的状态哈希');
+  });
+
+  test('移除：已移除物体的点不再被规律遍历、不出现在邻近查询里、也写不进去', () => {
+    const sim = newScene();
+    const view = viewOf(sim);
+    const head = view.objectFirstPoint(TORCH);
+    const tail = head + 1;
+    const near = new Int32Array(16);
+    const log: string[] = [];
+    let step = 0;
+    registerRule(sim, {
+      name: 'dead-points',
+      step(ctx) {
+        step++;
+        if (step === 1) {
+          ctx.setHeat(head, 1);
+          ctx.setHeat(tail, 1);
+          ctx.setHeat(0, 1);
+        }
+        if (step === 2) ctx.requestRemoval(head);
+        if (step === 3) {
+          ctx.setHeat(head, 99);
+          log.push(`visited=${visited(ctx)} headActive=${ctx.isActive(head)} nearHead=${ctx.nearby(head, 100, near)}`);
+          // 从点 0 出发、半径足够大：应该能查到所有还在的点，但没有火炬的两个点
+          const count = ctx.nearby(0, 100, near);
+          const found = Array.from(near.subarray(0, count));
+          log.push(`torchInResult=${found.includes(head) || found.includes(tail)} count=${count}`);
+        }
+      },
+    });
+    stepN(sim, 18);
+    equal(log, ['visited=0 headActive=false nearHead=0', 'torchInResult=false count=11'], '第三个规律步看到的情况');
+    equal(view.pointHeat[head], 1, '已移除的点写不进去（热量仍是移除前的值）');
+    destroySim(sim);
+  });
+
+  // ------------------------------------------------------------------ 改材料
+
+  test('改材料：属性随之变化，点被激活；改成相同的材料不算变化，未知编号会报错', () => {
+    const sim = newScene();
+    const view = viewOf(sim);
+    const head = view.objectFirstPoint(TORCH); // 木
+    const seen: number[][] = [];
+    const flammability: number[] = [];
+    let unknownRejected = false;
+    let step = 0;
+    registerRule(sim, {
+      name: 'material',
+      step(ctx) {
+        step++;
+        seen.push(visited(ctx));
+        if (step === 1) {
+          flammability.push(ctx.props(head).flammability);
+          ctx.setMaterial(head, MaterialId.iron);
+          flammability.push(ctx.props(head).flammability);
+          ctx.setMaterial(head + 1, MaterialId.iron); // 火炬尾本来就是铁
+          try {
+            ctx.setMaterial(0, MATERIALS.length);
+          } catch {
+            unknownRejected = true;
+          }
+        }
+      },
+    });
+    stepN(sim, 12);
+    equal(flammability, [MATERIALS[MaterialId.wood]!.props.flammability, MATERIALS[MaterialId.iron]!.props.flammability], '改之前和改之后读到的可燃性');
+    equal(seen, [[], [head]], '两个规律步里遍历到的点');
+    equal(view.pointMaterial[head], MaterialId.iron, '只读接口里看到的材料');
+    equal(unknownRejected, true, '未知的材料编号被拒绝');
+    destroySim(sim);
+  });
+
+  // ---------------------------------------------------------------- 空间查询
+
+  test('空间查询：小规模数据上和暴力算法的结果完全相同（三种桶大小）', () => {
+    // 200 个点，位置用一个固定的整数序列生成，其中每 7 个有 1 个不参与查询。
+    // 点数要够多，查询才会真的走分桶那条路（桶比点还多时会直接扫所有点）。
+    const COUNT = 200;
+    let state = 12345;
+    const next = () => {
+      state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
+      return (state % 2000) / 100 - 10; // -10 .. 10，步长 0.01
+    };
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const zs: number[] = [];
+    for (let i = 0; i < COUNT; i++) {
+      xs.push(next());
+      ys.push(next() / 4);
+      zs.push(next());
+    }
+    const included = (i: number) => i % 7 !== 3;
+    const brute = (center: number, radius: number): number[] => {
+      const result: number[] = [];
+      for (let i = 0; i < COUNT; i++) {
+        if (!included(i) || i === center) continue;
+        const dx = xs[i]! - xs[center]!;
+        const dy = ys[i]! - ys[center]!;
+        const dz = zs[i]! - zs[center]!;
+        if (dx * dx + dy * dy + dz * dz <= radius * radius) result.push(i);
+      }
+      return result;
+    };
+
+    const out = new Int32Array(COUNT);
+    let compared = 0;
+    let nonEmpty = 0;
+    for (const cellSize of [0.3, 1, 7]) {
+      const index = createSpatialIndex(cellSize, 8);
+      reserve(index, COUNT);
+      for (let i = 0; i < COUNT; i++) {
+        index.x[i] = xs[i]!;
+        index.y[i] = ys[i]!;
+        index.z[i] = zs[i]!;
+        index.included[i] = included(i) ? 1 : 0;
+      }
+      rebuild(index, COUNT);
+      for (const radius of [0, 0.5, 1.7, 2.4, 100]) {
+        for (let center = 0; center < COUNT; center++) {
+          const count = queryRadius(index, xs[center]!, ys[center]!, zs[center]!, radius, center, out);
+          const expected = brute(center, radius);
+          equal(Array.from(out.subarray(0, count)), expected, `桶 ${cellSize}、半径 ${radius}、点 ${center}`);
+          compared++;
+          if (expected.length > 0) nonEmpty++;
+        }
+      }
+      // 结果放不下时：保留编号最小的那些（先排序，后截断）
+      const small = new Int32Array(3);
+      const count = queryRadius(index, xs[0]!, ys[0]!, zs[0]!, 100, 0, small);
+      equal(Array.from(small.subarray(0, count)), brute(0, 100).slice(0, 3), `桶 ${cellSize}：容量只有 3 时的结果`);
+    }
+    equal(compared, 3000, '比较的次数');
+    equal(nonEmpty > 1500, true, `大部分查询应该有结果（${nonEmpty} / ${compared}）`);
+  });
+
+  test('空间查询：规律里按真实距离找邻居，不含自己，按点编号升序', () => {
+    const sim = newScene();
+    const view = viewOf(sim);
+    const head = view.objectFirstPoint(TORCH);
+    const tail = head + 1;
+    const near = new Int32Array(32);
+    const results: number[][] = [];
+    registerRule(sim, {
+      name: 'nearby',
+      step(ctx) {
+        if (results.length > 0) return;
+        // 火炬头尾相距 1.6
+        results.push(Array.from(near.subarray(0, ctx.nearby(head, 1.5, near))).filter((p) => p === tail || p === head));
+        results.push(Array.from(near.subarray(0, ctx.nearby(head, 1.7, near))).filter((p) => p === tail || p === head));
+        results.push(Array.from(near.subarray(0, ctx.nearby(tail, 100, near))));
+      },
+    });
+    stepN(sim, 6);
+    destroySim(sim);
+    equal(results[0], [], '半径 1.5：够不到火炬尾');
+    equal(results[1], [tail], '半径 1.7：能找到火炬尾，结果里没有自己');
+    equal(results[2], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], '半径很大：除自己以外的所有点，升序');
+  });
+
+  test('空间查询：两种桶大小跑基准场景，每 100 步的哈希都相同', () => {
+    const fine = runScenario({ spatialCellSize: 0.5 });
+    const coarse = runScenario({ spatialCellSize: 7 });
+    const standard = runScenario();
+    equal(fine.checkpoints, coarse.checkpoints, '桶边长 0.5 和 7');
+    equal(fine.checkpoints, standard.checkpoints, '桶边长 0.5 和默认值');
+    // 基准场景确实用到了邻近查询：结束时应该有不少点被邻居激活
+    equal(/active (\d+)/.exec(standard.summary)![1] !== '0', true, `基准场景结束时应该有活跃点（${standard.summary}）`);
+  });
+
+  // -------------------------------------------------------------- 数据的格式
+
+  test('材料：每种材料的格式和数值范围都正确', () => {
+    const names = new Set<string>();
+    MATERIALS.forEach((material, id) => {
+      const where = `材料 ${id}（${material.name}）`;
+      equal(typeof material.name === 'string' && material.name.length > 0, true, `${where} 的名字非空`);
+      equal(names.has(material.name), false, `${where} 的名字不重复`);
+      names.add(material.name);
+      equal(material.debugColor.length, 3, `${where} 的颜色是三个数`);
+      equal(material.debugColor.every((c) => Number.isFinite(c) && c >= 0 && c <= 1), true, `${where} 的颜色在 0 到 1 之间`);
+      const values = Object.values(material.props) as unknown[];
+      equal(values.length > 0, true, `${where} 有属性`);
+      equal(values.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0), true, `${where} 的属性都是非负的有限数`);
+      equal(Object.keys(material.props), Object.keys(MATERIALS[0]!.props), `${where} 的属性字段和第一种材料一致`);
+    });
+    for (const [name, id] of Object.entries(MaterialId)) {
+      equal(MATERIALS[id]?.name, name, `MaterialId.${name} 指向同名的材料`);
+    }
+  });
+
+  test('场景：每个场景的数据格式都正确', () => {
+    for (const [name, scene] of Object.entries(SCENES)) {
+      const { min, max } = scene.bounds;
+      equal(min[0] < max[0] && min[1] < max[1] && min[2] < max[2], true, `场景 ${name} 的场地范围 min < max`);
+      equal(scene.objects.length > 0, true, `场景 ${name} 有物体`);
+      scene.objects.forEach((object, i) => {
+        const where = `场景 ${name} 的物体 ${i}`;
+        const shape = object.shape;
+        const sizes = shape.kind === 'box' ? [shape.hx, shape.hy, shape.hz] : [shape.radius];
+        equal(sizes.every((v) => Number.isFinite(v) && v > 0), true, `${where} 的尺寸是正数`);
+        equal(object.position.every((v) => Number.isFinite(v)), true, `${where} 的位置是有限数`);
+        const [x, y, z, w] = object.rotation ?? [0, 0, 0, 1];
+        equal(Math.abs(x * x + y * y + z * z + w * w - 1) < 1e-9, true, `${where} 的旋转是单位四元数`);
+        for (const point of object.points) {
+          equal(Number.isInteger(point.material) && point.material >= 0 && point.material < MATERIALS.length, true, `${where} 的点用的是已有的材料`);
+          equal(point.offset.every((v) => Number.isFinite(v)), true, `${where} 的点偏移是有限数`);
+        }
+      });
+    }
+  });
+
 
   return results;
 }

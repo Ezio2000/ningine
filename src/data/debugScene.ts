@@ -1,39 +1,11 @@
-// 调试场景的纯数据描述，以及场景描述用到的类型。
+// 调试场景的纯数据描述。
 // 浏览器调试画面和确定性测试加载的是同一份数据。
 //
 // 注意：这里的数字都是字面量。旋转直接写四元数，不从角度用 sin/cos 换算，
 // 这样场景的初始状态在所有设备上逐位相同。
 
 import { MaterialId } from './materials';
-
-export type Vec3 = readonly [x: number, y: number, z: number];
-/** 四元数，需为单位长度 */
-export type Quat = readonly [x: number, y: number, z: number, w: number];
-
-export type ShapeDesc =
-  | { readonly kind: 'box'; readonly hx: number; readonly hy: number; readonly hz: number }
-  | { readonly kind: 'sphere'; readonly radius: number };
-
-/** 部位点：挂在物体上的一个点，状态（热量、燃烧等）存在点上。 */
-export interface PointDesc {
-  /** 在物体局部坐标系里的位置 */
-  readonly offset: Vec3;
-  /** 材料编号，见 materials.ts */
-  readonly material: number;
-}
-
-export interface ObjectDesc {
-  readonly shape: ShapeDesc;
-  readonly position: Vec3;
-  readonly rotation?: Quat;
-  /** true = 固定不动（地面等） */
-  readonly fixed?: boolean;
-  readonly points: readonly PointDesc[];
-}
-
-export interface SceneData {
-  readonly objects: readonly ObjectDesc[];
-}
+import type { ObjectDesc, Quat, SceneData } from './sceneTypes';
 
 const IDENTITY: Quat = [0, 0, 0, 1];
 // 有理数四元数（3-4-5 和 5-12-13 勾股数），不需要 sin/cos 就是单位长度
@@ -61,6 +33,8 @@ function ball(x: number, y: number, z: number, material: number): ObjectDesc {
 }
 
 export const debugScene: SceneData = {
+  // 地面加四面矮墙
+  bounds: { min: [-8.5, 0, -8.5], max: [8.5, 1, 8.5] },
   objects: [
     // 地面和四面矮墙（防止球滚出去掉下深渊）：固定不动，没有部位点
     { shape: { kind: 'box', hx: 8, hy: 0.5, hz: 8 }, position: [0, -0.5, 0], fixed: true, points: [] },

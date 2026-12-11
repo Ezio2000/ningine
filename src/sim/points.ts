@@ -11,14 +11,16 @@ export interface PointStore {
   // ---- 创建后不变 ----
   /** 所属物体编号 */
   object: Int32Array;
-  /** 材料编号（data/materials.ts 里 MATERIALS 的下标） */
-  material: Uint16Array;
   /** 在所属物体局部坐标系里的位置 */
   localX: Float32Array;
   localY: Float32Array;
   localZ: Float32Array;
 
   // ---- 状态 ----
+  /** 点是否还在（0 / 1）。所属物体被移除后变成 0，编号不回收。 */
+  alive: Uint8Array;
+  /** 材料编号（data/materials.ts 里 MATERIALS 的下标）。规律可以改，例如草烧成焦土。 */
+  material: Uint16Array;
   /** 热量 */
   heat: Float32Array;
   /** 是否在燃烧（0 / 1） */
@@ -33,6 +35,7 @@ export function createPointStore(capacity = 256): PointStore {
   return {
     count: 0,
     object: new Int32Array(capacity),
+    alive: new Uint8Array(capacity),
     material: new Uint16Array(capacity),
     localX: new Float32Array(capacity),
     localY: new Float32Array(capacity),
@@ -53,6 +56,7 @@ function grown<T extends Int32Array | Uint16Array | Uint8Array | Float32Array>(o
 function grow(store: PointStore): void {
   const capacity = store.object.length * 2;
   store.object = grown(store.object, capacity);
+  store.alive = grown(store.alive, capacity);
   store.material = grown(store.material, capacity);
   store.localX = grown(store.localX, capacity);
   store.localY = grown(store.localY, capacity);
@@ -63,7 +67,7 @@ function grow(store: PointStore): void {
   store.charge = grown(store.charge, capacity);
 }
 
-/** 新增一个点，所有状态为 0。返回点编号。 */
+/** 新增一个点，热量等状态为 0。返回点编号。 */
 export function addPoint(
   store: PointStore,
   object: number,
@@ -75,6 +79,7 @@ export function addPoint(
   if (store.count === store.object.length) grow(store);
   const id = store.count++;
   store.object[id] = object;
+  store.alive[id] = 1;
   store.material[id] = material;
   store.localX[id] = localX;
   store.localY[id] = localY;

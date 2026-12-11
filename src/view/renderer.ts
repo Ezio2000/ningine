@@ -58,7 +58,7 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView): Sc
   const meshes: Mesh[] = [];
 
   function colorOf(object: number): readonly [number, number, number] {
-    // 物体颜色取第一个部位点的材料颜色
+    // 物体颜色取第一个部位点当前的材料颜色（材料会被规律改掉，所以每帧现查）
     const point = sim.objectFirstPoint(object);
     if (point < 0) return NO_POINT_COLOR;
     return MATERIALS[sim.pointMaterial[point]!]!.debugColor;
@@ -69,8 +69,8 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView): Sc
     const mesh = new Mesh(gl, { geometry: shape.kind === 'box' ? boxGeometry : sphereGeometry, program });
     if (shape.kind === 'box') mesh.scale.set(shape.hx * 2, shape.hy * 2, shape.hz * 2);
     else mesh.scale.set(shape.radius, shape.radius, shape.radius);
-    const meshColor = colorOf(object);
     mesh.onBeforeRender(() => {
+      const meshColor = colorOf(object);
       color.value[0] = meshColor[0];
       color.value[1] = meshColor[1];
       color.value[2] = meshColor[2];
@@ -94,6 +94,9 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView): Sc
       const t = sim.transforms;
       for (let i = 0; i < meshes.length; i++) {
         const mesh = meshes[i]!;
+        // 已移除的物体不画
+        mesh.visible = sim.objectAlive(i);
+        if (!mesh.visible) continue;
         const o = i * STRIDE;
         mesh.position.set(t[o]!, t[o + 1]!, t[o + 2]!);
         mesh.quaternion.set(t[o + 3]!, t[o + 4]!, t[o + 5]!, t[o + 6]!);

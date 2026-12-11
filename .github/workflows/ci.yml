@@ -1,0 +1,56 @@
+# 每次推送都跑。
+#   - Linux x64：全部测试（类型检查、分层检查、sim 行为测试、确定性测试）
+#   - Linux arm64、macOS arm64：只跑确定性测试
+# 确定性测试本身会分别用 Node 和 Bun 各跑一遍，并要求哈希等于基准值，
+# 所以三种机器 x 两种运行时共 6 种组合都被覆盖。
+# 手机是 ARM 芯片，iPhone 用的 JavaScriptCore 和 Bun 是同一个引擎。
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 全部测试（Linux x64）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: 确认机器架构
+        run: uname -sm && test "$(uname -m)" = "x86_64"
+      - run: npm ci
+      - run: npm test
+
+  determinism:
+    name: 确定性（${{ matrix.name }}）
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux arm64
+            os: ubuntu-24.04-arm
+            arch: aarch64
+          - name: macOS arm64
+            os: macos-latest
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      # 运行器的默认机器以后可能会换，这里确认真的是 ARM
+      - name: 确认机器架构
+        run: uname -sm && test "$(uname -m)" = "${{ matrix.arch }}"
+      - run: npm ci
+      - run: npm run test:determinism

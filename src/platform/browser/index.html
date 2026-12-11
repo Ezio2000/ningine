@@ -14,11 +14,15 @@
         color: #e8eaed; background: rgba(0, 0, 0, 0.55);
         pointer-events: none; white-space: pre;
       }
+      /* 场景切换：右上角的两个链接，点了会带着 ?scene= 重新加载页面 */
+      #scenes { position: fixed; top: 0; right: 0; padding: 8px 10px; color: #e8eaed; background: rgba(0, 0, 0, 0.55); font: 14px/1.5 sans-serif; }
+      #scenes a { color: #8ab4f8; margin-left: 12px; }
     </style>
   </head>
   <body>
     <canvas id="app"></canvas>
     <pre id="debug"></pre>
+    <nav id="scenes">场景<a href="?scene=debug">调试</a><a href="?scene=stress">压力</a></nav>
     <script type="module" src="./main.js"></script>
   </body>
 </html>

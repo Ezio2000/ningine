@@ -8,18 +8,22 @@ export type { RayHit, WasmImports, WasmInstantiate } from './physics';
 export {
   clearEvents,
   createSim,
+  DEFAULT_SPATIAL_CELL_SIZE,
   destroySim,
   enqueueCommand,
-  hashTransforms,
+  hashState,
+  isRuleStepDue,
   loadScene,
   registerRule,
-  spawnObject,
+  stepPhysics,
+  stepRules,
   stepSim,
   viewOf,
 } from './world';
-export type { ReadonlyNumbers, Sim, SimView } from './world';
+export type { ReadonlyNumbers, Sim, SimOptions, SimView } from './world';
 
-export type { Command, ImpulseCommand } from './commands';
+export { replay } from './replay';
+export type { Command, CommandLog, ImpulseCommand, LoggedCommand, RemoveCommand, SpawnCommand } from './commands';
 export type { SimEvent } from './events';
 export type { Rule, RuleContext } from './rules';
 export { hashToHex } from './hash';

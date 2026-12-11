@@ -57,12 +57,14 @@ export interface RayHit {
 export const TRANSFORM_STRIDE = 7;
 
 export interface Physics {
-  /** 刚体数量。刚体编号是 0..bodyCount-1，按创建顺序分配。 */
+  /** 创建过的刚体总数（含已移除的）。刚体编号是 0..bodyCount-1，按创建顺序分配，不回收。 */
   readonly bodyCount: number;
   addBody(desc: BodyDesc): number;
+  /** 移除刚体。编号不存在或已移除时返回 false。 */
+  removeBody(body: number): boolean;
   /** 前进一个物理步（PHYSICS_DT） */
   step(): void;
-  /** 把所有刚体的变换写进 out（每个刚体 TRANSFORM_STRIDE 个数，按编号顺序） */
+  /** 把所有还在的刚体的变换写进 out（每个刚体 TRANSFORM_STRIDE 个数，位置由编号决定） */
   readTransforms(out: Float32Array): void;
   /** 在世界坐标的 point 处施加冲量 */
   applyImpulseAtPoint(body: number, ix: number, iy: number, iz: number, px: number, py: number, pz: number): void;
@@ -82,10 +84,14 @@ export function createPhysics(): Physics {
   const world = new RAPIER.World({ x: 0, y: GRAVITY_Y, z: 0 });
   world.timestep = PHYSICS_DT;
 
-  // 下标就是刚体编号，所以遍历顺序固定为创建顺序
-  const bodies: RAPIER.RigidBody[] = [];
+  // 下标就是刚体编号；移除后对应位置变成 null，编号不回收
+  const bodies: (RAPIER.RigidBody | null)[] = [];
+  const colliders: (RAPIER.Collider | null)[] = [];
   const fixed: boolean[] = [];
   const bodyOfCollider = new Map<number, number>();
+  // 还在的刚体编号，升序。每步只遍历它，开销不随“历史上创建过多少”增长。
+  let live: number[] = [];
+  let liveDirty = false;
 
   // 复用的临时对象
   const vecA = { x: 0, y: 0, z: 0 };
@@ -94,7 +100,8 @@ export function createPhysics(): Physics {
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
 
   function writeTransform(id: number, out: Float32Array): void {
-    const body = bodies[id]!;
+    const body = bodies[id];
+    if (body == null) return;
     const t = body.translation(vecA);
     const r = body.rotation(quat);
     const o = id * TRANSFORM_STRIDE;
@@ -129,9 +136,23 @@ export function createPhysics(): Physics {
 
       const id = bodies.length;
       bodies.push(body);
+      colliders.push(collider);
       fixed.push(desc.fixed);
       bodyOfCollider.set(collider.handle, id);
+      live.push(id);
       return id;
+    },
+
+    removeBody(id) {
+      const body = id >= 0 && id < bodies.length ? bodies[id] : null;
+      if (body == null) return false;
+      bodyOfCollider.delete(colliders[id]!.handle);
+      // 连同它的碰撞体一起移除
+      world.removeRigidBody(body);
+      bodies[id] = null;
+      colliders[id] = null;
+      liveDirty = true;
+      return true;
     },
 
     step() {
@@ -139,18 +160,24 @@ export function createPhysics(): Physics {
     },
 
     readTransforms(out) {
-      for (let id = 0; id < bodies.length; id++) writeTransform(id, out);
+      if (liveDirty) {
+        // filter 保持原有顺序，所以仍然是升序
+        live = live.filter((id) => bodies[id] != null);
+        liveDirty = false;
+      }
+      for (let i = 0; i < live.length; i++) writeTransform(live[i]!, out);
     },
 
     applyImpulseAtPoint(body, ix, iy, iz, px, py, pz) {
-      if (body < 0 || body >= bodies.length || fixed[body]) return;
+      const target = body >= 0 && body < bodies.length ? bodies[body] : null;
+      if (target == null || fixed[body]) return;
       vecA.x = ix;
       vecA.y = iy;
       vecA.z = iz;
       vecB.x = px;
       vecB.y = py;
       vecB.z = pz;
-      bodies[body]!.applyImpulseAtPoint(vecA, vecB, true);
+      target.applyImpulseAtPoint(vecA, vecB, true);
     },
 
     castRay(ox, oy, oz, dx, dy, dz, maxDistance, out) {

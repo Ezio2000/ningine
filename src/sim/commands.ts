@@ -1,6 +1,10 @@
-// 输入命令：外部影响 sim 的唯一入口。
+// 输入命令：外部（玩家、game 层）影响 sim 的唯一入口。
 // 命令先进队列，在下一个物理步开头按入队顺序执行。
-// 以后做回放，只需要记录“第几步执行了哪些命令”。
+//
+// 每条执行过的命令都会连同步数记进命令日志。日志加上初始场景，
+// 就足以把整局模拟原样重放出来（见 replay.ts）。
+
+import type { ObjectDesc } from '../data/sceneTypes';
 
 export interface ImpulseCommand {
   readonly type: 'impulse';
@@ -16,10 +20,32 @@ export interface ImpulseCommand {
   readonly pz: number;
 }
 
-export type Command = ImpulseCommand;
+/** 生成一个物体。它的编号是执行时的“下一个编号”，编号从不回收。 */
+export interface SpawnCommand {
+  readonly type: 'spawn';
+  readonly desc: ObjectDesc;
+}
+
+/** 移除一个物体。物体不存在或已被移除时什么也不做。 */
+export interface RemoveCommand {
+  readonly type: 'remove';
+  /** 物体编号 */
+  readonly object: number;
+}
+
+export type Command = ImpulseCommand | SpawnCommand | RemoveCommand;
 
 export type CommandQueue = Command[];
 
 export function createCommandQueue(): CommandQueue {
   return [];
 }
+
+/** 日志里的一条：在第 tick 个物理步开头（已经走完 tick 步之后）执行了 command。 */
+export interface LoggedCommand {
+  readonly tick: number;
+  readonly command: Command;
+}
+
+/** 命令日志，按执行顺序排列。全是普通数据，可以直接 JSON 序列化。 */
+export type CommandLog = LoggedCommand[];

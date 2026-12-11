@@ -1,59 +1,87 @@
-// Sim：把物理、部位点、活跃列表、事件、规律、命令组装在一起。
+// Sim：把物理、部位点、活跃列表、空间查询、事件、规律、命令组装在一起。
 //
 // 每个物理步（stepSim）的固定顺序：
-//   1. 按入队顺序执行输入命令
-//   2. 物理前进一步
-//   3. 刷新变换数组
-//   4. tick + 1；每 PHYSICS_STEPS_PER_RULE_STEP 步跑一次规律步
+//   物理阶段（stepPhysics）
+//     1. 按入队顺序执行输入命令，并记进命令日志
+//     2. 物理前进一步
+//     3. 刷新变换数组，tick + 1
+//   规律阶段（stepRules，每 PHYSICS_STEPS_PER_RULE_STEP 步一次）
+//     4. 整理活跃列表，按注册顺序跑所有规律
+//     5. 规律申请移除的物体，按编号升序统一移除
 //
 // 修改 sim 的入口只有这个文件导出的函数。view 拿到的是 SimView（只读接口）。
 
-import type { ObjectDesc, SceneData, ShapeDesc } from '../data/debugScene';
 import { MATERIALS } from '../data/materials';
+import type { ObjectDesc, SceneData, ShapeDesc } from '../data/sceneTypes';
 import type { ActiveList } from './active';
 import { activate, createActiveList, deactivate, isActive, normalize } from './active';
-import type { Command, CommandQueue } from './commands';
+import type { Command, CommandLog, CommandQueue } from './commands';
 import { createCommandQueue } from './commands';
 import { PHYSICS_STEPS_PER_RULE_STEP, RULE_DT } from './constants';
 import type { EventList, SimEvent } from './events';
 import { clearEventList, createEventList, pushEvent } from './events';
-import { hashFloat32 } from './hash';
+import { HASH_SEED, hashFloat32, hashInts } from './hash';
 import type { Physics, RayHit } from './physics';
 import { createPhysics, TRANSFORM_STRIDE } from './physics';
 import type { PointStore } from './points';
 import { addPoint, createPointStore } from './points';
 import type { Rule, RuleContext } from './rules';
+import type { SpatialIndex } from './spatial';
+import { createSpatialIndex, queryRadius, rebuild, reserve } from './spatial';
+
+/** 空间查询默认的桶边长。只影响快慢，不影响结果。 */
+export const DEFAULT_SPATIAL_CELL_SIZE = 2;
+
+export interface SimOptions {
+  /** 空间查询的桶边长。只影响快慢，不影响结果。 */
+  spatialCellSize?: number;
+}
 
 export interface Sim {
   /** 已经走过的物理步数 */
   tick: number;
   physics: Physics;
 
-  /** 物体数量。物体编号是 0..objectCount-1，按生成顺序分配，和刚体编号相同。 */
+  /** 生成过的物体总数（含已移除的）。物体编号是 0..objectCount-1，按生成顺序分配，不回收。 */
   objectCount: number;
+  /** 还在的物体数 */
+  liveObjectCount: number;
+  /** objectAlive[物体编号] = 1 表示还在 */
+  objectAlive: Uint8Array;
   shapes: ShapeDesc[];
   /** 每个物体的第一个点编号；同一物体的点编号是连续的 */
   firstPoint: number[];
   pointCounts: number[];
-  /** 每个物体 TRANSFORM_STRIDE 个数：位置 xyz + 旋转四元数 xyzw */
+  /** 每个物体 TRANSFORM_STRIDE 个数：位置 xyz + 旋转四元数 xyzw。已移除的物体全是 0。 */
   transforms: Float32Array;
 
   points: PointStore;
   active: ActiveList;
   events: EventList;
   rules: Rule[];
+  /** 还没执行的输入命令 */
   commands: CommandQueue;
+  /** 执行过的输入命令，带步数 */
+  commandLog: CommandLog;
   ruleContext: RuleContext;
+
+  spatial: SpatialIndex;
+  /** 空间索引是在第几个物理步建的；和 tick 不同就说明过期了 */
+  spatialTick: number;
+  /** 规律在本规律步里申请移除的物体编号（可能有重复） */
+  removalRequests: number[];
 }
 
 const IDENTITY_ROTATION = [0, 0, 0, 1] as const;
 
 /** 创建空的 sim。需要先 initPhysics()。 */
-export function createSim(): Sim {
+export function createSim(options: SimOptions = {}): Sim {
   const sim: Sim = {
     tick: 0,
     physics: createPhysics(),
     objectCount: 0,
+    liveObjectCount: 0,
+    objectAlive: new Uint8Array(64),
     shapes: [],
     firstPoint: [],
     pointCounts: [],
@@ -63,7 +91,11 @@ export function createSim(): Sim {
     events: createEventList(),
     rules: [],
     commands: createCommandQueue(),
+    commandLog: [],
     ruleContext: undefined as unknown as RuleContext,
+    spatial: createSpatialIndex(options.spatialCellSize ?? DEFAULT_SPATIAL_CELL_SIZE),
+    spatialTick: -1,
+    removalRequests: [],
   };
   sim.ruleContext = createRuleContext(sim);
   return sim;
@@ -75,7 +107,11 @@ export function destroySim(sim: Sim): void {
 }
 
 /** 生成一个物体和它的部位点。返回物体编号。 */
-export function spawnObject(sim: Sim, desc: ObjectDesc): number {
+function spawnObject(sim: Sim, desc: ObjectDesc): number {
+  for (const point of desc.points) {
+    if (!isMaterial(point.material)) throw new Error(`生成物体：未知的材料编号 ${point.material}`);
+  }
+
   const id = sim.physics.addBody({
     shape: desc.shape,
     position: desc.position,
@@ -84,26 +120,52 @@ export function spawnObject(sim: Sim, desc: ObjectDesc): number {
   });
 
   sim.objectCount = id + 1;
+  sim.liveObjectCount++;
+  if (sim.objectCount > sim.objectAlive.length) {
+    const alive = new Uint8Array(sim.objectAlive.length * 2);
+    alive.set(sim.objectAlive);
+    sim.objectAlive = alive;
+    const transforms = new Float32Array(sim.transforms.length * 2);
+    transforms.set(sim.transforms);
+    sim.transforms = transforms;
+  }
+  sim.objectAlive[id] = 1;
   sim.shapes.push(desc.shape);
   sim.firstPoint.push(sim.points.count);
   sim.pointCounts.push(desc.points.length);
   for (const point of desc.points) {
-    if (point.material < 0 || point.material >= MATERIALS.length) {
-      throw new Error(`spawnObject: 未知的材料编号 ${point.material}`);
-    }
     addPoint(sim.points, id, point.material, point.offset[0], point.offset[1], point.offset[2]);
   }
 
-  if (sim.objectCount * TRANSFORM_STRIDE > sim.transforms.length) {
-    const next = new Float32Array(sim.transforms.length * 2);
-    next.set(sim.transforms);
-    sim.transforms = next;
-  }
   sim.physics.readTransforms(sim.transforms);
   return id;
 }
 
+/** 移除一个物体和它的部位点。编号不存在或已移除时什么也不做。 */
+function removeObject(sim: Sim, object: number): void {
+  if (!(object >= 0 && object < sim.objectCount) || sim.objectAlive[object] !== 1) return;
+  sim.physics.removeBody(object);
+  sim.objectAlive[object] = 0;
+  sim.liveObjectCount--;
+  sim.transforms.fill(0, object * TRANSFORM_STRIDE, (object + 1) * TRANSFORM_STRIDE);
+
+  const first = sim.firstPoint[object]!;
+  const end = first + sim.pointCounts[object]!;
+  for (let point = first; point < end; point++) {
+    sim.points.alive[point] = 0;
+    deactivate(sim.active, point);
+  }
+  // 点少了，空间索引过期
+  sim.spatialTick = -1;
+}
+
+function isMaterial(material: number): boolean {
+  return Number.isInteger(material) && material >= 0 && material < MATERIALS.length;
+}
+
+/** 加载初始场景。只能在第 0 步之前调用；运行中生成物体要用 spawn 命令。 */
 export function loadScene(sim: Sim, scene: SceneData): void {
+  if (sim.tick !== 0) throw new Error('loadScene 只能在模拟开始之前调用；运行中请用 spawn 命令');
   for (const object of scene.objects) spawnObject(sim, object);
 }
 
@@ -122,29 +184,83 @@ export function clearEvents(sim: Sim): void {
   clearEventList(sim.events);
 }
 
-/** 前进一个物理步。 */
-export function stepSim(sim: Sim): void {
+function execute(sim: Sim, command: Command): void {
+  switch (command.type) {
+    case 'impulse':
+      if (sim.objectAlive[command.object] === 1) {
+        sim.physics.applyImpulseAtPoint(
+          command.object, command.ix, command.iy, command.iz, command.px, command.py, command.pz,
+        );
+      }
+      break;
+    case 'spawn':
+      spawnObject(sim, command.desc);
+      break;
+    case 'remove':
+      removeObject(sim, command.object);
+      break;
+  }
+}
+
+/** 物理阶段：执行输入命令，物理前进一步。 */
+export function stepPhysics(sim: Sim): void {
   const commands = sim.commands;
   for (let i = 0; i < commands.length; i++) {
-    const c = commands[i]!;
-    sim.physics.applyImpulseAtPoint(c.object, c.ix, c.iy, c.iz, c.px, c.py, c.pz);
+    const command = commands[i]!;
+    sim.commandLog.push({ tick: sim.tick, command });
+    execute(sim, command);
   }
   commands.length = 0;
 
   sim.physics.step();
   sim.physics.readTransforms(sim.transforms);
   sim.tick++;
+}
 
-  if (sim.tick % PHYSICS_STEPS_PER_RULE_STEP === 0) {
-    normalize(sim.active);
-    const rules = sim.rules;
-    for (let i = 0; i < rules.length; i++) rules[i]!.step(sim.ruleContext);
+/** 刚走完的这个物理步之后，是否该跑规律阶段。 */
+export function isRuleStepDue(sim: Sim): boolean {
+  return sim.tick % PHYSICS_STEPS_PER_RULE_STEP === 0;
+}
+
+/** 规律阶段：跑所有规律，然后统一执行规律申请的移除。 */
+export function stepRules(sim: Sim): void {
+  normalize(sim.active);
+  const rules = sim.rules;
+  for (let i = 0; i < rules.length; i++) rules[i]!.step(sim.ruleContext);
+
+  const requests = sim.removalRequests;
+  if (requests.length > 0) {
+    // 升序执行；重复申请的第二次会因为“已移除”而什么也不做
+    requests.sort((a, b) => a - b);
+    for (let i = 0; i < requests.length; i++) removeObject(sim, requests[i]!);
+    requests.length = 0;
   }
 }
 
-/** 所有物体位置和旋转的哈希。 */
-export function hashTransforms(sim: Sim): number {
-  return hashFloat32(sim.transforms, sim.objectCount * TRANSFORM_STRIDE);
+/** 前进一个物理步（到了规律步就连规律一起跑）。 */
+export function stepSim(sim: Sim): void {
+  stepPhysics(sim);
+  if (isRuleStepDue(sim)) stepRules(sim);
+}
+
+/**
+ * 全部模拟状态的哈希：步数、物体的存活和变换、点的存活、材料和四个状态。
+ * 两次运行在同一步的哈希相同，就说明到这一步为止结果逐位一致。
+ */
+export function hashState(sim: Sim): number {
+  const points = sim.points;
+  const n = points.count;
+  let h = HASH_SEED;
+  h = hashInts(h, [sim.tick, sim.objectCount, n], 3);
+  h = hashInts(h, sim.objectAlive, sim.objectCount);
+  h = hashFloat32(h, sim.transforms, sim.objectCount * TRANSFORM_STRIDE);
+  h = hashInts(h, points.alive, n);
+  h = hashInts(h, points.material, n);
+  h = hashFloat32(h, points.heat, n);
+  h = hashInts(h, points.burning, n);
+  h = hashFloat32(h, points.wetness, n);
+  h = hashFloat32(h, points.charge, n);
+  return h;
 }
 
 /** 点的世界坐标 = 物体位置 + 物体旋转作用在局部偏移上。只用加减乘，逐位确定。 */
@@ -168,7 +284,30 @@ export function pointWorldPosition(sim: Sim, point: number, out: { [index: numbe
   out[2] = t[o + 2]! + vz + 2 * (qw * cz + qx * cy - qy * cx);
 }
 
+/** 按所有还在的点的当前位置重建空间索引。同一个物理步里只建一次。 */
+function ensureSpatialIndex(sim: Sim): void {
+  if (sim.spatialTick === sim.tick) return;
+  const index = sim.spatial;
+  const points = sim.points;
+  const n = points.count;
+  reserve(index, n);
+  const position = [0, 0, 0];
+  for (let point = 0; point < n; point++) {
+    const alive = points.alive[point]!;
+    index.included[point] = alive;
+    if (alive !== 1) continue;
+    pointWorldPosition(sim, point, position);
+    index.x[point] = position[0]!;
+    index.y[point] = position[1]!;
+    index.z[point] = position[2]!;
+  }
+  rebuild(index, n);
+  sim.spatialTick = sim.tick;
+}
+
 function createRuleContext(sim: Sim): RuleContext {
+  const alive = (point: number) => sim.points.alive[point] === 1;
+
   return {
     get tick() {
       return sim.tick;
@@ -203,34 +342,50 @@ function createRuleContext(sim: Sim): RuleContext {
     position(point, out) {
       pointWorldPosition(sim, point, out);
     },
+    nearby(point, radius, out) {
+      if (!alive(point)) return 0;
+      ensureSpatialIndex(sim);
+      const index = sim.spatial;
+      return queryRadius(index, index.x[point]!, index.y[point]!, index.z[point]!, radius, point, out);
+    },
 
-    // 数组是 Float32Array，所以先舍入到 float32 再比较“有没有变化”
+    // 写入：值有变化才算数，并把点加入活跃列表。已移除的点写不进去。
+    // 浮点字段存在 Float32Array 里，所以先舍入到 float32 再比较“有没有变化”。
     setHeat(point, value) {
       const v = Math.fround(value);
-      if (sim.points.heat[point] === v) return;
+      if (!alive(point) || sim.points.heat[point] === v) return;
       sim.points.heat[point] = v;
       activate(sim.active, point);
     },
     setBurning(point, value) {
       const v = value ? 1 : 0;
-      if (sim.points.burning[point] === v) return;
+      if (!alive(point) || sim.points.burning[point] === v) return;
       sim.points.burning[point] = v;
       activate(sim.active, point);
     },
     setWetness(point, value) {
       const v = Math.fround(value);
-      if (sim.points.wetness[point] === v) return;
+      if (!alive(point) || sim.points.wetness[point] === v) return;
       sim.points.wetness[point] = v;
       activate(sim.active, point);
     },
     setCharge(point, value) {
       const v = Math.fround(value);
-      if (sim.points.charge[point] === v) return;
+      if (!alive(point) || sim.points.charge[point] === v) return;
       sim.points.charge[point] = v;
+      activate(sim.active, point);
+    },
+    setMaterial(point, material) {
+      if (!isMaterial(material)) throw new Error(`setMaterial：未知的材料编号 ${material}`);
+      if (!alive(point) || sim.points.material[point] === material) return;
+      sim.points.material[point] = material;
       activate(sim.active, point);
     },
     sleep(point) {
       deactivate(sim.active, point);
+    },
+    requestRemoval(point) {
+      if (alive(point)) sim.removalRequests.push(sim.points.object[point]!);
     },
 
     emit(kind, point, other, value) {
@@ -252,7 +407,11 @@ export interface ReadonlyNumbers {
 /** view 能看到的 sim：只有读取和只读查询，没有任何修改入口。 */
 export interface SimView {
   readonly tick: number;
+  /** 生成过的物体总数（含已移除的）。物体编号是 0..objectCount-1。 */
   readonly objectCount: number;
+  /** 还在的物体数 */
+  readonly liveObjectCount: number;
+  objectAlive(object: number): boolean;
   /** 每个物体 TRANSFORM_STRIDE 个数：位置 xyz + 旋转四元数 xyzw */
   readonly transforms: ReadonlyNumbers;
   objectShape(object: number): ShapeDesc;
@@ -260,7 +419,11 @@ export interface SimView {
   objectFirstPoint(object: number): number;
   objectPointCount(object: number): number;
 
+  /** 创建过的点总数（含已移除的） */
   readonly pointCount: number;
+  /** 最近一次规律步开始时的活跃点数 */
+  readonly activePointCount: number;
+  readonly pointAlive: ReadonlyNumbers;
   readonly pointMaterial: ReadonlyNumbers;
   readonly pointHeat: ReadonlyNumbers;
   readonly pointBurning: ReadonlyNumbers;
@@ -287,6 +450,12 @@ export function viewOf(sim: Sim): SimView {
     get objectCount() {
       return sim.objectCount;
     },
+    get liveObjectCount() {
+      return sim.liveObjectCount;
+    },
+    objectAlive(object) {
+      return sim.objectAlive[object] === 1;
+    },
     get transforms() {
       return sim.transforms;
     },
@@ -302,6 +471,12 @@ export function viewOf(sim: Sim): SimView {
 
     get pointCount() {
       return sim.points.count;
+    },
+    get activePointCount() {
+      return sim.active.count;
+    },
+    get pointAlive() {
+      return sim.points.alive;
     },
     get pointMaterial() {
       return sim.points.material;
