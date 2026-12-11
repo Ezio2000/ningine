@@ -1,0 +1,22 @@
+{
+  "name": "ningine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/build.mjs --serve",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.sim.json && tsc -p tsconfig.json",
+    "check:layers": "node scripts/check-layers.mjs",
+    "test:determinism": "node scripts/build.mjs && node scripts/test-determinism.mjs",
+    "test": "npm run typecheck && npm run check:layers && npm run test:determinism"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-deterministic": "0.21.0",
+    "ogl": "1.0.11"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
