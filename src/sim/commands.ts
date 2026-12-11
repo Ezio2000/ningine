@@ -20,13 +20,16 @@ export interface ImpulseCommand {
   readonly pz: number;
 }
 
-/** 生成一个物体。它的编号是执行时的“下一个编号”，编号从不回收。 */
+/**
+ * 生成一个物体（若干点 + 连接表，见 data/sceneTypes.ts）。
+ * 它的编号是执行时的“下一个编号”，编号从不回收。
+ */
 export interface SpawnCommand {
   readonly type: 'spawn';
   readonly desc: ObjectDesc;
 }
 
-/** 移除一个物体。物体不存在或已被移除时什么也不做。 */
+/** 移除一个物体，等同于移除它的所有点。物体不存在或已被移除时什么也不做。 */
 export interface RemoveCommand {
   readonly type: 'remove';
   /** 物体编号 */

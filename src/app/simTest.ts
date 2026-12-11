@@ -7,7 +7,7 @@
 import { debugScene } from '../data/debugScene';
 import { MATERIALS, MaterialId } from '../data/materials';
 import { SCENES } from '../data/scenes';
-import type { ObjectDesc } from '../data/sceneTypes';
+import type { ObjectDesc, ShapeDesc } from '../data/sceneTypes';
 import type { CommandLog, RuleContext, Sim, WasmInstantiate } from '../sim';
 import {
   clearEvents,
@@ -18,7 +18,9 @@ import {
   initPhysics,
   loadScene,
   OBJECT_REMOVED,
+  OBJECT_SPLIT,
   PHYSICS_STEPS_PER_RULE_STEP,
+  POINT_REMOVED,
   physicsVersion,
   registerRule,
   replay,
@@ -40,11 +42,16 @@ export interface TestResult {
   detail: string;
 }
 
-// 调试场景里的物体编号（= 在 debugScene.objects 里的顺序）
+// 调试场景里的编号（见 data/debugScene.ts）。物体 0-16 各有一个点，点编号和物体编号相同。
 const GROUND = 0;
 const FIRST_BOX = 5;
 const FIRST_BALL = 12;
 const TORCH = 17;
+const TORCH_HEAD = 17; // 点
+const TORCH_TAIL = 18; // 点
+const BRIDGE = 20;
+const BRIDGE_POINTS = [21, 22, 23, 24, 25];
+const DEBUG_SCENE_POINTS = 26;
 
 function activeIds(list: ActiveList): number[] {
   return Array.from(list.ids.subarray(0, list.count));
@@ -61,15 +68,29 @@ function hashTransforms(sim: Sim): number {
   return hashFloat32(HASH_SEED, sim.transforms, sim.objectCount * TRANSFORM_STRIDE);
 }
 
-/** 测试里用来生成的小物体：一个盒子，两个点 */
+/** 测试里用来生成的小物体：上下两个点拼成的小方块 */
+const SMALL_HALF: ShapeDesc = { kind: 'box', hx: 0.25, hy: 0.125, hz: 0.25 };
 const SMALL_BOX: ObjectDesc = {
-  shape: { kind: 'box', hx: 0.25, hy: 0.25, hz: 0.25 },
   position: [5, 3, 5],
   points: [
-    { offset: [0, 0.2, 0], material: MaterialId.wood },
-    { offset: [0, -0.2, 0], material: MaterialId.iron },
+    { shape: SMALL_HALF, position: [0, 0.125, 0], material: MaterialId.wood },
+    { shape: SMALL_HALF, position: [0, -0.125, 0], material: MaterialId.iron },
   ],
+  connections: [[0, 1]],
 };
+
+const UNIT_BOX: ShapeDesc = { kind: 'box', hx: 0.5, hy: 0.5, hz: 0.5 };
+
+/** 用给定的物体搭一个临时场景 */
+function sceneWith(objects: readonly ObjectDesc[]): Sim {
+  const sim = createSim();
+  loadScene(sim, { name: 'test', bounds: { min: [-1, -1, -1], max: [1, 1, 1] }, objects });
+  return sim;
+}
+
+function distance(a: readonly number[], b: readonly number[]): number {
+  return Math.sqrt((a[0]! - b[0]!) ** 2 + (a[1]! - b[1]!) ** 2 + (a[2]! - b[2]!) ** 2);
+}
 
 function stepN(sim: Sim, steps: number): void {
   for (let i = 0; i < steps; i++) stepSim(sim);
@@ -272,8 +293,8 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   test('规律：读到的是点的材料属性，里面没有名字或物体身份', () => {
     const sim = newScene();
     const view = viewOf(sim);
-    const head = view.objectFirstPoint(TORCH);
-    const tail = head + 1;
+    const head = TORCH_HEAD;
+    const tail = TORCH_TAIL;
     let headProps: unknown;
     let tailProps: unknown;
     let contextKeys: string[] = [];
@@ -287,9 +308,9 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     });
     stepN(sim, 6);
     destroySim(sim);
-    equal(view.objectPointCount(TORCH), 2, '火炬的点数');
+    equal(view.objectPoints(TORCH), [head, tail], '火炬的点');
     equal(headProps, MATERIALS[MaterialId.wood]!.props, '火炬头（木）');
-    equal(tailProps, MATERIALS[MaterialId.iron]!.props, '火炬尾（铁）');
+    equal(tailProps, MATERIALS[MaterialId.iron]!.props, '火炬柄（铁）');
     equal(Object.keys(headProps as object).includes('name'), false, '属性里没有 name');
     const identity = contextKeys.filter((key) => /object|body|name|kind|shape/i.test(key));
     equal(identity, [], '规律上下文里和物体身份有关的成员');
@@ -298,7 +319,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   test('规律：点的世界坐标跟着物体的位置和旋转走', () => {
     const sim = newScene();
     const view = viewOf(sim);
-    const head = view.objectFirstPoint(TORCH);
+    const head = TORCH_HEAD;
     const a = [0, 0, 0];
     const b = [0, 0, 0];
     const center = [0, 0, 0];
@@ -308,9 +329,9 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       name: 'position',
       step(ctx) {
         ctx.position(head, a);
-        ctx.position(head + 1, b);
+        ctx.position(TORCH_TAIL, b);
         // 球的点在球心，世界坐标应该就是球的位置
-        ctx.position(view.objectFirstPoint(FIRST_BALL), ball);
+        ctx.position(view.objectPoints(FIRST_BALL)[0]!, ball);
         const o = FIRST_BALL * TRANSFORM_STRIDE;
         ballMatches = ball[0] === view.transforms[o] && ball[1] === view.transforms[o + 1] && ball[2] === view.transforms[o + 2];
         const t = TORCH * TRANSFORM_STRIDE;
@@ -321,15 +342,17 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     });
     stepN(sim, 120);
     destroySim(sim);
-    // 头尾两点在局部坐标里相距 1.6，中点是物体中心；物体怎么转都应该成立
-    const distance = Math.sqrt((a[0]! - b[0]!) ** 2 + (a[1]! - b[1]!) ** 2 + (a[2]! - b[2]!) ** 2);
-    const middleError = Math.max(
-      Math.abs((a[0]! + b[0]!) / 2 - center[0]!),
-      Math.abs((a[1]! + b[1]!) / 2 - center[1]!),
-      Math.abs((a[2]! + b[2]!) / 2 - center[2]!),
+    // 头在局部 (0, 0.65, 0)，柄在局部 (0, -0.25, 0)：两点相距 0.9，
+    // 物体原点在两点连线上、离柄 0.25 的地方。物体怎么转都应该成立。
+    const apart = distance(a, b);
+    const k = 0.25 / 0.9;
+    const originError = Math.max(
+      Math.abs(b[0]! + (a[0]! - b[0]!) * k - center[0]!),
+      Math.abs(b[1]! + (a[1]! - b[1]!) * k - center[1]!),
+      Math.abs(b[2]! + (a[2]! - b[2]!) * k - center[2]!),
     );
-    equal(Math.abs(distance - 1.6) < 1e-5, true, `火炬头尾距离应为 1.6（实际 ${distance}）`);
-    equal(middleError < 1e-5, true, `火炬头尾的中点应为物体中心（误差 ${middleError}）`);
+    equal(Math.abs(apart - 0.9) < 1e-5, true, `火炬头和柄的距离应为 0.9（实际 ${apart}）`);
+    equal(originError < 1e-5, true, `物体原点应在头和柄的连线上（误差 ${originError}）`);
     equal(ballMatches, true, '球心的点坐标等于球的位置');
   });
 
@@ -377,7 +400,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     destroySim(sim);
   });
 
-  test('事件：物体被移除时发出带物体编号的事件，命令移除和规律申请的移除都发', () => {
+  test('事件：移除时先逐点发“点被移除”，再发带物体编号的“物体被移除”；命令移除和规律移除都发', () => {
     const sim = newScene();
     const view = viewOf(sim);
     let ruleStep = 0;
@@ -385,11 +408,14 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       name: 'request',
       step(ctx) {
         ruleStep++;
-        // 点 7、0、3 分别属于物体 12、5、8；乱序申请，点 0 申请两次
-        if (ruleStep === 2) for (const point of [7, 0, 3, 0]) ctx.requestRemoval(point);
+        // 点 12、5、8 分别是物体 12、5、8 唯一的点；乱序申请，点 5 申请两次
+        if (ruleStep === 2) for (const point of [12, 5, 8, 5]) ctx.requestRemoval(point);
       },
     });
-    const removed = (): unknown[] => view.events.filter((event) => event.kind === OBJECT_REMOVED);
+    const removed = (): string[] =>
+      view.events
+        .filter((event) => event.kind === POINT_REMOVED || event.kind === OBJECT_REMOVED)
+        .map((event) => `${event.tick} ${event.kind} object=${event.object} point=${event.point}`);
 
     stepN(sim, 3);
     enqueueCommand(sim, { type: 'remove', object: TORCH });
@@ -398,16 +424,22 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(removed(), [], '命令入队后、执行前没有事件');
     stepSim(sim);
     equal(removed(), [
-      { tick: 3, kind: OBJECT_REMOVED, object: TORCH, point: -1, other: -1, value: 0 },
-    ], '命令移除：只发一个事件，重复的和不存在的不发');
+      `3 ${POINT_REMOVED} object=${TORCH} point=${TORCH_HEAD}`,
+      `3 ${POINT_REMOVED} object=${TORCH} point=${TORCH_TAIL}`,
+      `3 ${OBJECT_REMOVED} object=${TORCH} point=-1`,
+    ], '命令移除：每个点一条，物体一条；重复的和不存在的不发');
 
     clearEvents(sim);
     stepN(sim, 8);
     equal(removed(), [
-      { tick: 12, kind: OBJECT_REMOVED, object: 5, point: -1, other: -1, value: 0 },
-      { tick: 12, kind: OBJECT_REMOVED, object: 8, point: -1, other: -1, value: 0 },
-      { tick: 12, kind: OBJECT_REMOVED, object: 12, point: -1, other: -1, value: 0 },
-    ], '规律申请的移除：每个物体一个事件，按物体编号升序');
+      `12 ${POINT_REMOVED} object=5 point=5`,
+      `12 ${POINT_REMOVED} object=8 point=8`,
+      `12 ${POINT_REMOVED} object=12 point=12`,
+      `12 ${OBJECT_REMOVED} object=5 point=-1`,
+      `12 ${OBJECT_REMOVED} object=8 point=-1`,
+      `12 ${OBJECT_REMOVED} object=12 point=-1`,
+    ], '规律移除：先是点（升序），再是物体（升序）');
+    equal(view.events.some((event) => event.kind === OBJECT_SPLIT), false, '没有物体拆开');
     destroySim(sim);
   });
 
@@ -572,7 +604,11 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     stepSim(sim);
     equal(view.objectCount, objectsBefore + 2, '执行后的物体数');
     equal(view.liveObjectCount, objectsBefore + 2, '还在的物体数');
-    equal([view.objectFirstPoint(objectsBefore), view.objectFirstPoint(objectsBefore + 1)], [pointsBefore, pointsBefore + 2], '新物体的第一个点');
+    equal(
+      [view.objectPoints(objectsBefore), view.objectPoints(objectsBefore + 1)],
+      [[pointsBefore, pointsBefore + 1], [pointsBefore + 2, pointsBefore + 3]],
+      '两个新物体的点',
+    );
     equal(view.pointCount, pointsBefore + 4, '点数');
     equal(view.objectAlive(objectsBefore + 1), true, '新物体还在');
     const y = view.transforms[objectsBefore * TRANSFORM_STRIDE + 1]!;
@@ -585,7 +621,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     const view = viewOf(sim);
     const total = view.objectCount;
     const target = FIRST_BOX + 3; // 盒子堆最上面一个
-    const point = view.objectFirstPoint(target);
+    const point = view.objectPoints(target)[0]!;
     const hit = { body: -1, distance: 0 };
     stepN(sim, 1);
     view.raycast(-3, 20, 0, 0, -1, 0, 100, hit);
@@ -612,8 +648,9 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   });
 
   test('移除：规律申请的移除在本规律步结束时统一执行，结果和申请的先后无关', () => {
-    // 点 0、3、7 分别属于物体 5、8、12
-    function runWith(order: readonly number[]): { during: boolean[]; after: boolean[]; live: number; hash: number } {
+    // 点 5、8、12 是物体 5、8、12 唯一的点（物体消失）；点 23 是桥中间一节（桥拆成两个物体）；
+    // 点 17 是火炬头（火炬少一个点）
+    function runWith(order: readonly number[]): { during: boolean[]; after: boolean[]; gone: number; split: number[][]; hash: number } {
       const sim = newScene();
       const view = viewOf(sim);
       const during: boolean[] = [];
@@ -632,35 +669,38 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       registerRule(sim, {
         name: 'observe',
         step() {
-          if (step === 2) during.push(view.objectAlive(5), view.objectAlive(8), view.objectAlive(12));
+          if (step === 2) during.push(view.objectAlive(5), view.objectAlive(8), view.objectAlive(12), view.pointAlive[23] === 1);
         },
       });
       stepN(sim, 20);
+      const split = [view.objectPoints(BRIDGE).slice(), view.objectPoints(view.objectCount - 1).slice()];
       for (let i = 0; i < 6; i++) spawnAfter(-3 + 0.15 * i, 3 + 0.6 * i);
       stepN(sim, 280);
       const result = {
         during,
-        after: [view.objectAlive(5), view.objectAlive(8), view.objectAlive(12)],
-        live: view.objectCount - view.liveObjectCount,
+        after: [view.objectAlive(5), view.objectAlive(8), view.objectAlive(12), view.pointAlive[23] === 1],
+        gone: view.objectCount - view.liveObjectCount,
+        split,
         hash: hashState(sim),
       };
       destroySim(sim);
       return result;
     }
-    const a = runWith([7, 0, 3, 0, 7]); // 乱序，还有重复
-    const b = runWith([0, 3, 7]);
-    equal(a.during, [true, true, true], '同一个规律步里，后面的规律看到物体还在');
-    equal(a.after, [false, false, false], '规律步结束后');
-    equal(a.live, 3, '被移除的物体数（重复申请不会多移除）');
+    const a = runWith([12, 23, 5, 17, 8, 5, 12]); // 乱序，还有重复
+    const b = runWith([5, 8, 12, 17, 23]);
+    equal(a.during, [true, true, true, true], '同一个规律步里，后面的规律看到物体和点都还在');
+    equal(a.after, [false, false, false, false], '规律步结束后');
+    equal(a.gone, 3, '消失的物体数（重复申请不会多移除）');
+    equal(a.split, [[21, 22], [24, 25]], '桥拆成的两个物体各自的点');
     equal(a.hash, b.hash, '乱序申请和按顺序申请的状态哈希');
   });
 
-  test('移除：已移除物体的点不再被规律遍历、不出现在邻近查询里、也写不进去', () => {
+  test('移除：已移除的点不再被规律遍历、不出现在邻近查询里、也写不进去', () => {
     const sim = newScene();
     const view = viewOf(sim);
-    const head = view.objectFirstPoint(TORCH);
-    const tail = head + 1;
-    const near = new Int32Array(16);
+    const head = TORCH_HEAD;
+    const tail = TORCH_TAIL;
+    const near = new Int32Array(64);
     const log: string[] = [];
     let step = 0;
     registerRule(sim, {
@@ -676,17 +716,258 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
         if (step === 3) {
           ctx.setHeat(head, 99);
           log.push(`visited=${visited(ctx)} headActive=${ctx.isActive(head)} nearHead=${ctx.nearby(head, 100, near)}`);
-          // 从点 0 出发、半径足够大：应该能查到所有还在的点，但没有火炬的两个点
+          // 从点 0 出发、半径足够大：应该能查到其他所有还在的点，其中没有火炬头
           const count = ctx.nearby(0, 100, near);
           const found = Array.from(near.subarray(0, count));
-          log.push(`torchInResult=${found.includes(head) || found.includes(tail)} count=${count}`);
+          log.push(`headInResult=${found.includes(head)} tailInResult=${found.includes(tail)} count=${count}`);
         }
       },
     });
     stepN(sim, 18);
-    equal(log, ['visited=0 headActive=false nearHead=0', 'torchInResult=false count=11'], '第三个规律步看到的情况');
+    equal(log, [
+      `visited=0,${tail} headActive=false nearHead=0`,
+      `headInResult=false tailInResult=true count=${DEBUG_SCENE_POINTS - 2}`,
+    ], '第三个规律步看到的情况');
     equal(view.pointHeat[head], 1, '已移除的点写不进去（热量仍是移除前的值）');
     destroySim(sim);
+  });
+
+  // ------------------------------------------------------------ 点的移除和拆分
+
+  test('移除点：它的形状和连接消失，发出事件，物体的其余部分还在', () => {
+    const sim = newScene();
+    const view = viewOf(sim);
+    const hit = { body: -1, distance: 0 };
+    const end = BRIDGE_POINTS[4]!; // 桥最右边一节，中心在 x = 2
+    let step = 0;
+    registerRule(sim, {
+      name: 'remove-end',
+      step(ctx) {
+        step++;
+        if (step === 1) ctx.setHeat(end, 1); // 先激活它，后面检查它会不会被移出活跃列表
+        if (step === 2) ctx.requestRemoval(end);
+      },
+    });
+    stepN(sim, 6);
+    view.raycast(1.7, 20, 5.5, 0, -1, 0, 100, hit);
+    equal(hit.body, BRIDGE, '移除前，从最右一节正上方往下打，命中的是桥');
+    // 连接表里桥的四条连接：创建顺序是 21-22、22-23、23-24、24-25
+    const bridgeConnections = (): number[] => {
+      const alive: number[] = [];
+      for (let c = 0; c < sim.connections.count; c++) {
+        if (BRIDGE_POINTS.includes(sim.connections.a[c]!)) alive.push(sim.connections.alive[c]!);
+      }
+      return alive;
+    };
+    equal(bridgeConnections(), [1, 1, 1, 1], '移除前桥上的连接');
+
+    clearEvents(sim);
+    stepN(sim, 6);
+    equal(view.events.map((event) => `${event.kind} object=${event.object} point=${event.point}`), [
+      `${POINT_REMOVED} object=${BRIDGE} point=${end}`,
+    ], '事件：只有一条“点被移除”，没有物体消失或拆开');
+    equal(view.pointAlive[end], 0, '点还在吗');
+    equal(isActive(sim.active, end), false, '被移除的点不再活跃');
+    equal(bridgeConnections(), [1, 1, 1, 0], '它上面的连接消失了，其他连接还在');
+    equal([view.objectAlive(BRIDGE), view.objectPoints(BRIDGE)], [true, [21, 22, 23, 24]], '桥还在，剩四个点');
+    equal(view.objectCount, debugScene.objects.length, '没有产生新物体');
+    view.raycast(1.7, 20, 5.5, 0, -1, 0, 100, hit);
+    equal(hit.body, GROUND, '移除后，同一条射线穿过原来的位置打到地面');
+    destroySim(sim);
+  });
+
+  test('移除点：物体的点一个个删光之后，物体随之消失', () => {
+    const sim = newScene();
+    const view = viewOf(sim);
+    const total = view.liveObjectCount;
+    const seen: string[] = [];
+    let step = 0;
+    registerRule(sim, {
+      name: 'burn-out',
+      step(ctx) {
+        step++;
+        if (step === 1) ctx.requestRemoval(TORCH_TAIL);
+        if (step === 2) ctx.requestRemoval(TORCH_HEAD);
+      },
+    });
+    const record = (): void => {
+      seen.push(`alive=${view.objectAlive(TORCH)} points=[${view.objectPoints(TORCH)}] live=${view.liveObjectCount - total} events=${view.events.map((event) => event.kind)}`);
+      clearEvents(sim);
+    };
+    stepN(sim, 6);
+    record();
+    stepN(sim, 6);
+    record();
+    destroySim(sim);
+    equal(seen, [
+      `alive=true points=[${TORCH_HEAD}] live=0 events=${POINT_REMOVED}`,
+      `alive=false points=[] live=-1 events=${POINT_REMOVED},${OBJECT_REMOVED}`,
+    ], '两个规律步之后各自的情况');
+  });
+
+  test('拆分：断开后含最小点编号的一块留在原物体，其余按最小点编号依次成为新物体，并延续原来的运动', () => {
+    // 一个十字形的物体，悬在空中自由下落（没有地面）。点 2 在中心，三条臂：
+    //   +x 方向：点 3、点 0（0 在最外面）    +y 方向：点 1    -x 方向：点 4、点 5
+    // 移除中心后分成三块：{0, 3}、{1}、{4, 5}。连接故意不按顺序写，结果不应该受影响。
+    const sim = sceneWith([{
+      position: [0, 50, 0],
+      points: [
+        { shape: UNIT_BOX, position: [2, 0, 0], material: MaterialId.wood },
+        { shape: UNIT_BOX, position: [0, 1, 0], material: MaterialId.wood },
+        { shape: UNIT_BOX, position: [0, 0, 0], material: MaterialId.wood },
+        { shape: UNIT_BOX, position: [1, 0, 0], material: MaterialId.wood },
+        { shape: UNIT_BOX, position: [-1, 0, 0], material: MaterialId.wood },
+        { shape: UNIT_BOX, position: [-2, 0, 0], material: MaterialId.wood },
+      ],
+      connections: [[4, 5], [2, 4], [1, 2], [3, 0], [2, 3]],
+    }]);
+    const view = viewOf(sim);
+    // 偏心推一把，让它一边飞一边转
+    enqueueCommand(sim, { type: 'impulse', object: 0, ix: 4, iy: 6, iz: 2, px: 2, py: 50.4, pz: 0.3 });
+
+    const before = new Array<number>(9).fill(0); // 拆分前的重心、线速度、角速度
+    const centerPosition = [0, 0, 0];
+    registerRule(sim, {
+      name: 'cut',
+      step(ctx) {
+        if (ctx.tick !== 6) return;
+        sim.physics.readMotion(0, before);
+        ctx.position(2, centerPosition);
+        ctx.requestRemoval(2);
+      },
+    });
+    stepN(sim, 6);
+
+    equal([view.objectCount, view.liveObjectCount], [3, 3], '物体数');
+    equal([view.objectPoints(0), view.objectPoints(1), view.objectPoints(2)], [[0, 3], [1], [4, 5]], '三个物体各自的点');
+    equal(Array.from(sim.points.object.subarray(0, 6)), [0, 1, 0, 0, 2, 2], '每个点的归属（点 2 已移除，归属保持原样）');
+    equal(view.events.map((event) => `${event.kind} object=${event.object} point=${event.point} other=${event.other}`), [
+      `${POINT_REMOVED} object=0 point=2 other=-1`,
+      `${OBJECT_SPLIT} object=1 point=1 other=0`,
+      `${OBJECT_SPLIT} object=2 point=4 other=0`,
+    ], '事件');
+
+    // 新物体的位置和朝向与原物体相同
+    const t = view.transforms;
+    let poseError = 0;
+    for (const object of [1, 2]) {
+      for (let i = 0; i < TRANSFORM_STRIDE; i++) poseError = Math.max(poseError, Math.abs(t[object * TRANSFORM_STRIDE + i]! - t[i]!));
+    }
+    equal(poseError < 1e-6, true, `新物体的位置和朝向应与原物体相同（最大差 ${poseError}）`);
+
+    // 每一块的运动
+    const v0 = before.slice(3, 6);
+    const w = before.slice(6, 9);
+    const speed = Math.sqrt(w[0]! ** 2 + w[1]! ** 2 + w[2]! ** 2);
+    equal(speed > 0.5, true, `拆分前物体应该在转（角速度大小 ${speed}）`);
+    // 刚体上离重心 d 处的速度 = v0 + ω × d
+    const velocityAt = (position: readonly number[]): number[] => {
+      const d = [position[0]! - before[0]!, position[1]! - before[1]!, position[2]! - before[2]!];
+      return [
+        v0[0]! + (w[1]! * d[2]! - w[2]! * d[1]!),
+        v0[1]! + (w[2]! * d[0]! - w[0]! * d[2]!),
+        v0[2]! + (w[0]! * d[1]! - w[1]! * d[0]!),
+      ];
+    };
+    const pieces = [{ object: 0, points: [0, 3] }, { object: 1, points: [1] }, { object: 2, points: [4, 5] }];
+    const momentum = [0, 0, 0];
+    for (const piece of pieces) {
+      const after = new Array<number>(9).fill(0);
+      sim.physics.readMotion(piece.object, after);
+      // 每个点都是同样大小的方块，所以一块的重心就是它各点位置的平均
+      const expectedCom = [0, 0, 0];
+      const position = [0, 0, 0];
+      for (const point of piece.points) {
+        view.pointPosition(point, position);
+        for (let i = 0; i < 3; i++) expectedCom[i]! += position[i]! / piece.points.length;
+      }
+      const comError = distance(after.slice(0, 3), expectedCom);
+      equal(comError < 1e-4, true, `物体 ${piece.object} 的重心应是它各点的中心（误差 ${comError}）`);
+      equal(after.slice(6, 9), w, `物体 ${piece.object} 的角速度和拆分前相同`);
+      const velocityError = distance(after.slice(3, 6), velocityAt(expectedCom));
+      equal(velocityError < 1e-4, true, `物体 ${piece.object} 的线速度应是原物体在它重心处的速度（误差 ${velocityError}）`);
+      equal(distance(after.slice(3, 6), v0) > 0.3, true, `物体 ${piece.object} 的线速度应该和拆分前的不同（重心不在原处）`);
+      for (let i = 0; i < 3; i++) momentum[i]! += piece.points.length * after[3 + i]!;
+    }
+    // 动量守恒：每个方块质量为 1。三块的动量加上被移除的那一块带走的动量，等于拆分前的总动量。
+    const carried = velocityAt(centerPosition);
+    const momentumError = distance(momentum.map((m, i) => m + carried[i]!), v0.map((v) => v * 6));
+    equal(momentumError < 1e-3, true, `拆分前后动量应该守恒（误差 ${momentumError}）`);
+
+    // 之后各走各的
+    stepN(sim, 60);
+    const p1 = [0, 0, 0];
+    const p4 = [0, 0, 0];
+    view.pointPosition(1, p1);
+    view.pointPosition(4, p4);
+    // 拆分前点 1 和点 4 相距 √2
+    equal(distance(p1, p4) > 2, true, `一秒后，原本相邻的两块应该已经分开（相距 ${distance(p1, p4)}）`);
+    destroySim(sim);
+  });
+
+  test('哈希：连接或点的归属有任何不同，状态哈希就不同', () => {
+    const sim = newScene();
+    stepN(sim, 6);
+    const original = hashState(sim);
+    const bridgeConnection = sim.connections.count - 1;
+
+    sim.connections.alive[bridgeConnection] = 0;
+    const withoutConnection = hashState(sim);
+    sim.connections.alive[bridgeConnection] = 1;
+
+    sim.connections.b[bridgeConnection]!--;
+    const otherEndpoint = hashState(sim);
+    sim.connections.b[bridgeConnection]!++;
+
+    sim.points.object[TORCH_HEAD] = BRIDGE;
+    const otherOwner = hashState(sim);
+    sim.points.object[TORCH_HEAD] = TORCH;
+
+    equal(hashState(sim), original, '改回去之后哈希复原');
+    equal(
+      [withoutConnection !== original, otherEndpoint !== original, otherOwner !== original],
+      [true, true, true],
+      '少一条连接 / 连接的一端不同 / 一个点的归属不同，哈希是否都变了',
+    );
+    destroySim(sim);
+  });
+
+  test('点的朝向：碰撞形状按点自己的朝向摆放', () => {
+    // 一根细长的杆（沿 x 方向长 2），固定在原点。水平射线在 y = 0.8 的高度从左边打过来：
+    // 杆不转时够不着；杆绕 z 轴转 73.7 度（四元数 [0, 0, 0.6, 0.8]）后几乎竖起来，射线打得到。
+    const rod: ShapeDesc = { kind: 'box', hx: 1, hy: 0.1, hz: 0.1 };
+    const hit = { body: -1, distance: 0 };
+    const results: boolean[] = [];
+    for (const rotation of [undefined, [0, 0, 0.6, 0.8] as const]) {
+      const sim = sceneWith([{ position: [0, 0, 0], fixed: true, points: [{ shape: rod, position: [0, 0, 0], rotation, material: MaterialId.iron }] }]);
+      stepN(sim, 1);
+      results.push(viewOf(sim).raycast(-5, 0.8, 0, 1, 0, 0, 100, hit));
+      destroySim(sim);
+    }
+    equal(results, [false, true], '不转 / 转过之后，射线是否命中');
+  });
+
+  test('生成：定义有问题的物体会报错，而且不会留下半个物体', () => {
+    const point = { shape: UNIT_BOX, position: [0, 0, 0], material: MaterialId.wood } as const;
+    const bad: Record<string, ObjectDesc> = {
+      没有点: { position: [0, 0, 0], points: [] },
+      未知的材料: { position: [0, 0, 0], points: [{ ...point, material: MATERIALS.length }] },
+      连接引用了不存在的点: { position: [0, 0, 0], points: [point, point], connections: [[0, 2]] },
+      点和自己相连: { position: [0, 0, 0], points: [point, point], connections: [[0, 1], [1, 1]] },
+      连接重复: { position: [0, 0, 0], points: [point, point], connections: [[0, 1], [1, 0]] },
+      没有连成一片: { position: [0, 0, 0], points: [point, point, point], connections: [[0, 1]] },
+    };
+    for (const [name, desc] of Object.entries(bad)) {
+      const sim = createSim();
+      let rejected = false;
+      try {
+        loadScene(sim, { name: 'bad', bounds: { min: [-1, -1, -1], max: [1, 1, 1] }, objects: [desc] });
+      } catch {
+        rejected = true;
+      }
+      equal([rejected, sim.objectCount, sim.points.count, sim.connections.count], [true, 0, 0, 0], `${name}：是否报错，以及报错后的物体数、点数、连接数`);
+      destroySim(sim);
+    }
   });
 
   // ------------------------------------------------------------------ 改材料
@@ -694,7 +975,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   test('改材料：属性随之变化，点被激活；改成相同的材料不算变化，未知编号会报错', () => {
     const sim = newScene();
     const view = viewOf(sim);
-    const head = view.objectFirstPoint(TORCH); // 木
+    const head = TORCH_HEAD; // 木
     const seen: number[][] = [];
     const flammability: number[] = [];
     let unknownRejected = false;
@@ -708,7 +989,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
           flammability.push(ctx.props(head).flammability);
           ctx.setMaterial(head, MaterialId.iron);
           flammability.push(ctx.props(head).flammability);
-          ctx.setMaterial(head + 1, MaterialId.iron); // 火炬尾本来就是铁
+          ctx.setMaterial(TORCH_TAIL, MaterialId.iron); // 火炬柄本来就是铁
           try {
             ctx.setMaterial(0, MATERIALS.length);
           } catch {
@@ -790,26 +1071,26 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
 
   test('空间查询：规律里按真实距离找邻居，不含自己，按点编号升序', () => {
     const sim = newScene();
-    const view = viewOf(sim);
-    const head = view.objectFirstPoint(TORCH);
-    const tail = head + 1;
+    const head = TORCH_HEAD;
+    const tail = TORCH_TAIL;
     const near = new Int32Array(32);
     const results: number[][] = [];
     registerRule(sim, {
       name: 'nearby',
       step(ctx) {
         if (results.length > 0) return;
-        // 火炬头尾相距 1.6
-        results.push(Array.from(near.subarray(0, ctx.nearby(head, 1.5, near))).filter((p) => p === tail || p === head));
-        results.push(Array.from(near.subarray(0, ctx.nearby(head, 1.7, near))).filter((p) => p === tail || p === head));
+        // 火炬头和柄相距 0.9
+        results.push(Array.from(near.subarray(0, ctx.nearby(head, 0.8, near))).filter((p) => p === tail || p === head));
+        results.push(Array.from(near.subarray(0, ctx.nearby(head, 1, near))).filter((p) => p === tail || p === head));
         results.push(Array.from(near.subarray(0, ctx.nearby(tail, 100, near))));
       },
     });
     stepN(sim, 6);
     destroySim(sim);
-    equal(results[0], [], '半径 1.5：够不到火炬尾');
-    equal(results[1], [tail], '半径 1.7：能找到火炬尾，结果里没有自己');
-    equal(results[2], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], '半径很大：除自己以外的所有点，升序');
+    equal(results[0], [], '半径 0.8：够不到火炬柄');
+    equal(results[1], [tail], '半径 1：能找到火炬柄，结果里没有自己');
+    const others = Array.from({ length: DEBUG_SCENE_POINTS }, (_, point) => point).filter((point) => point !== tail);
+    equal(results[2], others, '半径很大：除自己以外的所有点，升序');
   });
 
   test('空间查询：两种桶大小跑基准场景，每 100 步的哈希都相同', () => {
@@ -852,17 +1133,35 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       equal(scene.objects.length > 0, true, `场景 ${name} 有物体`);
       scene.objects.forEach((object, i) => {
         const where = `场景 ${name} 的物体 ${i}`;
-        const shape = object.shape;
-        const sizes = shape.kind === 'box' ? [shape.hx, shape.hy, shape.hz] : [shape.radius];
-        equal(sizes.every((v) => Number.isFinite(v) && v > 0), true, `${where} 的尺寸是正数`);
+        const isUnit = (q: readonly number[]): boolean => Math.abs(q[0]! ** 2 + q[1]! ** 2 + q[2]! ** 2 + q[3]! ** 2 - 1) < 1e-9;
         equal(object.position.every((v) => Number.isFinite(v)), true, `${where} 的位置是有限数`);
-        const [x, y, z, w] = object.rotation ?? [0, 0, 0, 1];
-        equal(Math.abs(x * x + y * y + z * z + w * w - 1) < 1e-9, true, `${where} 的旋转是单位四元数`);
+        equal(isUnit(object.rotation ?? [0, 0, 0, 1]), true, `${where} 的旋转是单位四元数`);
+        equal(object.points.length > 0, true, `${where} 至少有一个点`);
         for (const point of object.points) {
+          const shape = point.shape;
+          const sizes = shape.kind === 'box' ? [shape.hx, shape.hy, shape.hz] : [shape.radius];
+          equal(sizes.every((v) => Number.isFinite(v) && v > 0), true, `${where} 的点的尺寸是正数`);
+          equal(point.position.every((v) => Number.isFinite(v)), true, `${where} 的点的位置是有限数`);
+          equal(isUnit(point.rotation ?? [0, 0, 0, 1]), true, `${where} 的点的朝向是单位四元数`);
           equal(Number.isInteger(point.material) && point.material >= 0 && point.material < MATERIALS.length, true, `${where} 的点用的是已有的材料`);
-          equal(point.offset.every((v) => Number.isFinite(v)), true, `${where} 的点偏移是有限数`);
         }
       });
+
+      // 连接是否合法、每个物体是否连成一片，由 sim 在加载时检查：能加载就说明没问题
+      const sim = createSim();
+      let loadError = '';
+      try {
+        loadScene(sim, scene);
+      } catch (error) {
+        loadError = error instanceof Error ? error.message : String(error);
+      }
+      equal(loadError, '', `场景 ${name} 能加载`);
+      equal(
+        [sim.objectCount, sim.points.count],
+        [scene.objects.length, scene.objects.reduce((sum, object) => sum + object.points.length, 0)],
+        `场景 ${name} 加载后的物体数和点数`,
+      );
+      destroySim(sim);
     }
   });
 

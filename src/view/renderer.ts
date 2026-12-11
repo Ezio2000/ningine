@@ -1,5 +1,9 @@
-// 用 OGL 把 sim 里的物体画成盒子和球。
+// 用 OGL 把 sim 里的物体画出来：每个部位点画成一个盒子或球。
 // 每帧从 SimView 读变换，同步到网格上；不修改 sim。
+//
+// 场景图的结构：每个物体一个节点，跟着物体的变换走；物体的每个点是挂在它下面的一个网格，
+// 位置和朝向是点在物体里的局部变换（创建后不变）。物体拆开时，分出去的点改挂到新物体的节点下。
+// 目前一个点画一次，没有合批。
 
 import type { Camera, OGLRenderingContext } from 'ogl';
 import { Box, Mesh, Program, Renderer, Sphere, Transform } from 'ogl';
@@ -31,7 +35,6 @@ void main() {
 }
 `;
 
-const NO_POINT_COLOR: readonly [number, number, number] = [0.32, 0.36, 0.33];
 const BACKGROUND: readonly [number, number, number] = [0.11, 0.12, 0.14];
 
 // 每个物体 7 个数：位置 xyz + 旋转四元数 xyzw（和 sim 的 TRANSFORM_STRIDE 一致）
@@ -55,28 +58,39 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView): Sc
   const boxGeometry = new Box(gl, { width: 1, height: 1, depth: 1 });
   const sphereGeometry = new Sphere(gl, { radius: 1, widthSegments: 24, heightSegments: 16 });
 
+  // 下标是物体编号
+  const objectNodes: Transform[] = [];
+  // 下标是点编号
   const meshes: Mesh[] = [];
+  /** 每个点的网格现在挂在哪个物体的节点下 */
+  const meshOwner: number[] = [];
+  const local = [0, 0, 0, 0, 0, 0, 1];
 
-  function colorOf(object: number): readonly [number, number, number] {
-    // 物体颜色取第一个部位点当前的材料颜色（材料会被规律改掉，所以每帧现查）
-    const point = sim.objectFirstPoint(object);
-    if (point < 0) return NO_POINT_COLOR;
-    return MATERIALS[sim.pointMaterial[point]!]!.debugColor;
+  function addObjectNode(): void {
+    const node = new Transform();
+    node.setParent(scene);
+    objectNodes.push(node);
   }
 
-  function addMesh(object: number): void {
-    const shape = sim.objectShape(object);
+  function addMesh(point: number): void {
+    const shape = sim.pointShape(point);
     const mesh = new Mesh(gl, { geometry: shape.kind === 'box' ? boxGeometry : sphereGeometry, program });
     if (shape.kind === 'box') mesh.scale.set(shape.hx * 2, shape.hy * 2, shape.hz * 2);
     else mesh.scale.set(shape.radius, shape.radius, shape.radius);
+    sim.pointLocalTransform(point, local);
+    mesh.position.set(local[0]!, local[1]!, local[2]!);
+    mesh.quaternion.set(local[3]!, local[4]!, local[5]!, local[6]!);
     mesh.onBeforeRender(() => {
-      const meshColor = colorOf(object);
+      // 颜色取点当前的材料（材料会被规律改掉，所以每帧现查）
+      const meshColor = MATERIALS[sim.pointMaterial[point]!]!.debugColor;
       color.value[0] = meshColor[0];
       color.value[1] = meshColor[1];
       color.value[2] = meshColor[2];
     });
-    mesh.setParent(scene);
+    const owner = sim.pointObject[point]!;
+    mesh.setParent(objectNodes[owner]!);
     meshes.push(mesh);
+    meshOwner.push(owner);
   }
 
   return {
@@ -88,18 +102,32 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView): Sc
     },
 
     render(camera) {
-      // sim 里新生成的物体在这里补上网格
-      while (meshes.length < sim.objectCount) addMesh(meshes.length);
+      // sim 里新出现的物体（生成或拆分出来的）和点，在这里补上节点和网格
+      while (objectNodes.length < sim.objectCount) addObjectNode();
+      while (meshes.length < sim.pointCount) addMesh(meshes.length);
 
       const t = sim.transforms;
-      for (let i = 0; i < meshes.length; i++) {
-        const mesh = meshes[i]!;
-        // 已移除的物体不画
-        mesh.visible = sim.objectAlive(i);
-        if (!mesh.visible) continue;
+      for (let i = 0; i < objectNodes.length; i++) {
+        if (!sim.objectAlive(i)) continue; // 已移除的物体下面没有可见的网格了
+        const node = objectNodes[i]!;
         const o = i * STRIDE;
-        mesh.position.set(t[o]!, t[o + 1]!, t[o + 2]!);
-        mesh.quaternion.set(t[o + 3]!, t[o + 4]!, t[o + 5]!, t[o + 6]!);
+        node.position.set(t[o]!, t[o + 1]!, t[o + 2]!);
+        node.quaternion.set(t[o + 3]!, t[o + 4]!, t[o + 5]!, t[o + 6]!);
+      }
+
+      const alive = sim.pointAlive;
+      const owners = sim.pointObject;
+      for (let point = 0; point < meshes.length; point++) {
+        const mesh = meshes[point]!;
+        // 已移除的点不画
+        mesh.visible = alive[point] === 1;
+        if (!mesh.visible) continue;
+        const owner = owners[point]!;
+        if (owner !== meshOwner[point]) {
+          // 物体拆开了，这个点归了新物体
+          mesh.setParent(objectNodes[owner]!);
+          meshOwner[point] = owner;
+        }
       }
       renderer.render({ scene, camera });
     },

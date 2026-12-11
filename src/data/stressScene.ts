@@ -1,10 +1,10 @@
-// 压力场景：305 个物体、2000 个部位点，用来看手机上的性能。
+// 压力场景：305 个物体、2005 个部位点（也就是 2005 个碰撞形状），用来看手机上的性能。
 //
 // 数据是用下面这个小循环生成的，而不是手写 300 条。循环里只有整数运算和
 // 加减乘，没有随机数，所以每次得到的数据完全相同。
 
 import { MaterialId } from './materials';
-import type { ObjectDesc, PointDesc, Quat, SceneData } from './sceneTypes';
+import type { ConnectionDesc, ObjectDesc, PointDesc, Quat, SceneData, ShapeDesc, Vec3 } from './sceneTypes';
 
 const HALF = 14; // 场地半宽
 const WALL = 0.25; // 墙的半厚
@@ -19,33 +19,52 @@ const ROTATIONS: readonly Quat[] = [
   [0, 0.28, 0, 0.96],
 ];
 
-// 盒子：8 个角各一个点
-const BOX_OFFSETS: readonly (readonly [number, number, number])[] = [
-  [-0.35, -0.35, -0.35], [0.35, -0.35, -0.35], [-0.35, 0.35, -0.35], [0.35, 0.35, -0.35],
-  [-0.35, -0.35, 0.35], [0.35, -0.35, 0.35], [-0.35, 0.35, 0.35], [0.35, 0.35, 0.35],
+const Q = 0.25;
+
+// “盒子”：8 个小方块拼成 2 x 2 x 2，整体是边长 1 的方块。下标的三个二进制位分别是 x、y、z 方向。
+const CUBE_PART: ShapeDesc = { kind: 'box', hx: Q, hy: Q, hz: Q };
+const CUBE_POSITIONS: readonly Vec3[] = [
+  [-Q, -Q, -Q], [Q, -Q, -Q], [-Q, Q, -Q], [Q, Q, -Q],
+  [-Q, -Q, Q], [Q, -Q, Q], [-Q, Q, Q], [Q, Q, Q],
 ];
-// 球：4 个点
-const SPHERE_OFFSETS: readonly (readonly [number, number, number])[] = [
-  [0.25, 0, 0], [-0.25, 0, 0], [0, 0.25, 0], [0, 0, 0.25],
+// 相邻的小方块相连：下标只差一个二进制位的两个，共 12 条
+const CUBE_CONNECTIONS: readonly ConnectionDesc[] = [
+  [0, 1], [2, 3], [4, 5], [6, 7],
+  [0, 2], [1, 3], [4, 6], [5, 7],
+  [0, 4], [1, 5], [2, 6], [3, 7],
 ];
 
-function pointsAt(offsets: readonly (readonly [number, number, number])[], index: number): PointDesc[] {
-  return offsets.map((offset, k) => ({
-    offset,
+// “球团”：4 个小球排成 2 x 2 的一片，相邻的相连
+const CLUMP_PART: ShapeDesc = { kind: 'sphere', radius: Q };
+const CLUMP_POSITIONS: readonly Vec3[] = [[-Q, 0, -Q], [Q, 0, -Q], [-Q, 0, Q], [Q, 0, Q]];
+const CLUMP_CONNECTIONS: readonly ConnectionDesc[] = [[0, 1], [2, 3], [0, 2], [1, 3]];
+
+function pointsAt(shape: ShapeDesc, positions: readonly Vec3[], index: number): PointDesc[] {
+  return positions.map((position, k) => ({
+    shape,
+    position,
     material: (index + k) % 2 === 0 ? MaterialId.wood : MaterialId.iron,
   }));
 }
 
+function fixedBox(hx: number, hy: number, hz: number, position: Vec3): ObjectDesc {
+  return {
+    position,
+    fixed: true,
+    points: [{ shape: { kind: 'box', hx, hy, hz }, position: [0, 0, 0], material: MaterialId.stone }],
+  };
+}
+
 const objects: ObjectDesc[] = [
-  // 地面和四面矮墙：固定不动，没有部位点
-  { shape: { kind: 'box', hx: HALF, hy: 0.5, hz: HALF }, position: [0, -0.5, 0], fixed: true, points: [] },
-  { shape: { kind: 'box', hx: WALL, hy: 0.75, hz: HALF + 2 * WALL }, position: [-HALF - WALL, 0.75, 0], fixed: true, points: [] },
-  { shape: { kind: 'box', hx: WALL, hy: 0.75, hz: HALF + 2 * WALL }, position: [HALF + WALL, 0.75, 0], fixed: true, points: [] },
-  { shape: { kind: 'box', hx: HALF, hy: 0.75, hz: WALL }, position: [0, 0.75, -HALF - WALL], fixed: true, points: [] },
-  { shape: { kind: 'box', hx: HALF, hy: 0.75, hz: WALL }, position: [0, 0.75, HALF + WALL], fixed: true, points: [] },
+  // 地面和四面矮墙：固定不动，各一个点
+  fixedBox(HALF, 0.5, HALF, [0, -0.5, 0]),
+  fixedBox(WALL, 0.75, HALF + 2 * WALL, [-HALF - WALL, 0.75, 0]),
+  fixedBox(WALL, 0.75, HALF + 2 * WALL, [HALF + WALL, 0.75, 0]),
+  fixedBox(HALF, 0.75, WALL, [0, 0.75, -HALF - WALL]),
+  fixedBox(HALF, 0.75, WALL, [0, 0.75, HALF + WALL]),
 ];
 
-// 300 个会动的物体：200 个盒子（各 8 个点）+ 100 个球（各 4 个点）= 2000 个点
+// 300 个会动的物体：200 个“盒子”（各 8 个点）+ 100 个“球团”（各 4 个点）= 2000 个点
 for (let index = 0; index < COLUMNS * COLUMNS * LAYERS; index++) {
   const column = index % COLUMNS;
   const row = ((index - column) / COLUMNS) % COLUMNS;
@@ -59,16 +78,16 @@ for (let index = 0; index < COLUMNS * COLUMNS * LAYERS; index++) {
 
   if (index % 3 === 2) {
     objects.push({
-      shape: { kind: 'sphere', radius: 0.5 },
       position: [x, y, z],
-      points: pointsAt(SPHERE_OFFSETS, index),
+      points: pointsAt(CLUMP_PART, CLUMP_POSITIONS, index),
+      connections: CLUMP_CONNECTIONS,
     });
   } else {
     objects.push({
-      shape: { kind: 'box', hx: 0.5, hy: 0.5, hz: 0.5 },
       position: [x, y, z],
       rotation: ROTATIONS[index % ROTATIONS.length],
-      points: pointsAt(BOX_OFFSETS, index),
+      points: pointsAt(CUBE_PART, CUBE_POSITIONS, index),
+      connections: CUBE_CONNECTIONS,
     });
   }
 }

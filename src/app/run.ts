@@ -20,8 +20,8 @@ import {
 } from '../sim';
 import { createView } from '../view';
 import { formatDeterminism, runDeterminismNow } from './determinism';
-import { stressLoadRule } from './fixtures';
-import { createPerfStats, formatAndReset, recordPhysicsStep, recordRuleStep } from './perf';
+import { scenarioFixtureRule, stressLoadRule } from './fixtures';
+import { createPerfStats, formatAndReset, recordFrame, recordPhysicsStep, recordRuleStep } from './perf';
 
 // 一帧最多补多少个物理步。卡顿之后不追帧，宁可让模拟慢下来。
 const MAX_STEPS_PER_FRAME = 5;
@@ -38,8 +38,11 @@ const CLICK_IMPULSE_UP = 4;
 
 // 压力场景的合成负载：邻近查询的半径
 const STRESS_LOAD_RADIUS = 1.5;
-// 某个场景要额外挂上的测试负载（不是玩法，见 fixtures.ts）。参数是场景加载后的点数。
+// 调试场景：开始 4 秒后移除桥中间的一节（点 23，见 data/debugScene.ts），在屏幕上看桥断开
+const DEBUG_BRIDGE_BREAK = { atTick: 240, point: 23 };
+// 某个场景要额外挂上的测试规律（不是玩法，见 fixtures.ts）。参数是场景加载后的点数。
 const SCENE_LOADS: Readonly<Record<string, (pointCount: number) => Rule>> = {
+  debug: () => scenarioFixtureRule({ seedPoints: [], radius: 0, materialChanges: [], removals: [DEBUG_BRIDGE_BREAK] }),
   stress: (pointCount) => stressLoadRule(pointCount, STRESS_LOAD_RADIUS),
 };
 
@@ -113,7 +116,8 @@ export async function run(platform: Platform, options: RunOptions = {}): Promise
     }
 
     const now = platform.now();
-    accumulator += now - last;
+    const interval = now - last;
+    accumulator += interval;
     last = now;
 
     let steps = 0;
@@ -143,7 +147,9 @@ export async function run(platform: Platform, options: RunOptions = {}): Promise
       refreshDebugText();
     }
 
+    const drawStart = platform.now();
     view.render();
+    recordFrame(stats, interval, platform.now() - drawStart);
     clearEvents(sim);
     platform.requestFrame(frame);
   }

@@ -24,7 +24,7 @@ export type { ReadonlyNumbers, Sim, SimOptions, SimView } from './world';
 
 export { replay } from './replay';
 export type { Command, CommandLog, ImpulseCommand, LoggedCommand, RemoveCommand, SpawnCommand } from './commands';
-export { OBJECT_REMOVED } from './events';
+export { OBJECT_REMOVED, OBJECT_SPLIT, POINT_REMOVED } from './events';
 export type { SimEvent } from './events';
 export type { Rule, RuleContext } from './rules';
 export { hashToHex } from './hash';

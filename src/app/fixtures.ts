@@ -1,5 +1,5 @@
 // 测试夹具：不是玩法，也不是真正的规律。
-// 有些功能（改材料、邻近查询、规律申请移除）只能从规律上下文里调用，而项目里还没有规律；
+// 有些功能（改材料、邻近查询、规律申请移除点）只能从规律上下文里调用，而项目里还没有规律；
 // 这里用两条“假规律”把它们跑起来，一条给确定性场景用，一条给压力场景当负载。
 //
 // 夹具可以直接点名点编号——它们是脚本，不受“规律不判断物体身份”的约束。
@@ -17,7 +17,7 @@ export interface ScenarioFixtureScript {
   readonly radius: number;
   /** 在指定步数把指定点改成指定材料 */
   readonly materialChanges: readonly { readonly atTick: number; readonly point: number; readonly material: number }[];
-  /** 在指定步数申请移除指定点所属的物体 */
+  /** 在指定步数申请移除指定的点（物体会随之消失或拆开） */
   readonly removals: readonly { readonly atTick: number; readonly point: number }[];
 }
 

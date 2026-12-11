@@ -34,16 +34,9 @@ export function physicsVersion(): string {
   return RAPIER.version();
 }
 
-export type BodyShape =
+export type ShapeGeometry =
   | { readonly kind: 'box'; readonly hx: number; readonly hy: number; readonly hz: number }
   | { readonly kind: 'sphere'; readonly radius: number };
-
-export interface BodyDesc {
-  readonly shape: BodyShape;
-  readonly position: readonly [number, number, number];
-  readonly rotation: readonly [number, number, number, number];
-  readonly fixed: boolean;
-}
 
 /** 射线查询结果，由调用方提供对象来接收，避免每次分配。 */
 export interface RayHit {
@@ -56,12 +49,49 @@ export interface RayHit {
 /** 每个刚体的变换占 7 个数：位置 xyz + 旋转四元数 xyzw */
 export const TRANSFORM_STRIDE = 7;
 
+/** readMotion 写出的 9 个数：重心（世界坐标）xyz、线速度 xyz、角速度 xyz */
+export const MOTION_STRIDE = 9;
+
+/**
+ * 一个刚体上可以挂多个碰撞形状，重量和重心由 Rapier 按这些形状算出来。
+ * 刚体编号按创建顺序分配，不回收。形状编号由调用方指定（sim 用的是点编号）。
+ */
 export interface Physics {
-  /** 创建过的刚体总数（含已移除的）。刚体编号是 0..bodyCount-1，按创建顺序分配，不回收。 */
+  /** 创建过的刚体总数（含已移除的）。刚体编号是 0..bodyCount-1。 */
   readonly bodyCount: number;
-  addBody(desc: BodyDesc): number;
-  /** 移除刚体。编号不存在或已移除时返回 false。 */
-  removeBody(body: number): boolean;
+  /** 创建一个还没有形状的刚体，返回它的编号。 */
+  addBody(
+    position: readonly [number, number, number],
+    rotation: readonly [number, number, number, number],
+    fixed: boolean,
+  ): number;
+  /** 创建一个刚体，位置、朝向、是否固定都和 source 现在的一样；没有形状，速度为 0。 */
+  addBodyLike(source: number): number;
+  /** 移除刚体。它上面必须已经没有形状了。 */
+  removeBody(body: number): void;
+
+  /** 在刚体上加一个形状。position 和 rotation 是刚体局部坐标系里的。 */
+  addShape(
+    body: number,
+    shape: number,
+    geometry: ShapeGeometry,
+    position: readonly [number, number, number],
+    rotation: readonly [number, number, number, number],
+  ): void;
+  /** 移除一个形状；压在它上面的东西会被唤醒。 */
+  removeShape(shape: number): void;
+  /** 把一个形状原样搬到另一个刚体上（局部位置和朝向不变）。 */
+  moveShape(shape: number, toBody: number): void;
+
+  /** 读出刚体现在的重心、线速度、角速度，写进 out（MOTION_STRIDE 个数）。 */
+  readMotion(body: number, out: { [index: number]: number }): void;
+  /**
+   * 刚体的形状增删完之后调用：按现有形状重算重量和重心，再让它延续 motion 记下的那个运动——
+   * 角速度照搬；线速度按新重心换算（刚体上不同位置的速度不同：v = v0 + ω × (新重心 − 旧重心)）。
+   * Rapier 自己不做这个换算。固定的刚体什么也不做。
+   */
+  inheritMotion(body: number, motion: { readonly [index: number]: number }): void;
+
   /** 前进一个物理步（PHYSICS_DT） */
   step(): void;
   /** 把所有还在的刚体的变换写进 out（每个刚体 TRANSFORM_STRIDE 个数，位置由编号决定） */
@@ -78,6 +108,14 @@ export interface Physics {
   free(): void;
 }
 
+interface ShapeRecord {
+  collider: RAPIER.Collider;
+  body: number;
+  geometry: ShapeGeometry;
+  position: readonly [number, number, number];
+  rotation: readonly [number, number, number, number];
+}
+
 export function createPhysics(): Physics {
   if (!ready) throw new Error('physics: 先调用 initPhysics()');
 
@@ -86,8 +124,11 @@ export function createPhysics(): Physics {
 
   // 下标就是刚体编号；移除后对应位置变成 null，编号不回收
   const bodies: (RAPIER.RigidBody | null)[] = [];
-  const colliders: (RAPIER.Collider | null)[] = [];
   const fixed: boolean[] = [];
+  /** 每个刚体上现有的形状数 */
+  const shapeCounts: number[] = [];
+  // 下标是形状编号；没有这个形状（还没创建或已移除）时是 undefined
+  const shapes: (ShapeRecord | undefined)[] = [];
   const bodyOfCollider = new Map<number, number>();
   // 还在的刚体编号，升序。每步只遍历它，开销不随“历史上创建过多少”增长。
   let live: number[] = [];
@@ -98,6 +139,44 @@ export function createPhysics(): Physics {
   const vecB = { x: 0, y: 0, z: 0 };
   const quat = { x: 0, y: 0, z: 0, w: 1 };
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+
+  function bodyAt(id: number): RAPIER.RigidBody {
+    const body = bodies[id];
+    if (body == null) throw new Error(`physics: 刚体 ${id} 不存在`);
+    return body;
+  }
+
+  function shapeAt(id: number): ShapeRecord {
+    const shape = shapes[id];
+    if (shape === undefined) throw new Error(`physics: 形状 ${id} 不存在`);
+    return shape;
+  }
+
+  function registerBody(body: RAPIER.RigidBody, isFixed: boolean): number {
+    const id = bodies.length;
+    bodies.push(body);
+    fixed.push(isFixed);
+    shapeCounts.push(0);
+    live.push(id);
+    return id;
+  }
+
+  function attach(body: number, record: Omit<ShapeRecord, 'collider' | 'body'>): ShapeRecord {
+    const g = record.geometry;
+    const desc = (g.kind === 'box' ? RAPIER.ColliderDesc.cuboid(g.hx, g.hy, g.hz) : RAPIER.ColliderDesc.ball(g.radius))
+      .setTranslation(record.position[0], record.position[1], record.position[2])
+      .setRotation({ x: record.rotation[0], y: record.rotation[1], z: record.rotation[2], w: record.rotation[3] });
+    const collider = world.createCollider(desc, bodyAt(body));
+    bodyOfCollider.set(collider.handle, body);
+    shapeCounts[body]!++;
+    return { ...record, collider, body };
+  }
+
+  function detach(record: ShapeRecord): void {
+    bodyOfCollider.delete(record.collider.handle);
+    shapeCounts[record.body]!--;
+    world.removeCollider(record.collider, true);
+  }
 
   function writeTransform(id: number, out: Float32Array): void {
     const body = bodies[id];
@@ -119,40 +198,84 @@ export function createPhysics(): Physics {
       return bodies.length;
     },
 
-    addBody(desc) {
-      const [px, py, pz] = desc.position;
-      const [rx, ry, rz, rw] = desc.rotation;
-      const bodyDesc = (desc.fixed ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic())
-        .setTranslation(px, py, pz)
-        .setRotation({ x: rx, y: ry, z: rz, w: rw });
-      const body = world.createRigidBody(bodyDesc);
+    addBody(position, rotation, isFixed) {
+      const desc = (isFixed ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic())
+        .setTranslation(position[0], position[1], position[2])
+        .setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] });
+      return registerBody(world.createRigidBody(desc), isFixed);
+    },
 
-      const shape = desc.shape;
-      const colliderDesc =
-        shape.kind === 'box'
-          ? RAPIER.ColliderDesc.cuboid(shape.hx, shape.hy, shape.hz)
-          : RAPIER.ColliderDesc.ball(shape.radius);
-      const collider = world.createCollider(colliderDesc, body);
-
-      const id = bodies.length;
-      bodies.push(body);
-      colliders.push(collider);
-      fixed.push(desc.fixed);
-      bodyOfCollider.set(collider.handle, id);
-      live.push(id);
-      return id;
+    addBodyLike(source) {
+      const from = bodyAt(source);
+      const isFixed = fixed[source]!;
+      const t = from.translation(vecA);
+      const desc = (isFixed ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic())
+        .setTranslation(t.x, t.y, t.z)
+        .setRotation(from.rotation(quat));
+      return registerBody(world.createRigidBody(desc), isFixed);
     },
 
     removeBody(id) {
-      const body = id >= 0 && id < bodies.length ? bodies[id] : null;
-      if (body == null) return false;
-      bodyOfCollider.delete(colliders[id]!.handle);
-      // 连同它的碰撞体一起移除
+      const body = bodyAt(id);
+      if (shapeCounts[id] !== 0) throw new Error(`physics: 刚体 ${id} 上还有形状，不能移除`);
       world.removeRigidBody(body);
       bodies[id] = null;
-      colliders[id] = null;
       liveDirty = true;
-      return true;
+    },
+
+    addShape(body, shape, geometry, position, rotation) {
+      if (shapes[shape] !== undefined) throw new Error(`physics: 形状 ${shape} 已经存在`);
+      shapes[shape] = attach(body, { geometry, position, rotation });
+    },
+
+    removeShape(shape) {
+      detach(shapeAt(shape));
+      shapes[shape] = undefined;
+    },
+
+    moveShape(shape, toBody) {
+      const record = shapeAt(shape);
+      detach(record);
+      shapes[shape] = attach(toBody, record);
+    },
+
+    readMotion(id, out) {
+      const body = bodyAt(id);
+      const c = body.worldCom(vecA);
+      out[0] = c.x;
+      out[1] = c.y;
+      out[2] = c.z;
+      const v = body.linvel(vecA);
+      out[3] = v.x;
+      out[4] = v.y;
+      out[5] = v.z;
+      const w = body.angvel(vecA);
+      out[6] = w.x;
+      out[7] = w.y;
+      out[8] = w.z;
+    },
+
+    inheritMotion(id, motion) {
+      const body = bodyAt(id);
+      if (fixed[id]) return;
+      body.recomputeMassPropertiesFromColliders();
+      const c = body.worldCom(vecA);
+      // 重心挪了多少
+      const dx = c.x - motion[0]!;
+      const dy = c.y - motion[1]!;
+      const dz = c.z - motion[2]!;
+      const wx = motion[6]!;
+      const wy = motion[7]!;
+      const wz = motion[8]!;
+      // v = v0 + ω × d。只有加减乘，逐位确定。
+      vecA.x = motion[3]! + (wy * dz - wz * dy);
+      vecA.y = motion[4]! + (wz * dx - wx * dz);
+      vecA.z = motion[5]! + (wx * dy - wy * dx);
+      body.setLinvel(vecA, true);
+      vecB.x = wx;
+      vecB.y = wy;
+      vecB.z = wz;
+      body.setAngvel(vecB, true);
     },
 
     step() {

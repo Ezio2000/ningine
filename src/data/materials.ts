@@ -29,6 +29,7 @@ export interface MaterialDef {
 export const MaterialId = {
   wood: 0,
   iron: 1,
+  stone: 2,
 } as const;
 
 export const MATERIALS: readonly MaterialDef[] = [
@@ -41,5 +42,11 @@ export const MATERIALS: readonly MaterialDef[] = [
     name: 'iron',
     debugColor: [0.55, 0.6, 0.68],
     props: { flammability: 0, thermalConductivity: 1, electricConductivity: 1, absorbency: 0 },
+  },
+  {
+    // 地面、墙、桥墩用。不可燃、不导电，免得以后有了电的规律时整块地面导电。
+    name: 'stone',
+    debugColor: [0.34, 0.38, 0.35],
+    props: { flammability: 0, thermalConductivity: 0.3, electricConductivity: 0, absorbency: 0.1 },
   },
 ];
