@@ -28,10 +28,11 @@ export interface Platform {
   onResize(callback: (width: number, height: number, pixelRatio: number) => void): void;
 
   /**
-   * 在屏幕角落显示几行调试文字（多行用 \n 分隔），再次调用会替换之前的内容。
+   * 可选。在屏幕角落显示几行调试文字（多行用 \n 分隔），再次调用会替换之前的内容。
    * 用来显示确定性校验的哈希，方便在真机上核对。
+   * 平台没实现它时，不显示调试文字，也不会跑确定性校验。
    */
-  showDebugText(text: string): void;
+  showDebugText?(text: string): void;
 
   /**
    * 按下（鼠标或触摸）时调用 callback。

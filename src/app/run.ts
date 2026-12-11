@@ -64,8 +64,10 @@ export async function run(platform: Platform): Promise<App> {
     },
   });
 
-  platform.showDebugText('确定性校验：计算中…');
-  let framesUntilCheck = FRAMES_BEFORE_DETERMINISM_CHECK;
+  // showDebugText 是可选的：平台没实现它就没地方显示结果，校验也不用跑
+  const showDebugText = platform.showDebugText?.bind(platform);
+  showDebugText?.('确定性校验：计算中…');
+  let framesUntilCheck = showDebugText === undefined ? 0 : FRAMES_BEFORE_DETERMINISM_CHECK;
 
   let last = platform.now();
   let accumulator = 0;
@@ -73,7 +75,7 @@ export async function run(platform: Platform): Promise<App> {
   function frame(): void {
     if (framesUntilCheck > 0 && --framesUntilCheck === 0) {
       // 用独立的 sim 跑 600 步，和屏幕上这个场景互不影响
-      platform.showDebugText(formatDeterminism(runDeterminismNow()));
+      showDebugText?.(formatDeterminism(runDeterminismNow()));
     }
 
     const now = platform.now();

@@ -15,7 +15,8 @@ export interface Pick {
   direction: [number, number, number];
 }
 
-const MAX_DISTANCE = 200;
+// 比相机的远裁剪面（camera.ts 里的 FAR）更远即可
+const MAX_DISTANCE = 1000;
 const ray: Ray = { origin: [0, 0, 0], direction: [0, 0, 0] };
 const hit: RayHit = { body: -1, distance: 0 };
 

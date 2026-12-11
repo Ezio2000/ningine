@@ -28,6 +28,8 @@ rapier 0.21.0
 
 不一致时会显示 ✗、基准值，以及每 100 步的中间哈希（用来看是从哪一段开始出现差异的）。
 
+相机是固定的斜俯视角度。屏幕比较窄（比如手机竖屏）时相机会自动拉远，保证横屏和竖屏都能看全场地。
+
 **在手机上核对**：手机和电脑连同一个局域网，`npm run dev` 启动时会打印一行 `Network: http://<电脑的局域网地址>:8000/`，用手机浏览器打开这个地址，看左上角的哈希是不是和上面一样。
 
 只构建不启动服务器：
@@ -166,7 +168,7 @@ Rapier 包里的 `rapier_wasm3d.js` 直接 `import` 了 `.wasm` 文件，这只�
    - `instantiateWasm(file, imports)`：按平台自己的方式读到 wasm 文件并实例化，返回实例的 exports
    - `now()`、`requestFrame()`：真实时间和帧回调
    - `onResize()`、`onPointerDown()`：尺寸变化和按下事件
-   - `showDebugText(text)`：在屏幕角落显示几行调试文字（用来显示确定性校验的哈希，方便在这个平台的真机上核对）
+   - `showDebugText(text)`（可选）：在屏幕角落显示几行调试文字，用来显示确定性校验的哈希，方便在这个平台的真机上核对。不实现也能正常运行，只是不显示调试文字，启动时也不会跑确定性校验
 2. **新建入口。** `src/app/foo.ts`，内容就是 `run(createFooPlatform())`，参照 `src/app/browser.ts`。
 3. **加构建目标。** 在 `scripts/build.mjs` 里仿照 `webOptions` 加一组配置（入口是 `src/app/foo.ts`），并把 `rapier_wasm3d_bg.wasm` 和该平台需要的静态文件复制到产物目录。
 
