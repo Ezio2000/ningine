@@ -19,10 +19,10 @@ import type { Command, CommandLog, CommandQueue } from './commands';
 import { createCommandQueue } from './commands';
 import { PHYSICS_STEPS_PER_RULE_STEP, RULE_DT } from './constants';
 import type { EventList, SimEvent } from './events';
-import { clearEventList, createEventList, pushEvent } from './events';
+import { clearEventList, createEventList, OBJECT_REMOVED, pushEvent } from './events';
 import { HASH_SEED, hashFloat32, hashInts } from './hash';
 import type { Physics, RayHit } from './physics';
-import { createPhysics, TRANSFORM_STRIDE } from './physics';
+import { createPhysics, physicsVersion, TRANSFORM_STRIDE } from './physics';
 import type { PointStore } from './points';
 import { addPoint, createPointStore } from './points';
 import type { Rule, RuleContext } from './rules';
@@ -61,7 +61,7 @@ export interface Sim {
   rules: Rule[];
   /** 还没执行的输入命令 */
   commands: CommandQueue;
-  /** 执行过的输入命令，带步数 */
+  /** 执行过的输入命令（带步数），以及这局的场景名和 Rapier 版本 */
   commandLog: CommandLog;
   ruleContext: RuleContext;
 
@@ -91,7 +91,7 @@ export function createSim(options: SimOptions = {}): Sim {
     events: createEventList(),
     rules: [],
     commands: createCommandQueue(),
-    commandLog: [],
+    commandLog: { scene: '', rapier: physicsVersion(), commands: [] },
     ruleContext: undefined as unknown as RuleContext,
     spatial: createSpatialIndex(options.spatialCellSize ?? DEFAULT_SPATIAL_CELL_SIZE),
     spatialTick: -1,
@@ -141,12 +141,13 @@ function spawnObject(sim: Sim, desc: ObjectDesc): number {
   return id;
 }
 
-/** 移除一个物体和它的部位点。编号不存在或已移除时什么也不做。 */
+/** 移除一个物体和它的部位点，并发出 OBJECT_REMOVED 事件。编号不存在或已移除时什么也不做。 */
 function removeObject(sim: Sim, object: number): void {
   if (!(object >= 0 && object < sim.objectCount) || sim.objectAlive[object] !== 1) return;
   sim.physics.removeBody(object);
   sim.objectAlive[object] = 0;
   sim.liveObjectCount--;
+  pushEvent(sim.events, { tick: sim.tick, kind: OBJECT_REMOVED, object, point: -1, other: -1, value: 0 });
   sim.transforms.fill(0, object * TRANSFORM_STRIDE, (object + 1) * TRANSFORM_STRIDE);
 
   const first = sim.firstPoint[object]!;
@@ -163,9 +164,14 @@ function isMaterial(material: number): boolean {
   return Number.isInteger(material) && material >= 0 && material < MATERIALS.length;
 }
 
-/** 加载初始场景。只能在第 0 步之前调用；运行中生成物体要用 spawn 命令。 */
+/**
+ * 加载初始场景，每个 sim 只能加载一次，而且要在第 0 步之前；运行中生成物体要用 spawn 命令。
+ * 场景名会记进命令日志的头部。
+ */
 export function loadScene(sim: Sim, scene: SceneData): void {
   if (sim.tick !== 0) throw new Error('loadScene 只能在模拟开始之前调用；运行中请用 spawn 命令');
+  if (sim.objectCount !== 0) throw new Error('loadScene：这个 sim 已经加载过场景了');
+  sim.commandLog = { ...sim.commandLog, scene: scene.name };
   for (const object of scene.objects) spawnObject(sim, object);
 }
 
@@ -207,7 +213,7 @@ export function stepPhysics(sim: Sim): void {
   const commands = sim.commands;
   for (let i = 0; i < commands.length; i++) {
     const command = commands[i]!;
-    sim.commandLog.push({ tick: sim.tick, command });
+    sim.commandLog.commands.push({ tick: sim.tick, command });
     execute(sim, command);
   }
   commands.length = 0;
@@ -389,7 +395,7 @@ function createRuleContext(sim: Sim): RuleContext {
     },
 
     emit(kind, point, other, value) {
-      pushEvent(sim.events, { tick: sim.tick, kind, point, other, value });
+      pushEvent(sim.events, { tick: sim.tick, kind, object: -1, point, other, value });
     },
   };
 }

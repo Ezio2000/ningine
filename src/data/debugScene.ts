@@ -33,6 +33,7 @@ function ball(x: number, y: number, z: number, material: number): ObjectDesc {
 }
 
 export const debugScene: SceneData = {
+  name: 'debug',
   // 地面加四面矮墙
   bounds: { min: [-8.5, 0, -8.5], max: [8.5, 1, 8.5] },
   objects: [

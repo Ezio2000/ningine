@@ -8,7 +8,7 @@ import { debugScene } from '../data/debugScene';
 import { MATERIALS, MaterialId } from '../data/materials';
 import { SCENES } from '../data/scenes';
 import type { ObjectDesc } from '../data/sceneTypes';
-import type { RuleContext, Sim, WasmInstantiate } from '../sim';
+import type { CommandLog, RuleContext, Sim, WasmInstantiate } from '../sim';
 import {
   clearEvents,
   createSim,
@@ -17,8 +17,11 @@ import {
   hashState,
   initPhysics,
   loadScene,
+  OBJECT_REMOVED,
   PHYSICS_STEPS_PER_RULE_STEP,
+  physicsVersion,
   registerRule,
+  replay,
   RULE_DT,
   stepSim,
   TRANSFORM_STRIDE,
@@ -362,15 +365,49 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     stepN(sim, 12);
     const view = viewOf(sim);
     equal(view.events, [
-      { tick: 6, kind: 'ignite', point: 3, other: -1, value: 1.5 },
-      { tick: 6, kind: 'spread', point: 3, other: 4, value: 6 },
-      { tick: 12, kind: 'ignite', point: 3, other: -1, value: 1.5 },
-      { tick: 12, kind: 'spread', point: 3, other: 4, value: 12 },
+      { tick: 6, kind: 'ignite', object: -1, point: 3, other: -1, value: 1.5 },
+      { tick: 6, kind: 'spread', object: -1, point: 3, other: 4, value: 6 },
+      { tick: 12, kind: 'ignite', object: -1, point: 3, other: -1, value: 1.5 },
+      { tick: 12, kind: 'spread', object: -1, point: 3, other: 4, value: 12 },
     ], '事件列表');
     clearEvents(sim);
     equal(view.events.length, 0, '清空后的事件数');
     stepN(sim, 5);
     equal(view.events.length, 0, '没到规律步时不会有新事件');
+    destroySim(sim);
+  });
+
+  test('事件：物体被移除时发出带物体编号的事件，命令移除和规律申请的移除都发', () => {
+    const sim = newScene();
+    const view = viewOf(sim);
+    let ruleStep = 0;
+    registerRule(sim, {
+      name: 'request',
+      step(ctx) {
+        ruleStep++;
+        // 点 7、0、3 分别属于物体 12、5、8；乱序申请，点 0 申请两次
+        if (ruleStep === 2) for (const point of [7, 0, 3, 0]) ctx.requestRemoval(point);
+      },
+    });
+    const removed = (): unknown[] => view.events.filter((event) => event.kind === OBJECT_REMOVED);
+
+    stepN(sim, 3);
+    enqueueCommand(sim, { type: 'remove', object: TORCH });
+    enqueueCommand(sim, { type: 'remove', object: TORCH }); // 重复移除
+    enqueueCommand(sim, { type: 'remove', object: 9999 }); // 不存在
+    equal(removed(), [], '命令入队后、执行前没有事件');
+    stepSim(sim);
+    equal(removed(), [
+      { tick: 3, kind: OBJECT_REMOVED, object: TORCH, point: -1, other: -1, value: 0 },
+    ], '命令移除：只发一个事件，重复的和不存在的不发');
+
+    clearEvents(sim);
+    stepN(sim, 8);
+    equal(removed(), [
+      { tick: 12, kind: OBJECT_REMOVED, object: 5, point: -1, other: -1, value: 0 },
+      { tick: 12, kind: OBJECT_REMOVED, object: 8, point: -1, other: -1, value: 0 },
+      { tick: 12, kind: OBJECT_REMOVED, object: 12, point: -1, other: -1, value: 0 },
+    ], '规律申请的移除：每个物体一个事件，按物体编号升序');
     destroySim(sim);
   });
 
@@ -461,20 +498,64 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
 
   test('回放：按命令日志重跑，每 100 步的哈希都和原始运行相同', () => {
     const original = runScenario();
-    equal(original.log.map((entry) => `${entry.tick}:${entry.command.type}`), [
+    equal([original.log.scene, original.log.rapier], [debugScene.name, physicsVersion()], '日志头部：场景名和 Rapier 版本');
+    equal(original.log.commands.map((entry) => `${entry.tick}:${entry.command.type}`), [
       '120:impulse', '180:spawn', '200:spawn', '300:impulse', '420:remove', '450:impulse',
     ], '日志里记下的命令');
     equal(original.checkpoints.length, 6, '检查点个数');
 
     equal(replayScenario(original.log), original.checkpoints, '回放的哈希');
     // 日志是普通数据：转成 JSON 文本再读回来，回放结果不变
-    const restored = JSON.parse(JSON.stringify(original.log)) as typeof original.log;
+    const restored = JSON.parse(JSON.stringify(original.log)) as CommandLog;
     equal(replayScenario(restored), original.checkpoints, '日志经 JSON 往返后回放的哈希');
     // 反过来验证这个比较是有效的：少一条命令，后面的哈希就应该不同
-    const shortened = original.log.filter((entry) => entry.tick !== 300);
+    const shortened = { ...original.log, commands: original.log.commands.filter((entry) => entry.tick !== 300) };
     const diverged = replayScenario(shortened);
     equal(diverged.slice(0, 3), original.checkpoints.slice(0, 3), '少了第 300 步的命令：前 300 步仍然相同');
     equal(diverged[3] !== original.checkpoints[3], true, '少了第 300 步的命令：第 400 步应该不同');
+  });
+
+  test('回放：日志头部的场景名或 Rapier 版本对不上时直接报错，一步都不走', () => {
+    const log: CommandLog = {
+      scene: debugScene.name,
+      rapier: physicsVersion(),
+      commands: [{ tick: 0, command: { type: 'remove', object: TORCH } }],
+    };
+    /** 在调试场景上回放 10 步，返回报错信息（没报错则为空）和回放后的状态 */
+    function attempt(candidate: CommandLog): { error: string; tick: number; steps: number; torch: boolean } {
+      const sim = newScene();
+      let steps = 0;
+      let error = '';
+      try {
+        replay(sim, candidate, 10, () => steps++);
+      } catch (thrown) {
+        error = thrown instanceof Error ? thrown.message : String(thrown);
+      }
+      const result = { error, tick: sim.tick, steps, torch: viewOf(sim).objectAlive(TORCH) };
+      destroySim(sim);
+      return result;
+    }
+
+    equal(attempt(log), { error: '', tick: 10, steps: 10, torch: false }, '头部一致时正常回放');
+
+    const wrongScene = attempt({ ...log, scene: 'stress' });
+    equal(wrongScene.error.includes('场景不一致'), true, `场景名不同时的报错（实际：${wrongScene.error || '没有报错'}）`);
+    equal([wrongScene.tick, wrongScene.steps, wrongScene.torch], [0, 0, true], '场景名不同：没有走任何一步，也没有执行任何命令');
+
+    const wrongRapier = attempt({ ...log, rapier: '0.0.0' });
+    equal(wrongRapier.error.includes('Rapier 版本不一致'), true, `Rapier 版本不同时的报错（实际：${wrongRapier.error || '没有报错'}）`);
+    equal([wrongRapier.tick, wrongRapier.steps, wrongRapier.torch], [0, 0, true], 'Rapier 版本不同：没有走任何一步，也没有执行任何命令');
+
+    // 没加载过场景的 sim，场景名是空的，同样对不上
+    const empty = createSim();
+    let emptyError = '';
+    try {
+      replay(empty, log, 10);
+    } catch (thrown) {
+      emptyError = thrown instanceof Error ? thrown.message : String(thrown);
+    }
+    equal([emptyError.includes('场景不一致'), empty.tick], [true, 0], '没加载场景的 sim 不能回放');
+    destroySim(empty);
   });
 
   // ------------------------------------------------------------ 生成和移除
@@ -764,6 +845,8 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
 
   test('场景：每个场景的数据格式都正确', () => {
     for (const [name, scene] of Object.entries(SCENES)) {
+      equal(scene.name, name, `场景 ${name} 的名字和对照表里的键一致`);
+      equal(scene.name.length > 0, true, '场景名不是空的');
       const { min, max } = scene.bounds;
       equal(min[0] < max[0] && min[1] < max[1] && min[2] < max[2], true, `场景 ${name} 的场地范围 min < max`);
       equal(scene.objects.length > 0, true, `场景 ${name} 有物体`);

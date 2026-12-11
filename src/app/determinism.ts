@@ -100,7 +100,7 @@ export interface ScenarioRun {
   /** 每 100 步的哈希（8 位十六进制），最后一个就是最终哈希 */
   checkpoints: string[];
   hash: string;
-  /** 这次运行执行过的全部输入命令 */
+  /** 这次运行的命令日志：头部（场景名、Rapier 版本）和执行过的全部输入命令 */
   log: CommandLog;
   /** 结束时的概况，一行文字 */
   summary: string;
@@ -130,10 +130,13 @@ export function runScenario(options?: SimOptions): ScenarioRun {
 export function replayScenario(log: CommandLog, options?: SimOptions): string[] {
   const sim = createScenarioSim(options);
   const checkpoints: string[] = [];
-  replay(sim, log, SCENARIO_STEPS, (current) => {
-    if (current.tick % REPORT_EVERY === 0) checkpoints.push(hashToHex(hashState(current)));
-  });
-  destroySim(sim);
+  try {
+    replay(sim, log, SCENARIO_STEPS, (current) => {
+      if (current.tick % REPORT_EVERY === 0) checkpoints.push(hashToHex(hashState(current)));
+    });
+  } finally {
+    destroySim(sim); // 日志头部对不上时 replay 会报错，也要把 sim 释放掉
+  }
   return checkpoints;
 }
 

@@ -74,6 +74,7 @@ for (let index = 0; index < COLUMNS * COLUMNS * LAYERS; index++) {
 }
 
 export const stressScene: SceneData = {
+  name: 'stress',
   bounds: { min: [-HALF - 2 * WALL, 0, -HALF - 2 * WALL], max: [HALF + 2 * WALL, 1.5, HALF + 2 * WALL] },
   objects,
 };

@@ -1,7 +1,7 @@
 // 输入命令：外部（玩家、game 层）影响 sim 的唯一入口。
 // 命令先进队列，在下一个物理步开头按入队顺序执行。
 //
-// 每条执行过的命令都会连同步数记进命令日志。日志加上初始场景，
+// 每条执行过的命令都会连同步数记进命令日志。日志加上初始场景和同样的规律，
 // 就足以把整局模拟原样重放出来（见 replay.ts）。
 
 import type { ObjectDesc } from '../data/sceneTypes';
@@ -47,5 +47,15 @@ export interface LoggedCommand {
   readonly command: Command;
 }
 
-/** 命令日志，按执行顺序排列。全是普通数据，可以直接 JSON 序列化。 */
-export type CommandLog = LoggedCommand[];
+/**
+ * 命令日志。全是普通数据，可以直接 JSON 序列化。
+ * 头部记下这局是在什么条件下跑的；回放时条件不一致就不能回放（见 replay.ts）。
+ */
+export interface CommandLog {
+  /** 初始场景的名字 */
+  readonly scene: string;
+  /** Rapier 的版本号。版本不同，物理结果就可能不同。 */
+  readonly rapier: string;
+  /** 执行过的命令，按执行顺序排列 */
+  readonly commands: LoggedCommand[];
+}

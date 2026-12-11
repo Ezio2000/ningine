@@ -4,9 +4,10 @@ import { debugScene } from './debugScene';
 import type { SceneData } from './sceneTypes';
 import { stressScene } from './stressScene';
 
-export const SCENES: Readonly<Record<string, SceneData>> = {
-  debug: debugScene,
-  stress: stressScene,
-};
+const ALL: readonly SceneData[] = [debugScene, stressScene];
 
-export const DEFAULT_SCENE = 'debug';
+export const SCENES: Readonly<Record<string, SceneData>> = Object.fromEntries(
+  ALL.map((scene) => [scene.name, scene]),
+);
+
+export const DEFAULT_SCENE = debugScene.name;

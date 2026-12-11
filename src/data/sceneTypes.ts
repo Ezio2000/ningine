@@ -32,6 +32,8 @@ export interface SceneBounds {
 }
 
 export interface SceneData {
+  /** 场景名。用来在调试页面切换场景，也记在命令日志的头部。 */
+  readonly name: string;
   readonly bounds: SceneBounds;
   readonly objects: readonly ObjectDesc[];
 }
