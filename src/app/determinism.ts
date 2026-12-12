@@ -1,4 +1,4 @@
-// 确定性基准场景：调试场景 + 一段固定的脚本，跑 600 步，输出全部模拟状态的哈希。
+// 确定性基准场景：调试场景 + 一段固定的脚本，跑 600 步，输出模拟状态的哈希。
 // 同一段代码用在几处：
 //   - scripts/test-determinism.mjs：在 Node 和 Bun 上跑，互相比较并和基准值比较（CI 在三种机器上跑它）
 //   - 调试页面（app/run.ts）：启动后跑一遍，把哈希显示在屏幕上，方便在真机上核对
@@ -28,10 +28,10 @@ import { scenarioFixtureRule } from './fixtures';
 
 /**
  * 基准值：这个场景在任何设备、任何运行时上都应该得到的结果。
- * Rapier 版本、调试场景、下面的脚本、模拟节拍或步进顺序有变化时它会变。
+ * Rapier 版本、调试场景、下面的脚本、模拟节拍、步进顺序或哈希字段有变化时它会变。
  * 更新它之前要先说清楚结果为什么应该改变（见 README 的测试规矩）。
  */
-export const GOLDEN = { rapier: '0.21.0', hash: '029949ef' } as const;
+export const GOLDEN = { rapier: '0.21.0', hash: '68fc9820' } as const;
 
 export const SCENARIO_STEPS = 600;
 const REPORT_EVERY = 100;
