@@ -2,7 +2,7 @@
 // 不依赖任何平台——wasm 的实例化函数由调用方传入。
 //
 // 测试规模的规矩见 README：每项功能固定几条，不写功能之间的两两组合。
-// 这里为了直接测活跃列表和空间索引，import 了 sim 的内部文件；正常的上层代码只从 '../sim' import。
+// 这里直接测活跃列表、点的哈希和空间索引，import 了 sim 的内部文件；正常的上层代码只从 '../sim' import。
 
 import { debugScene } from '../data/debugScene';
 import { MATERIALS, MaterialId } from '../data/materials';
@@ -32,6 +32,7 @@ import {
 import type { ActiveList } from '../sim/active';
 import { activate, createActiveList, deactivate, isActive, normalize } from '../sim/active';
 import { HASH_SEED } from '../sim/hash';
+import { hashPoints } from '../sim/points';
 import { createSpatialIndex, queryRadius, rebuild, reserve } from '../sim/spatial';
 import { createScenarioSim, replayScenario, runScenario } from './determinism';
 
@@ -887,11 +888,14 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     destroySim(sim);
   });
 
-  test('哈希：连接、点的归属和活跃标记分别影响状态哈希', () => {
+  test('哈希：连接和点的各项状态都能单独影响结果', () => {
     const sim = newScene();
+    // 整数部分相同的小数也要能区分。直接改字段，避免同时改变活跃标记。
+    const floats = ['heat', 'wetness', 'charge'] as const;
+    for (const key of floats) sim.points[key][TORCH_HEAD] = 0.25;
     const original = hashState(sim);
     const edge = sim.connections.count - 2; // 桥上的 23–24
-    function check(field: Int32Array | Uint8Array, index: number, value: number, name: string) {
+    function check(field: { [index: number]: number }, index: number, value: number, name: string) {
       const previous = field[index]!;
       field[index] = value;
       equal(hashState(sim) !== original, true, name);
@@ -901,6 +905,10 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     check(sim.connections.a, edge, 21, '连接起点');
     check(sim.connections.b, edge, 25, '连接终点');
     check(sim.points.object, TORCH_HEAD, BRIDGE, '点的归属');
+    check(sim.points.alive, TORCH_HEAD, 0, '点的存活');
+    check(sim.points.material, TORCH_HEAD, MaterialId.iron, '材料');
+    check(sim.points.burning, TORCH_HEAD, 1, '燃烧');
+    for (const key of floats) check(sim.points[key], TORCH_HEAD, 0.75, key + ' 的小数部分');
     activate(sim.active, TORCH_HEAD);
     equal(hashState(sim) !== original, true, '点的活跃标记');
     deactivate(sim.active, TORCH_HEAD);
@@ -962,19 +970,42 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   });
 
   test('哈希：运行中生成的点按形状、尺寸和局部变换区分', () => {
-    function afterSpawn(point: PointDesc): number {
+    function afterSpawn(point: PointDesc) {
       const sim = sceneWith([]);
       enqueueCommand(sim, { type: 'spawn', desc: { ...UNIT_BODY, fixed: true, points: [point] } });
       stepSim(sim);
-      const hash = hashState(sim);
+      // 偏移也会改变重心，单看整个世界的哈希会掩盖点的几何遗漏。
+      const hashes = { points: hashPoints(HASH_SEED, sim.points), world: hashState(sim) };
       destroySim(sim);
-      return hash;
+      return hashes;
     }
-    const original = afterSpawn(UNIT_POINT);
-    equal(afterSpawn({ ...UNIT_POINT, shape: { kind: 'sphere', radius: 0.5 } }) !== original, true, '形状');
-    equal(afterSpawn({ ...UNIT_POINT, shape: { ...UNIT_BOX, hx: 1 } }) !== original, true, '尺寸');
-    equal(afterSpawn({ ...UNIT_POINT, position: [1, 0, 0] }) !== original, true, '局部位置');
-    equal(afterSpawn({ ...UNIT_POINT, rotation: [0, 0, 0.6, 0.8] }) !== original, true, '局部朝向');
+    const sphere = { kind: 'sphere', radius: 0.5 } as const;
+    for (const shape of [UNIT_BOX, sphere]) {
+      const point = { ...UNIT_POINT, shape, rotation: [0.5, 0.5, 0.5, 0.5] } as const;
+      const original = afterSpawn(point);
+      function check(change: Partial<PointDesc>, name: string) {
+        const next = afterSpawn({ ...point, ...change });
+        equal(next.points !== original.points, true, shape.kind + ' 点哈希：' + name);
+        equal(next.world !== original.world, true, shape.kind + ' 世界哈希：' + name);
+      }
+      if (shape.kind === 'box') {
+        check({ shape: sphere }, '形状');
+        for (const key of ['hx', 'hy', 'hz'] as const) check({ shape: { ...shape, [key]: 1 } }, key);
+      } else {
+        check({ shape: { ...shape, radius: 1 } }, '半径');
+      }
+      for (let axis = 0; axis < 3; axis++) {
+        const position: [number, number, number] = [0, 0, 0];
+        position[axis] = 1;
+        check({ position }, '局部位置 ' + 'xyz'[axis]);
+      }
+      // 仅翻转一个分量的符号，四元数仍为单位长度。
+      for (let axis = 0; axis < 4; axis++) {
+        const rotation: [number, number, number, number] = [...point.rotation];
+        rotation[axis] = -0.5;
+        check({ rotation }, '局部朝向 ' + 'xyzw'[axis]);
+      }
+    }
   });
 
   test('点的朝向：碰撞形状按点自己的朝向摆放', () => {
