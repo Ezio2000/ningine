@@ -25,9 +25,13 @@ npm run dev -- --project demos/elements
 npm run validate -- --project demos/elements
 npm run build -- --project demos/elements
 npm run build:core
+npm run build:player
+npm run build:renderer-webgl
 ```
 
-前三个项目命令（dev、validate、build）省略项目参数时默认加载 demos/elements。网页输出到 dist/web/，可部署到静态 HTTP 服务器。独立核心输出到 dist/core/，包含 ESM 和对应的 Rapier WASM。
+前三个项目命令（dev、validate、build）省略项目参数时默认加载 demos/elements。网页输出到 dist/web/，可部署到静态 HTTP 服务器。独立核心和播放器分别输出到 `dist/core/`、`dist/player/`，各自包含 ESM 和 Rapier WASM。可用 `build:renderer-webgl` 单独生成 `dist/web/renderer-webgl.js`。网页通过 import map 加载这个模块，部署时请一并更新 HTML 和脚本。
+
+打开 [无渲染模式](http://localhost:8000/?renderer=none) 可跳过下载 WebGL 模块。页面仍能暂停、切换场景和查看「模拟信息」。
 
 ## 编写数据项目
 
@@ -134,7 +138,9 @@ npm run build:core
 | --- | --- |
 | @ningine/core | 无 DOM 的模拟内核、属性列、标签位集、命令、事件和回放。只有 physics.ts 接触 Rapier。 |
 | @ningine/compiler | Node 端通过 jsonc-parser 和 Ajv 校验并解析引用，生成可序列化的 CompiledProject。 |
-| @ningine/player | 平台适配、固定步长驱动、只读视图、OGL 实例化渲染和点选。运行时只加载编译产物。 |
+| @ningine/player | 固定步长驱动、性能统计、呈现条件和点选响应。仅依赖 core，无 DOM 或图形依赖。 |
+| @ningine/renderer-webgl | 拥有画布、OGL 资源、相机、尺寸适配和点选。仅从 player 和 core 导入类型。 |
+| @ningine/browser | 浏览器入口、WASM 加载、帧调度、错误展示及渲染器装配。 |
 | @ningine/elements | 独立演示项目，只有包元数据与 JSONC。 |
 
 `compileProject(readProject(directory))` 返回版本、模拟定义、预制体、场景和表现数据。宿主先用 `initPhysics(instantiate)` 注入 WASM 加载器，随后调用 `createSim(project.definitions)` 和 `loadScene(sim, project.scenes[0])`。使用 `stepSim(sim)` 推进一步，通过 `viewOf(sim)` 只读查询。读取事件后调用 `clearEvents(sim)`，结束时用 `destroySim(sim)` 释放 WASM 内存。编译产物在模拟期间按只读数据使用。
@@ -146,6 +152,25 @@ npm run build:core
 - 同批点按编号排序去重移除，再按物体编号处理消失与拆分。保留最小点编号的一块沿用原物体，其余按最小点编号分配新物体，角速度不变，线速度按新重心换算。点和物体编号不回收。事件顺序为 POINT_REMOVED、OBJECT_REMOVED、OBJECT_SPLIT。
 - 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。执行指纹包含 StrictMath 版本，0.1 日志不能直接回放。
 - 构建时 esbuild 用转发模块替换 Rapier 的 WASM 导入，运行平台提供 performance.now 和 WebAssembly。升级 Rapier 时要复核胶水模块与确定性结果。
+
+### 播放器与可拆卸渲染器
+
+`run(platform, project, options)` 的第三个参数现为选项对象。场景名移至 `options.scene`，省略 `options.renderer` 即可无图形运行。宿主提供 [Platform](packages/player/types.ts) 中的 WASM 加载、单调时钟和异步帧调度服务。`requestFrame` 返回取消函数。调试文字输出可选，宿主无需提供画布、窗口或指针事件。
+
+```ts
+import { run } from '@ningine/player';
+
+const app = await run(platform, project, { scene: 'Bridge' });
+// 宿主在需要画面时再加载具体实现。host 是有明确宽高的容器。
+const { webGLRenderer } = await import('@ningine/renderer-webgl');
+app.setRenderer(webGLRenderer(host));
+app.setRenderer(null); // 卸载后模拟仍在推进
+app.destroy();         // 停止调度并释放当前渲染器和模拟
+```
+
+自定义渲染器实现 `RendererFactory`。工厂接收只读模拟视图 `sim`、场景范围 `bounds`、颜色查询 `colorOf` 和命中回调 `onPick`，同步返回包含 `render()`、`dispose()` 的实例。每帧推进完成后绘制，暂停时仍可绘制。播放器负责将点选转换为命令，卸载后忽略旧实例发来的点选。
+
+切换时先销毁旧实例，再创建新实例，保留场景、步数和暂停状态。运行中切换失败时异常交给调用者，播放器继续无图形运行。工厂负责清理创建失败前已分配的资源。启动或帧执行失败时播放器自动释放已接管的资源。`destroy()` 可重复调用，销毁后不要继续使用模拟视图。
 
 ### 出错处理
 
@@ -159,6 +184,7 @@ npm run build:core
 | --- | --- |
 | npm test | 类型、包边界、模拟行为、回放、数据编译、演示与网页构建 |
 | npm run test:core | 独立构建核心，运行 41 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
+| npm run test:player | Node 和 Bun 上独立验证无图形运行、帧调度、渲染器替换、点选及资源释放 |
 | npm run test:content | 数据错误、纯数据信号传播、冲突、动态生成、3 个演示的状态和事件 |
 | npm run test:content:determinism | Node 和 Bun 上的演示基准 |
 

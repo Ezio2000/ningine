@@ -1,19 +1,11 @@
 // 点选：画布上的一点 → 射线 → sim 的只读射线查询 → 点中了哪个物体。
 // 这里只负责“找到”，点中之后做什么由上层决定（通过回调交出去）。
 
+import type { Pick } from '@ningine/player';
 import type { Camera } from 'ogl';
 import type { RayHit, SimView } from '@ningine/core';
 import type { Ray } from './camera';
 import { screenToRay } from './camera';
-
-export interface Pick {
-  /** 点中的物体编号 */
-  object: number;
-  /** 命中点（世界坐标） */
-  point: [number, number, number];
-  /** 射线方向（单位长度，从相机指向场景） */
-  direction: [number, number, number];
-}
 
 // 射线的最大长度。相机再远也到不了这个距离。
 const MAX_DISTANCE = 10000;
