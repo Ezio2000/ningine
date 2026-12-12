@@ -6,7 +6,8 @@
 //   dist/web/   浏览器版：index.html + main.js + rapier_wasm3d_bg.wasm
 //   dist/test/  测试包：determinism.mjs + simTest.mjs + rapier_wasm3d_bg.wasm
 
-import { copyFile, mkdir } from 'node:fs/promises';
+import { watch } from 'node:fs';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
@@ -18,7 +19,7 @@ const SERVE_PORT = 8000;
 
 // Rapier 包里的 rapier_wasm3d.js 会直接 `import ... from "./rapier_wasm3d_bg.wasm"`，
 // 这只有部分打包器支持。这里把它替换成只转发胶水模块的导出，
-// wasm 改由平台层实例化后交给 __wbg_set_wasm（见 src/sim/physics.ts）。
+// wasm 改由平台层实例化后交给 __wbg_set_wasm（见 packages/core/physics.ts）。
 function rapierWasmPlugin() {
   return {
     name: 'rapier-wasm',
@@ -56,7 +57,7 @@ const common = {
 
 const webOptions = {
   ...common,
-  entryPoints: [join(root, 'src/app/browser.ts')],
+  entryPoints: [join(root, 'packages/player/browser.ts')],
   outfile: join(root, 'dist/web/main.js'),
   platform: 'browser',
 };
@@ -64,8 +65,9 @@ const webOptions = {
 const testOptions = {
   ...common,
   entryPoints: {
-    determinism: join(root, 'src/app/determinismTest.ts'),
-    simTest: join(root, 'src/app/simTest.ts'),
+    core: join(root, 'packages/core/index.ts'),
+    determinism: join(root, 'tests/determinismTest.ts'),
+    simTest: join(root, 'tests/simTest.ts'),
   },
   outdir: join(root, 'dist/test'),
   outExtension: { '.js': '.mjs' },
@@ -75,22 +77,49 @@ const testOptions = {
   mainFields: ['module', 'main'],
 };
 
-async function copyStatic() {
-  await mkdir(join(root, 'dist/web'), { recursive: true });
-  await mkdir(join(root, 'dist/test'), { recursive: true });
-  await copyFile(join(root, 'src/platform/browser/index.html'), join(root, 'dist/web/index.html'));
-  await copyFile(join(rapierDir, WASM_FILE), join(root, 'dist/web', WASM_FILE));
-  await copyFile(join(rapierDir, WASM_FILE), join(root, 'dist/test', WASM_FILE));
+async function bundle(dir, options) {
+  await mkdir(join(root, dir), { recursive: true });
+  await copyFile(join(rapierDir, WASM_FILE), join(root, dir, WASM_FILE));
+  await esbuild.build(options);
 }
 
-await copyStatic();
-
-if (process.argv.includes('--serve')) {
+async function web() {
+  const { compileProject, readProject } = await import('@ningine/compiler');
+  const index = process.argv.indexOf('--project');
+  const directory = index === -1 ? 'demos/elements' : process.argv[index + 1];
+  if (!directory) throw new Error('--project 需要目录');
+  const out = join(root, 'dist/web');
+  async function compile() {
+    const data = compileProject(readProject(directory));
+    console.log(directory, '✓', data.scenes.map(s => s.name).join(', '));
+    if (process.argv.includes('--validate')) return;
+    await mkdir(out, { recursive: true });
+    await writeFile(join(out, 'project.json'), JSON.stringify(data));
+  }
+  await compile();
+  if (process.argv.includes('--validate')) return;
+  await copyFile(join(root, 'packages/player/platform/browser/index.html'), join(out, 'index.html'));
+  await copyFile(join(rapierDir, WASM_FILE), join(out, WASM_FILE));
+  if (!process.argv.includes('--serve')) return esbuild.build(webOptions);
   const context = await esbuild.context(webOptions);
   await context.watch();
-  const { port } = await context.serve({ servedir: join(root, 'dist/web'), port: SERVE_PORT });
-  console.log(`\n调试场景： http://localhost:${port}/\n`);
+  let timer;
+  watch(directory, { recursive: true }, (_, path) => {
+    if (path && !path.endsWith('.jsonc')) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => compile().catch(error => console.error(error.message)), 100);
+  });
+  const { port } = await context.serve({ servedir: out, port: SERVE_PORT });
+  console.log(`http://localhost:${port}/`);
+}
+
+if (process.argv.includes('--test')) {
+  await bundle('dist/test', testOptions);
+} else if (process.argv.includes('--core')) {
+  await bundle('dist/core', {
+    ...common, entryPoints: [join(root, 'packages/core/index.ts')],
+    outfile: join(root, 'dist/core/index.mjs'), platform: 'neutral', mainFields: ['module', 'main'],
+  });
 } else {
-  await esbuild.build(webOptions);
-  await esbuild.build(testOptions);
+  await web();
 }

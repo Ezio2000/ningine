@@ -54,3 +54,4 @@ jobs:
         run: uname -sm && test "$(uname -m)" = "${{ matrix.arch }}"
       - run: npm ci
       - run: npm run test:determinism
+      - run: npm run test:content:determinism

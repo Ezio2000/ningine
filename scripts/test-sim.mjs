@@ -1,7 +1,7 @@
 // sim 的行为测试：活跃列表、规律、事件、输入命令、只读查询。
-// 测试内容在 src/app/simTest.ts，这里只负责加载 wasm、运行、打印结果。
+// 测试内容在 tests/simTest.ts，这里只负责加载 wasm、运行、打印结果。
 //
-//   node scripts/build.mjs && node scripts/test-sim.mjs
+//   node scripts/build.mjs --test && node scripts/test-sim.mjs
 
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

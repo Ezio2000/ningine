@@ -1,0 +1,12 @@
+{
+  "name": "@ningine/compiler",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.mjs",
+  "dependencies": {
+    "@ningine/core": "0.2.0",
+    "ajv": "8.20.0",
+    "jsonc-parser": "3.3.1"
+  }
+}

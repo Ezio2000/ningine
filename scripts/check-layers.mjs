@@ -1,46 +1,14 @@
-// 分层检查 + sim 确定性检查。
-//   node scripts/check-layers.mjs [src 目录，默认 ./src]
-//
-// 分层（下层不 import 上层）：
-//   platform → data → sim → game → view → app（装配）
-// 在这个通用规则之上，还有更严的几条：
-//   - platform 只能 import platform
-//   - data 只能 import data
-//   - sim 只能 import sim 和 data；Rapier 只允许出现在 sim/physics.ts
-//   - view 对 sim 只能 `import type`（view 只读 sim，拿不到任何能修改它的函数）
-//   - 第三方包：只有 sim/physics.ts 可以用 Rapier，只有 view 可以用 ogl
-//
-// 确定性（只查 data 和 sim）：
-//   - Math 只允许 sqrt / abs / min / max / floor / fround / imul（规范保证结果精确）
-//   - 不允许 ** 运算符（等价于 Math.pow，各引擎结果可能差最后一位）
-//   - 不允许 Date、performance、定时器等真实时间来源
-//
-// 实现是基于文本的（先去掉注释和字符串内容再匹配），不是完整的语法分析。
-// 已知局限：正则字面量里如果含有引号或 //，可能干扰判断。
-
+// 包只能通过公开入口互相引用。模拟的确定性检查仍覆盖全部核心源码。
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const srcRoot = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '../src'));
-
-const LAYERS = ['platform', 'data', 'sim', 'game', 'view', 'app'];
-
-// 每层允许 import 的层。没有列在这里的层按“不能 import 比自己高的层”处理。
-const ALLOWED_LAYERS = {
-  platform: ['platform'],
-  data: ['data'],
-  sim: ['sim', 'data'],
+const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../packages');
+const allowed = {
+  core: ['@dimforge/rapier3d-deterministic'],
+  compiler: ['node:fs', 'node:path', 'node:url', 'ajv', 'jsonc-parser', '@ningine/core'],
+  player: ['@ningine/core', 'ogl'],
 };
-
-const RAPIER = '@dimforge/rapier3d-deterministic';
-const RAPIER_ONLY_FILE = 'sim/physics.ts';
-const ALLOWED_PACKAGES = {
-  sim: [RAPIER],
-  view: ['ogl'],
-};
-
-const DETERMINISTIC_LAYERS = ['data', 'sim'];
 const ALLOWED_MATH = ['sqrt', 'abs', 'min', 'max', 'floor', 'fround', 'imul'];
 const BANNED_GLOBALS = ['Date', 'performance', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'queueMicrotask'];
 
@@ -90,6 +58,7 @@ function strip(source, blankStrings) {
 function listFiles(dir) {
   const files = [];
   for (const name of readdirSync(dir).sort()) {
+    if (name === "node_modules") continue;
     const path = join(dir, name);
     if (statSync(path).isDirectory()) files.push(...listFiles(path));
     else if (/\.(ts|tsx|mts|js|mjs)$/.test(name)) files.push(path);
@@ -123,51 +92,33 @@ function findImports(code) {
   return found;
 }
 
-const packageName = (specifier) =>
-  specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0];
-
 const violations = [];
 const files = listFiles(srcRoot);
-
 for (const file of files) {
   const rel = posix(relative(srcRoot, file));
   const layer = rel.split('/')[0];
-  const report = (line, message) => violations.push(`src/${rel}:${line}  ${message}`);
-
-  if (!LAYERS.includes(layer)) {
-    report(1, `不属于任何一层（src 下只能有 ${LAYERS.join(' / ')}）`);
-    continue;
-  }
-
+  const report = (line, message) => violations.push(`packages/${rel}:${line}  ${message}`);
   const source = readFileSync(file, 'utf8');
-
-  // ---- 分层 ----
   for (const { specifier, typeOnly, line } of findImports(strip(source, false))) {
     if (specifier.startsWith('.')) {
       const target = posix(relative(srcRoot, resolve(dirname(file), specifier)));
-      const targetLayer = target.split('/')[0];
-      if (target.startsWith('..') || !LAYERS.includes(targetLayer)) {
-        report(line, `import 了 src 之外的文件 "${specifier}"`);
-        continue;
+      if (!target.startsWith(layer + '/')) report(line, '禁止跨包相对路径 ' + specifier);
+      for (const part of ['platform', 'view']) {
+        if (rel.startsWith('player/' + part + '/') && !target.startsWith('player/' + part + '/') &&
+            !(part === 'view' && target.startsWith('player/platform/'))) report(line, '逆向依赖 ' + specifier);
       }
-      const allowed = ALLOWED_LAYERS[layer] ?? LAYERS.slice(0, LAYERS.indexOf(layer) + 1);
-      if (!allowed.includes(targetLayer)) {
-        report(line, `${layer} 层不能 import ${targetLayer} 层（"${specifier}"）`);
-      } else if (layer === 'view' && targetLayer === 'sim' && !typeOnly) {
-        report(line, `view 对 sim 只能用 import type（"${specifier}"）`);
-      }
-    } else {
-      const name = packageName(specifier);
-      if (!(ALLOWED_PACKAGES[layer] ?? []).includes(name)) {
-        report(line, `${layer} 层不能 import 包 "${name}"`);
-      } else if (name === RAPIER && rel !== RAPIER_ONLY_FILE) {
-        report(line, `Rapier 只能在 src/${RAPIER_ONLY_FILE} 里 import`);
-      }
+    } else if (specifier.startsWith('@dimforge/rapier3d-deterministic')) {
+      if (rel !== 'core/physics.ts') report(line, '只允许物理适配器使用 Rapier');
+    } else if (!allowed[layer]?.includes(specifier)) {
+      report(line, '不允许的包依赖 ' + specifier);
+    } else if ((layer === 'compiler' && specifier === '@ningine/core' && !typeOnly) ||
+               rel.startsWith('player/platform/') ||
+               (specifier === 'ogl' && !rel.startsWith('player/view/')) ||
+               (rel.startsWith('player/view/') && specifier === '@ningine/core' && !typeOnly)) {
+      report(line, '依赖越界 ' + specifier);
     }
   }
-
-  // ---- 确定性 ----
-  if (DETERMINISTIC_LAYERS.includes(layer)) {
+  if (layer === 'core') {
     const code = strip(source, true);
     const mathRegex = new RegExp(`\\bMath\\b(?!\\s*\\.\\s*(?:${ALLOWED_MATH.join('|')})\\b)(\\s*\\.\\s*\\w+)?`, 'g');
     for (const match of code.matchAll(mathRegex)) {
@@ -189,4 +140,4 @@ if (violations.length > 0) {
   for (const violation of violations) console.error('  ' + violation);
   process.exit(1);
 }
-console.log(`分层检查通过：检查了 ${files.length} 个文件，没有违规 import，data / sim 里没有不确定的 API。`);
+console.log(`分层检查通过：检查了 ${files.length} 个文件，没有违规 import，core 里没有不确定的 API。`);
