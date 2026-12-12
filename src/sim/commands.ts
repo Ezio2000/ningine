@@ -57,6 +57,8 @@ export interface LoggedCommand {
 export interface CommandLog {
   /** 初始场景的名字 */
   readonly scene: string;
+  /** 场景加载完成时的模拟状态哈希（8 位十六进制）。未加载时为空串。 */
+  readonly sceneHash: string;
   /** Rapier 的版本号。版本不同，物理结果就可能不同。 */
   readonly rapier: string;
   /** 执行过的命令，按执行顺序排列 */

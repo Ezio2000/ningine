@@ -7,7 +7,7 @@
 import { debugScene } from '../data/debugScene';
 import { MATERIALS, MaterialId } from '../data/materials';
 import { SCENES } from '../data/scenes';
-import type { ObjectDesc, ShapeDesc } from '../data/sceneTypes';
+import type { ObjectDesc, PointDesc, ShapeDesc } from '../data/sceneTypes';
 import type { CommandLog, RuleContext, Sim, WasmInstantiate } from '../sim';
 import {
   clearEvents,
@@ -31,7 +31,7 @@ import {
 } from '../sim';
 import type { ActiveList } from '../sim/active';
 import { activate, createActiveList, deactivate, isActive, normalize } from '../sim/active';
-import { HASH_SEED, hashFloat32 } from '../sim/hash';
+import { HASH_SEED } from '../sim/hash';
 import { createSpatialIndex, queryRadius, rebuild, reserve } from '../sim/spatial';
 import { replayScenario, runScenario } from './determinism';
 
@@ -63,9 +63,9 @@ function newScene(): Sim {
   return sim;
 }
 
-/** 只看位置和旋转的哈希（hashState 还包含点的状态） */
-function hashTransforms(sim: Sim): number {
-  return hashFloat32(HASH_SEED, sim.transforms, sim.objectCount * TRANSFORM_STRIDE);
+/** 只比较刚体，允许规律改变点的状态。 */
+function hashPhysics(sim: Sim): number {
+  return sim.physics.hashState(HASH_SEED, sim.transforms);
 }
 
 /** 测试里用来生成的小物体：上下两个点拼成的小方块 */
@@ -359,7 +359,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   test('规律：只改点的状态时，不影响物理结果', () => {
     const plain = newScene();
     stepN(plain, 300);
-    const expected = hashTransforms(plain);
+    const expected = hashPhysics(plain);
     destroySim(plain);
 
     const sim = newScene();
@@ -374,9 +374,9 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       },
     });
     stepN(sim, 300);
-    const actual = hashTransforms(sim);
+    const actual = hashPhysics(sim);
     destroySim(sim);
-    equal(actual, expected, '位置和旋转的哈希');
+    equal(actual, expected, '刚体状态哈希');
   });
 
   // -------------------------------------------------------------------- 事件
@@ -547,15 +547,17 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     equal(diverged[3] !== original.checkpoints[3], true, '少了第 300 步的命令：第 400 步应该不同');
   });
 
-  test('回放：日志头部的场景名或 Rapier 版本对不上时直接报错，一步都不走', () => {
+  test('回放：场景名、场景内容或 Rapier 版本对不上时直接报错，一步都不走', () => {
+    const source = newScene();
     const log: CommandLog = {
-      scene: debugScene.name,
-      rapier: physicsVersion(),
+      ...source.commandLog,
       commands: [{ tick: 0, command: { type: 'remove', object: TORCH } }],
     };
+    destroySim(source);
     /** 在调试场景上回放 10 步，返回报错信息（没报错则为空）和回放后的状态 */
-    function attempt(candidate: CommandLog): { error: string; tick: number; steps: number; torch: boolean } {
-      const sim = newScene();
+    function attempt(candidate: CommandLog, scene = debugScene) {
+      const sim = createSim();
+      loadScene(sim, scene);
       let steps = 0;
       let error = '';
       try {
@@ -573,6 +575,14 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     const wrongScene = attempt({ ...log, scene: 'stress' });
     equal(wrongScene.error.includes('场景不一致'), true, `场景名不同时的报错（实际：${wrongScene.error || '没有报错'}）`);
     equal([wrongScene.tick, wrongScene.steps, wrongScene.torch], [0, 0, true], '场景名不同：没有走任何一步，也没有执行任何命令');
+
+    // 同名场景，只改地面的形状尺寸。物体编号、姿态和材料都相同。
+    const objects = debugScene.objects.slice();
+    const ground = objects[GROUND]!;
+    objects[GROUND] = { ...ground, points: [{ ...ground.points[0]!, shape: UNIT_BOX }] };
+    const wrongContent = attempt(log, { ...debugScene, objects });
+    equal(wrongContent.error.includes('场景内容不一致'), true, `场景内容不同时的报错（实际：${wrongContent.error || '没有报错'}）`);
+    equal([wrongContent.tick, wrongContent.steps, wrongContent.torch], [0, 0, true], '同名场景内容不同：没有走任何一步，也没有执行任何命令');
 
     const wrongRapier = attempt({ ...log, rapier: '0.0.0' });
     equal(wrongRapier.error.includes('Rapier 版本不一致'), true, `Rapier 版本不同时的报错（实际：${wrongRapier.error || '没有报错'}）`);
@@ -930,6 +940,31 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       '少一条连接 / 连接的一端不同 / 一个点的归属不同，哈希是否都变了',
     );
     destroySim(sim);
+  });
+
+  test('哈希：固定标记和运行中生成的点的几何会影响状态哈希，初始场景哈希保持不变', () => {
+    const point = { shape: UNIT_BOX, position: [0, 0, 0], material: MaterialId.iron } as const;
+    const body = { position: [0, 0, 0], points: [point] } as const;
+    const fixed = sceneWith([{ ...body, fixed: true }]);
+    const dynamic = sceneWith([body]);
+    equal(hashState(fixed) !== hashState(dynamic), true, '第一步之前，固定和动态刚体的状态哈希就不同');
+    destroySim(fixed);
+    destroySim(dynamic);
+
+    function afterSpawn(p: PointDesc): number {
+      const sim = sceneWith([]);
+      const initial = sim.commandLog.sceneHash;
+      enqueueCommand(sim, { type: 'spawn', desc: { ...body, fixed: true, points: [p] } });
+      stepSim(sim);
+      const hash = hashState(sim);
+      equal(sim.commandLog.sceneHash, initial, '生成后日志仍记录初始场景');
+      destroySim(sim);
+      return hash;
+    }
+    const original = afterSpawn(point);
+    equal(afterSpawn({ ...point, shape: { kind: 'sphere', radius: 0.5 } }) !== original, true, '形状');
+    equal(afterSpawn({ ...point, position: [1, 0, 0] }) !== original, true, '局部位置');
+    equal(afterSpawn({ ...point, rotation: [0, 0, 0.6, 0.8] }) !== original, true, '局部朝向');
   });
 
   test('点的朝向：碰撞形状按点自己的朝向摆放', () => {

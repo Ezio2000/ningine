@@ -4,6 +4,8 @@
 // 不能单独断开，也不会新增（除了生成物体的时候）。
 // 连接编号按创建顺序分配，不回收。
 
+import { hashInt, hashInts } from './hash';
+
 export interface ConnectionStore {
   /** 创建过的连接总数（含已消失的） */
   count: number;
@@ -24,6 +26,15 @@ export function createConnectionStore(capacity = 256): ConnectionStore {
     alive: new Uint8Array(capacity),
     byPoint: [],
   };
+}
+
+/** 只校验连接本身，byPoint 可以从端点重建。 */
+export function hashConnections(h: number, store: ConnectionStore): number {
+  const n = store.count;
+  h = hashInt(h, n);
+  h = hashInts(h, store.a, n);
+  h = hashInts(h, store.b, n);
+  return hashInts(h, store.alive, n);
 }
 
 function connectionsOf(store: ConnectionStore, point: number): number[] {

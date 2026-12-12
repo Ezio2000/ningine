@@ -31,7 +31,7 @@ import { scenarioFixtureRule } from './fixtures';
  * Rapier 版本、调试场景、下面的脚本、模拟节拍、步进顺序或哈希字段有变化时它会变。
  * 更新它之前要先说清楚结果为什么应该改变（见 README 的测试规矩）。
  */
-export const GOLDEN = { rapier: '0.21.0', hash: 'c16ee785' } as const;
+export const GOLDEN = { rapier: '0.21.0', hash: 'ea20ef88' } as const;
 
 export const SCENARIO_STEPS = 600;
 const REPORT_EVERY = 100;
@@ -110,7 +110,7 @@ export interface ScenarioRun {
   /** 每 100 步的哈希（8 位十六进制），最后一个就是最终哈希 */
   checkpoints: string[];
   hash: string;
-  /** 这次运行的命令日志：头部（场景名、Rapier 版本）和执行过的全部输入命令 */
+  /** 这次运行的命令日志：头部（场景名、初始状态哈希、Rapier 版本）和执行过的全部输入命令 */
   log: CommandLog;
   /** 结束时的概况，一行文字 */
   summary: string;

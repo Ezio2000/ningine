@@ -5,12 +5,15 @@
 // 这样遍历活跃点时内存连续，对手机友好。
 
 import type { ShapeDesc } from '../data/sceneTypes';
+import { HASH_SEED, hashFloat32, hashInts } from './hash';
 
 export interface PointStore {
   /** 已有的点数。点编号是 0..count-1，按创建顺序分配，不回收。 */
   count: number;
 
   // ---- 创建后不变 ----
+  /** 按创建顺序累计每个点的形状和局部变换，拆分时不变。 */
+  geometryHash: number;
   /** 形状 */
   shape: ShapeDesc[];
   /** 形状中心在所属物体局部坐标系里的位置 */
@@ -43,6 +46,7 @@ export interface PointStore {
 export function createPointStore(capacity = 256): PointStore {
   return {
     count: 0,
+    geometryHash: HASH_SEED,
     shape: [],
     localX: new Float32Array(capacity),
     localY: new Float32Array(capacity),
@@ -107,5 +111,23 @@ export function addPoint(
   store.object[id] = object;
   store.alive[id] = 1;
   store.material[id] = material;
+  // 形状类型也编码进去。精度与碰撞形状、局部变换的存储一致。
+  const geometry = shape.kind === 'box'
+    ? Float32Array.of(...position, ...rotation, 0, shape.hx, shape.hy, shape.hz)
+    : Float32Array.of(...position, ...rotation, 1, shape.radius);
+  store.geometryHash = hashFloat32(store.geometryHash, geometry, geometry.length);
   return id;
+}
+
+/** 校验所有创建过的点，包括已移除的点。 */
+export function hashPoints(h: number, store: PointStore): number {
+  const n = store.count;
+  h = hashInts(h, [n, store.geometryHash], 2);
+  h = hashInts(h, store.alive, n);
+  h = hashInts(h, store.object, n);
+  h = hashInts(h, store.material, n);
+  h = hashFloat32(h, store.heat, n);
+  h = hashInts(h, store.burning, n);
+  h = hashFloat32(h, store.wetness, n);
+  return hashFloat32(h, store.charge, n);
 }
