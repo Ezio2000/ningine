@@ -3,7 +3,7 @@
 // 调用方负责准备“初始状态”：新建 sim、加载同一个场景、按同样的顺序注册同样的规律。
 // 之后的一切由日志决定。因为 sim 是确定的，回放每一步的状态都和原始运行逐位相同。
 //
-// 日志头部记着原始运行的场景名和 Rapier 版本。任何一项和当前的 sim 不一致，
+// 日志头部记着原始运行的场景名、初始状态哈希和 Rapier 版本。任何一项和当前的 sim 不一致，
 // 回放出来的就不是同一局，所以直接报错，一步都不走。
 
 import type { CommandLog } from './commands';
@@ -24,6 +24,10 @@ export function replay(sim: Sim, log: CommandLog, steps: number, onStep?: (sim: 
   const rapier = physicsVersion();
   if (log.rapier !== rapier) {
     throw new Error(`replay：Rapier 版本不一致，日志是 ${log.rapier}，当前是 ${rapier}`);
+  }
+  const sceneHash = sim.commandLog.sceneHash;
+  if (log.sceneHash !== sceneHash) {
+    throw new Error(`replay：场景内容不一致，日志是 ${log.sceneHash}，当前是 ${sceneHash}`);
   }
 
   const commands = log.commands;

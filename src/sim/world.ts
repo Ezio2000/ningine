@@ -14,20 +14,20 @@
 import { MATERIALS } from '../data/materials';
 import type { ObjectDesc, SceneData, ShapeDesc } from '../data/sceneTypes';
 import type { ActiveList } from './active';
-import { activate, createActiveList, deactivate, isActive, normalize } from './active';
+import { activate, createActiveList, deactivate, hashActive, isActive, normalize } from './active';
 import { registerObject, removePoints } from './breakup';
 import type { Command, CommandLog, CommandQueue } from './commands';
 import { createCommandQueue } from './commands';
 import type { ConnectionStore } from './connections';
-import { addConnection, createConnectionStore } from './connections';
+import { addConnection, createConnectionStore, hashConnections } from './connections';
 import { PHYSICS_STEPS_PER_RULE_STEP, RULE_DT } from './constants';
 import type { EventList, SimEvent } from './events';
 import { clearEventList, createEventList, pushEvent } from './events';
-import { HASH_SEED, hashFloat32, hashInts } from './hash';
+import { HASH_SEED, hashInts, hashToHex } from './hash';
 import type { Physics, RayHit } from './physics';
 import { createPhysics, physicsVersion, TRANSFORM_STRIDE } from './physics';
 import type { PointStore } from './points';
-import { addPoint, createPointStore } from './points';
+import { addPoint, createPointStore, hashPoints } from './points';
 import type { Rule, RuleContext } from './rules';
 import type { SpatialIndex } from './spatial';
 import { createSpatialIndex, queryRadius, rebuild, reserve } from './spatial';
@@ -67,7 +67,7 @@ export interface Sim {
   rules: Rule[];
   /** 还没执行的输入命令 */
   commands: CommandQueue;
-  /** 执行过的输入命令（带步数），以及这局的场景名和 Rapier 版本 */
+  /** 执行过的输入命令（带步数）和回放所需的初始场景信息、Rapier 版本 */
   commandLog: CommandLog;
   ruleContext: RuleContext;
 
@@ -96,7 +96,7 @@ export function createSim(options: SimOptions = {}): Sim {
     events: createEventList(),
     rules: [],
     commands: createCommandQueue(),
-    commandLog: { scene: '', rapier: physicsVersion(), commands: [] },
+    commandLog: { scene: '', sceneHash: '', rapier: physicsVersion(), commands: [] },
     ruleContext: undefined as unknown as RuleContext,
     spatial: createSpatialIndex(options.spatialCellSize ?? DEFAULT_SPATIAL_CELL_SIZE),
     spatialTick: -1,
@@ -179,13 +179,13 @@ function isMaterial(material: number): boolean {
 
 /**
  * 加载初始场景，每个 sim 只能加载一次，而且要在第 0 步之前；运行中生成物体要用 spawn 命令。
- * 场景名会记进命令日志的头部。
+ * 场景名和加载完成时的状态哈希会记进命令日志的头部。
  */
 export function loadScene(sim: Sim, scene: SceneData): void {
   if (sim.tick !== 0) throw new Error('loadScene 只能在模拟开始之前调用；运行中请用 spawn 命令');
-  if (sim.objectCount !== 0) throw new Error('loadScene：这个 sim 已经加载过场景了');
-  sim.commandLog = { ...sim.commandLog, scene: scene.name };
+  if (sim.commandLog.sceneHash !== '' || sim.objectCount !== 0) throw new Error('loadScene：这个 sim 已经加载过场景了');
   for (const object of scene.objects) spawnObject(sim, object);
+  sim.commandLog = { ...sim.commandLog, scene: scene.name, sceneHash: hashToHex(hashState(sim)) };
 }
 
 /** 注册一条规律。规律按注册顺序执行。 */
@@ -262,26 +262,12 @@ export function stepSim(sim: Sim): void {
 
 /** 按编号校验刚体状态、点的状态和活跃标记、归属及连接。 */
 export function hashState(sim: Sim): number {
-  const points = sim.points;
-  const connections = sim.connections;
-  const n = points.count;
-  const c = connections.count;
-  let h = HASH_SEED;
-  h = hashInts(h, [sim.tick, sim.objectCount, n, c], 4);
+  let h = hashInts(HASH_SEED, [sim.tick, sim.objectCount], 2);
   h = hashInts(h, sim.objectAlive, sim.objectCount);
   h = sim.physics.hashState(h, sim.transforms);
-  h = hashInts(h, points.alive, n);
-  h = hashInts(h, sim.active.member, n);
-  h = hashInts(h, points.object, n);
-  h = hashInts(h, connections.a, c);
-  h = hashInts(h, connections.b, c);
-  h = hashInts(h, connections.alive, c);
-  h = hashInts(h, points.material, n);
-  h = hashFloat32(h, points.heat, n);
-  h = hashInts(h, points.burning, n);
-  h = hashFloat32(h, points.wetness, n);
-  h = hashFloat32(h, points.charge, n);
-  return h;
+  h = hashPoints(h, sim.points);
+  h = hashActive(h, sim.active, sim.points.count);
+  return hashConnections(h, sim.connections);
 }
 
 /** 点的世界坐标 = 物体位置 + 物体旋转作用在局部偏移上。只用加减乘，逐位确定。 */

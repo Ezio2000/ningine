@@ -3,25 +3,23 @@
 //   - scripts/test-determinism.mjs：在 Node 和 Bun 上跑，互相比较并和基准值比较（CI 在三种机器上跑它）
 //   - 调试页面（app/run.ts）：启动后跑一遍，把哈希显示在屏幕上，方便在真机上核对
 //   - app/simTest.ts：回放测试、两种桶大小的测试
-// 不依赖任何平台——wasm 的实例化函数由调用方传入。
+// 调用方负责先初始化物理引擎。
 //
 // 脚本覆盖的内容：冲量、运行中生成物体、用命令移除物体、规律改材料、规律做邻近查询、
 // 规律申请移除点（物体消失、物体拆开、物体少一个点但不拆开三种后果）。
 
 import { debugScene } from '../data/debugScene';
 import { MaterialId } from '../data/materials';
-import type { Command, CommandLog, Sim, SimOptions, WasmInstantiate } from '../sim';
+import type { Command, CommandLog, Sim, SimOptions } from '../sim';
 import {
   createSim,
   destroySim,
   enqueueCommand,
   hashState,
   hashToHex,
-  initPhysics,
   loadScene,
   physicsVersion,
   registerRule,
-  replay,
   stepSim,
 } from '../sim';
 import { scenarioFixtureRule } from './fixtures';
@@ -31,7 +29,7 @@ import { scenarioFixtureRule } from './fixtures';
  * Rapier 版本、调试场景、下面的脚本、模拟节拍、步进顺序或哈希字段有变化时它会变。
  * 更新它之前要先说清楚结果为什么应该改变（见 README 的测试规矩）。
  */
-export const GOLDEN = { rapier: '0.21.0', hash: 'c16ee785' } as const;
+export const GOLDEN = { rapier: '0.21.0', hash: 'ea20ef88' } as const;
 
 export const SCENARIO_STEPS = 600;
 const REPORT_EVERY = 100;
@@ -110,7 +108,7 @@ export interface ScenarioRun {
   /** 每 100 步的哈希（8 位十六进制），最后一个就是最终哈希 */
   checkpoints: string[];
   hash: string;
-  /** 这次运行的命令日志：头部（场景名、Rapier 版本）和执行过的全部输入命令 */
+  /** 这次运行的命令日志：头部（场景名、初始状态哈希、Rapier 版本）和执行过的全部输入命令 */
   log: CommandLog;
   /** 结束时的概况，一行文字 */
   summary: string;
@@ -136,20 +134,6 @@ export function runScenario(options?: SimOptions): ScenarioRun {
   return run;
 }
 
-/** 从初始状态按日志回放基准场景，返回每 100 步的哈希。需要先 initPhysics()。 */
-export function replayScenario(log: CommandLog, options?: SimOptions): string[] {
-  const sim = createScenarioSim(options);
-  const checkpoints: string[] = [];
-  try {
-    replay(sim, log, SCENARIO_STEPS, (current) => {
-      if (current.tick % REPORT_EVERY === 0) checkpoints.push(hashToHex(hashState(current)));
-    });
-  } finally {
-    destroySim(sim); // 日志头部对不上时 replay 会报错，也要把 sim 释放掉
-  }
-  return checkpoints;
-}
-
 export interface DeterminismResult {
   rapierVersion: string;
   steps: number;
@@ -172,12 +156,6 @@ export function runDeterminismNow(): DeterminismResult {
   ];
   const matchesGolden = rapierVersion === GOLDEN.rapier && run.hash === GOLDEN.hash;
   return { rapierVersion, steps: SCENARIO_STEPS, hash: run.hash, matchesGolden, lines };
-}
-
-/** 加载 Rapier（如果还没加载）并跑一遍校验。 */
-export async function runDeterminism(instantiate: WasmInstantiate): Promise<DeterminismResult> {
-  await initPhysics(instantiate);
-  return runDeterminismNow();
 }
 
 /** 给人看的校验结果，用于显示在调试页面上。 */

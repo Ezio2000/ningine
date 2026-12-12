@@ -7,6 +7,8 @@
 // 规律步进行中新激活的点排在 count 之后，要到下一个规律步才会被遍历到；
 // 进行中被移出的点用 isActive() 可以查出来。
 
+import { hashInt } from './hash';
+
 export interface ActiveList {
   /** 活跃点编号。normalize() 之后，前 count 个是升序且无重复的。 */
   ids: Int32Array;
@@ -32,6 +34,12 @@ export function createActiveList(capacity = 256): ActiveList {
 
 export function isActive(list: ActiveList, point: number): boolean {
   return point < list.member.length && list.member[point] === 1;
+}
+
+/** 只校验成员资格。尚未扩容到的点也按不活跃处理。 */
+export function hashActive(h: number, list: ActiveList, pointCount: number): number {
+  for (let point = 0; point < pointCount; point++) h = hashInt(h, isActive(list, point) ? 1 : 0);
+  return h;
 }
 
 export function activate(list: ActiveList, point: number): void {
