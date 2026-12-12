@@ -3,7 +3,8 @@
 //   node scripts/build.mjs --serve   开发模式：监听改动 + 本地服务器
 //
 // 产物：
-//   dist/web/   浏览器版：index.html + main.js + rapier_wasm3d_bg.wasm
+//   dist/web/   浏览器版：index.html + main.js + 渲染器模块 + project.json + WASM
+//   dist/player/  无 DOM 的播放器和 WASM
 //   dist/test/  测试包：determinism.mjs + simTest.mjs + rapier_wasm3d_bg.wasm
 
 import { watch } from 'node:fs';
@@ -55,10 +56,16 @@ const common = {
   plugins: [rapierWasmPlugin()],
 };
 
+const rendererEntry = join(root, 'packages/renderer-webgl/index.ts');
 const webOptions = {
   ...common,
-  entryPoints: [join(root, 'packages/player/browser.ts')],
-  outfile: join(root, 'dist/web/main.js'),
+  // 保持两个独立的 ESM 入口。浏览器通过 import map 按需加载渲染器。
+  entryPoints: {
+    main: join(root, 'packages/browser/index.ts'),
+    'renderer-webgl': rendererEntry,
+  },
+  external: ['@ningine/renderer-webgl'],
+  outdir: join(root, 'dist/web'),
   platform: 'browser',
 };
 
@@ -98,7 +105,7 @@ async function web() {
   }
   await compile();
   if (process.argv.includes('--validate')) return;
-  await copyFile(join(root, 'packages/player/platform/browser/index.html'), join(out, 'index.html'));
+  await copyFile(join(root, 'packages/browser/index.html'), join(out, 'index.html'));
   await copyFile(join(rapierDir, WASM_FILE), join(out, WASM_FILE));
   if (!process.argv.includes('--serve')) return esbuild.build(webOptions);
   const context = await esbuild.context(webOptions);
@@ -115,10 +122,17 @@ async function web() {
 
 if (process.argv.includes('--test')) {
   await bundle('dist/test', testOptions);
-} else if (process.argv.includes('--core')) {
-  await bundle('dist/core', {
-    ...common, entryPoints: [join(root, 'packages/core/index.ts')],
-    outfile: join(root, 'dist/core/index.mjs'), platform: 'neutral', mainFields: ['module', 'main'],
+} else if (process.argv.includes('--renderer-webgl')) {
+  await esbuild.build({
+    ...common, plugins: [], entryPoints: [rendererEntry],
+    outfile: join(root, 'dist/web/renderer-webgl.js'), platform: 'browser',
+  });
+} else if (process.argv.includes('--core') || process.argv.includes('--player')) {
+  const player = process.argv.includes('--player');
+  const dir = player ? 'dist/player' : 'dist/core';
+  await bundle(dir, {
+    ...common, entryPoints: [join(root, player ? 'packages/player/run.ts' : 'packages/core/index.ts')],
+    outfile: join(root, dir, 'index.mjs'), platform: 'neutral', mainFields: ['module', 'main'],
   });
 } else {
   await web();

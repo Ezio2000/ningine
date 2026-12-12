@@ -7,7 +7,9 @@ const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../packages');
 const allowed = {
   core: ['@dimforge/rapier3d-deterministic'],
   compiler: ['node:fs', 'node:path', 'node:url', 'ajv', 'jsonc-parser', '@ningine/core'],
-  player: ['@ningine/core', 'ogl'],
+  player: ['@ningine/core'],
+  'renderer-webgl': ['@ningine/core', '@ningine/player', 'ogl'],
+  browser: ['@ningine/player', '@ningine/renderer-webgl'],
 };
 const ALLOWED_MATH = ['sqrt', 'abs', 'min', 'max', 'floor', 'fround', 'imul'];
 const BANNED_GLOBALS = ['Date', 'performance', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'queueMicrotask'];
@@ -103,18 +105,15 @@ for (const file of files) {
     if (specifier.startsWith('.')) {
       const target = posix(relative(srcRoot, resolve(dirname(file), specifier)));
       if (!target.startsWith(layer + '/')) report(line, '禁止跨包相对路径 ' + specifier);
-      for (const part of ['platform', 'view']) {
-        if (rel.startsWith('player/' + part + '/') && !target.startsWith('player/' + part + '/') &&
-            !(part === 'view' && target.startsWith('player/platform/'))) report(line, '逆向依赖 ' + specifier);
-      }
     } else if (specifier.startsWith('@dimforge/rapier3d-deterministic')) {
       if (rel !== 'core/physics.ts') report(line, '只允许物理适配器使用 Rapier');
     } else if (!allowed[layer]?.includes(specifier)) {
       report(line, '不允许的包依赖 ' + specifier);
-    } else if ((layer === 'compiler' && specifier === '@ningine/core' && !typeOnly) ||
-               rel.startsWith('player/platform/') ||
-               (specifier === 'ogl' && !rel.startsWith('player/view/')) ||
-               (rel.startsWith('player/view/') && specifier === '@ningine/core' && !typeOnly)) {
+    } else if (!typeOnly && (
+      (layer === 'compiler' && specifier === '@ningine/core') ||
+      (layer === 'renderer-webgl' && specifier !== 'ogl') ||
+      rel === 'browser/platform.ts'
+    )) {
       report(line, '依赖越界 ' + specifier);
     }
   }

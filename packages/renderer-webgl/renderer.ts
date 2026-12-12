@@ -40,6 +40,7 @@ export interface SceneRenderer {
   readonly gl: OGLRenderingContext;
   resize(width: number, height: number, pixelRatio: number): void;
   render(camera: Camera): void;
+  dispose(): void;
 }
 
 function createBatch(scene: Transform, program: Program, createGeometry: () => Geometry) {
@@ -48,15 +49,19 @@ function createBatch(scene: Transform, program: Program, createGeometry: () => G
   let colors = new Float32Array(0);
   let count = 0;
 
+  function releaseMesh() {
+    if (!mesh) return;
+    mesh.setParent(null);
+    mesh.geometry.remove();
+    mesh = undefined;
+  }
+
   return {
+    dispose: releaseMesh,
     add(modelView: Mat4, color: readonly number[]) {
       if (count * 16 === matrices.length) {
         // OGL 用 bufferSubData 更新属性，不能原地扩容。收集完本帧后再重建一次网格。
-        if (mesh) {
-          mesh.setParent(null);
-          mesh.geometry.remove();
-          mesh = undefined;
-        }
+        releaseMesh();
         const capacity = Math.max(16, count * 2);
         const nextMatrices = new Float32Array(capacity * 16);
         const nextColors = new Float32Array(capacity * 3);
@@ -113,6 +118,14 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView, col
 
   const scene = new Transform();
   const program = new Program(gl, { vertex: VERTEX, fragment: FRAGMENT });
+  // OGL 的 Program.remove() 只删除 program。链接完成后即可标记着色器待删除。
+  gl.deleteShader(program.vertexShader);
+  gl.deleteShader(program.fragmentShader);
+  if (!gl.getProgramParameter(program.program, gl.LINK_STATUS)) {
+    const message = gl.getProgramInfoLog(program.program);
+    program.remove();
+    throw new Error('着色器链接失败 ' + message);
+  }
   const boxes = createBatch(scene, program, () => new Box(gl));
   const spheres = createBatch(scene, program, () => new Sphere(gl, { radius: 1, widthSegments: 24, heightSegments: 16 }));
 
@@ -143,6 +156,14 @@ export function createSceneRenderer(canvas: HTMLCanvasElement, sim: SimView, col
 
   return {
     gl,
+
+    dispose() {
+      boxes.dispose();
+      spheres.dispose();
+      gl.useProgram(null);
+      program.remove();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
 
     resize(width, height, pixelRatio) {
       renderer.dpr = pixelRatio;

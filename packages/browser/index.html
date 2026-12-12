@@ -6,29 +6,32 @@
     <title>Ningine · Player</title>
     <style>
       body { margin: 0; font: 14px system-ui; background: #1c1e24; color: #ebeff4; }
-      canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; }
+      #app { width: 100vw; height: 100dvh; }
       header,footer { position: fixed; inset-inline: 4vw; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
       header { top: 3vh; justify-content: space-between; }
       strong { letter-spacing: .18em; }
       pre { font: 12px/1.7 monospace; color: #aab5c3; white-space: pre-wrap; }
       nav { display: flex; flex-wrap: wrap; gap: 18px; }
-      a { color: #aab5c3; text-decoration: none; padding: 7px 0; }
-      a[aria-current], a:hover { color: #ffbb7e; border-bottom: 2px solid; }
+      nav button { background: none; color: #aab5c3; font: inherit; padding: 7px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+      nav button[aria-pressed="true"], nav button:hover { color: #ffbb7e; border-color: currentColor; }
       footer { bottom: 4vh; }
       button { background: #323843; color: inherit; border: 1px solid #485261; padding: 9px 18px; border-radius: 7px; cursor: pointer; }
-      button:hover { background: #434957; }
+      footer button:hover { background: #434957; }
       details { margin-left: auto; }
       summary { cursor: pointer; color: #aab5c3; }
       pre { position: absolute; right: 0; bottom: 34px; background: #17191ed9; padding: 12px; border-radius: 8px; }
     </style>
   </head>
   <body>
-    <canvas id="app"></canvas>
+    <main id="app"></main>
     <header><strong>NINGINE</strong><nav aria-label="场景"></nav></header>
     <footer>
       <button id="pause">暂停</button><button id="restart">重新开始</button>
       <details><summary>模拟信息</summary><pre id="debug"></pre></details>
     </footer>
+    <script type="importmap">
+      { "imports": { "@ningine/renderer-webgl": "./renderer-webgl.js" } }
+    </script>
     <script type="module" src="./main.js"></script>
   </body>
 </html>

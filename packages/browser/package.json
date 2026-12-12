@@ -1,0 +1,10 @@
+{
+  "name": "@ningine/browser",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ningine/player": "0.2.0",
+    "@ningine/renderer-webgl": "0.2.0"
+  }
+}

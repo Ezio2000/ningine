@@ -1,0 +1,14 @@
+{
+  "name": "@ningine/renderer-webgl",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "ogl": "1.0.11"
+  },
+  "devDependencies": {
+    "@ningine/core": "0.2.0",
+    "@ningine/player": "0.2.0"
+  }
+}
