@@ -86,6 +86,8 @@ export interface Physics {
 
   /** 读出刚体现在的重心、线速度、角速度，写进 out（MOTION_STRIDE 个数）。 */
   readMotion(body: number, out: { [index: number]: number }): void;
+  /** 刚体是否已进入物理休眠。 */
+  isSleeping(body: number): boolean;
   /**
    * 刚体的形状增删完之后调用：按现有形状重算重量和重心，再让它延续 motion 记下的那个运动——
    * 角速度照搬；线速度按新重心换算（刚体上不同位置的速度不同：v = v0 + ω × (新重心 − 旧重心)）。
@@ -258,6 +260,10 @@ export function createPhysics(): Physics {
       out[8] = w.z;
     },
 
+    isSleeping(id) {
+      return bodyAt(id).isSleeping();
+    },
+
     inheritMotion(id, motion) {
       const body = bodyAt(id);
       if (fixed[id]) return;
@@ -298,13 +304,12 @@ export function createPhysics(): Physics {
       let h = hashFloat32(seed, transforms, bodies.length * TRANSFORM_STRIDE);
       const motion = new Float32Array(MOTION_STRIDE);
       for (const id of live) {
-        const body = bodies[id];
-        if (body == null) continue;
+        if (bodies[id] == null) continue;
         this.readMotion(id, motion);
         h = hashFloat32(h, motion, MOTION_STRIDE);
         // 两个标记都不属于拆分时要继承的运动数据。
         h = hashInt(h, fixed[id] ? 1 : 0);
-        h = hashInt(h, body.isSleeping() ? 1 : 0);
+        h = hashInt(h, this.isSleeping(id) ? 1 : 0);
       }
       return h;
     },

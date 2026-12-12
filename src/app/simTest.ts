@@ -908,12 +908,53 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     destroySim(sim);
   });
 
-  test('哈希：初始姿态相同的固定和动态刚体可以区分', () => {
-    const fixed = sceneWith([{ ...UNIT_BODY, fixed: true }]);
-    const dynamic = sceneWith([UNIT_BODY]);
-    equal(hashState(fixed) !== hashState(dynamic), true, '第一步之前，固定和动态刚体的状态哈希就不同');
-    destroySim(fixed);
-    destroySim(dynamic);
+  test('哈希：姿态相同时，固定标记、重心、线速度和角速度都能单独区分', () => {
+    // 只比较物理层，避免点的几何哈希掩盖重心遗漏。全程不步进，姿态保持不变。
+    function initialHash(desc: ObjectDesc, motion?: number[]): number {
+      const sim = sceneWith([desc]);
+      if (motion) sim.physics.inheritMotion(0, motion);
+      const hash = hashPhysics(sim);
+      destroySim(sim);
+      return hash;
+    }
+    const rest = initialHash(UNIT_BODY);
+    equal(initialHash({ ...UNIT_BODY, fixed: true }) !== rest, true, '固定标记');
+    for (let axis = 0; axis < 3; axis++) {
+      const position: [number, number, number] = [0, 0, 0];
+      position[axis] = 1;
+      const offset = { ...UNIT_BODY, points: [{ ...UNIT_POINT, position }] };
+      equal(initialHash(offset) !== rest, true, '重心 ' + 'xyz'[axis]);
+      equal(initialHash(UNIT_BODY, [0, 0, 0, ...position, 0, 0, 0]) !== rest, true, '线速度 ' + 'xyz'[axis]);
+      equal(initialHash(UNIT_BODY, [0, 0, 0, 0, 0, 0, ...position]) !== rest, true, '角速度 ' + 'xyz'[axis]);
+    }
+  });
+
+  test('休眠：冲量唤醒静止刚体，恢复原速度后仍能从哈希区分休眠状态', () => {
+    const sim = sceneWith([
+      { fixed: true, position: [0, -0.5, 0], points: [{ ...UNIT_POINT, shape: { ...UNIT_BOX, hx: 5, hz: 5 } }] },
+      { ...UNIT_BODY, position: [0, 0.5, 0] },
+    ]);
+    const physics = sim.physics;
+    try {
+      equal(physics.isSleeping(1), false, '新建的方块清醒');
+      while (!physics.isSleeping(1) && sim.tick < 360) stepSim(sim);
+      equal(physics.isSleeping(1), true, '方块在地面上静止后休眠');
+      const asleep = hashState(sim);
+      const pose = sim.transforms.slice();
+      const before = new Float32Array(9);
+      physics.readMotion(1, before);
+      // 在重心施加等大反向冲量，中间不步进，不产生转动或位移。
+      for (const ix of [1, -1]) physics.applyImpulseAtPoint(1, ix, 0, 0, before[0]!, before[1]!, before[2]!);
+      equal(physics.isSleeping(1), false, '冲量唤醒方块');
+      physics.readTransforms(sim.transforms);
+      const after = new Float32Array(9);
+      physics.readMotion(1, after);
+      equal(new Uint32Array(sim.transforms.buffer), new Uint32Array(pose.buffer), '姿态逐位相同');
+      equal(new Uint32Array(after.buffer), new Uint32Array(before.buffer), '重心和速度逐位相同');
+      equal(hashState(sim) !== asleep, true, '仅休眠标记改变也应影响状态哈希');
+    } finally {
+      destroySim(sim);
+    }
   });
 
   test('哈希：运行中生成的点按形状、尺寸和局部变换区分', () => {
