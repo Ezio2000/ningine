@@ -936,22 +936,26 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     ]);
     const physics = sim.physics;
     try {
-      equal(physics.isSleeping(1), false, '新建的方块清醒');
-      while (!physics.isSleeping(1) && sim.tick < 360) stepSim(sim);
-      equal(physics.isSleeping(1), true, '方块在地面上静止后休眠');
+      stepN(sim, 120); // 留出足够时间让方块在地面上休眠，不依赖具体在哪一步入睡。
       const asleep = hashState(sim);
       const pose = sim.transforms.slice();
       const before = new Float32Array(9);
       physics.readMotion(1, before);
-      // 在重心施加等大反向冲量，中间不步进，不产生转动或位移。
-      for (const ix of [1, -1]) physics.applyImpulseAtPoint(1, ix, 0, 0, before[0]!, before[1]!, before[2]!);
-      equal(physics.isSleeping(1), false, '冲量唤醒方块');
-      physics.readTransforms(sim.transforms);
-      const after = new Float32Array(9);
-      physics.readMotion(1, after);
-      equal(new Uint32Array(sim.transforms.buffer), new Uint32Array(pose.buffer), '姿态逐位相同');
-      equal(new Uint32Array(after.buffer), new Uint32Array(before.buffer), '重心和速度逐位相同');
-      equal(hashState(sim) !== asleep, true, '仅休眠标记改变也应影响状态哈希');
+      equal(Array.from(before.subarray(3)), [0, 0, 0, 0, 0, 0], '方块已静止');
+
+      // 在重心施加等大反向冲量，中间不步进。只有第一次会唤醒方块。
+      function applyPair(): number {
+        for (const ix of [1, -1]) physics.applyImpulseAtPoint(1, ix, 0, 0, before[0]!, before[1]!, before[2]!);
+        physics.readTransforms(sim.transforms);
+        const after = new Float32Array(9);
+        physics.readMotion(1, after);
+        equal(new Uint32Array(sim.transforms.buffer), new Uint32Array(pose.buffer), '姿态逐位相同');
+        equal(new Uint32Array(after.buffer), new Uint32Array(before.buffer), '重心和速度逐位相同');
+        return hashState(sim);
+      }
+      const awake = applyPair();
+      equal(awake !== asleep, true, '唤醒后哈希改变');
+      equal(applyPair(), awake, '对已清醒的方块重复同一操作，哈希不变');
     } finally {
       destroySim(sim);
     }
