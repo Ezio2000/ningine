@@ -1,8 +1,8 @@
 // 确定性测试：固定场景跑 600 步，输出模拟状态的哈希。
 // 分别用 Node 和 Bun 跑，要求两边输出完全相同，并且和基准值一致。
-// 基准值是 src/app/determinism.ts 里的 GOLDEN（调试页面上显示的校验结果用的也是它）。
+// 基准值是 tests/determinism.ts 里的 GOLDEN。
 //
-//   node scripts/build.mjs && node scripts/test-determinism.mjs
+//   node scripts/build.mjs --test && node scripts/test-determinism.mjs
 //
 // 内部用法：`<node|bun> scripts/test-determinism.mjs --run` 在当前运行时里跑一遍并打印结果。
 
@@ -61,7 +61,7 @@ if (process.argv.includes('--run')) {
       `失败：和基准值不一致\n` +
         `  基准： rapier ${GOLDEN.rapier}  hash ${GOLDEN.hash}\n` +
         `  实际： rapier ${rapier}  hash ${hash}\n` +
-        `如果这个变化是有意的（升级了 Rapier、改了调试场景等），请更新 src/app/determinism.ts 里的 GOLDEN。`,
+        `如果这个变化是有意的（升级了 Rapier、改了调试场景等），请更新 tests/determinism.ts 里的 GOLDEN。`,
     );
     process.exit(1);
   }

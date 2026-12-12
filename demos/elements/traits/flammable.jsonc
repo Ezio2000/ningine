@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../packages/compiler/schemas/project.json",
+  "traits": {
+    "Flammable": {
+      "attributes": { "IgnitionTemperature": 300, "Fuel": 40, "BurnRate": 10 },
+      "modifiers": ["Ignitable", "Combustible", "HeatRadiation", "BurnOut"]
+    }
+  }
+}

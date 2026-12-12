@@ -1,141 +1,102 @@
-# ningine
+# Ningine 0.1
 
-3D 塔防游戏的地基。核心想法是塞尔达式的涌现：少量通用规律（热、火、电、水）互相叠加，产生没被专门写过的现象。
-
-目前只有地基：分层、物理封装、部位点和连接（物体能拆开）、规律和事件的接口、命令与回放、空间查询、两个调试场景。**还没有任何规律、塔、敌人、UI。**
+用 JSONC 定义部位点、材料、特性和行为的 3D 确定性模拟引擎。修改数据即可组合已有的选择器、条件和效果。添加新的底层操作需要扩展引擎。
 
 ## 运行
 
-需要 Node（开发时用的是 22）和 npm；测试还需要 [Bun](https://bun.sh)。
+使用 Node 22 或更高版本、npm。测试还需要 Bun。
 
 ```bash
-npm install
+npm ci
+npm run dev -- --project demos/elements
 ```
+
+打开 [播放器](http://localhost:8000/)，切换场景会重新开始模拟。可暂停、重新开始、点击物体施加冲量，在「模拟信息」查看步数、当前状态哈希和耗时。手机与电脑在同一局域网时，可打开终端输出的 Network 地址。
+
+| 场景 | 自动演示 |
+| --- | --- |
+| [Torches](http://localhost:8000/?scene=Torches) | 第一根火炬头的初始温度为 500。第二根受热变黄、点燃变橙，最后两个木头部位耗尽，留下铁柄和底座。 |
+| [Bridge](http://localhost:8000/?scene=Bridge) | 中间的木板烧尽后，两段桥面分别从桥墩上落下。 |
+| [Reinforced](http://localhost:8000/?scene=Reinforced) | 增加一条跨过中央木板的逻辑连接，木板消失后桥面仍属同一刚体。 |
+
+试一试把 [火炬场景](demos/elements/scenes/torches.jsonc) 的第二根火炬从 `[0.4, 0, 0]` 移到 `[0.8, 0, 0]`。两根火炬的间距变成 1.2，超过[热辐射半径](demos/elements/modifiers/radiation.jsonc) 0.9。保存后等终端显示编译成功，刷新页面，只有第一根会燃烧。恢复原数据后再跑基准测试。
 
 ```bash
-npm run dev
+npm run validate -- --project demos/elements
+npm run build -- --project demos/elements
+npm run build:core
 ```
 
-打开 http://localhost:8000/ ，点击物体会推它一把。右下角切换场景：**调试**（二十来个物体；开始 4 秒后木桥从中间断开）和**压力**（305 个物体、2005 个点，带一个合成负载）。切换会重新加载页面，也可以直接用 `?scene=stress`。
+前三个项目命令（dev、validate、build）省略项目参数时默认加载 demos/elements。网页输出到 dist/web/，可部署到静态 HTTP 服务器。独立核心输出到 dist/core/，包含 ESM 和对应的 Rapier WASM。
 
-左上角的调试文字：
+## 编写数据项目
 
-- **确定性校验**：页面启动后用一个独立的模拟跑一遍基准场景，显示哈希并和基准值比较。任何设备上都应该是 `✓ 与基准一致`；不一致时会列出每 100 步的哈希。
-- **性能面板**：当前场景的物体数、活跃点数、每个物理步和每次规律步的耗时、帧间隔（60 帧/秒时是 16.7 ms）、每帧提交绘制的耗时（半秒内的平均和最大）。浏览器计时精度有限，看平均值。
+创建目录，放入一个或多个 .jsonc 文件。编译器递归读取这些文件，支持注释和尾逗号。每个文件可声明多个分区，同一分区下的定义名必须唯一。名称支持英文字母、数字、下划线和连字符，首字符为字母或下划线。用 `$schema` 指向 [项目 Schema](packages/compiler/schemas/project.json) 可获得编辑器提示。
 
-渲染按形状合批。每帧先逐点做视锥剔除，再把可见点的变换和材料颜色写入实例缓冲区。盒子和球各最多绘制一次，压力场景的 1605 个盒子和 400 个球合计只需两次绘制。
+| 分区 | 用法 |
+| --- | --- |
+| attributes / tags | 声明标量属性的默认值和可选上下界，以及标签名称。 |
+| modifiers | 描述每次规律步的条件、目标和效果。 |
+| traits | 组合属性默认值、标签和 Modifier。特性之间不嵌套。 |
+| materials | 组合特性、指定特性参数、绑定材料自身的状态和规律。 |
+| prefabs | 定义命名部位点、材料、形状和无向连接。部位点也可以带特性。 |
+| scenes | 用有序数组放置预制体实例，用 `overrides` 覆盖单个部位的属性。 |
+| defaultScene | 可选的首个场景名，省略时按名称排序。 |
+| presentation | 材料颜色和有序的条件样式，优先使用首个匹配的样式。 |
 
-在手机上看：手机和电脑连同一个局域网，打开 `npm run dev` 打印的 `Network:` 地址。
+看看 [Wood](demos/elements/materials/materials.jsonc) 如何绑定 [Flammable](demos/elements/traits/flammable.jsonc)，再看 [Torch](demos/elements/prefabs/torch.jsonc) 如何组合不同材料。新增一种材料仅需在项目中添加以下数据并在部位点上引用它。
 
-`npm run build` 只构建，产物在 `dist/web/`，可以放到任何静态服务器上。
-
-## 测试
-
-```bash
-npm test
+```jsonc
+{
+  "materials": {
+    "DryWood": {
+      "traits": { "Flammable": { "IgnitionTemperature": 150 } }
+    }
+  }
+}
 ```
 
-| 命令 | 检查什么 |
-|---|---|
-| `npm run typecheck` | 类型检查。data 和 sim 额外用不含浏览器类型的配置检查一遍 |
-| `npm run check:layers` | 分层没有违规 import；data 和 sim 里没有不确定的 API |
-| `npm run test:sim` | sim 的行为测试，内容在 `src/app/simTest.ts` |
-| `npm run test:determinism` | 基准场景跑 600 步，Node 和 Bun 的哈希必须相同，并且等于基准值 |
+属性按全局默认值、材料特性及其参数、材料自身、部位特性及其参数、部位自身、实例覆盖的顺序应用。同层特性默认值冲突时，必须在使用者的 attributes 中显式指定值。标签取并集，重复绑定的 Modifier 只执行一次。定义及命名部位按名称排序分配 ID，显式数组保留声明顺序。
 
-**CI**（`.github/workflows/ci.yml`）每次推送都跑：Linux x64 跑全部测试；Linux arm64 和 macOS arm64 只跑确定性测试。三种机器乘两种运行时，6 种组合的哈希都必须等于基准值。
+### Modifier 语义
 
-**基准场景**（`src/app/determinism.ts`）是调试场景加一段固定脚本，覆盖冲量、运行中生成和移除物体、改材料、邻近查询、规律移除点（物体消失、静止时拆开、运动中拆开、少一个点但不拆开）。基准值是同一个文件里的 `GOLDEN`。
+- `trigger` 目前支持 `OnTick`。每秒 60 个物理步，每 6 步跑一次规律，每次代表 0.1 秒。
+- `requirements` 检查来源点，`targetRequirements` 逐个检查选中的目标点。条件数组默认全部满足，可以嵌套 `all` 和 `any`，支持标签存在性和六种数值比较。
+- `target` 可用 `"Self"`、`"Connected"` 或 `{ "type": "Nearby", "radius": 2 }`。附近查询按形状中心的真实距离过滤，包含边界，排除自身，按点编号返回所有结果。直接连接只查一跳。
+- `effects` 可用 SetAttribute、AddAttribute、SubtractAttribute、AddTag、RemoveTag 和 RemovePoint。数值可写常量、`{ "self": "Power" }` 或 `{ "target": "Power" }`。指定 `perSecond: true` 会乘以规律步时长。
+- 所有 Modifier 读取同一步开始时的状态。按来源点编号、绑定顺序、目标点编号、效果顺序累计写入。设置会覆盖之前的写入，标签以最后一次操作为准。最终数值统一限幅并舍入到 Float32。下次规律步才能观察到变化。
+- 新增且绑定行为的点、发生状态变化的点会激活。只作用自身且状态稳定的点休眠。符合来源条件的范围和连接规律保持活跃，确保能响应后续目标变化。
+- 使用简化温度模型。传热和燃料消耗速度由内容作者指定，未模拟能量守恒。
 
-**状态哈希**覆盖步数、物体和点的存活状态、刚体姿态、重心、线速度、角速度、固定和休眠标记，以及点的几何、归属、连接、材料、元素状态和活跃标记。点的形状、尺寸、局部位置和朝向在创建时按编号累计进几何哈希。运行中生成的点也会计入，拆分时只改归属，不重复计算几何。
+## 包与接口
 
-### 测试规模的规矩
+采用 npm Workspaces。包之间使用公开入口，构建工具负责装配。
 
-测试数量随功能数量线性增长，不能出现两两组合。
+| 包 | 职责 |
+| --- | --- |
+| @ningine/core | 无 DOM 的模拟内核、属性列、标签位集、命令、事件和回放。只有 physics.ts 接触 Rapier。 |
+| @ningine/compiler | Node 端通过 jsonc-parser 和 Ajv 校验并解析引用，生成可序列化的 CompiledProject。 |
+| @ningine/player | 平台适配、固定步长驱动、只读视图、OGL 实例化渲染和点选。运行时只加载编译产物。 |
+| @ningine/elements | 独立演示项目，只有包元数据与 JSONC。 |
 
-- 每条规律只测它自己：用构造的属性值搭最小场景，不针对具体材料，不写规律与规律的组合测试。
-- 材料只有一个测试：遍历所有材料，检查格式和数值范围。新增材料不新增测试。场景数据同理。
-- 组合效果只由一组数量固定的场景测试和确定性基准场景覆盖。
-- 跨平台 CI 只运行确定性测试。
-- 和暴力算法对照时，只用小规模数据。
-- 更新基准哈希时，必须在报告里说明结果为什么应该改变。
+`compileProject(readProject(directory))` 返回版本、模拟定义、预制体、场景和表现数据。宿主先用 `initPhysics(instantiate)` 注入 WASM 加载器，随后调用 `createSim(project.definitions)` 和 `loadScene(sim, project.scenes[0])`。使用 `stepSim(sim)` 推进一步，通过 `viewOf(sim)` 只读查询。读取事件后调用 `clearEvents(sim)`，结束时用 `destroySim(sim)` 释放 WASM 内存。编译产物在模拟期间按只读数据使用。
 
-## 分层
+- 属性 ID 是 definitions.attributes 的下标，标签 ID 是 definitions.tags 的下标。通过 `view.attribute(point, id)` 和 `view.hasTag(point, id)` 查询。运行中生成物体也会初始化所有属性和标签。
+- 连续三维坐标，Y 轴向上。每个物体是一个刚体，每个部位点是一个碰撞形状。盒子参数为半边长，旋转用单位四元数。连接是逻辑关系，不要求形状接触。
+- 外部用 enqueueCommand 发送 impulse、spawn 或 remove。每个物理步先按队列顺序执行命令，再执行物理。到达规律步后运行已注册的原生规律和数据 Modifier。原生规律主要供测试夹具使用，立即写入。数据规律延迟提交。
+- 同批点按编号排序去重移除，再按物体编号处理消失与拆分。保留最小点编号的一块沿用原物体，其余按最小点编号分配新物体，角速度不变，线速度按新重心换算。点和物体编号不回收。事件顺序为 POINT_REMOVED、OBJECT_REMOVED、OBJECT_SPLIT。
+- 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。旧版日志缺少内容指纹，不能直接回放。
+- 构建时 esbuild 用转发模块替换 Rapier 的 WASM 导入，运行平台提供 performance.now 和 WebAssembly。升级 Rapier 时要复核胶水模块与确定性结果。
 
-五层，加一个只负责接线的装配目录。**下层不 import 上层**，由 `scripts/check-layers.mjs` 检查。
+## 验证
 
-| 目录 | 职责 | 可以 import |
-|---|---|---|
-| `src/platform/` | 平台适配：画布、加载 wasm、帧回调、真实时间、输入 | 只有 platform |
-| `src/data/` | 只有数据和描述数据的类型：材料表、场景 | 只有 data |
-| `src/sim/` | 模拟。纯 TypeScript，不知道渲染和平台的存在 | sim、data；Rapier 只在 `physics.ts` |
-| `src/game/` | 玩法（塔、敌人、关卡）。现在是空的 | platform、data、sim、game |
-| `src/view/` | 渲染和点选。**只读 sim**：对 sim 只能 `import type` | 以上各层、view、`ogl` |
-| `src/app/` | 装配和测试入口：把平台、sim、view 接起来。不放玩法 | 全部 |
+| 命令 | 检查 |
+| --- | --- |
+| npm test | 类型、包边界、模拟行为、回放、数据编译、演示与网页构建 |
+| npm run test:core | 独立构建核心，运行 41 项行为测试和 600 步 Node、Bun 确定性对照，无需演示、播放器或编译器 |
+| npm run test:content | 数据错误、纯数据信号传播、冲突、动态生成、3 个演示的状态和事件 |
+| npm run test:content:determinism | Node 和 Bun 上的演示基准 |
 
-- sim 不依赖平台，wasm 的加载函数由 `app/run.ts` 注入给 sim。
-- view 不改 sim：点击只产生“点中了什么”，由 `app/run.ts` 写成输入命令。
-- 真实时间只出现在 `app/run.ts`（决定每帧走几步、给性能面板计时），不进 sim。
-- `app/fixtures.ts` 里是测试夹具（两条“假规律”），不是玩法。调试页面上让桥断开的也是它。
+CI 在 Linux x64 跑完整测试，Linux arm64 和 macOS arm64 跑确定性测试。测试按稳定行为增长，材料和场景用统一校验，避免枚举两两组合。调试和 2005 点压力场景保留在 tests/data 中作为夹具。
 
-## sim 的约定
-
-- **坐标**：3D 连续坐标，Y 向上。没有格子，没有体素。
-- **物体 = 一组用连接串起来的点**（格式见 `data/sceneTypes.ts`）。每个点自带形状（盒子或球）、在物体里的位置和朝向、材料；状态（热量、燃烧、潮湿、带电）也挂在点上。例如火炬的头是木头、柄是铁。连接只有存在和不存在两种状态，物体的所有点必须连成一片。
-- **一个物体是一个刚体**，每个点是上面的一个碰撞形状，重量和重心由 Rapier 算。地面和墙也是点（材料是石头）。
-- **拆分**（`sim/breakup.ts`）：点被移除时，它的形状和连接一起消失。物体的点删光了就消失；剩下的点断成几块时，含最小点编号的一块留在原物体，其余按各自最小点编号的顺序成为新物体。新物体的位置和朝向与原物体相同；每一块（包括留下的）角速度不变，线速度按新重心换算。
-- **现在没有**：连接强度、主动断开连接、合并、拼装、没有形状的点。
-- **材料属性是占位的**：`data/materials.ts` 里的字段待定，后续会重新设计。
-- **节拍**：物理每秒 60 步，规律每秒 10 步（每 6 个物理步一次）。
-- **每一步的顺序**：执行输入命令 → 物理前进一步 → 到了规律步就按注册顺序跑所有规律 → 统一移除规律申请移除的点（点编号升序），再处理消失和拆分（物体编号升序）。
-- **活跃列表**：规律步只遍历状态在变化的点。通过规律上下文写入且值确实变了，点就自动激活；规律调用 `sleep(point)` 把它移出。遍历按点编号升序。
-- **规律**：`registerRule(sim, { name, step(ctx) })`，接口在 `sim/rules.ts`。规律只能读到点的材料属性和状态，接口里没有物体的类型、名字或编号，所以无法按物体身份写判断。
-- **事件**：带步数；装配代码每帧读完后清空。规律用 `ctx.emit()` 发出的事件只带点编号。sim 自己发三种，顺序固定：`POINT_REMOVED`（每个被移除的点一条）、`OBJECT_REMOVED`（物体消失）、`OBJECT_SPLIT`（每个新物体一条，带原物体和新物体的编号）。命令移除和规律移除都发。
-- **输入命令**：外部（玩家、game 层）影响 sim 的唯一入口，有冲量、生成、移除三种，在下一个物理步开头执行。
-- **生成和移除**：外部走命令，移除整个物体等同于移除它的所有点。规律产生的后果（例如烧尽）用 `ctx.requestRemoval(point)` 申请，只移除这一个点，在本规律步结束时统一执行；规律不能直接移除整个物体。物体和点的编号从不回收，拆分出来的新物体和生成的物体共用同一串编号。
-- **改材料**：规律用 `ctx.setMaterial(point, 材料编号)`，例如草烧成焦土。
-- **命令日志与回放**：执行过的命令连同步数记在 `sim.commandLog` 里，全程记录，不设上限。日志是普通数据，可以 JSON 序列化，存盘格式还没定。`replay()` 在执行第一条命令前核对场景名、初始状态哈希（`sceneHash`）和 Rapier 版本，任何一项对不上就报错，一步都不走。`sceneHash` 在加载场景后计算一次，只覆盖模拟状态，修改相机取景范围不会影响回放。调用方仍需按原顺序注册相同的规律。
-
-### 空间查询
-
-`ctx.nearby(point, radius, out)` 返回附近的点，内部用分桶加速（`sim/spatial.ts`）。规矩：
-
-1. 坐标是连续的。分桶只是缩小查找范围的索引，规律看不到桶。
-2. 结果按真实距离过滤，和点落在哪个桶无关。
-3. 结果按点编号升序返回；放不下时先排序再截断。
-4. 改变桶的大小不改变任何结果，只影响快慢。有测试用两种桶大小跑基准场景，哈希必须相同。
-
-### 确定性
-
-目标是同样的输入在任何设备上结果逐位相同。为此 data 和 sim 里：
-
-- `Math` 只允许 `sqrt`、`abs`、`min`、`max`、`floor`、`fround`、`imul`；`sin`、`cos`、`pow`、`hypot` 和 `**` 禁用。需要旋转时直接写四元数。
-- 不用 `Math.random`、`Date`、`performance`、定时器。
-- 遍历顺序固定：物体和点按编号，活跃点按编号升序，规律按注册顺序，命令按入队顺序。
-- 物理用 Rapier 的跨平台确定性版本。
-
-前两条由 `npm run check:layers` 检查（基于文本，误报或漏报时改脚本）。
-
-## 依赖
-
-`ogl` 1.0.11（渲染）、`@dimforge/rapier3d-deterministic` 0.21.0（物理）、`typescript` 7.0.2（只做类型检查）、`esbuild` 0.28.2（构建）。
-
-全部锁定精确版本，`.npmrc` 的 `save-exact=true` 让以后安装也如此。Rapier 版本一变物理结果就可能变，升级要当成一次有意的改动：升级、跑测试、说明原因后更新基准值。
-
-**Rapier 的 wasm 加载**：包里的 `rapier_wasm3d.js` 直接 `import` 了 `.wasm`，所以构建时用 esbuild 插件把它替换成 `export * from "./rapier_wasm3d_bg.js";`；运行时 `sim/physics.ts` 用 `{ './rapier_wasm3d_bg.js': bg }` 作为 imports 调用平台的实例化函数，再把 exports 交给 `bg.__wbg_set_wasm()`。包结构变了的话构建会直接报错。
-
-## 如何新增平台
-
-以平台 `foo` 为例，其他层都不用改：
-
-1. **实现接口**：新建 `src/platform/foo/index.ts`，返回 `Platform`（定义在 `src/platform/types.ts`，参照 `browser/index.ts`）：
-   - `canvas`：能创建 WebGL 上下文的画布
-   - `instantiateWasm(file, imports)`：读到 wasm 文件并实例化
-   - `now()`、`requestFrame()`、`onResize()`、`onPointerDown()`
-   - `showDebugText(text)`（可选）：显示调试文字。不实现也能运行，只是不显示确定性校验和性能面板
-2. **新建入口**：`src/app/foo.ts`，内容是 `run(createFooPlatform())`。
-3. **加构建目标**：在 `scripts/build.mjs` 里仿照 `webOptions` 加一组配置，并复制 `rapier_wasm3d_bg.wasm`。
-
-运行环境必须有：
-
-- **全局的 `performance.now()`**。Rapier 在每个物理步里都会调用它（内部计时）。缺了它 wasm 能实例化，但第一个物理步就抛 `RuntimeError: unreachable`。`app/run.ts` 启动时会先检查。没有的话在平台层补一个挂到 `globalThis.performance` 上，返回任意数字都行，不影响模拟结果。
-- `WebAssembly` 和 WebGL 2，或支持 `ANGLE_instanced_arrays` 和 `OES_vertex_array_object` 的 WebGL 1。
+基准变更必须说明原因。拆包后原有 600 步基准仍为 `ea20ef88`。迁移通用属性后，哈希覆盖所有属性列（包括夹具的材料属性）、标签位集和每点的 Modifier 绑定，改材料时按新定义重置状态。新基准为 `a12cf599`，Rapier 仍为 0.21.0。

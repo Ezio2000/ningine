@@ -1,0 +1,16 @@
+{
+  "$schema": "../../../packages/compiler/schemas/project.json",
+  "modifiers": {
+    "HeatRadiation": {
+      "trigger": "OnTick",
+      "target": { "type": "Nearby", "radius": 0.9 },
+      "requirements": [
+        { "tag": "Burning", "exists": true },
+        { "attribute": "Fuel", "op": ">", "value": 0 }
+      ],
+      "effects": [
+        { "type": "AddAttribute", "attribute": "Temperature", "value": 140, "perSecond": true }
+      ]
+    }
+  }
+}

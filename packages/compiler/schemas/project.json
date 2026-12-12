@@ -1,0 +1,318 @@
+{
+  "type": "object",
+  "properties": {
+    "$schema": {"type": "string"},
+    "defaultScene": {"$ref": "#/definitions/name"},
+    "tags": {"$ref": "#/definitions/names"},
+    "attributes": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+      "additionalProperties": {"$ref": "#/definitions/attribute"}
+    },
+    "traits": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+      "additionalProperties": {"$ref": "#/definitions/trait"}
+    },
+    "modifiers": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+      "additionalProperties": {"$ref": "#/definitions/modifier"}
+    },
+    "materials": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+      "additionalProperties": {"$ref": "#/definitions/material"}
+    },
+    "prefabs": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+      "additionalProperties": {"$ref": "#/definitions/prefab"}
+    },
+    "scenes": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+      "additionalProperties": {"$ref": "#/definitions/scene"}
+    },
+    "presentation": {"$ref": "#/definitions/presentation"}
+  },
+  "required": [],
+  "additionalProperties": false,
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+    "number": {"type": "number", "minimum": -3.4028234663852886e+38, "maximum": 3.4028234663852886e+38},
+    "vec": {"type": "array", "items": {"$ref": "#/definitions/number"}, "minItems": 3, "maxItems": 3},
+    "quat": {"type": "array", "items": {"$ref": "#/definitions/number"}, "minItems": 4, "maxItems": 4},
+    "names": {"type": "array", "items": {"$ref": "#/definitions/name"}, "uniqueItems": true},
+    "color": {"type": "string", "pattern": "^#[a-fA-F0-9]{6}$"},
+    "operand": {
+      "anyOf": [
+        {"$ref": "#/definitions/number"},
+        {
+          "type": "object",
+          "properties": {"self": {"$ref": "#/definitions/name"}},
+          "required": ["self"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"target": {"$ref": "#/definitions/name"}},
+          "required": ["target"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "conditions": {"type": "array", "items": {"$ref": "#/definitions/condition"}},
+    "condition": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {"any": {"$ref": "#/definitions/conditions"}},
+          "required": ["any"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"all": {"$ref": "#/definitions/conditions"}},
+          "required": ["all"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"tag": {"$ref": "#/definitions/name"}, "exists": {"type": "boolean"}},
+          "required": ["tag", "exists"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "attribute": {"$ref": "#/definitions/name"},
+            "op": {"enum": ["<", "<=", "==", "!=", ">", ">="]},
+            "value": {"$ref": "#/definitions/operand"}
+          },
+          "required": ["attribute", "op", "value"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "effect": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {"type": {"enum": ["AddTag", "RemoveTag"]}, "tag": {"$ref": "#/definitions/name"}},
+          "required": ["type", "tag"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"enum": ["RemovePoint"]}},
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"enum": ["SetAttribute", "AddAttribute", "SubtractAttribute"]},
+            "attribute": {"$ref": "#/definitions/name"},
+            "value": {"$ref": "#/definitions/operand"},
+            "perSecond": {"type": "boolean"}
+          },
+          "required": ["type", "attribute", "value"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "modifier": {
+      "type": "object",
+      "properties": {
+        "trigger": {"enum": ["OnTick"]},
+        "target": {
+          "anyOf": [
+            {"enum": ["Self", "Connected"]},
+            {
+              "type": "object",
+              "properties": {
+                "type": {"enum": ["Nearby"]},
+                "radius": {"type": "number", "exclusiveMinimum": 0, "maximum": 3.4028234663852886e+38}
+              },
+              "required": ["type", "radius"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "requirements": {"$ref": "#/definitions/conditions"},
+        "targetRequirements": {"$ref": "#/definitions/conditions"},
+        "effects": {"type": "array", "items": {"$ref": "#/definitions/effect"}, "minItems": 1}
+      },
+      "required": ["trigger", "target", "effects"],
+      "additionalProperties": false
+    },
+    "shape": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"enum": ["box"]},
+            "hx": {"type": "number", "exclusiveMinimum": 0, "maximum": 3.4028234663852886e+38},
+            "hy": {"type": "number", "exclusiveMinimum": 0, "maximum": 3.4028234663852886e+38},
+            "hz": {"type": "number", "exclusiveMinimum": 0, "maximum": 3.4028234663852886e+38}
+          },
+          "required": ["kind", "hx", "hy", "hz"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"enum": ["sphere"]},
+            "radius": {"type": "number", "exclusiveMinimum": 0, "maximum": 3.4028234663852886e+38}
+          },
+          "required": ["kind", "radius"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "trait": {
+      "type": "object",
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+          "additionalProperties": {"$ref": "#/definitions/number"}
+        },
+        "tags": {"$ref": "#/definitions/names"},
+        "modifiers": {"$ref": "#/definitions/names"}
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "material": {
+      "type": "object",
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+          "additionalProperties": {"$ref": "#/definitions/number"}
+        },
+        "tags": {"$ref": "#/definitions/names"},
+        "modifiers": {"$ref": "#/definitions/names"},
+        "traits": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+            "additionalProperties": {"$ref": "#/definitions/number"}
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "point": {
+      "type": "object",
+      "properties": {
+        "material": {"$ref": "#/definitions/name"},
+        "position": {"$ref": "#/definitions/vec"},
+        "rotation": {"$ref": "#/definitions/quat"},
+        "shape": {"$ref": "#/definitions/shape"},
+        "attributes": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+          "additionalProperties": {"$ref": "#/definitions/number"}
+        },
+        "tags": {"$ref": "#/definitions/names"},
+        "modifiers": {"$ref": "#/definitions/names"},
+        "traits": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+            "additionalProperties": {"$ref": "#/definitions/number"}
+          }
+        }
+      },
+      "required": ["material", "position", "shape"],
+      "additionalProperties": false
+    },
+    "prefab": {
+      "type": "object",
+      "properties": {
+        "fixed": {"type": "boolean"},
+        "points": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+          "additionalProperties": {"$ref": "#/definitions/point"},
+          "minProperties": 1
+        },
+        "connections": {
+          "type": "array",
+          "items": {"type": "array", "items": {"$ref": "#/definitions/name"}, "minItems": 2, "maxItems": 2}
+        }
+      },
+      "required": ["points"],
+      "additionalProperties": false
+    },
+    "instance": {
+      "type": "object",
+      "properties": {
+        "prefab": {"$ref": "#/definitions/name"},
+        "position": {"$ref": "#/definitions/vec"},
+        "rotation": {"$ref": "#/definitions/quat"},
+        "overrides": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*[.][A-Za-z_][A-Za-z0-9_-]*$"},
+          "additionalProperties": {"$ref": "#/definitions/number"}
+        }
+      },
+      "required": ["prefab", "position"],
+      "additionalProperties": false
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "bounds": {
+          "type": "object",
+          "properties": {"min": {"$ref": "#/definitions/vec"}, "max": {"$ref": "#/definitions/vec"}},
+          "required": ["min", "max"],
+          "additionalProperties": false
+        },
+        "objects": {"type": "array", "items": {"$ref": "#/definitions/instance"}}
+      },
+      "required": ["bounds", "objects"],
+      "additionalProperties": false
+    },
+    "attribute": {
+      "type": "object",
+      "properties": {
+        "default": {"$ref": "#/definitions/number"},
+        "min": {"$ref": "#/definitions/number"},
+        "max": {"$ref": "#/definitions/number"}
+      },
+      "required": ["default"],
+      "additionalProperties": false
+    },
+    "presentation": {
+      "type": "object",
+      "properties": {
+        "materials": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+          "additionalProperties": {"$ref": "#/definitions/color"}
+        },
+        "styles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {"condition": {"$ref": "#/definitions/condition"}, "color": {"$ref": "#/definitions/color"}},
+            "required": ["condition", "color"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+}

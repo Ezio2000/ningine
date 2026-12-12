@@ -1,6 +1,6 @@
 {
   "name": "ningine",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,16 +8,21 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.sim.json && tsc -p tsconfig.json",
     "check:layers": "node scripts/check-layers.mjs",
-    "test:sim": "node scripts/build.mjs && node scripts/test-sim.mjs",
-    "test:determinism": "node scripts/build.mjs && node scripts/test-determinism.mjs",
-    "test": "npm run typecheck && npm run check:layers && npm run test:sim && npm run test:determinism"
-  },
-  "dependencies": {
-    "@dimforge/rapier3d-deterministic": "0.21.0",
-    "ogl": "1.0.11"
+    "test:sim": "node scripts/build.mjs --test && node scripts/test-sim.mjs",
+    "test:determinism": "node scripts/build.mjs --test && node scripts/test-determinism.mjs",
+    "test": "npm run typecheck && npm run check:layers && npm run test:core && npm run test:content && npm run build",
+    "build:core": "tsc -p tsconfig.sim.json && node scripts/build.mjs --core",
+    "validate": "node scripts/build.mjs --validate",
+    "test:core": "npm run build:core && npm run test:sim && npm run test:determinism",
+    "test:content": "node scripts/build.mjs --core && node --test tests/content.test.mjs && bun test tests/content.test.mjs",
+    "test:content:determinism": "node scripts/build.mjs --core && node --test --test-name-pattern=\u786e\u5b9a\u6027 tests/content.test.mjs && bun test tests/content.test.mjs -t \u786e\u5b9a\u6027"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
-  }
+  },
+  "workspaces": [
+    "packages/*",
+    "demos/*"
+  ]
 }

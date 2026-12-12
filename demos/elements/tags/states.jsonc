@@ -1,0 +1,4 @@
+{
+  "$schema": "../../../packages/compiler/schemas/project.json",
+  "tags": ["Burning"]
+}

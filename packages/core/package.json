@@ -1,0 +1,10 @@
+{
+  "name": "@ningine/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@dimforge/rapier3d-deterministic": "0.21.0"
+  }
+}
