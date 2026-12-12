@@ -63,7 +63,10 @@ const webOptions = {
 
 const testOptions = {
   ...common,
-  entryPoints: [join(root, 'src/app/determinism.ts'), join(root, 'src/app/simTest.ts')],
+  entryPoints: {
+    determinism: join(root, 'src/app/determinismTest.ts'),
+    simTest: join(root, 'src/app/simTest.ts'),
+  },
   outdir: join(root, 'dist/test'),
   outExtension: { '.js': '.mjs' },
   // neutral = 不假设 Node 或浏览器，同一份产物给 Node 和 Bun 跑。

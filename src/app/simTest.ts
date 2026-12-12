@@ -34,7 +34,7 @@ import { activate, createActiveList, deactivate, isActive, normalize } from '../
 import { HASH_SEED } from '../sim/hash';
 import { hashPoints } from '../sim/points';
 import { createSpatialIndex, queryRadius, rebuild, reserve } from '../sim/spatial';
-import { createScenarioSim, replayScenario, runScenario } from './determinism';
+import { createScenarioSim, runScenario, SCENARIO_STEPS } from './determinism';
 
 export interface TestResult {
   name: string;
@@ -504,6 +504,19 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
   const baseline = () => (scenario ??= runScenario());
 
   test('回放：日志经过 JSON 往返后仍能重现各检查点，删去命令只影响之后的结果', () => {
+    function replayScenario(log: CommandLog): string[] {
+      const sim = createScenarioSim();
+      const checkpoints: string[] = [];
+      try {
+        replay(sim, log, SCENARIO_STEPS, (current) => {
+          if (current.tick % 100 === 0) checkpoints.push(hashToHex(hashState(current)));
+        });
+        return checkpoints;
+      } finally {
+        destroySim(sim);
+      }
+    }
+
     const original = baseline();
     const initial = newScene();
     equal(original.log.sceneHash, hashToHex(hashState(initial)), '生成、移除和拆分后日志仍记录初始状态');
