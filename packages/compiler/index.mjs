@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseTree, findNodeAtLocation, printParseErrorCode } from 'jsonc-parser';
+import { parseFormula, reserved } from './formula.mjs';
 import Ajv from 'ajv';
 
 const schema = JSON.parse(readFileSync(new URL('./schemas/project.json', import.meta.url), 'utf8'));
@@ -72,6 +73,7 @@ export function compileProject(files) {
         Object.entries(data[key]).map(([name, value]) => [name, value, name]);
       for (const [name, value, location] of entries) {
         const fail = msg => error([key, location], msg);
+        if ((key === 'attributes' || key === 'tags') && reserved.has(name)) fail('公式保留字 ' + name);
         if (tables[key].has(name)) fail('重复定义 ' + name);
         tables[key].set(name, { name, data: value, fail });
       }
@@ -95,28 +97,36 @@ export function compileProject(files) {
       fail(def.name + ' 超出范围 ' + value);
     return Math.fround(value);
   }
+  for (const def of attrs) {
+    if (def.data.min > def.data.max) def.fail('属性下限超过上限');
+  }
   const attributes = attrs.map(def => ({
-    name: def.name, default: checkNumber(def, def.data.default, def.fail),
+    name: def.name, default: def.data.default === undefined ? null : checkNumber(def, def.data.default, def.fail),
     ...(def.data.min !== undefined && { min: Math.fround(def.data.min) }),
     ...(def.data.max !== undefined && { max: Math.fround(def.data.max) }),
   }));
 
-  function operand(x, fail) {
-    if (typeof x === 'number') return Math.fround(x);
-    const key = 'self' in x ? 'self' : 'target';
-    return { [key]: ref('attributes', x[key], fail).id };
+  function operand(x, fail, forbidSource = false) {
+    return parseFormula(x, (name, error) => ref('attributes', name, error).id, fail, forbidSource);
   }
   function condition(c, fail) {
     if ('all' in c) return { all: c.all.map(t => condition(t, fail)) };
     if ('any' in c) return { any: c.any.map(t => condition(t, fail)) };
     if ('tag' in c) return { tag: ref('tags', c.tag, fail).id, exists: c.exists };
+    if ('exists' in c) return { attribute: ref('attributes', c.attribute, fail).id, exists: c.exists };
     return { attribute: ref('attributes', c.attribute, fail).id, op: c.op, value: operand(c.value, fail) };
   }
-  const modifiers = mods.map(({ data, fail }) => ({
+  const modifiers = mods.map(({ name, data, fail }) => ({
+    name,
     target: typeof data.target === 'string' ? data.target : { radius: data.target.radius },
     requirements: (data.requirements ?? []).map(c => condition(c, fail)),
     targetRequirements: (data.targetRequirements ?? []).map(c => condition(c, fail)),
-    effects: data.effects.map(e => {
+    effects: data.effects.map((e, index) => {
+      if (e.type === 'ModifyAttribute') return {
+        type: e.type, attribute: ref('attributes', e.attribute, fail).id,
+        operation: e.operation, stacking: e.stacking,
+        value: operand(e.value, msg => fail('effects.' + index + ' ' + msg), e.stacking === 'Once' && data.target !== 'Self'),
+      };
       if ('tag' in e) return { type: e.type, tag: ref('tags', e.tag, fail).id };
       if ('attribute' in e) return {
         type: e.type, attribute: ref('attributes', e.attribute, fail).id,
@@ -129,11 +139,9 @@ export function compileProject(files) {
   function bind(data, fail, base) {
     const values = base ? [...base.values] : attributes.map(a => a.default);
     const tagIds = new Set(base?.tags);
-    const modifierIds = new Set(base?.modifiers);
     const defaults = new Map();
     function attach(item, where) {
       for (const tag of item.tags ?? []) tagIds.add(ref('tags', tag, where).id);
-      for (const mod of item.modifiers ?? []) modifierIds.add(ref('modifiers', mod, where).id);
     }
     for (const name of keys(data.traits)) {
       const trait = ref('traits', name, fail);
@@ -154,7 +162,7 @@ export function compileProject(files) {
       values[def.id] = checkNumber(def, v, fail);
     }
     attach(data, fail);
-    return { values, tags: [...tagIds], modifiers: [...modifierIds] };
+    return { values, tags: [...tagIds] };
   }
   for (const { data, fail } of ordered.traits) bind(data, fail);
   const definitions = {
@@ -218,5 +226,5 @@ export function compileProject(files) {
   for (const [name, color] of Object.entries(style?.data.materials ?? {}))
     colors[ref('materials', name, style.fail).id] = color;
   const styles = (style?.data.styles ?? []).map(s => ({ condition: condition(s.condition, style.fail), color: s.color }));
-  return { version: 1, definitions, prefabs, scenes, presentation: { colors, styles } };
+  return { version: 2, definitions, prefabs, scenes, presentation: { colors, styles } };
 }

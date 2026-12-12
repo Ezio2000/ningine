@@ -1,6 +1,6 @@
 {
   "name": "ningine",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "typecheck": "tsc -p tsconfig.sim.json && tsc -p tsconfig.json",
     "check:layers": "node scripts/check-layers.mjs",
     "test:sim": "node scripts/build.mjs --test && node scripts/test-sim.mjs",
-    "test:determinism": "node scripts/build.mjs --test && node scripts/test-determinism.mjs",
+    "test:determinism": "node scripts/build.mjs --test && node scripts/test-determinism.mjs && node scripts/test-strict-math.mjs && bun scripts/test-strict-math.mjs",
     "test": "npm run typecheck && npm run check:layers && npm run test:core && npm run test:content && npm run build",
     "build:core": "tsc -p tsconfig.sim.json && node scripts/build.mjs --core",
     "validate": "node scripts/build.mjs --validate",

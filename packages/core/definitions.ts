@@ -3,30 +3,42 @@ import type { ObjectDesc, SceneData } from './sceneTypes';
 
 export interface Attribute {
   name: string;
-  default: number;
+  default: number | null;
   min?: number;
   max?: number;
 }
 
 export interface Binding {
-  values: readonly number[];
+  values: readonly (number | null)[];
   tags: readonly number[];
-  modifiers: readonly number[];
 }
 
-export type Operand = number | { self: number } | { target: number };
+export type Operand = number | { self: number } | { target: number }
+  | { op: '+' | '-' | '*' | '/' | 'neg' | 'min' | 'max' | 'clamp'
+      | 'sin' | 'cos' | 'tan' | 'atan2' | 'exp' | 'log' | 'pow'; args: Operand[] };
 export type Condition =
   | { all: Condition[] }
   | { any: Condition[] }
   | { tag: number; exists: boolean }
+  | { attribute: number; exists: boolean }
   | { attribute: number; op: '<' | '<=' | '==' | '!=' | '>' | '>='; value: Operand };
 
+export interface Modification {
+  type: 'ModifyAttribute';
+  attribute: number;
+  operation: 'Add' | 'Multiply' | 'AtLeast' | 'AtMost';
+  stacking: 'Once' | 'PerSource' | 'Min' | 'Max';
+  value: Operand;
+}
+
 export type Effect =
+  | Modification
   | { type: 'RemovePoint' }
   | { type: 'AddTag' | 'RemoveTag'; tag: number }
   | { type: 'SetAttribute' | 'AddAttribute' | 'SubtractAttribute'; attribute: number; value: Operand; perSecond: boolean };
 
 export interface Modifier {
+  name: string;
   target: 'Self' | 'Connected' | { radius: number };
   requirements: Condition[];
   targetRequirements: Condition[];
@@ -41,7 +53,7 @@ export interface Definitions {
 }
 
 export interface CompiledProject {
-  version: 1;
+  version: 2;
   definitions: Definitions;
   prefabs: Record<string, ObjectDesc>;
   scenes: SceneData[];

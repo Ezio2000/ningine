@@ -14,6 +14,7 @@
 
 import type { Definitions } from './definitions';
 import { stepModifiers } from './modifiers';
+import { STRICT_MATH_VERSION } from './strictMath';
 import type { ObjectDesc, SceneData, ShapeDesc } from './sceneTypes';
 import type { ActiveList } from './active';
 import { activate, createActiveList, deactivate, hashActive, isActive, normalize } from './active';
@@ -29,7 +30,7 @@ import { HASH_SEED, hashInt, hashInts, hashToHex } from './hash';
 import type { Physics, RayHit } from './physics';
 import { createPhysics, physicsVersion, TRANSFORM_STRIDE } from './physics';
 import type { PointStore } from './points';
-import { addPoint, createPointStore, hashPoints, initializePoint } from './points';
+import { addPoint, createPointStore, hashPoints, initializePoint, rememberValue } from './points';
 import type { Rule, RuleContext } from './rules';
 import type { SpatialIndex } from './spatial';
 import { createSpatialIndex, queryRadius, rebuild, reserve } from './spatial';
@@ -40,10 +41,18 @@ export const DEFAULT_SPATIAL_CELL_SIZE = 2;
 export interface SimOptions {
   /** 空间查询的桶边长。只影响快慢，不影响结果。 */
   spatialCellSize?: number;
+  /** 新建或拆分重建碰撞体后，通过 read(id) 读取该点当前的生效值。 */
+  onShapeReady?: (point: number, read: (id: number) => number | null) => void;
+  /** 规律步结束时，仅通知仍存活且最终生效值改变的属性。 */
+  onAttributeChange?: (point: number, id: number, value: number | null) => void;
 }
 
 export interface Sim {
   definitions: Definitions;
+  onShapeReady?: SimOptions['onShapeReady'];
+  modified: Set<number>;
+  changes?: { before: Map<number, number | null>; notify: NonNullable<SimOptions['onAttributeChange']> };
+  failure?: Error;
   /** 已经走过的物理步数 */
   tick: number;
   physics: Physics;
@@ -86,11 +95,14 @@ const IDENTITY_ROTATION = [0, 0, 0, 1] as const;
 /** 创建空的 sim。需要先 initPhysics()。 */
 export function createSim(definitions: Definitions, options: SimOptions = {}): Sim {
   // 内容指纹独立于视图与场景取景框。改变执行语义时递增版本。
-  const content = JSON.stringify([1, definitions]);
+  const content = JSON.stringify([2, STRICT_MATH_VERSION, definitions]);
   let fingerprint = HASH_SEED;
   for (let i = 0; i < content.length; i++) fingerprint = hashInt(fingerprint, content.charCodeAt(i));
   const sim: Sim = {
     definitions,
+    onShapeReady: options.onShapeReady,
+    modified: new Set(),
+    changes: options.onAttributeChange && { before: new Map(), notify: options.onAttributeChange },
     tick: 0,
     physics: createPhysics(),
     objectCount: 0,
@@ -131,10 +143,10 @@ function validateObject(sim: Sim, desc: ObjectDesc): void {
     if (initial) {
       const defs = sim.definitions;
       if (initial.values.length !== defs.attributes.length ||
-          initial.values.some((v, i) => !Number.isFinite(Math.fround(v)) ||
+          initial.values.some((v, i) => v === null ? defs.attributes[i]!.default !== null :
+            !Number.isFinite(Math.fround(v)) ||
             v < (defs.attributes[i]!.min ?? -Infinity) || v > (defs.attributes[i]!.max ?? Infinity)) ||
-          initial.tags.some(id => !Number.isInteger(id) || id < 0 || id >= defs.tags.length) ||
-          initial.modifiers.some(id => !Number.isInteger(id) || id < 0 || id >= defs.modifiers.length)) {
+          initial.tags.some(id => !Number.isInteger(id) || id < 0 || id >= defs.tags.length)) {
         throw new Error('生成物体：初始状态与定义不符');
       }
     }
@@ -177,8 +189,9 @@ function spawnObject(sim: Sim, desc: ObjectDesc): number {
     const pointId = addPoint(sim.points, id, point.shape, point.material, point.position, rotation);
     const binding = point.initial ?? sim.definitions.materials[point.material]!;
     initializePoint(sim.points, pointId, binding);
-    if (binding.modifiers.length) activate(sim.active, pointId);
+    if (sim.definitions.modifiers.length) activate(sim.active, pointId);
     sim.physics.addShape(id, pointId, point.shape, point.position, rotation);
+    sim.onShapeReady?.(pointId, id => sim.ruleContext.attribute(pointId, id));
     own.push(pointId);
   }
   for (const [a, b] of desc.connections ?? []) addConnection(sim.connections, first + a, first + b);
@@ -245,6 +258,7 @@ function execute(sim: Sim, command: Command): void {
 
 /** 物理阶段：执行输入命令，物理前进一步。 */
 export function stepPhysics(sim: Sim): void {
+  if (sim.failure) throw sim.failure;
   const commands = sim.commands;
   for (let i = 0; i < commands.length; i++) {
     const command = commands[i]!;
@@ -265,11 +279,34 @@ export function isRuleStepDue(sim: Sim): boolean {
 
 /** 规律阶段：跑所有规律，然后统一执行规律申请的移除。 */
 export function stepRules(sim: Sim): void {
+  if (sim.failure) throw sim.failure;
+  try {
+    runRules(sim);
+    if (sim.changes) {
+      const width = sim.definitions.attributes.length;
+      for (const [key, old] of sim.changes.before) {
+        const point = Math.floor(key / width), id = key % width;
+        const value = sim.ruleContext.attribute(point, id);
+        if (sim.points.alive[point] && old !== value) sim.changes.notify(point, id, value);
+      }
+      sim.changes.before.clear();
+    }
+  } catch (error) {
+    sim.failure = new Error('规律步 ' + sim.tick + ' ' + (error instanceof Error ? error.message : error));
+    throw sim.failure;
+  }
+}
+
+function runRules(sim: Sim): void {
   normalize(sim.active);
   const rules = sim.rules;
   for (let i = 0; i < rules.length; i++) rules[i]!.step(sim.ruleContext);
 
-  if (sim.definitions.modifiers.length && sim.active.count) stepModifiers(sim);
+  if (sim.definitions.modifiers.length) {
+    // 原生规律的写入可能使休眠点首次满足临时效果条件。
+    normalize(sim.active);
+    if (sim.active.count || sim.modified.size) stepModifiers(sim);
+  }
   const requests = sim.removalRequests;
   if (requests.length > 0) {
     removePoints(sim, requests);
@@ -357,8 +394,14 @@ function createRuleContext(sim: Sim): RuleContext {
     defaults(point) {
       return sim.definitions.materials[sim.points.material[point]!]!.values;
     },
+    hasAttribute(point, id) {
+      return (sim.points.present[id >>> 5]![point]! & (1 << (id & 31))) !== 0;
+    },
+    baseAttribute(point, id) {
+      return sim.ruleContext.hasAttribute(point, id) ? sim.points.attributes[id]![point]! : null;
+    },
     attribute(point, id) {
-      return sim.points.attributes[id]![point]!;
+      return sim.ruleContext.hasAttribute(point, id) ? sim.points.effective[id]![point]! : null;
     },
     hasTag(point, id) {
       return (sim.points.tags[id >>> 5]![point]! & (1 << (id & 31))) !== 0;
@@ -380,7 +423,9 @@ function createRuleContext(sim: Sim): RuleContext {
       const v = Math.fround(Math.min(def.max ?? Infinity, Math.max(def.min ?? -Infinity, value)));
       if (!Number.isFinite(v)) throw new Error('属性溢出');
       const column = sim.points.attributes[id]!;
-      if (!alive(point) || column[point] === v) return;
+      if (!alive(point) || !sim.ruleContext.hasAttribute(point, id) || column[point] === v) return;
+      rememberValue(sim, point, id);
+      sim.points.effective[id]![point] = v;
       column[point] = v;
       activate(sim.active, point);
     },
@@ -392,6 +437,7 @@ function createRuleContext(sim: Sim): RuleContext {
     setMaterial(point, material) {
       if (!isMaterial(sim, material)) throw new Error(`setMaterial：未知的材料编号 ${material}`);
       if (!alive(point) || sim.points.material[point] === material) return;
+      for (let id = 0; id < sim.points.attributes.length; id++) rememberValue(sim, point, id);
       sim.points.material[point] = material;
       initializePoint(sim.points, point, sim.definitions.materials[material]!);
       activate(sim.active, point);
@@ -443,7 +489,9 @@ export interface SimView {
   /** 点在所属物体局部坐标系里的位置和朝向，写进 out[0..6]（xyz + 四元数 xyzw）。创建后不变。 */
   pointLocalTransform(point: number, out: { [index: number]: number }): void;
   readonly pointMaterial: ReadonlyNumbers;
-  attribute(point: number, id: number): number;
+  hasAttribute(point: number, id: number): boolean;
+  baseAttribute(point: number, id: number): number | null;
+  attribute(point: number, id: number): number | null;
   hasTag(point: number, id: number): boolean;
   /** 点的世界坐标（形状中心），写进 out[0..2] */
   pointPosition(point: number, out: { [index: number]: number }): void;
@@ -508,6 +556,8 @@ export function viewOf(sim: Sim): SimView {
     get pointMaterial() {
       return sim.points.material;
     },
+    hasAttribute: sim.ruleContext.hasAttribute,
+    baseAttribute: sim.ruleContext.baseAttribute,
     attribute: sim.ruleContext.attribute,
     hasTag: sim.ruleContext.hasTag,
     pointPosition(point, out) {

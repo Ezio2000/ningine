@@ -1,11 +1,11 @@
 {
   "name": "@ningine/player",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "exports": "./run.ts",
   "dependencies": {
-    "@ningine/core": "0.1.0",
+    "@ningine/core": "0.2.0",
     "ogl": "1.0.11"
   }
 }

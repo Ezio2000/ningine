@@ -6,7 +6,7 @@
     "tags": {"$ref": "#/definitions/names"},
     "attributes": {
       "type": "object",
-      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
+      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
       "additionalProperties": {"$ref": "#/definitions/attribute"}
     },
     "traits": {
@@ -46,26 +46,16 @@
     "quat": {"type": "array", "items": {"$ref": "#/definitions/number"}, "minItems": 4, "maxItems": 4},
     "names": {"type": "array", "items": {"$ref": "#/definitions/name"}, "uniqueItems": true},
     "color": {"type": "string", "pattern": "^#[a-fA-F0-9]{6}$"},
-    "operand": {
-      "anyOf": [
-        {"$ref": "#/definitions/number"},
-        {
-          "type": "object",
-          "properties": {"self": {"$ref": "#/definitions/name"}},
-          "required": ["self"],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {"target": {"$ref": "#/definitions/name"}},
-          "required": ["target"],
-          "additionalProperties": false
-        }
-      ]
-    },
+    "operand": {"anyOf": [{"type": "number"}, {"type": "string", "minLength": 1}]},
     "conditions": {"type": "array", "items": {"$ref": "#/definitions/condition"}},
     "condition": {
       "anyOf": [
+        {
+          "type": "object",
+          "properties": {"attribute": {"$ref": "#/definitions/name"}, "exists": {"type": "boolean"}},
+          "required": ["attribute", "exists"],
+          "additionalProperties": false
+        },
         {
           "type": "object",
           "properties": {"any": {"$ref": "#/definitions/conditions"}},
@@ -98,6 +88,18 @@
     },
     "effect": {
       "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "ModifyAttribute"},
+            "attribute": {"$ref": "#/definitions/name"},
+            "operation": {"enum": ["Add", "Multiply", "AtLeast", "AtMost"]},
+            "stacking": {"enum": ["Once", "PerSource", "Min", "Max"]},
+            "value": {"$ref": "#/definitions/operand"}
+          },
+          "required": ["type", "attribute", "operation", "stacking", "value"],
+          "additionalProperties": false
+        },
         {
           "type": "object",
           "properties": {"type": {"enum": ["AddTag", "RemoveTag"]}, "tag": {"$ref": "#/definitions/name"}},
@@ -180,8 +182,7 @@
           "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
           "additionalProperties": {"$ref": "#/definitions/number"}
         },
-        "tags": {"$ref": "#/definitions/names"},
-        "modifiers": {"$ref": "#/definitions/names"}
+        "tags": {"$ref": "#/definitions/names"}
       },
       "required": [],
       "additionalProperties": false
@@ -195,7 +196,6 @@
           "additionalProperties": {"$ref": "#/definitions/number"}
         },
         "tags": {"$ref": "#/definitions/names"},
-        "modifiers": {"$ref": "#/definitions/names"},
         "traits": {
           "type": "object",
           "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
@@ -222,7 +222,6 @@
           "additionalProperties": {"$ref": "#/definitions/number"}
         },
         "tags": {"$ref": "#/definitions/names"},
-        "modifiers": {"$ref": "#/definitions/names"},
         "traits": {
           "type": "object",
           "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"},
@@ -262,7 +261,7 @@
         "rotation": {"$ref": "#/definitions/quat"},
         "overrides": {
           "type": "object",
-          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*[.][A-Za-z_][A-Za-z0-9_-]*$"},
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*[.][A-Za-z_][A-Za-z0-9_]*$"},
           "additionalProperties": {"$ref": "#/definitions/number"}
         }
       },
@@ -290,7 +289,6 @@
         "min": {"$ref": "#/definitions/number"},
         "max": {"$ref": "#/definitions/number"}
       },
-      "required": ["default"],
       "additionalProperties": false
     },
     "presentation": {

@@ -110,6 +110,14 @@ export function removePoints(sim: Sim, requests: readonly number[]): void {
         const point = group[k]!;
         physics.moveShape(point, created);
         points.object[point] = created;
+        if (sim.onShapeReady) {
+          sim.onShapeReady(point, id => sim.ruleContext.attribute(point, id));
+          // 新碰撞体已按本步最终值初始化，无需再应用旧碰撞体上的变化。
+          if (sim.changes) {
+            const width = points.attributes.length;
+            for (let id = 0; id < width; id++) sim.changes.before.delete(point * width + id);
+          }
+        }
       }
       sim.objectPoints[created] = group;
       physics.inheritMotion(created, motion);

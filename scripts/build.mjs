@@ -65,6 +65,7 @@ const webOptions = {
 const testOptions = {
   ...common,
   entryPoints: {
+    core: join(root, 'packages/core/index.ts'),
     determinism: join(root, 'tests/determinismTest.ts'),
     simTest: join(root, 'tests/simTest.ts'),
   },

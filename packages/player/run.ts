@@ -50,7 +50,7 @@ export async function run(platform: Platform, project: CompiledProject, requeste
 
   await initPhysics((imports) => platform.instantiateWasm(RAPIER_WASM_FILE, imports));
 
-  if (project.version !== 1) throw new Error('无法识别的项目版本');
+  if (project.version !== 2) throw new Error('无法识别的项目版本');
   const scene = project.scenes.find(s => s.name === requested) ?? project.scenes[0]!;
   const sceneName = scene.name;
   const sim = createSim(project.definitions);

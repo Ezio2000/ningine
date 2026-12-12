@@ -16,8 +16,10 @@ export interface RuleContext {
   isActive(point: number): boolean;
 
   // ---- 读：材料属性和状态 ----
-  defaults(point: number): readonly number[];
-  attribute(point: number, id: number): number;
+  defaults(point: number): readonly (number | null)[];
+  hasAttribute(point: number, id: number): boolean;
+  baseAttribute(point: number, id: number): number | null;
+  attribute(point: number, id: number): number | null;
   hasTag(point: number, id: number): boolean;
   /** 点的世界坐标，写进 out[0..2] */
   position(point: number, out: { [index: number]: number }): void;

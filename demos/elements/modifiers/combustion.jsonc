@@ -9,7 +9,7 @@
         { "attribute": "Fuel", "op": ">", "value": 0 }
       ],
       "effects": [
-        { "type": "SubtractAttribute", "attribute": "Fuel", "value": { "self": "BurnRate" }, "perSecond": true }
+        { "type": "SubtractAttribute", "attribute": "Fuel", "value": "self.BurnRate", "perSecond": true }
       ]
     }
   }

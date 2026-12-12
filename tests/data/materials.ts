@@ -49,7 +49,7 @@ export const definitions = {
   attributes: ['heat', 'wetness', 'charge', 'flammability'].map(name => ({ name, default: 0 })),
   tags: ['burning'],
   materials: MATERIALS.map(m => ({
-    name: m.name, values: [0, 0, 0, m.props.flammability], tags: [], modifiers: [],
+    name: m.name, values: [0, 0, 0, m.props.flammability], tags: [],
   })),
   modifiers: [],
 };

@@ -5,6 +5,7 @@
 // 这样遍历活跃点时内存连续，对手机友好。
 
 import type { Binding, Definitions } from './definitions';
+import type { Sim } from './world';
 import type { ShapeDesc } from './sceneTypes';
 import { HASH_SEED, hashFloat32, hashInts } from './hash';
 
@@ -36,7 +37,8 @@ export interface PointStore {
   material: Uint32Array;
   attributes: Float32Array[];
   tags: Uint32Array[];
-  modifiers: (readonly number[])[];
+  present: Uint32Array[];
+  effective: Float32Array[];
 }
 
 export function createPointStore(definitions: Definitions, capacity = 256): PointStore {
@@ -54,15 +56,20 @@ export function createPointStore(definitions: Definitions, capacity = 256): Poin
     material: new Uint32Array(capacity),
     attributes: definitions.attributes.map(() => new Float32Array(capacity)),
     tags: Array.from({ length: (definitions.tags.length + 31) >>> 5 }, () => new Uint32Array(capacity)),
-    modifiers: [],
+    present: Array.from({ length: (definitions.attributes.length + 31) >>> 5 }, () => new Uint32Array(capacity)),
+    effective: definitions.attributes.map(() => new Float32Array(capacity)),
   };
 }
 
 export function initializePoint(store: PointStore, id: number, binding: Binding): void {
-  for (let i = 0; i < store.attributes.length; i++) store.attributes[i]![id] = binding.values[i]!;
+  for (const word of store.present) word[id] = 0;
+  for (let i = 0; i < store.attributes.length; i++) {
+    const value = binding.values[i];
+    if (value != null) store.present[i >>> 5]![id]! |= 1 << (i & 31);
+    store.attributes[i]![id] = store.effective[i]![id] = value ?? 0;
+  }
   for (const word of store.tags) word[id] = 0;
   for (const tag of binding.tags) store.tags[tag >>> 5]![id]! |= 1 << (tag & 31);
-  store.modifiers[id] = binding.modifiers;
 }
 
 function grown<T extends Int32Array | Uint32Array | Uint8Array | Float32Array>(old: T, capacity: number): T {
@@ -84,6 +91,8 @@ function grow(store: PointStore): void {
   store.alive = grown(store.alive, capacity);
   store.material = grown(store.material, capacity);
   store.attributes = store.attributes.map(column => grown(column, capacity));
+  store.present = store.present.map(column => grown(column, capacity));
+  store.effective = store.effective.map(column => grown(column, capacity));
   store.tags = store.tags.map(column => grown(column, capacity));
 }
 
@@ -125,9 +134,13 @@ export function hashPoints(h: number, store: PointStore): number {
   h = hashInts(h, store.material, n);
   for (const column of store.attributes) h = hashFloat32(h, column, n);
   for (const column of store.tags) h = hashInts(h, column, n);
-  for (const ids of store.modifiers) {
-    h = hashInts(h, [ids.length], 1);
-    h = hashInts(h, ids, ids.length);
-  }
+  for (const column of store.present) h = hashInts(h, column, n);
+  for (const column of store.effective) h = hashFloat32(h, column, n);
   return h;
+}
+
+export function rememberValue(sim: Sim, point: number, id: number): void {
+  if (!sim.changes) return;
+  const key = point * sim.points.attributes.length + id;
+  if (!sim.changes.before.has(key)) sim.changes.before.set(key, sim.ruleContext.attribute(point, id));
 }

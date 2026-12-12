@@ -235,7 +235,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
     registerRule(sim, { name: 'first', step: (ctx) => ctx.setAttribute(6, 0, 3) });
     registerRule(sim, {
       name: 'second',
-      step: (ctx) => log.push([ctx.activeCount, ctx.isActive(6), ctx.attribute(6, 0)]),
+      step: (ctx) => log.push([ctx.activeCount, ctx.isActive(6), ctx.attribute(6, 0)!]),
     });
     stepN(sim, 12);
     destroySim(sim);
@@ -338,7 +338,7 @@ export async function runSimTests(instantiate: WasmInstantiate): Promise<TestRes
       name: 'busy',
       step(ctx) {
         for (let point = 0; point < 13; point++) {
-          ctx.setAttribute(point, 0, ctx.attribute(point, 0) + 1);
+          ctx.setAttribute(point, 0, ctx.attribute(point, 0)! + 1);
           ctx.setTag(point, 0, !ctx.hasTag(point, 0));
         }
         ctx.emit('busy', 0, -1, ctx.tick);

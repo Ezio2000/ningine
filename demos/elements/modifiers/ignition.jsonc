@@ -5,7 +5,8 @@
       "trigger": "OnTick",
       "target": "Self",
       "requirements": [
-        { "attribute": "Temperature", "op": ">=", "value": { "self": "IgnitionTemperature" } },
+        { "attribute": "IgnitionTemperature", "exists": true },
+        { "attribute": "Temperature", "op": ">=", "value": "self.IgnitionTemperature" },
         { "attribute": "Fuel", "op": ">", "value": 0 },
         { "tag": "Burning", "exists": false }
       ],

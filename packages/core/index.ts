@@ -30,4 +30,5 @@ export type { Rule, RuleContext } from './rules';
 export { hashToHex } from './hash';
 export type * from './sceneTypes';
 export type * from './definitions';
-export { matches } from './modifiers';
+export { matches } from './expressions';
+export { StrictMath, STRICT_MATH_VERSION } from './strictMath';

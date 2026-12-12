@@ -1,4 +1,4 @@
-# Ningine 0.1
+# Ningine 0.2
 
 用 JSONC 定义部位点、材料、特性和行为的 3D 确定性模拟引擎。修改数据即可组合已有的选择器、条件和效果。添加新的底层操作需要扩展引擎。
 
@@ -35,10 +35,10 @@ npm run build:core
 
 | 分区 | 用法 |
 | --- | --- |
-| attributes / tags | 声明标量属性的默认值和可选上下界，以及标签名称。 |
-| modifiers | 描述每次规律步的条件、目标和效果。 |
-| traits | 组合属性默认值、标签和 Modifier。特性之间不嵌套。 |
-| materials | 组合特性、指定特性参数、绑定材料自身的状态和规律。 |
+| attributes / tags | 声明标量属性、可选默认值和上下界，以及标签名称。 |
+| modifiers | 全局声明每次规律步的条件、目标和效果。 |
+| traits | 组合属性默认值和标签。特性之间不嵌套。 |
+| materials | 组合特性、指定特性参数、设置材料自身的属性和标签。 |
 | prefabs | 定义命名部位点、材料、形状和无向连接。部位点也可以带特性。 |
 | scenes | 用有序数组放置预制体实例，用 `overrides` 覆盖单个部位的属性。 |
 | defaultScene | 可选的首个场景名，省略时按名称排序。 |
@@ -56,17 +56,75 @@ npm run build:core
 }
 ```
 
-属性按全局默认值、材料特性及其参数、材料自身、部位特性及其参数、部位自身、实例覆盖的顺序应用。同层特性默认值冲突时，必须在使用者的 attributes 中显式指定值。标签取并集，重复绑定的 Modifier 只执行一次。定义及命名部位按名称排序分配 ID，显式数组保留声明顺序。
+属性按全局默认值、材料特性及其参数、材料自身、部位特性及其参数、部位自身、实例覆盖的顺序应用。同层特性默认值冲突时，必须在使用者的 attributes 中显式指定值。标签取并集。定义及命名部位按名称排序分配 ID，显式数组保留声明顺序。
+
+属性名只能使用英文字母、数字和下划线，首字符不能是数字。属性名和标签名不能与 `self`、`target` 或下列公式函数重名，区分大小写。
+
+声明 `"Temperature": { "default": 20 }` 后，所有点都有温度。声明 `"IgnitionTemperature": {}` 后，仅显式赋值的点具有燃点。可用 `{ "attribute": "IgnitionTemperature", "exists": true }` 判断存在性。缺失值在编译产物和查询接口中为 `null`，数值比较（包括 `!=`）不匹配，依赖缺失值或写向缺失属性的数值效果跳过。零是有效值。
 
 ### Modifier 语义
+
+所有规律都按来源条件匹配。材料、特性和部位不再绑定规律。从 0.1 迁移时删除这些位置的 `modifiers`，用属性存在性或标签表达原有适用条件。将旧的对象式属性引用改成公式字符串，重新编译项目。播放器只接受版本 2。
 
 - `trigger` 目前支持 `OnTick`。每秒 60 个物理步，每 6 步跑一次规律，每次代表 0.1 秒。
 - `requirements` 检查来源点，`targetRequirements` 逐个检查选中的目标点。条件数组默认全部满足，可以嵌套 `all` 和 `any`，支持标签存在性和六种数值比较。
 - `target` 可用 `"Self"`、`"Connected"` 或 `{ "type": "Nearby", "radius": 2 }`。附近查询按形状中心的真实距离过滤，包含边界，排除自身，按点编号返回所有结果。直接连接只查一跳。
-- `effects` 可用 SetAttribute、AddAttribute、SubtractAttribute、AddTag、RemoveTag 和 RemovePoint。数值可写常量、`{ "self": "Power" }` 或 `{ "target": "Power" }`。指定 `perSecond: true` 会乘以规律步时长。
-- 所有 Modifier 读取同一步开始时的状态。按来源点编号、绑定顺序、目标点编号、效果顺序累计写入。设置会覆盖之前的写入，标签以最后一次操作为准。最终数值统一限幅并舍入到 Float32。下次规律步才能观察到变化。
-- 新增且绑定行为的点、发生状态变化的点会激活。只作用自身且状态稳定的点休眠。符合来源条件的范围和连接规律保持活跃，确保能响应后续目标变化。
-- 使用简化温度模型。传热和燃料消耗速度由内容作者指定，未模拟能量守恒。
+- `SetAttribute`、`AddAttribute`、`SubtractAttribute` 写入基础值，`perSecond: true` 将操作数乘以规律步时长。另有 AddTag、RemoveTag 和 RemovePoint。
+- 有数据规律时，每个点生成后首次匹配，状态变化会唤醒点。稳定的自身规律可以休眠，持续修正的来源及符合来源条件的范围和连接规律保持活跃。
+- 每步先用基础值和步初标签计算临时修正，再用统一的生效值快照判断永久效果。永久写入按来源点编号、规律名、目标点编号、效果顺序累计。设置覆盖之前的写入，标签以最后一次操作为准。基础值提交后应用同一批临时修正，下一步重新匹配条件。
+
+### 临时修正
+
+例如两座塔都让附近物体的摩擦减半，在 `Once` 下只应用一次。下面假设项目声明了 Tower 标签和 Friction 属性。
+
+```jsonc
+{
+  "modifiers": {
+    "Slippery": {
+      "trigger": "OnTick",
+      "requirements": [{ "tag": "Tower", "exists": true }],
+      "target": { "type": "Nearby", "radius": 2 },
+      "effects": [{
+        "type": "ModifyAttribute", "attribute": "Friction",
+        "operation": "Multiply", "value": 0.5, "stacking": "Once"
+      }]
+    }
+  }
+}
+```
+
+每条修正必须指定 `stacking`。先按目标、规律和效果序号聚合各来源贡献，然后组合各条效果。
+
+| stacking | 同一效果的不同来源 |
+|---|---|
+| Once | 只应用一次。跨点时数值公式不能读取 self。 |
+| PerSource | 逐个应用，两次减半剩四分之一。 |
+| Min / Max | 选择最小或最大贡献值，再应用一次。 |
+
+先将所有 `Add` 加到基础值，再乘所有 `Multiply`。将属性的 min 与所有 `AtLeast` 取最大值作为下限，max 与所有 `AtMost` 取最小值作为上限，最后限幅。下限大于上限会停止模拟。每步从基础值重算，离开范围、断开连接或移除来源后，之前的贡献自动失效。期间的永久变化会保留。
+
+### 公式与确定性
+
+条件右值和数值效果接受数字或公式字符串。编译器将公式解析为引用属性 ID 的表达式树，核心只执行树。支持十进制及科学计数法、`self.X`、`target.X`、括号、一元正负号和四则运算。乘除优先，同级左结合。
+
+函数包括 `min(a,b)`、`max(a,b)`、`clamp(x,lo,hi)`、`sin(x)`、`cos(x)`、`tan(x)`、`atan2(y,x)`、`exp(x)`、`log(x)`（自然对数）和 `pow(x,y)`。角度使用弧度。公式使用 Float64，与属性比较或提交属性时舍入到 Float32。除零、非法上下限或非有限结果使模拟停止，修正数据后应重新创建模拟。
+
+模拟代码和公式共用 `StrictMath` 的七个超越函数，算法从 [Sun fdlibm 5.3](https://netlib.org/fdlibm/) 移植。修改计算结果时递增 `STRICT_MATH_VERSION`。独立数学库遵循 IEEE 特殊值语义，公式禁止非有限中间结果。
+
+### 热学示例
+
+[演示数据](demos/elements/modifiers/radiation.jsonc) 按温差加热更冷的邻居，非燃烧点向 20 度回温，温度上限 500。该模型未模拟能量守恒。若要双向换热，可将下面的效果放入对所有具备正热容量点生效的 Nearby 规律中，双方各作为一次来源。
+
+```jsonc
+{
+  "type": "AddAttribute",
+  "attribute": "Temperature",
+  "value": "0.1 * (self.Temperature - target.Temperature) / (target.HeatMass * target.SpecificHeat)",
+  "perSecond": true
+}
+```
+
+`HeatMass` 是独立的内容属性，与 Rapier 的刚体质量没有自动关联。它与 `SpecificHeat` 的乘积决定热容量。两个方向使用相同的传热系数和步初温度，忽略舍入和限幅时，双方交换的热量大小相等、方向相反。
 
 ## 包与接口
 
@@ -81,11 +139,12 @@ npm run build:core
 
 `compileProject(readProject(directory))` 返回版本、模拟定义、预制体、场景和表现数据。宿主先用 `initPhysics(instantiate)` 注入 WASM 加载器，随后调用 `createSim(project.definitions)` 和 `loadScene(sim, project.scenes[0])`。使用 `stepSim(sim)` 推进一步，通过 `viewOf(sim)` 只读查询。读取事件后调用 `clearEvents(sim)`，结束时用 `destroySim(sim)` 释放 WASM 内存。编译产物在模拟期间按只读数据使用。
 
-- 属性 ID 是 definitions.attributes 的下标，标签 ID 是 definitions.tags 的下标。通过 `view.attribute(point, id)` 和 `view.hasTag(point, id)` 查询。运行中生成物体也会初始化所有属性和标签。
+- 属性 ID 是 definitions.attributes 的下标，标签 ID 是 definitions.tags 的下标。通过 `view.hasAttribute(point, id)`、`view.baseAttribute(point, id)`、`view.attribute(point, id)` 和 `view.hasTag(point, id)` 查询存在性、基础值、生效值和标签。运行中生成物体也会初始化所有属性和标签。
+- 可向 createSim 传入 `onShapeReady(point, read)` 和 `onAttributeChange(point, id, value)`。创建或拆分重建碰撞体时用 `read(id)` 初始化，之后只在规律步末通知最终生效值变化，每点每属性至多一次。当前 Friction 示例没有绑定 Rapier 摩擦。
 - 连续三维坐标，Y 轴向上。每个物体是一个刚体，每个部位点是一个碰撞形状。盒子参数为半边长，旋转用单位四元数。连接是逻辑关系，不要求形状接触。
 - 外部用 enqueueCommand 发送 impulse、spawn 或 remove。每个物理步先按队列顺序执行命令，再执行物理。到达规律步后运行已注册的原生规律和数据 Modifier。原生规律主要供测试夹具使用，立即写入。数据规律延迟提交。
 - 同批点按编号排序去重移除，再按物体编号处理消失与拆分。保留最小点编号的一块沿用原物体，其余按最小点编号分配新物体，角速度不变，线速度按新重心换算。点和物体编号不回收。事件顺序为 POINT_REMOVED、OBJECT_REMOVED、OBJECT_SPLIT。
-- 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。旧版日志缺少内容指纹，不能直接回放。
+- 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。执行指纹包含 StrictMath 版本，0.1 日志不能直接回放。
 - 构建时 esbuild 用转发模块替换 Rapier 的 WASM 导入，运行平台提供 performance.now 和 WebAssembly。升级 Rapier 时要复核胶水模块与确定性结果。
 
 ## 验证
@@ -99,4 +158,6 @@ npm run build:core
 
 CI 在 Linux x64 跑完整测试，Linux arm64 和 macOS arm64 跑确定性测试。测试按稳定行为增长，材料和场景用统一校验，避免枚举两两组合。调试和 2005 点压力场景保留在 tests/data 中作为夹具。
 
-基准变更必须说明原因。拆包后原有 600 步基准仍为 `ea20ef88`。迁移通用属性后，哈希覆盖所有属性列（包括夹具的材料属性）、标签位集和每点的 Modifier 绑定，改材料时按新定义重置状态。新基准为 `a12cf599`，Rapier 仍为 0.21.0。
+所有平台和运行时也逐项核对 [StrictMath 固定向量](tests/strictMath.txt)。每行依次为函数名、参数和期望值，数值为高位在前的 IEEE 754 双精度十六进制表示。基准来自独立编译的 fdlibm 5.3 C 实现，禁用内建函数、严格别名优化及浮点融合。保留正负零，NaN 统一编码为 `7ff8000000000000`。
+
+基准变更必须说明原因。0.2 移除逐点 Modifier 绑定，将属性存在性和生效值纳入状态哈希，600 步核心基准由 `a12cf599` 变为 `8c50e228`。演示基准还反映燃点缺省和温差公式的变化。Rapier 仍为 0.21.0。

@@ -28,7 +28,7 @@ import { scenarioFixtureRule } from './fixtures';
  * Rapier 版本、调试场景、下面的脚本、模拟节拍、步进顺序或哈希字段有变化时它会变。
  * 更新它之前要先说清楚结果为什么应该改变（见 README 的测试规矩）。
  */
-export const GOLDEN = { rapier: '0.21.0', hash: 'a12cf599' } as const;
+export const GOLDEN = { rapier: '0.21.0', hash: '8c50e228' } as const;
 
 export const SCENARIO_STEPS = 600;
 const REPORT_EVERY = 100;
