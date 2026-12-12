@@ -11,13 +11,13 @@ npm ci
 npm run dev -- --project demos/elements
 ```
 
-打开 [播放器](http://localhost:8000/)，切换场景会重新开始模拟。可暂停、重新开始、点击物体施加冲量，在「模拟信息」查看步数、当前状态哈希和耗时。手机与电脑在同一局域网时，可打开终端输出的 Network 地址。
+打开 [播放器](http://localhost:8000/)，点击顶部场景按钮可在当前页面切换，地址保持不变。新场景从第 0 步开始，保留暂停状态。点击「重新开始」可重置当前场景。点击物体施加冲量，在「模拟信息」查看步数、当前状态哈希和耗时。手机与电脑在同一局域网时，可打开终端输出的 Network 地址。
 
 | 场景 | 自动演示 |
 | --- | --- |
-| [Torches](http://localhost:8000/?scene=Torches) | 第一根火炬头的初始温度为 500。第二根受热变黄、点燃变橙，最后两个木头部位耗尽，留下铁柄和底座。 |
-| [Bridge](http://localhost:8000/?scene=Bridge) | 中间的木板烧尽后，两段桥面分别从桥墩上落下。 |
-| [Reinforced](http://localhost:8000/?scene=Reinforced) | 增加一条跨过中央木板的逻辑连接，木板消失后桥面仍属同一刚体。 |
+| Torches | 第一根火炬头的初始温度为 500。第二根受热变黄、点燃变橙，最后两个木头部位耗尽，留下铁柄和底座。 |
+| Bridge | 中间的木板烧尽后，两段桥面分别从桥墩上落下。 |
+| Reinforced | 增加一条跨过中央木板的逻辑连接，木板消失后桥面仍属同一刚体。 |
 
 试一试把 [火炬场景](demos/elements/scenes/torches.jsonc) 的第二根火炬从 `[0.4, 0, 0]` 移到 `[0.8, 0, 0]`。两根火炬的间距变成 1.2，超过[热辐射半径](demos/elements/modifiers/radiation.jsonc) 0.9。保存后等终端显示编译成功，刷新页面，只有第一根会燃烧。恢复原数据后再跑基准测试。
 
@@ -31,7 +31,7 @@ npm run build:renderer-webgl
 
 前三个项目命令（dev、validate、build）省略项目参数时默认加载 demos/elements。网页输出到 dist/web/，可部署到静态 HTTP 服务器。独立核心和播放器分别输出到 `dist/core/`、`dist/player/`，各自包含 ESM 和 Rapier WASM。可用 `build:renderer-webgl` 单独生成 `dist/web/renderer-webgl.js`。网页通过 import map 加载这个模块，部署时请一并更新 HTML 和脚本。
 
-打开 [无渲染模式](http://localhost:8000/?renderer=none) 可跳过下载 WebGL 模块。页面仍能暂停、切换场景和查看「模拟信息」。
+在浏览器入口 HTML 的 `<main id="app">` 上设置 `data-renderer="none"` 可跳过下载 WebGL 模块。页面仍能暂停、切换场景和查看「模拟信息」。
 
 ## 编写数据项目
 

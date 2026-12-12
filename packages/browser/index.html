@@ -12,11 +12,11 @@
       strong { letter-spacing: .18em; }
       pre { font: 12px/1.7 monospace; color: #aab5c3; white-space: pre-wrap; }
       nav { display: flex; flex-wrap: wrap; gap: 18px; }
-      a { color: #aab5c3; text-decoration: none; padding: 7px 0; }
-      a[aria-current], a:hover { color: #ffbb7e; border-bottom: 2px solid; }
+      nav button { background: none; color: #aab5c3; font: inherit; padding: 7px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+      nav button[aria-pressed="true"], nav button:hover { color: #ffbb7e; border-color: currentColor; }
       footer { bottom: 4vh; }
       button { background: #323843; color: inherit; border: 1px solid #485261; padding: 9px 18px; border-radius: 7px; cursor: pointer; }
-      button:hover { background: #434957; }
+      footer button:hover { background: #434957; }
       details { margin-left: auto; }
       summary { cursor: pointer; color: #aab5c3; }
       pre { position: absolute; right: 0; bottom: 34px; background: #17191ed9; padding: 12px; border-radius: 8px; }
