@@ -13,6 +13,7 @@
 // 修改 sim 的入口只有这个文件导出的函数。view 拿到的是 SimView（只读接口）。
 
 import type { Definitions } from './definitions';
+import { executeStep, type SimulationError, type StepContext } from './errors';
 import { stepModifiers } from './modifiers';
 import { STRICT_MATH_VERSION } from './strictMath';
 import type { ObjectDesc, SceneData, ShapeDesc } from './sceneTypes';
@@ -52,7 +53,7 @@ export interface Sim {
   onShapeReady?: SimOptions['onShapeReady'];
   modified: Set<number>;
   changes?: { before: Map<number, number | null>; notify: NonNullable<SimOptions['onAttributeChange']> };
-  failure?: Error;
+  failure?: SimulationError;
   /** 已经走过的物理步数 */
   tick: number;
   physics: Physics;
@@ -258,15 +259,20 @@ function execute(sim: Sim, command: Command): void {
 
 /** 物理阶段：执行输入命令，物理前进一步。 */
 export function stepPhysics(sim: Sim): void {
-  if (sim.failure) throw sim.failure;
+  executeStep(sim, 'physics', runPhysics);
+}
+
+function runPhysics(sim: Sim, context: StepContext): void {
   const commands = sim.commands;
   for (let i = 0; i < commands.length; i++) {
     const command = commands[i]!;
+    context.at = 'commands.' + i + ' ' + command.type;
     sim.commandLog.commands.push({ tick: sim.tick, command });
     execute(sim, command);
   }
   commands.length = 0;
 
+  context.at = 'Rapier';
   sim.physics.step();
   sim.physics.readTransforms(sim.transforms);
   sim.tick++;
@@ -279,38 +285,36 @@ export function isRuleStepDue(sim: Sim): boolean {
 
 /** 规律阶段：跑所有规律，然后统一执行规律申请的移除。 */
 export function stepRules(sim: Sim): void {
-  if (sim.failure) throw sim.failure;
-  try {
-    runRules(sim);
-    if (sim.changes) {
-      const width = sim.definitions.attributes.length;
-      for (const [key, old] of sim.changes.before) {
-        const point = Math.floor(key / width), id = key % width;
-        const value = sim.ruleContext.attribute(point, id);
-        if (sim.points.alive[point] && old !== value) sim.changes.notify(point, id, value);
-      }
-      sim.changes.before.clear();
-    }
-  } catch (error) {
-    sim.failure = new Error('规律步 ' + sim.tick + ' ' + (error instanceof Error ? error.message : error));
-    throw sim.failure;
-  }
+  executeStep(sim, 'rules', runRules);
 }
 
-function runRules(sim: Sim): void {
+function runRules(sim: Sim, context: StepContext): void {
   normalize(sim.active);
-  const rules = sim.rules;
-  for (let i = 0; i < rules.length; i++) rules[i]!.step(sim.ruleContext);
+  for (const rule of sim.rules) {
+    context.at = rule.name;
+    rule.step(sim.ruleContext);
+  }
 
   if (sim.definitions.modifiers.length) {
     // 原生规律的写入可能使休眠点首次满足临时效果条件。
     normalize(sim.active);
-    if (sim.active.count || sim.modified.size) stepModifiers(sim);
+    if (sim.active.count || sim.modified.size) stepModifiers(sim, context);
   }
   const requests = sim.removalRequests;
   if (requests.length > 0) {
+    context.at = 'removePoints';
     removePoints(sim, requests);
     requests.length = 0;
+  }
+  if (sim.changes) {
+    context.at = 'onAttributeChange';
+    const width = sim.definitions.attributes.length;
+    for (const [key, old] of sim.changes.before) {
+      const point = Math.floor(key / width), id = key % width;
+      const value = sim.ruleContext.attribute(point, id);
+      if (sim.points.alive[point] && old !== value) sim.changes.notify(point, id, value);
+    }
+    sim.changes.before.clear();
   }
 }
 

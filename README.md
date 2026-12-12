@@ -147,6 +147,12 @@ npm run build:core
 - 命令日志可 JSON 往返。replay 在第一步之前检查场景名、初始状态、模拟定义及执行版本指纹、Rapier 版本。颜色和取景框不参与校验。使用原生规律时需自行按同一顺序注册。执行指纹包含 StrictMath 版本，0.1 日志不能直接回放。
 - 构建时 esbuild 用转发模块替换 Rapier 的 WASM 导入，运行平台提供 performance.now 和 WebAssembly。升级 Rapier 时要复核胶水模块与确定性结果。
 
+### 出错处理
+
+编译器报告 JSONC 文件、行列及字段路径。模拟开始推进后，`stepPhysics`、`stepRules` 和 `stepSim` 共用同一个错误出口。捕获 `SimulationError` 后可通过 `phase`（physics 或 rules）、`tick`、`location` 查看失败位置，`cause` 保留原始异常。物理步的 tick 与命令日志一致，表示已完成的步数。
+
+失败时可能已经提交部分操作，后续推进会抛出同一个错误。宿主应销毁该模拟并重新创建。浏览器会展开「模拟信息」显示错误，可用「重新开始」重载项目。编译和回放开始前的校验失败不会触发模拟停机。
+
 ## 验证
 
 | 命令 | 检查 |

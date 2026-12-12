@@ -49,7 +49,12 @@ function parseFile(file, source) {
     const path = error.instancePath.split('/').slice(1).map(k => /^\d+$/.test(k) ? Number(k) : k);
     fail(findNodeAtLocation(tree, path), error.instancePath + ' ' + error.message + ' ' + JSON.stringify(error.params));
   }
-  return { data, error: (path, msg) => fail(findNodeAtLocation(tree, path), path.join('.') + ' ' + msg) };
+  function at(...path) {
+    const report = message => fail(findNodeAtLocation(tree, path), path.join('.') + ' ' + message);
+    report.at = (...parts) => at(...path, ...parts);
+    return report;
+  }
+  return { data, at };
 }
 
 /**
@@ -61,18 +66,18 @@ export function compileProject(files) {
   const tables = Object.fromEntries(sections.map(k => [k, new Map()]));
   const single = new Map();
   for (const file of keys(files)) {
-    const { data, error } = parseFile(file, files[file]);
+    const { data, at } = parseFile(file, files[file]);
     for (const key of keys(data)) {
       if (key === '$schema') continue;
       if (!tables[key]) {
-        if (single.has(key)) error([key], '重复定义');
-        single.set(key, { data: data[key], fail: msg => error([key], msg) });
+        if (single.has(key)) at(key)('重复定义');
+        single.set(key, { data: data[key], fail: at(key) });
         continue;
       }
       const entries = key === 'tags' ? data[key].map((name, i) => [name, null, i]) :
         Object.entries(data[key]).map(([name, value]) => [name, value, name]);
       for (const [name, value, location] of entries) {
-        const fail = msg => error([key, location], msg);
+        const fail = at(key, location);
         if ((key === 'attributes' || key === 'tags') && reserved.has(name)) fail('公式保留字 ' + name);
         if (tables[key].has(name)) fail('重复定义 ' + name);
         tables[key].set(name, { name, data: value, fail });
@@ -109,30 +114,32 @@ export function compileProject(files) {
   function operand(x, fail, forbidSource = false) {
     return parseFormula(x, (name, error) => ref('attributes', name, error).id, fail, forbidSource);
   }
+  function conditions(list, fail, key) {
+    return (list ?? []).map((test, index) => condition(test, fail.at(key, index)));
+  }
   function condition(c, fail) {
-    if ('all' in c) return { all: c.all.map(t => condition(t, fail)) };
-    if ('any' in c) return { any: c.any.map(t => condition(t, fail)) };
-    if ('tag' in c) return { tag: ref('tags', c.tag, fail).id, exists: c.exists };
-    if ('exists' in c) return { attribute: ref('attributes', c.attribute, fail).id, exists: c.exists };
-    return { attribute: ref('attributes', c.attribute, fail).id, op: c.op, value: operand(c.value, fail) };
+    if ('all' in c) return { all: conditions(c.all, fail, 'all') };
+    if ('any' in c) return { any: conditions(c.any, fail, 'any') };
+    if ('tag' in c) return { tag: ref('tags', c.tag, fail.at('tag')).id, exists: c.exists };
+    const attribute = ref('attributes', c.attribute, fail.at('attribute')).id;
+    if ('exists' in c) return { attribute, exists: c.exists };
+    return { attribute, op: c.op, value: operand(c.value, fail.at('value')) };
   }
   const modifiers = mods.map(({ name, data, fail }) => ({
     name,
     target: typeof data.target === 'string' ? data.target : { radius: data.target.radius },
-    requirements: (data.requirements ?? []).map(c => condition(c, fail)),
-    targetRequirements: (data.targetRequirements ?? []).map(c => condition(c, fail)),
+    requirements: conditions(data.requirements, fail, 'requirements'),
+    targetRequirements: conditions(data.targetRequirements, fail, 'targetRequirements'),
     effects: data.effects.map((e, index) => {
-      if (e.type === 'ModifyAttribute') return {
-        type: e.type, attribute: ref('attributes', e.attribute, fail).id,
-        operation: e.operation, stacking: e.stacking,
-        value: operand(e.value, msg => fail('effects.' + index + ' ' + msg), e.stacking === 'Once' && data.target !== 'Self'),
-      };
-      if ('tag' in e) return { type: e.type, tag: ref('tags', e.tag, fail).id };
-      if ('attribute' in e) return {
-        type: e.type, attribute: ref('attributes', e.attribute, fail).id,
-        value: operand(e.value, fail), perSecond: e.perSecond ?? false,
-      };
-      return { type: e.type };
+      const where = fail.at('effects', index);
+      if ('tag' in e) return { type: e.type, tag: ref('tags', e.tag, where.at('tag')).id };
+      if (!('attribute' in e)) return { type: e.type };
+      const attribute = ref('attributes', e.attribute, where.at('attribute')).id;
+      const value = operand(e.value, where.at('value'), e.stacking === 'Once' && data.target !== 'Self');
+      if (e.type === 'ModifyAttribute') {
+        return { type: e.type, attribute, operation: e.operation, stacking: e.stacking, value };
+      }
+      return { type: e.type, attribute, value, perSecond: e.perSecond ?? false };
     }),
   }));
 
@@ -225,6 +232,8 @@ export function compileProject(files) {
   const colors = materials.map(() => '#aaaaaa');
   for (const [name, color] of Object.entries(style?.data.materials ?? {}))
     colors[ref('materials', name, style.fail).id] = color;
-  const styles = (style?.data.styles ?? []).map(s => ({ condition: condition(s.condition, style.fail), color: s.color }));
+  const styles = (style?.data.styles ?? []).map((s, i) => ({
+    condition: condition(s.condition, style.fail.at('styles', i, 'condition')), color: s.color,
+  }));
   return { version: 2, definitions, prefabs, scenes, presentation: { colors, styles } };
 }

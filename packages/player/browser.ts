@@ -6,7 +6,7 @@ async function start() {
   const response = await fetch('./project.json', { cache: 'no-store' });
   if (!response.ok) throw new Error('项目加载失败 ' + response.status);
   const project: CompiledProject = await response.json();
-  const app = await run(createBrowserPlatform(), project, new URLSearchParams(location.search).get('scene'));
+  const app = await run(createBrowserPlatform(reportFailure), project, new URLSearchParams(location.search).get('scene'));
   const scenes = document.querySelector('nav')!;
   for (const scene of project.scenes) {
     const link = document.createElement('a');
@@ -20,12 +20,15 @@ async function start() {
     app.paused = !app.paused;
     pause.textContent = app.paused ? '继续' : '暂停';
   });
-  document.querySelector('#restart')!.addEventListener('click', () => location.reload());
   (globalThis as { __ningine?: unknown }).__ningine = app;
 }
 
-start().catch(error => {
+function reportFailure(error: unknown): void {
+  document.querySelector<HTMLButtonElement>('#pause')!.disabled = true;
   console.error(error);
   document.querySelector('details')!.open = true;
   document.querySelector('#debug')!.textContent = String(error);
-});
+}
+
+document.querySelector('#restart')!.addEventListener('click', () => location.reload());
+start().catch(reportFailure);

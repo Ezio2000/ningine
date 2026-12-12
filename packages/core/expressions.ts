@@ -1,13 +1,9 @@
+import { checkBounds, finite } from './errors';
 import type { Condition, Operand } from './definitions';
 import type { SimView } from './world';
 import { StrictMath } from './strictMath';
 
 export type Reader = Pick<SimView, 'attribute' | 'hasAttribute' | 'hasTag'>;
-
-export function finite(value: number, operation: string): number {
-  if (!Number.isFinite(value)) throw new Error(operation + ' 非有限结果');
-  return value;
-}
 
 export function evaluate(ctx: Reader, expr: Operand, source: number, target: number): number | null {
   if (typeof expr === 'number') return expr;
@@ -36,7 +32,7 @@ export function evaluate(ctx: Reader, expr: Operand, source: number, target: num
     case 'clamp': {
       const upper = evaluate(ctx, args[2]!, source, target);
       if (upper === null) return null;
-      if (y > upper) throw new Error('clamp 下限超过上限');
+      checkBounds(y, upper, 'clamp');
       return Math.min(upper, Math.max(y, x));
     }
   }

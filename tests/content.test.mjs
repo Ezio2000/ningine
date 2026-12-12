@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { compileProject, readProject } from '@ningine/compiler';
 import {
   createSim, destroySim, enqueueCommand, hashState, hashToHex, initPhysics,
-  loadScene, OBJECT_SPLIT, POINT_REMOVED, replay, stepSim, viewOf,
+  loadScene, OBJECT_SPLIT, POINT_REMOVED, replay, SimulationError, stepPhysics, stepRules, stepSim, viewOf,
 } from '../dist/core/index.mjs';
 
 const wasm = readFileSync(new URL('../dist/core/rapier_wasm3d_bg.wasm', import.meta.url));
@@ -185,7 +185,7 @@ const set = value => ({ type: 'SetAttribute', attribute: 'Friction', value });
 test('公式语法、保留字和来源约束在编译时检查', () => {
   const input = example(friction, {}, [{}]);
   for (const value of ['self.Missing', 'target.', 'min(1)', 'Math.sin(1)', 'sin(2', '2 3', '1e999', '2 ** 3']) {
-    assert.throws(() => compile({ ...input, modifiers: { Bad: self(set(value)) } }), /example.jsonc.*Bad.*公式/);
+    assert.throws(() => compile({ ...input, modifiers: { Bad: self(set(value)) } }), /example\.jsonc:\d+:\d+ modifiers\.Bad\.effects\.0\.value 公式/);
   }
   for (const name of ['self', 'target', 'min', 'clamp', 'cos', 'pow']) {
     assert.throws(() => compile({ ...input, attributes: { [name]: {} } }), /保留字/);
@@ -210,12 +210,30 @@ test('确定性：结构化公式、双精度中间结果、单精度比较与�
   });
 });
 
-test('非法数学结果停止模拟，报告步数和出错的来源、目标、效果', () => {
+function expectStopped(sim, advance, phase, tick, location) {
+  let failure;
+  assert.throws(advance, error => {
+    assert.ok(error instanceof SimulationError);
+    assert.ok(error.cause instanceof Error);
+    assert.deepEqual([error.phase, error.tick, error.location], [phase, tick, location]);
+    failure = error;
+    return true;
+  });
+  for (const step of [stepSim, stepPhysics, stepRules]) {
+    assert.throws(() => step(sim), error => error === failure);
+    assert.equal(sim.tick, tick);
+  }
+}
+
+test('物理步和规律步保留首次错误，任一入口再推进都不会重试', () => {
+  run(compile(example(friction, {}, [{}])), 'Test', sim => {
+    enqueueCommand(sim, { type: 'spawn', desc: { position: [0,0,0], points: [] } });
+    expectStopped(sim, () => stepPhysics(sim), 'physics', 0, 'commands.0 spawn');
+    assert.equal(sim.commandLog.commands.length, 1);
+  });
   for (const value of ['1/0', 'log(-1)', 'clamp(0,2,1)', 'pow(-1,0.5)', 'exp(1000)', '1e100', 'min(1,1e308*2)']) {
     run(compile(example(friction, { Bad: self(set(value)) }, [{}])), 'Test', sim => {
-      assert.throws(() => until(sim, 6), /规律步 6 Bad.effects.0 来源 0 目标 0/);
-      assert.throws(() => stepSim(sim), /Bad/);
-      assert.equal(sim.tick, 6);
+      expectStopped(sim, () => until(sim, 6), 'rules', 6, 'Bad.effects.0 来源 0 目标 0');
     });
   }
 });

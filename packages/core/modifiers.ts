@@ -1,7 +1,8 @@
 import type { Modification, Modifier } from './definitions';
 import { RULE_DT } from './constants';
 import { activate, normalize } from './active';
-import { evaluate, finite, matches, type Reader } from './expressions';
+import { checkBounds, finite, type StepContext } from './errors';
+import { evaluate, matches, type Reader } from './expressions';
 import { rememberValue } from './points';
 import type { Sim } from './world';
 
@@ -35,13 +36,13 @@ function combine(sim: Sim, point: number, id: number, groups: Groups, removed?: 
     }
     if (selected !== undefined) apply(effect, selected);
   }
-  if (lower > upper) throw new Error('修正下限超过上限');
+  checkBounds(lower, upper, '修正');
   const base = sim.points.attributes[id]![point]!;
   const value = finite(finite(base + add, 'Add') * multiply, 'Multiply');
   return finite(Math.fround(Math.min(upper, Math.max(lower, value))), def.name);
 }
 
-function refresh(sim: Sim, cells: Map<number, Groups>, removed?: Set<number>): void {
+function refresh(sim: Sim, context: StepContext, cells: Map<number, Groups>, removed?: Set<number>): void {
   const { points } = sim;
   const width = points.attributes.length;
   const modified = new Set<number>();
@@ -53,12 +54,8 @@ function refresh(sim: Sim, cells: Map<number, Groups>, removed?: Set<number>): v
     const base = points.attributes[id]![point]!;
     let result = base;
     if (groups) {
-      try {
-        result = combine(sim, point, id, groups, removed);
-      } catch (error) {
-        const sources = [...groups.values()].flat().map(c => c.name + '@' + c.source);
-        throw new Error(`${sim.definitions.attributes[id]!.name} 目标 ${point} 来源 ${sources} ${error}`);
-      }
+      context.at = { attribute: sim.definitions.attributes[id]!.name, target: point, groups };
+      result = combine(sim, point, id, groups, removed);
     }
     if (result !== base) modified.add(key);
     if (points.effective[id]![point] === result) continue;
@@ -86,7 +83,7 @@ function select(sim: Sim, source: number, selector: Modifier['target'], out: Int
   return size;
 }
 
-export function stepModifiers(sim: Sim): void {
+export function stepModifiers(sim: Sim, context: StepContext): void {
   const { ruleContext: ctx, points, definitions } = sim;
   const width = points.attributes.length;
   const values = new Map<number, { value: number; source: number; rule: string; index: number }>();
@@ -95,52 +92,64 @@ export function stepModifiers(sim: Sim): void {
   const continuous = new Set<number>();
   let targets = new Int32Array(1);
 
+  const site = { rule: '', source: 0, target: 0, section: '', index: -1 };
+  function meets(rule: Modifier, section: 'requirements' | 'targetRequirements', reader: Reader) {
+    site.section = section;
+    const conditions = rule[section];
+    for (let i = 0; i < conditions.length; i++) {
+      site.index = i;
+      if (!matches(reader, conditions[i]!, site.target, site.source)) return false;
+    }
+    return true;
+  }
+
   function run(rule: Modifier, reader: Reader, source: number, temporary: boolean) {
-    let target = source, location = 'requirements';
-    try {
-      if (!rule.requirements.every(c => matches(reader, c, source))) return;
-      if (rule.target !== 'Self') {
-        continuous.add(source);
-        if (targets.length < points.count) targets = new Int32Array(points.count);
-      }
-      const size = select(sim, source, rule.target, targets);
-      for (let k = 0; k < size; k++) {
-        target = targets[k]!;
-        location = 'targetRequirements';
-        if (!rule.targetRequirements.every(c => matches(reader, c, target, source))) continue;
-        for (let i = 0; i < rule.effects.length; i++) {
-          const effect = rule.effects[i]!;
-          if ((effect.type === 'ModifyAttribute') !== temporary) continue;
-          location = 'effects.' + i;
-          if (effect.type === 'RemovePoint') {
-            ctx.requestRemoval(target);
-          } else if ('tag' in effect) {
-            tags.set(effect.tag * points.count + target, effect.type === 'AddTag');
+    context.at = site;
+    site.rule = rule.name;
+    site.source = site.target = source;
+    if (!meets(rule, 'requirements', reader)) return;
+    site.section = 'target';
+    site.index = -1;
+    if (rule.target !== 'Self') {
+      continuous.add(source);
+      if (targets.length < points.count) targets = new Int32Array(points.count);
+    }
+    const size = select(sim, source, rule.target, targets);
+    for (let k = 0; k < size; k++) {
+      const target = targets[k]!;
+      site.target = target;
+      if (!meets(rule, 'targetRequirements', reader)) continue;
+      site.section = 'effects';
+      for (let i = 0; i < rule.effects.length; i++) {
+        const effect = rule.effects[i]!;
+        if ((effect.type === 'ModifyAttribute') !== temporary) continue;
+        site.index = i;
+        if (effect.type === 'RemovePoint') {
+          ctx.requestRemoval(target);
+        } else if ('tag' in effect) {
+          tags.set(effect.tag * points.count + target, effect.type === 'AddTag');
+        } else {
+          const id = effect.attribute;
+          if (!ctx.hasAttribute(target, id)) continue;
+          const value = evaluate(reader, effect.value, source, target);
+          if (value === null) continue;
+          const key = target * width + id;
+          if (effect.type === 'ModifyAttribute') {
+            continuous.add(source);
+            let groups = cells.get(key);
+            if (!groups) cells.set(key, groups = new Map());
+            let list = groups.get(effect);
+            if (!list) groups.set(effect, list = []);
+            list.push({ source, value, name: rule.name });
           } else {
-            const id = effect.attribute;
-            if (!ctx.hasAttribute(target, id)) continue;
-            const value = evaluate(reader, effect.value, source, target);
-            if (value === null) continue;
-            const key = target * width + id;
-            if (effect.type === 'ModifyAttribute') {
-              continuous.add(source);
-              let groups = cells.get(key);
-              if (!groups) cells.set(key, groups = new Map());
-              let list = groups.get(effect);
-              if (!list) groups.set(effect, list = []);
-              list.push({ source, value, name: rule.name });
-            } else {
-              const delta = effect.perSecond ? value * RULE_DT : value;
-              const prev = values.get(key)?.value ?? ctx.baseAttribute(target, id)!;
-              const next = finite(effect.type === 'SetAttribute' ? delta :
-                effect.type === 'AddAttribute' ? prev + delta : prev - delta, effect.type);
-              values.set(key, { value: next, source, rule: rule.name, index: i });
-            }
+            const delta = effect.perSecond ? value * RULE_DT : value;
+            const prev = values.get(key)?.value ?? ctx.baseAttribute(target, id)!;
+            const next = finite(effect.type === 'SetAttribute' ? delta :
+              effect.type === 'AddAttribute' ? prev + delta : prev - delta, effect.type);
+            values.set(key, { value: next, source, rule: rule.name, index: i });
           }
         }
       }
-    } catch (error) {
-      throw new Error(`${rule.name}.${location} 来源 ${source} 目标 ${target} ${error}`);
     }
   }
 
@@ -150,7 +159,7 @@ export function stepModifiers(sim: Sim): void {
   for (let i = 0; i < ctx.activeCount; i++) {
     for (const rule of temporary) run(rule, base, ctx.activeAt(i), true);
   }
-  refresh(sim, cells);
+  refresh(sim, context, cells);
   // 修正生效或撤销时，休眠中的目标也要参加本步的永久规律。
   normalize(sim.active);
   for (let i = 0; i < ctx.activeCount; i++) {
@@ -160,14 +169,12 @@ export function stepModifiers(sim: Sim): void {
   }
   for (const [key, { value, source, rule, index }] of values) {
     const target = Math.floor(key / width);
-    try {
-      ctx.setAttribute(target, key % width, value);
-    } catch (error) {
-      throw new Error(`${rule}.effects.${index} 来源 ${source} 目标 ${target} ${error}`);
-    }
+    context.at = { rule, section: 'effects', index, source, target };
+    ctx.setAttribute(target, key % width, value);
   }
+  context.at = 'setTag';
   for (const [key, value] of tags) ctx.setTag(key % points.count, Math.floor(key / points.count), value);
   if (cells.size && (values.size || sim.removalRequests.length)) {
-    refresh(sim, cells, sim.removalRequests.length ? new Set(sim.removalRequests) : undefined);
+    refresh(sim, context, cells, sim.removalRequests.length ? new Set(sim.removalRequests) : undefined);
   }
 }
