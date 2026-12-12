@@ -9,6 +9,7 @@
 import * as RAPIER from '@dimforge/rapier3d-deterministic';
 import * as bg from '@dimforge/rapier3d-deterministic/rapier_wasm3d_bg.js';
 import { GRAVITY_Y, PHYSICS_DT } from './constants';
+import { hashFloat32 } from './hash';
 
 /** 平台需要提供的 wasm 文件名（构建脚本会把它复制到产物目录） */
 export const RAPIER_WASM_FILE = 'rapier_wasm3d_bg.wasm';
@@ -96,6 +97,8 @@ export interface Physics {
   step(): void;
   /** 把所有还在的刚体的变换写进 out（每个刚体 TRANSFORM_STRIDE 个数，位置由编号决定） */
   readTransforms(out: Float32Array): void;
+  /** 按刚体编号校验姿态、运动和休眠状态。复用 readTransforms 写出的当前姿态。 */
+  hashState(seed: number, transforms: Float32Array): number;
   /** 在世界坐标的 point 处施加冲量 */
   applyImpulseAtPoint(body: number, ix: number, iy: number, iz: number, px: number, py: number, pz: number): void;
   /** 只读查询：射线命中的最近刚体。没有命中返回 false。 */
@@ -289,6 +292,20 @@ export function createPhysics(): Physics {
         liveDirty = false;
       }
       for (let i = 0; i < live.length; i++) writeTransform(live[i]!, out);
+    },
+
+    hashState(seed, transforms) {
+      let h = hashFloat32(seed, transforms, bodies.length * TRANSFORM_STRIDE);
+      // 休眠标记只参与校验，不属于拆分时要继承的运动数据。
+      const state = new Float32Array(MOTION_STRIDE + 1);
+      for (const id of live) {
+        const body = bodies[id];
+        if (body == null) continue;
+        this.readMotion(id, state);
+        state[MOTION_STRIDE] = body.isSleeping() ? 1 : 0;
+        h = hashFloat32(h, state, state.length);
+      }
+      return h;
     },
 
     applyImpulseAtPoint(body, ix, iy, iz, px, py, pz) {

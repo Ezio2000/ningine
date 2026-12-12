@@ -25,7 +25,7 @@ import type { EventList, SimEvent } from './events';
 import { clearEventList, createEventList, pushEvent } from './events';
 import { HASH_SEED, hashFloat32, hashInts } from './hash';
 import type { Physics, RayHit } from './physics';
-import { createPhysics, MOTION_STRIDE, physicsVersion, TRANSFORM_STRIDE } from './physics';
+import { createPhysics, physicsVersion, TRANSFORM_STRIDE } from './physics';
 import type { PointStore } from './points';
 import { addPoint, createPointStore } from './points';
 import type { Rule, RuleContext } from './rules';
@@ -260,7 +260,7 @@ export function stepSim(sim: Sim): void {
   if (isRuleStepDue(sim)) stepRules(sim);
 }
 
-/** 按编号校验物体的姿态和运动、点的状态和活跃标记、归属及连接。 */
+/** 按编号校验刚体状态、点的状态和活跃标记、归属及连接。 */
 export function hashState(sim: Sim): number {
   const points = sim.points;
   const connections = sim.connections;
@@ -269,13 +269,7 @@ export function hashState(sim: Sim): number {
   let h = HASH_SEED;
   h = hashInts(h, [sim.tick, sim.objectCount, n, c], 4);
   h = hashInts(h, sim.objectAlive, sim.objectCount);
-  h = hashFloat32(h, sim.transforms, sim.objectCount * TRANSFORM_STRIDE);
-  const motion = new Float32Array(MOTION_STRIDE);
-  for (let object = 0; object < sim.objectCount; object++) {
-    if (!sim.objectAlive[object]) continue;
-    sim.physics.readMotion(object, motion);
-    h = hashFloat32(h, motion, MOTION_STRIDE);
-  }
+  h = sim.physics.hashState(h, sim.transforms);
   h = hashInts(h, points.alive, n);
   h = hashInts(h, sim.active.member, n);
   h = hashInts(h, points.object, n);
