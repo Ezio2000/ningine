@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { GLSL_ENV } from '../render/env.js';
 import { toon } from '../render/toon.js';
-import { blob, tube, merge, paint, xform, smoothPts, facet } from '../mesh/geom.js';
-import { TAU, lerp, RNG } from '../core/math.js';
+import { blob, tube, merge, paint, xform, smoothPts, facet, lathe } from '../mesh/geom.js';
+import { TAU, lerp, RNG, Noise } from '../core/math.js';
+const vnoise = new Noise(41);
 
 // ───────────────────────── grass ─────────────────────────
 const G_VERT = /* glsl */ `
@@ -79,6 +80,29 @@ export function buildGrass(atm, items, { tipColor = 0xd8f08a, blades = 4, height
 }
 
 // ───────────────────────── trees ─────────────────────────
+/** solid, softly lumpy canopy masses painted in three cel tones (deep underside → body → sun-struck crown) */
+export function lobeGeometry(blobs, rng, colors = [0x2e7d4a, 0x58b356, 0xa6dd6a], flat = 0, detail = 2) {
+  const geos = [], cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), cC = new THREE.Color(colors[2]), c = new THREE.Color();
+  let minY = Infinity, maxY = -Infinity; for (const b of blobs) { minY = Math.min(minY, b[1] - b[3]); maxY = Math.max(maxY, b[1] + b[3]); }
+  for (const [bx, by, bz, br] of blobs) {
+    const g = blob(br * 0.93, detail, vnoise, 0.2, 1.5 / br, [1, 0.84 - flat * 0.3, 1], rng.next() * 50); xform(g, { r: [0, rng.next() * 6, 0] }); xform(g, { t: [bx, by, bz] });
+    paint(g, (x, y, z, nx, ny) => { const hgt = (y - minY) / (maxY - minY), n = vnoise.n3(x * 1.1, y * 1.1, z * 1.1), t = ny * 0.55 + hgt * 0.75 + n * 0.35 - 0.2; return t < 0.28 ? c.copy(cA) : t < 0.78 ? c.copy(cA).lerp(cB, 0.55 + 0.45 * Math.min(1, (t - 0.28) * 4)) : c.copy(cB).lerp(cC, Math.min(1, (t - 0.78) * 3.5)); });
+    geos.push(g);
+  }
+  const g = merge(geos); g.deleteAttribute('uv'); return g;
+}
+/** conifer: stacked, drooping, scalloped skirts */
+function pineTiers(rng, h, colors) {
+  const geos = [], cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), cC = new THREE.Color(colors[2]), c = new THREE.Color(), n = 5;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), top = lerp(h * 0.62, h * 1.12, t), r = lerp(1.55, 0.5, t), hh = lerp(1.9, 1.25, t), g = lathe([[0, top], [r * 0.34, top - hh * 0.3], [r * 0.74, top - hh * 0.72], [r, top - hh], [r * 0.9, top - hh * 1.02], [r * 0.5, top - hh * 0.8], [0, top - hh * 0.62]], 11), p = g.attributes.position, ph = rng.next() * 6;
+    for (let k = 0; k < p.count; k++) { const x = p.getX(k), z = p.getZ(k), a = Math.atan2(z, x), rr = Math.hypot(x, z) / r, f = 1 + Math.cos(a * 6 + ph) * 0.17 * rr + vnoise.n3(x * 1.3, p.getY(k), z * 1.3) * 0.12 * rr; p.setXYZ(k, x * f, p.getY(k) - Math.cos(a * 6 + ph) * 0.14 * rr * rr, z * f); }
+    g.computeVertexNormals(); paint(g, (x, y, z, nx, ny) => { const rr = Math.hypot(x, z) / r, k = ny * 0.5 + rr * 0.45 + vnoise.n3(x * 2, y * 2, z * 2) * 0.25; return k < 0.25 ? c.copy(cA) : k < 0.68 ? c.copy(cB) : c.copy(cB).lerp(cC, Math.min(1, (k - 0.68) * 3)); }); geos.push(g);
+  }
+  const g = merge(geos); g.deleteAttribute('uv'); return g;
+}
+export function lobeMaterial(atm, { sway = 0.05, rimColor = 0xf6ffd0 } = {}) { return toon(atm, { vertexColors: true, rim: 0.42, rimColor, sway: { amp: sway, freq: 1.5, start: 1.2 } }); }
+
 /** fluffy canopy geometry: leaf cards scattered over blobs with spherical normals. blobs: [[x,y,z,r],...] */
 export function canopyGeometry(blobs, rng, { cards = 46, cardSize = 0.62, colors = [0x2e7d4a, 0x58b356, 0xa6dd6a], flat = 0 } = {}) {
   const pos = [], nor = [], uv = [], col = [], idx = []; const cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), cC = new THREE.Color(colors[2]), c = new THREE.Color();
@@ -119,6 +143,7 @@ export function trunkGeometry(rng, { h = 3, r = 0.28, bend = 0.5, branches = 2, 
     const e = [sp[0] + Math.cos(a) * len * 0.8, sp[1] + len * 0.6, sp[2] + Math.sin(a) * len * 0.8];
     geos.push(tube(smoothPts([sp, [lerp(sp[0], e[0], 0.5), sp[1] + len * 0.15, lerp(sp[2], e[2], 0.5)], e], 3), (u) => r * lerp(0.45, 0.18, u), 5, { capStart: false })); tips.push(e);
   }
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + rng.next(), l = r * rng.range(2.4, 3.4); geos.push(tube(smoothPts([[Math.cos(a) * r * 0.5, h * 0.2, Math.sin(a) * r * 0.5], [Math.cos(a) * r * 1.3, 0.12, Math.sin(a) * r * 1.3], [Math.cos(a) * l, -0.22, Math.sin(a) * l]], 3), (u) => r * lerp(0.5, 0.14, u), 5, { capStart: false })); }   // buttress roots
   const g = merge(geos), cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), c = new THREE.Color();
   paint(g, (x, y, z, nx) => c.copy(cA).lerp(cB, Math.min(1, Math.max(0, nx * 0.5 + 0.5 + Math.sin(y * 9 + x * 5) * 0.15))));
   g.userData.tips = tips; return g;
@@ -150,8 +175,10 @@ export function makeTree(kind, seed, opt = {}) {
     for (let i = 0; i < n; i++) { const a = rng.next() * TAU, d = rng.range(0.9, 1.6); blobs.push([tp[0] + Math.cos(a) * d, tp[1] + rng.range(0.1, 1.2), tp[2] + Math.sin(a) * d, rng.range(0.9, 1.3) * (opt.canopy ?? 1)]); }
     canopyOpt = { cards: 30, cardSize: 0.58, colors: opt.leaf || (kind === 'blossom' ? [0xd66a9a, 0xf5a0c0, 0xffe0ea] : [0x2a7a48, 0x52b356, 0xb8e86c]) };
   }
-  const leaves = blobs.length ? canopyGeometry(blobs, rng, canopyOpt) : null;
-  return { trunk, leaves, blobs };
+  let lobes = null, leaves = null;
+  if (kind === 'pine') lobes = pineTiers(rng, opt.h ?? 5.5, canopyOpt.colors);
+  else if (blobs.length) { lobes = lobeGeometry(blobs, rng, canopyOpt.colors, canopyOpt.flat ?? 0, opt.lobeDetail ?? 2); leaves = canopyGeometry(blobs.map((b) => [b[0], b[1], b[2], b[3] * 1.04]), rng, { ...canopyOpt, cards: (canopyOpt.cards ?? 30) * (opt.lobeDetail === 1 ? 0.22 : 0.42), cardSize: (canopyOpt.cardSize ?? 0.58) * 0.9 }); }
+  return { trunk, leaves, lobes, blobs };
 }
 
 /** foliage material (alpha-cut leaf cards, wind sway, soft sphere normals) */
@@ -173,27 +200,33 @@ export function instanced(geo, mat, items, { cast = true, receive = true } = {})
 }
 
 /** rock archetype geometry (noise-displaced, optionally faceted) */
-export function rockGeometry(noise, seed, { faceted = true, squash = [1, 0.7, 1], amp = 0.38, detail = 2, colors = [0x6f7486, 0xa9afbf] } = {}) {
-  let g = blob(1, detail, noise, amp, 1.1, squash, seed * 3.1); if (faceted) g = facet(g);
-  const cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), c = new THREE.Color();
-  paint(g, (x, y, z, nx, ny) => c.copy(cA).lerp(cB, Math.min(1, Math.max(0, ny * 0.6 + 0.4 + y * 0.2)))); return g;
+export function rockGeometry(noise, seed, { faceted = true, squash = [1, 0.7, 1], amp = 0.38, detail = 2, colors = [0x6f7486, 0xa9afbf], cuts = 7, moss = null } = {}) {
+  const rng = new RNG(seed * 97 + 3), parts = [], n = 1 + (seed % 3 === 0 ? 2 : seed % 3 === 1 ? 1 : 0);
+  for (let j = 0; j < n; j++) { // a main mass with one or two companions leaning on it
+    const sc = j ? rng.range(0.42, 0.62) : 1; let g = blob(sc, detail, noise, amp * 0.7, 1.1, [squash[0] * rng.range(0.85, 1.15), squash[1] * (j ? 0.9 : 1), squash[2] * rng.range(0.85, 1.15)], seed * 3.1 + j * 7);
+    const p = g.attributes.position, pl = []; for (let k = 0; k < cuts; k++) { const a = rng.next() * TAU, e = rng.range(-0.15, 0.9), nx = Math.cos(a) * Math.cos(e), ny = Math.sin(e), nz = Math.sin(a) * Math.cos(e); pl.push([nx, ny, nz, sc * squash[1] * rng.range(0.55, 0.85) * (0.6 + 0.4 * Math.abs(ny)) + sc * (1 - Math.abs(ny)) * rng.range(0.25, 0.45)]); }
+    for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); for (const [nx, ny, nz, d] of pl) { const o = x * nx + y * ny + z * nz - d; if (o > 0) { x -= nx * o; y -= ny * o; z -= nz * o; } } p.setXYZ(i, x, y, z); }
+    if (j) { const a = rng.next() * TAU; xform(g, { r: [rng.range(-0.3, 0.3), rng.next() * 6, rng.range(-0.3, 0.3)] }); xform(g, { t: [Math.cos(a) * 0.95, -0.22, Math.sin(a) * 0.95] }); }
+    parts.push(g);
+  }
+  let g = n > 1 ? merge(parts) : parts[0]; if (faceted) g = facet(g); else g.computeVertexNormals();
+  const cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), cM = moss ? new THREE.Color(moss) : null, c = new THREE.Color();
+  paint(g, (x, y, z, nx, ny) => { const band = 0.92 + 0.08 * Math.sin(y * 11 + x * 2), k = Math.min(1, Math.max(0, ny * 0.62 + 0.36 + y * 0.18)); c.copy(cA).lerp(cB, k * k * (3 - 2 * k)).multiplyScalar(band); if (cM && ny > 0.72 && noise.n3(x * 1.6, y, z * 1.6) > -0.15) c.lerp(cM, 0.75); return c; }); return g;
 }
-/** crystal cluster geometry (faceted spires) */
+
+/** a cluster of six-sided prisms with faceted points */
 export function crystalGeometry(seed, { n = 5, h = 1.6, colors = [0x7a5cff, 0xc8b0ff] } = {}) {
   const rng = new RNG(seed), geos = [], cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const hh = h * rng.range(0.45, 1) * (i === 0 ? 1.2 : 1), r = hh * rng.range(0.13, 0.2);
-    let g = new THREE.CylinderGeometry(r * 0.25, r, hh, 5, 1); g.translate(0, hh / 2, 0);
-    const p = g.attributes.position; for (let k = 0; k < p.count; k++) if (p.getY(k) > hh * 0.9) p.setXYZ(k, p.getX(k) * 0.2, hh * 1.18, p.getZ(k) * 0.2);
-    g.deleteAttribute('uv'); g = facet(g);
-    const a = rng.next() * TAU, tilt = i === 0 ? 0.08 : rng.range(0.25, 0.7), d = i === 0 ? 0 : rng.range(0.15, 0.4) * h;
+    const hh = h * rng.range(0.42, 1) * (i === 0 ? 1.2 : 1), r = hh * rng.range(0.11, 0.17), tip = hh * rng.range(0.2, 0.32);
+    let g = lathe([[0, -0.2], [r * 1.05, -0.2], [r * 0.92, hh * 0.5], [r * 0.86, hh - tip], [r * 0.3, hh - tip * 0.25], [0, hh]], 6); g.scale(1, 1, rng.range(0.7, 1)); g.deleteAttribute('uv'); g = facet(g);
+    const a = rng.next() * TAU, tilt = i === 0 ? 0.08 : rng.range(0.25, 0.75), d = i === 0 ? 0 : rng.range(0.14, 0.36) * h;
     xform(g, { r: [Math.cos(a) * tilt, rng.next() * 3, Math.sin(a) * tilt] }); xform(g, { t: [Math.sin(a) * d, -0.1, -Math.cos(a) * d] });
-    paint(g, (x, y) => c.copy(cA).lerp(cB, Math.min(1, Math.max(0, y / (h * 1.1))))); geos.push(g);
+    paint(g, (x, y, z, nx, ny) => c.copy(cA).lerp(cB, Math.min(1, Math.max(0, y / (h * 1.1) * 0.7 + (nx + ny) * 0.22 + 0.12)))); geos.push(g);
   }
-  const g = merge(geos); const gl = new Float32Array(g.attributes.position.count); const p = g.attributes.position; for (let i = 0; i < gl.length; i++) gl[i] = Math.min(1, Math.max(0, p.getY(i) / h)) * 0.9; g.setAttribute('aGlow', new THREE.BufferAttribute(gl, 1));
+  const g = merge(geos); const gl = new Float32Array(g.attributes.position.count); const p = g.attributes.position; for (let i = 0; i < gl.length; i++) gl[i] = Math.min(1, Math.max(0, p.getY(i) / h)) * 0.8; g.setAttribute('aGlow', new THREE.BufferAttribute(gl, 1));
   return g;
 }
-/** small flower: stem + petal fan, vertex-coloured */
 export function flowerGeometry(petal = 0xffffff, core = 0xffd24a, stem = 0x4f9a4a, { r = 0.2, h = 0.34, petals = 5 } = {}) {
   const pos = [], col = [], idx = [], cP = new THREE.Color(petal), cC = new THREE.Color(core), cS = new THREE.Color(stem), cT = cP.clone().lerp(new THREE.Color(0xffffff), 0.35);
   const tri = (a, b, c2, cols) => { const base = pos.length / 3; pos.push(...a, ...b, ...c2); for (const cc of cols) col.push(cc.r, cc.g, cc.b); idx.push(base, base + 1, base + 2); };

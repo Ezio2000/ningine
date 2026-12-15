@@ -137,3 +137,5 @@ export const THEMES = {
     ambient: 'leaves', music: { root: 196, scale: [0, 2, 4, 7, 9, 11], tempo: 0.44 },
   }),
 };
+
+for (const [k, c] of [['meadow', 0x6cae52], ['blossom', 0x7cbc68], ['highland', 0x9ab44a], ['sky', 0x62b866], ['ruins', 0x8aa24e], ['crown', 0x70b65a], ['marsh', 0x3f9670]]) THEMES[k].rockMoss = c;

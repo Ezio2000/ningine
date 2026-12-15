@@ -57,7 +57,7 @@ export class Stage {
       const wo = { def: w, kind: w.kind || 'water', offset: 0, solid: !!w.solid };
       wo.levelFn = (x, z) => base(x, z) + wo.offset;
       const r = w.rect || [-W / 2 - 80, -D / 2 - 80, W + 160, D + 160];
-      wo.mesh = N.buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 0.8, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0 });
+      wo.mesh = N.buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 1.1, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0 });
       this.root.add(wo.mesh); this.waters.push(wo);
     }
     // ── sky & clouds ──
@@ -108,12 +108,14 @@ export class Stage {
     const fmat = (this._fmat = this._fmat || new Map()).get(leafTex) || N.foliageMaterial(this.atm, leafTex, { rimColor: o.rimColor ?? 0xf6ffd0 }); this._fmat.set(leafTex, fmat);
     const pts = this._scatter(count, o.minDist ?? 4.5, o.where, o.rect);
     for (let v = 0; v < variants; v++) {
-      const t = N.makeTree(kind, (o.seed ?? 100) + v * 17, o.opt || {}), items = [];
+      const t = N.makeTree(kind, (o.seed ?? 100) + v * 17, { ...(o.opt || {}), lobeDetail: o.rect && count >= 30 ? 1 : 2 }), items = [];
       pts.forEach((p, i) => { if (i % variants !== v) return; const s = rng.range(...(o.scale || [0.9, 1.35])); items.push({ x: p.x, y: p.y - 0.15, z: p.z, s, rot: rng.next() * N.TAU, color: o.tints ? rng.pick(o.tints) : 0xffffff });
         if (this.inPlay(p.x, p.z) && kind !== 'bush') { this.blockers.push({ x: p.x, z: p.z, r: 0.75 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'box', half: [0.3 * s, 2, 0.3 * s], mass: 0, pos: [p.x, p.y + 1.6, p.z], user: { kind: 'tree' } })); } });
       if (!items.length) continue;
-      if (t.trunk) this.root.add(N.instanced(t.trunk, this.tmat, items.map((it) => ({ ...it, color: 0xffffff }))));
-      if (t.leaves) this.root.add(N.instanced(t.leaves, fmat, items));
+      const far = !!(o.rect && count >= 30);
+      if (t.trunk) this.root.add(N.instanced(t.trunk, this.tmat, items.map((it) => ({ ...it, color: 0xffffff })), { cast: !far }));
+      if (t.lobes) { const lm = (this._lmat = this._lmat || new Map()).get(o.rimColor ?? 0) || N.lobeMaterial(this.atm, { rimColor: o.rimColor ?? 0xf6ffd0 }); this._lmat.set(o.rimColor ?? 0, lm); this.root.add(N.instanced(t.lobes, lm, items, { cast: !far })); }
+      if (t.leaves) this.root.add(N.instanced(t.leaves, fmat, items, { cast: false }));
     }
     return pts;
   }
@@ -121,10 +123,10 @@ export class Stage {
     const rng = this.rng, pts = this._scatter(count, o.minDist ?? 3, o.where ?? ((x, z, y, sl) => sl < 1.2), o.rect), variants = 3;
     const mat = o.mat || this.rockMat;
     for (let v = 0; v < variants; v++) {
-      const g = N.rockGeometry(this.noise, (o.seed ?? 10) + v, { colors: o.colors || [0xb9b9c8, 0xffffff], squash: o.squash || [1, rng.range(0.6, 0.95), 1], faceted: o.faceted ?? true, amp: o.amp ?? 0.36 }), items = [];
+      const g = N.rockGeometry(this.noise, (o.seed ?? 10) + v, { colors: o.colors || [0xb9b9c8, 0xffffff], squash: o.squash || [1, rng.range(0.6, 0.95), 1], faceted: o.faceted ?? true, amp: o.amp ?? 0.36, detail: o.rect ? 1 : 2, moss: o.moss ?? this.def.theme.rockMoss ?? null }), items = [];
       pts.forEach((p, i) => { if (i % variants !== v) return; const s = rng.range(...(o.scale || [0.5, 1.5])); items.push({ x: p.x, y: p.y + (o.sink ?? -0.15) * s, z: p.z, s, rot: rng.next() * N.TAU, tilt: [rng.range(-0.2, 0.2), rng.range(-0.2, 0.2)] });
         if (this.inPlay(p.x, p.z) && s > 0.8) { this.blockers.push({ x: p.x, z: p.z, r: 0.8 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'sphere', radius: 0.8 * s, mass: 0, pos: [p.x, p.y + 0.1 * s, p.z], user: { kind: 'rock' } })); } });
-      if (items.length) this.root.add(N.instanced(g, mat, items));
+      if (items.length) this.root.add(N.instanced(g, mat, items, { cast: !o.rect }));
     }
     return pts;
   }

@@ -378,7 +378,8 @@ export class Game {
     s.ring.rotation.y -= dt * 0.6; s.ring.rotation.x = Math.sin(t * 0.7) * 0.35; s.ring.position.y = s.flame.position.y;
     const g = this.goal; this.particles.sprite('add', g.x, g.y + 3.3, g.z, 3.4 + Math.sin(t * 3) * 0.25, S.glow, CYAN, 0.1 + 0.16 * k); this.particles.sprite('add', g.x, g.y + 0.62, g.z, 6.4, S.rune, CYAN, 0.5, t * 0.3, 1);
     if (this.rng.chance(dt * 5)) this.fx.p.emit({ pos: [g.x, g.y + 3.2, g.z], count: 1, frame: S.star, life: [0.8, 1.6], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.7, radius: 0.5, size: [0.1, 0.22], color: 0xbff4ff, spin: 2 });
-    for (const sp of this.spawns) { const act = this.phase === 'wave' ? this.spawnActive(sp, this.wave) : this.spawnActive(sp, this.wave + 1), a = act ? 0.55 + 0.2 * Math.sin(t * 4 + sp.x) : 0.14; this.particles.sprite('add', sp.x, sp.y + 1.5, sp.z, 4.4, S.glow, [0.5, 0.3, 1], a); this.particles.sprite('add', sp.x, sp.y + 0.2, sp.z, 4.6, S.rune, [0.6, 0.4, 1], a * 0.8, -t * 0.5, 1);
+    for (const sp of this.spawns) { if (sp.mesh.userData.spin) sp.mesh.userData.spin.rotation.z += dt * 0.9;
+      const act = this.phase === 'wave' ? this.spawnActive(sp, this.wave) : this.spawnActive(sp, this.wave + 1), a = act ? 0.55 + 0.2 * Math.sin(t * 4 + sp.x) : 0.14; this.particles.sprite('add', sp.x, sp.y + 1.5, sp.z, 4.4, S.glow, [0.5, 0.3, 1], a); this.particles.sprite('add', sp.x, sp.y + 0.2, sp.z, 4.6, S.rune, [0.6, 0.4, 1], a * 0.8, -t * 0.5, 1);
       if (act && this.rng.chance(dt * 6)) this.fx.p.emit({ pos: [sp.x, sp.y + 0.3, sp.z], count: 1, frame: S.dot, life: [0.8, 1.5], speed: [0.5, 1.8], dir: [0, 1, 0], spread: 0.4, radius: 1.3, size: [0.08, 0.18], color: 0xb090ff }); }
   }
   /** in-world interface: markers, route preview, ghost, range rings, slingshot arc — all one-frame sprites */

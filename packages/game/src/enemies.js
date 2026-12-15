@@ -11,7 +11,7 @@ export const ETYPES = {
   ray: { rig: 'ray', hp: 64, speed: 2.5, radius: 0.75, mass: 0.7, reward: 9, scale: 1.5, atk: 0, dmg: 1, height: 0.9, fly: 3.4 },
   shell: { rig: 'shell', hp: 240, speed: 1.15, radius: 0.9, mass: 4, reward: 18, scale: 1.75, atk: 26, dmg: 2, height: 1.65, shield: 5 },
   hex: { rig: 'hex', hp: 130, speed: 1.35, radius: 0.55, mass: 1, reward: 16, scale: 1.65, atk: 0, dmg: 2, height: 2.2, healer: true },
-  boss: { rig: 'brute', hp: 4200, speed: 0.8, radius: 1.8, mass: 40, reward: 250, scale: 3.4, atk: 200, dmg: 20, height: 4.6, smasher: true, boss: true },
+  boss: { rig: 'warden', hp: 4200, speed: 0.8, radius: 1.8, mass: 40, reward: 250, scale: 3.4, atk: 200, dmg: 20, height: 4.6, smasher: true, boss: true },
 };
 const SHIELD_EFF = { fire: { water: 2, ice: 1, volt: 1, stone: 0.5, wind: 0.5, flora: 0.25, fire: 0 }, water: { flora: 2, ice: 1.5, volt: 1.5, fire: 1, stone: 0.5, wind: 0.5, water: 0 }, volt: { ice: 2, fire: 1.5, flora: 1, stone: 0.5, wind: 0.5, water: 0.5, volt: 0 }, ice: { fire: 2, volt: 1.5, stone: 1, wind: 0.5, water: 0.25, flora: 0.25, ice: 0 }, flora: { fire: 2, volt: 1, ice: 1, stone: 0.5, wind: 0.5, water: 0.25, flora: 0 }, stone: { stone: 1.5, fire: 0.5, water: 0.5, volt: 0.5, ice: 0.5, wind: 0.25, flora: 0.5 } };
 const _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _n = new THREE.Vector3(), _nrm = [0, 0, 0], _list = [], _q = new THREE.Quaternion(), _e = new THREE.Euler(), _up = new THREE.Vector3(0, 1, 0), _v = new THREE.Vector3();

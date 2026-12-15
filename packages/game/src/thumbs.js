@@ -35,6 +35,6 @@ export class Thumbs {
   }
   enemy(kind, size = 192, el = null) {
     const T = ETYPES[kind];
-    return this._get('e' + kind + (el || '') + size, () => { const c = makeCreature(this.app.atm, T.rig, { scale: 1, tint: el ? EL[el].color : undefined, tintAmt: 0.5, glow: el ? EL[el].hi : undefined }); c.mat.uniforms.uDissolve.value = 0; c.anim.time = 1.3; c.anim.update(0.3, { speed: 0 }); c.group.rotation.y = 0.5; return c.group; }, size, kind === 'ray' ? [0.3, 0.9, 1] : [0.35, 0.45, 1], 1.1);
+    return this._get('e' + kind + (el || '') + size, () => { const c = makeCreature(this.app.atm, T.rig, { scale: 1, tint: el ? EL[el].color : undefined, tintAmt: 0.5, glow: el ? EL[el].hi : undefined }); c.mat.uniforms.uDissolve.value = 0; c.anim.time = 1.3; c.anim.update(0.3, { speed: 0 }); c.group.rotation.y = 0.5; return c.group; }, size, kind === 'ray' ? [0.3, 0.8, 1] : [0.4, 0.26, 1], 1.1);
   }
 }
