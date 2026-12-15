@@ -9,7 +9,7 @@ const ramp = (x, xr, wd) => { const d = Math.abs(x - xr) / wd; return d >= 1 ? 0
 const step = (x, z, zc, H, ramps, n) => { let r = 0; for (const xr of ramps) r = Math.max(r, ramp(x, xr, 5.5)); const e = lerp(0.8, 5.5, r); return ss(zc - e, zc + e, z + n * (1 - r) * 1.2) * H; };
 
 export default {
-  id: 3, key: 'highland', glyph: 'wind', medal: ['#d8e868', '#5c9a3a'], seed: 37, size: [30, 62], theme: T,
+  id: 3, key: 'highland', hpScale: 1.75, glyph: 'wind', medal: ['#d8e868', '#5c9a3a'], seed: 37, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise, nz = n.n2(x * 0.14, z * 0.05);
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 0.9 + 0.6 + ss(-30, 26, z) * 2.2;
@@ -42,8 +42,8 @@ export default {
     gusts(g, { period: 17, dur: 5.5, strength: 11 });
     for (const [x, z] of [[-8, -7.2], [8.5, 7.2], [-6, 17.6], [7, 17.8]]) g.spawnPiece('boulder', x, z);
   },
-  spawns: [{ x: -5, z: -27 }, { x: 4, z: -27.5 }], goal: { x: 0, z: 24 },
-  cam: { x: 0, z: 3, dist: 80 },
+  spawns: [{ x: -5, z: -27 }, { x: 4, z: -27.5 }], goal: { x: 0, z: 21.6 },
+  cam: { x: 0, z: 1.5, dist: 80 },
   mana: 240, loadout: ['wind', 'fire', 'ice', 'boulder', 'block'],
   waves: [
     [w('dash', 6, 0.9, 0), w('nib', 5, 1, 1, 3)],

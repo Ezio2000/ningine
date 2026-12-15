@@ -75,11 +75,11 @@ export class Engine {
   _loop(now) {
     if (!this.running) return;
     requestAnimationFrame(this._loop);
-    let dt = (now - this._last) / 1000; this._last = now;
+    let dt = (now - this._last) / 1000; this._last = now; const wall = Math.min(dt, 0.5);
     if (dt > 0.1) dt = 0.1;
     this.stats.ms += (dt * 1000 - this.stats.ms) * 0.05; this.stats.fps = 1000 / this.stats.ms;
     this._autoQuality(dt);
-    this.step(dt);
+    this.step(dt, wall);
   }
   _autoQuality(dt) {
     if (!this.autoQuality || this.frame < 90) return;
@@ -93,10 +93,10 @@ export class Engine {
     this.setPixelRatio(Math.max(1, dpr * this.quality)); this.events.emit('quality', this.quality);
   }
   /** advance one frame by real dt (also callable manually for deterministic capture) */
-  step(realDt) {
+  step(realDt, wallDt = realDt) {
     const t0 = performance.now();
     this.realTime += realDt; this.frame++;
-    this.uiTweens.update(realDt);
+    this.uiTweens.update(wallDt); // interface motion follows the wall clock even when frames are long
     const dt = this.paused ? 0 : realDt * this.timeScale;
     if (dt > 0) {
       this.time += dt; this._acc += dt;

@@ -46,14 +46,14 @@ export class Aura {
         if (g.fire > 0) { mult = 2; this._use('fire', 2 * u); this.burning = false; h.onReaction('vaporize', { src }); }
         else if (g.ice > 0) { this._freeze(Math.min(g.ice, TAX * u)); this._use('ice', TAX * u); h.onReaction('frozen', { src }); }
         else if (g.flora > 0 || g.quicken > 0) { this._use(g.flora > 0 ? 'flora' : 'quicken', 0.5 * u); h.onReaction('bloom', { src }); }
-        else { this._add('water', u); if (g.volt > 0) h.onReaction('charged', { src }); }
+        else { this._add('water', u); if (g.volt > 0 && !this.ec) { this.ec = true; h.onReaction('charged', { src }); } }
         break;
       case 'volt':
         if (g.fire > 0) { this._use('fire', u); this.burning = false; h.onReaction('overload', { src }); }
         else if (fr || g.ice > 0) { if (g.ice > 0) this._use('ice', u); this.superT = 12; h.onReaction('superconduct', { src }); }
         else if (g.quicken > 0) { h.onReaction('aggravate', { src }); }
         else if (g.flora > 0) { const q = Math.min(g.flora, TAX * u); g.quicken = Math.max(g.quicken, q + 0.4); this.rate.quicken = g.quicken / (5 * q + 6); this._use('flora', q); h.onReaction('quicken', { src }); }
-        else { this._add('volt', u); if (g.water > 0) h.onReaction('charged', { src }); }
+        else { this._add('volt', u); if (g.water > 0 && !this.ec) { this.ec = true; h.onReaction('charged', { src }); } }
         break;
       case 'ice':
         if (g.fire > 0) { mult = 1.5; this._use('fire', 0.5 * u); h.onReaction('melt', { src }); }
@@ -86,6 +86,7 @@ export class Aura {
     for (const e in g) if (g[e] > 0) { if (e === this.innate) continue; g[e] -= r[e] * dt; if (g[e] <= 0) { g[e] = 0; if (e === 'frozen') h.onReaction('thaw', {}); } }
     if (this.innate) { if (this.innateCd > 0) this.innateCd -= dt; else if (g[this.innate] < 1) { g[this.innate] = Math.min(1, g[this.innate] + dt * 0.8); this.rate[this.innate] = 0; } }
     if (this.superT > 0) this.superT -= dt;
+    if (!(g.water > 0 && g.volt > 0)) this.ec = false;
     if (g.water > 0 && g.volt > 0) { this.ecT -= dt; if (this.ecT <= 0) { this.ecT = 1; this._use('water', 0.4); this._use('volt', 0.4); h.onReaction('chargedTick', {}); } } else this.ecT = Math.min(this.ecT, 0.35);
     if (this.burning) { if (g.fire > 0 && (g.flora > 0 || g.quicken > 0)) { this.burnT -= dt; if (this.burnT <= 0) { this.burnT = 0.5; this._use(g.flora > 0 ? 'flora' : 'quicken', 0.1); if (g.fire < 0.5) g.fire = 0.5; h.onReaction('burnTick', {}); } } else this.burning = false; }
   }

@@ -88,7 +88,7 @@ const CSS = `
 .node.next .medal::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(255,235,160,.9);box-shadow:0 0 16px rgba(255,220,120,.7)}
 .num{position:absolute;left:-4px;top:-4px;min-width:22px;height:22px;border-radius:11px;padding:0 5px;display:grid;place-items:center;font-size:12.5px;background:linear-gradient(180deg,#2c3360,#161a36);border:1px solid rgba(255,255,255,.4)}
 .ns{display:flex;gap:1px;height:16px}.ns canvas{width:16px;height:16px}
-.hand{position:absolute;left:0;top:0;width:54px;height:54px;margin:-8px 0 0 -18px;pointer-events:none;opacity:0;filter:drop-shadow(0 4px 8px rgba(0,0,20,.5))}
+.hand{position:absolute;left:0;top:0;width:54px;height:54px;margin:-5px 0 0 -27px;pointer-events:none;opacity:0;filter:drop-shadow(0 4px 8px rgba(0,0,20,.5))}
 .hand canvas{width:54px;height:54px}
 .fader{position:absolute;inset:0;background:#0b0e16;opacity:1;pointer-events:none;transition:opacity .45s ease;display:grid;place-items:center}
 .fader.clear{opacity:0}
@@ -127,7 +127,11 @@ export class UI {
     // title / level map
     const tv = (this.titleV = el('title', root)); el('logo', tv).textContent = '霁野'; el('sub', tv).textContent = 'NINGINE'; this.map = el('map', tv);
     const tb = el('btns', tv); tb.style.cssText = 'position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top))'; this.bSound2 = this.button(tb, 'sound', () => app.toggleSound());
-    this.hand = el('hand', root); { const c = N.makeCanvas(108), x = c.getContext('2d'); x.shadowColor = 'rgba(0,10,40,.5)'; x.shadowBlur = 8; x.fillStyle = 'rgba(255,255,255,.96)'; x.beginPath(); x.arc(36, 30, 15, 0, 7); x.fill(); x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.arc(36, 30, 24, 0, 7); x.stroke(); x.lineCap = 'round'; x.lineJoin = 'round'; x.lineWidth = 17; x.strokeStyle = '#fff'; x.beginPath(); x.moveTo(40, 40); x.lineTo(62, 84); x.stroke(); x.lineWidth = 3; x.strokeStyle = 'rgba(40,50,90,.35)'; x.beginPath(); x.arc(36, 30, 15, 0, 7); x.stroke(); this.hand.appendChild(c); }
+    this.hand = el('hand', root); { const c = N.makeCanvas(108), x = c.getContext('2d'), rr = (X, Y, W, H, R) => { x.beginPath(); x.roundRect(X, Y, W, H, R); };
+      const shape = () => { rr(44, 8, 19, 60, 9.5); x.fill(); x.stroke(); x.save(); x.translate(30, 62); x.rotate(-0.5); rr(-8, -8, 17, 36, 8.5); x.fill(); x.stroke(); x.restore(); rr(30, 46, 52, 50, 15); x.fill(); x.stroke(); };
+      x.shadowColor = 'rgba(0,10,40,.45)'; x.shadowBlur = 8; x.shadowOffsetY = 3; x.lineJoin = 'round'; x.lineWidth = 5; x.strokeStyle = 'rgba(40,52,96,.9)'; x.fillStyle = '#fff'; shape(); x.shadowColor = 'transparent'; x.lineWidth = 0.01; x.strokeStyle = '#fff'; shape();
+      x.strokeStyle = 'rgba(40,52,96,.28)'; x.lineWidth = 2.5; x.lineCap = 'round'; for (const X of [63, 73]) { x.beginPath(); x.moveTo(X, 50); x.lineTo(X, 62); x.stroke(); }
+      this.hand.appendChild(c); }
     this.fader = el('fader', root); el('spin', this.fader);
     this.manaShown = 0; this.radT = 0; this.handAnim = null;
   }
@@ -202,10 +206,10 @@ export class UI {
     const k = g.phase === 'build' && g.wave >= 0 ? N.sat(g.buildT / g.buildMax) : g.phase === 'wave' ? 0 : 1; this.waveArc.style.strokeDashoffset = (188.5 * (1 - k)).toFixed(1);
   }
   // ── overlays ──
-  pause(on) { this.pauseV.classList.toggle('on', on); }
+  pause(on) { this.pauseV.classList.toggle('on', on); if (on) this.hideHint(); }
   setSound(on) { this.setIcon(this.bSound, on ? 'sound' : 'mute'); this.setIcon(this.bSound2, on ? 'sound' : 'mute'); }
   result(res, hasNext) {
-    const v = this.resultV; this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = '';
+    const v = this.resultV; this.hideHint(); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = '';
     if (res.win) { this.stars.style.display = ''; for (let i = 0; i < 3; i++) this.stars.appendChild(starCanvas(i < res.stars, 216)); for (let i = 0; i < res.stars; i++) setTimeout(() => this.app.audio.play('star', 1 + i * 0.12), 250 + i * 250); }
     else { this.stars.style.display = 'none'; this.emblem.appendChild(glyphCanvas('lamp', 240, '#8fa0d8')); }
     this.button(this.resRow, 'home', () => this.app.home()).classList.add('big'); const r = this.button(this.resRow, 'retry', () => this.app.retry()); r.classList.add('big'); if (!res.win) r.classList.add('gold');

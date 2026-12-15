@@ -17,6 +17,7 @@ const srv = createServer((q, r) => { const u = q.url.split('?')[0], p = join(roo
     if (s.down) { await pg.mouse.move(s.down[0], s.down[1]); await pg.mouse.down(); }
     if (s.move) { const [x1, y1, n = 8] = s.move; const x0 = s.from ? s.from[0] : x1, y0 = s.from ? s.from[1] : y1; for (let i = 1; i <= n; i++) { await pg.mouse.move(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); await pg.waitForTimeout(30); } }
     if (s.up) await pg.mouse.up();
+    if (s.seq) { const q = s.seq; for (let i = 0; i < q.n; i++) { await pg.evaluate(`ff(${q.dt}); ${q.each || ''}`); await pg.screenshot({ path: `${q.prefix}_${String(i).padStart(2, '0')}.png`, clip: q.clip }); } }
     if (s.wait) await pg.waitForTimeout(s.wait);
     if (s.out) await pg.screenshot({ path: s.out, clip: s.clip });
   }

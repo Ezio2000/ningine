@@ -9,7 +9,7 @@ const gorge = [[-60, -3], [-16, -5.5], [-6, -3.5], [3, -6.5], [12, -4], [60, -7]
 const WL = -3.7, T = THEMES.blossom;
 
 export default {
-  id: 2, key: 'blossom', glyph: 'seed', medal: ['#ffb0cc', '#b0447a'], seed: 23, size: [30, 62], theme: T, drownDepth: 0.8,
+  id: 2, key: 'blossom', hpScale: 1.5, glyph: 'seed', medal: ['#ffb0cc', '#b0447a'], seed: 23, size: [30, 62], theme: T, drownDepth: 0.8,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 1.2 + 1.2 + n.n2(x * 0.018, z * 0.018 + 4) * 1.4;
@@ -41,8 +41,8 @@ export default {
     spanBridge(g, [-10, -12], [-10, 3.5], { kind: 'wood', width: 2.4 });
     spanBridge(g, [8.5, -13.5], [8.5, 2.5], { kind: 'wood', width: 2.4 });
   },
-  spawns: [{ x: -2, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 24 },
-  cam: { x: 0, z: 3, dist: 80 },
+  spawns: [{ x: -2, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
+  cam: { x: 0, z: 1.5, dist: 80 },
   mana: 230, loadout: ['fire', 'water', 'flora', 'plank', 'block', 'boulder'],
   waves: [
     [w('nib', 7, 1, 0)],

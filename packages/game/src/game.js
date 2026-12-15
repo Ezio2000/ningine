@@ -45,7 +45,7 @@ export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
     this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false;
-    this.hpScale = def.hpScale ?? 1 + (def.id - 1) * 0.17; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + (def.id - 1) * 0.16);
+    this.hpScale = def.hpScale ?? 1 + (def.id - 1) * 0.22; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + (def.id - 1) * 0.16);
     this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.elementHooks = [];
     this.stats = { kills: 0, reactions: 0, built: 0 };
     const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.fx = new FX(this);
@@ -86,7 +86,7 @@ export class Game {
     if (this.phase !== 'build' || this.ended) return false; this.wave++; this.phase = 'wave'; this.waveT = 0; this.queue.length = 0;
     if (this.wave > 0 && this.buildT > 1) this.addMana(Math.round(this.buildT * 1.5), this.goal.x, this.goal.y + 3, this.goal.z);
     for (const g of this.def.waves[this.wave]) for (let i = 0; i < g.n; i++) this.queue.push({ t: (g.delay || 0) + i * g.gap + 0.6, g });
-    this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * 0.09); this.audio.play('wave');
+    this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * 0.11); this.audio.play('wave');
     for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) { this.fx.rune(sp.x, sp.y, sp.z, 3, 0xa880ff, 1.4); this.fx.flare(sp.x, sp.y + 1.5, sp.z, 5, 0x9070ff, 0.5); }
     this.setSelected(null); this.hud(); return true;
   }
@@ -134,10 +134,10 @@ export class Game {
         for (const o of this.enemies) { if (o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, dd = Math.hypot(dx, dz); if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); } }
         this.area(P.x, P.y, P.z, 3.2, 'fire', B * 1.9, { gauge: 0, air: true }); break; }
       case 'superconduct': this.audio.play('shatter', 1.3); for (const o of this.enemies) if (!o.dead && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 3.4) o.aura.superT = 12; this.area(P.x, P.y, P.z, 3.4, 'ice', B * 0.7, { gauge: 0, air: true }); break;
-      case 'charged': this.audio.play('zap'); e.damage(B * 0.9, 'volt', { gauge: 0, silent: true }); break;
+      case 'charged': this.audio.play('zap'); e.damage(B * 0.7, 'volt', { gauge: 0, silent: true }); break;
       case 'chargedTick': {
-        this.audio.play('zap', 1.2); e.damage(B * 0.8, 'volt', { gauge: 0 }); e.stunT = Math.max(e.stunT, 0.4); let n = 0; e.center(_v); const from = [_v.x, _v.y, _v.z];
-        for (const o of this.enemies) { if (o === e || o.dead || n >= 3) continue; if (o.aura.g.water > 0 && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 4.2) { n++; o.center(_v); this.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(B * 0.6, 'volt', { gauge: 0 }); o.aura.apply('volt', 0.6); } }
+        this.audio.play('zap', 1.2); e.damage(B * 0.5, 'volt', { gauge: 0 }); e.stunT = Math.max(e.stunT, 0.3); let n = 0; e.center(_v); const from = [_v.x, _v.y, _v.z];
+        for (const o of this.enemies) { if (o === e || o.dead || n >= 2) continue; if (o.aura.g.water > 0 && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 4.2) { n++; o.center(_v); this.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(B * 0.3, 'volt', { gauge: 0 }); } }
         break; }
       case 'shatter': this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stunT = Math.max(e.stunT, 0.5); break;
       case 'swirl': {
@@ -187,6 +187,8 @@ export class Game {
     }
     for (const f of this.navStampers) f(this, nav);
     nav.compute(); this.navDirty = false; this.navT = 0.25;
+    if (this.spawns.some((sp) => { if (sp.fly) return false; const n = nav.node(sp.surf, sp.x, sp.z); return !(n >= 0 && nav.dist[n] < 1e8); })) this.noRouteT = (this.noRouteT || 0) + 0.25; else this.noRouteT = 0;
+    if (this.noRouteT > 7) { this.noRouteT = 0; const b = this.bridges.filter((q) => !q.alive && !q.restored).pop(); if (b) { b.restored = true; const nb = this.addBridge({ ...b.o, kind: 'stone', burnable: false }); nb.mesh.material = M.riftBridgeMat(this); if (nb.mesh.children[0]) nb.mesh.children[0].visible = false; this.fx.flare(b.mid.x, b.mid.y + 1, b.mid.z, 8, 0x9070ff, 0.6); this.fx.ring(b.mid.x, b.mid.y, b.mid.z, 5, 0xb090ff, 0.7); this.audio.play('wave', 1.3); nav.compute(); } }
   }
   navPointNear(x, z, y, rad = 1.3, tol = 1.5) {
     const nav = this.nav; for (const s of this.stage.walkSurfaces) for (const r of rad > 0.5 ? [0, 0.7, rad] : [0]) for (let k = 0; k < (r ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * r, pz = z + Math.sin(k * 0.785) * r; if (nav.walkable(s, px, pz) && Math.abs(s.heightAt(px, pz) - y) < tol) return { surf: s, x: px, z: pz }; }
@@ -327,7 +329,7 @@ export class Game {
       const Q = this.projectiles; for (let i = Q.length - 1; i >= 0; i--) { Q[i].update(dt); if (Q[i].dead) Q.splice(i, 1); }
       const Sd = this.seeds; for (let i = Sd.length - 1; i >= 0; i--) { Sd[i].update(dt); if (Sd[i].dead) Sd.splice(i, 1); }
       for (const b of this.bridges) b.update(dt);
-      this.navT -= dt; if (this.navDirty && this.navT <= 0) this.refreshNav();
+      this.navT -= dt; if ((this.navDirty || this.noRouteT > 0) && this.navT <= 0) this.refreshNav();
       this.fx.ambient(this.def.theme.ambient, dt, rig.target);
       this.updateShrine(dt);
     }

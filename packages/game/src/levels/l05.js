@@ -9,7 +9,7 @@ const half = (z) => 7.5 + bump(0, z, 0, 1, 16) * 6.5 + bump(0, z, 0, -26, 8) * 3
 const cx = (z) => Math.sin(z * 0.09) * 2.2;
 
 export default {
-  id: 5, key: 'frost', glyph: 'ice', medal: ['#c8f0ff', '#3a78c8'], seed: 53, size: [30, 62], theme: T, killY: -16, vista: 300,
+  id: 5, key: 'frost', hpScale: 2.7, glyph: 'ice', medal: ['#c8f0ff', '#3a78c8'], seed: 53, size: [30, 62], theme: T, killY: -16, vista: 300,
   height(x, z, c) {
     const n = c.noise, nz = n.n2(x * 0.12, z * 0.12), edge = half(z) + n.n2(z * 0.16, x * 0.05) * 1.6 - Math.abs(x - cx(z));
     const top = 6 + n.fbm2(x * 0.06, z * 0.06, 4) * 1.0 + bump(x, z, 0, 24, 8) * 1.4 + bump(x, z, -8.5, -8, 4) * 2.4 + bump(x, z, 10.5, 9, 3.6) * 2.6;
@@ -34,8 +34,8 @@ export default {
     S.addRocks(46, { rect: [-130, -150, 260, 300], where: (x, z, y) => !S.inPlay(x, z, -10) && y > -5, scale: [2, 6], minDist: 10, colors: [0x7a88a8, 0xf0f6ff] });
   },
   init(g) { thinIce(g, { onIce: (x, z) => lake(x, z, g.stage.noise.n2(x * 0.12, z * 0.12)) > 0.5, level: LV }); },
-  spawns: [{ x: -1.5, z: -27 }, { x: 3, z: -26 }], goal: { x: 0, z: 24.5 },
-  cam: { x: 0, z: 3, dist: 80, minY: 3 },
+  spawns: [{ x: -1.5, z: -27 }, { x: 3, z: -26 }], goal: { x: 0, z: 22 },
+  cam: { x: 0, z: 1.5, dist: 80, minY: 3 },
   mana: 270, loadout: ['ice', 'fire', 'wind', 'stone', 'boulder', 'block'],
   waves: [
     [w('nib', 8, 0.8, 0), w('dash', 5, 0.9, 1, 3)],

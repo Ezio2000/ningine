@@ -26,7 +26,7 @@ const W_FRAG = /* glsl */ `
 ${GLSL_ENV}
 uniform vec3 uShallow, uDeep, uFoam, uSpark;
 uniform vec4 uWParams; // depthRange, foamWidth, flowSpeed, emissive
-uniform float uFrozen; uniform vec4 uHoles[6];
+uniform float uFrozen, uCrust; uniform vec4 uHoles[6];
 varying vec3 vWorldPos; varying float vDepth; varying vec2 vFlow;
 void main(){
   vec2 uv = vWorldPos.xz; float t = uTime * uWParams.z;
@@ -72,6 +72,14 @@ void main(){
   float foam = max(max(edge, lap), streak);
   col = mix(col, uFoam * 0.94, foam * 0.9);
   col += col * uWParams.w;
+  // molten crust: drifting dark plates split by glowing seams
+  if (uCrust > 0.0) {
+    vec2 cu = uv * 0.21 + drift * 4.0; float c1 = texture2D(uCloudTex, cu).g, c2 = texture2D(uCloudTex, cu * 2.1 + 0.4).r, pl = c1 * 0.65 + c2 * 0.35;
+    float plate = smoothstep(0.5, 0.56, pl) * smoothstep(0.08, 0.5, vDepth) * uCrust;
+    float seam = smoothstep(0.06, 0.0, abs(pl - 0.5)) * uCrust;
+    col = mix(col, vec3(0.2, 0.05, 0.035) + uShallow * 0.1 * c2, plate * 0.82);
+    col += uSpark * seam * 0.5 * (0.7 + 0.3 * sin(uTime * 2.0 + pl * 30.0));
+  }
   // frozen sheet, with melt holes (xz, radius, _)
   float hole = 0.0, rim = 0.0;
   for (int i = 0; i < 6; i++) { float r = uHoles[i].z; if (r > 0.01) { float dd = length(vWorldPos.xz - uHoles[i].xy) + (n - 0.5) * 0.9; hole = max(hole, 1.0 - smoothstep(r - 0.35, r, dd)); rim = max(rim, smoothstep(0.35, 0.0, abs(dd - r))); } }
@@ -115,7 +123,7 @@ export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flow
       uShallow: { value: new THREE.Color(style.shallow ?? 0x5fd8d0) }, uDeep: { value: new THREE.Color(style.deep ?? 0x2a7fc0) },
       uFoam: { value: new THREE.Color(style.foam ?? 0xffffff) }, uSpark: { value: new THREE.Color(style.spark ?? 0xffffff) },
       uWParams: { value: new THREE.Vector4(style.depthRange ?? 1.6, style.foamWidth ?? 0.35, style.speed ?? 1, style.emissive ?? 0) },
-      uTimeW: atm.uniforms.uTime, uWave: { value: style.wave ?? 0.04 }, uFrozen: { value: style.frozen ?? 0 }, uLevelOffset: { value: 0 },
+      uTimeW: atm.uniforms.uTime, uWave: { value: style.wave ?? 0.04 }, uFrozen: { value: style.frozen ?? 0 }, uCrust: { value: style.crust ?? 0 }, uLevelOffset: { value: 0 },
       uHoles: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     }),
     vertexShader: W_VERT, fragmentShader: W_FRAG, lights: true, transparent: true, depthWrite: false, extensions: { derivatives: true },

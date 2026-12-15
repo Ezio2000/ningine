@@ -57,7 +57,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
       const top = [p.x + game.rng.range(-5, 5), p.y + 46, p.z - 10]; game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.9, color: 0xe8dcff, life: 0.34, jag: 2.2, forks: 3 }); game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.4, color: 0xffffff, life: 0.3, jag: 1.4, forks: 0 });
       game.fx.flare(p.x, p.y + 0.5, p.z, 9, 0xd8c8ff, 0.35); game.fx.ring(p.x, p.y, p.z, 6, 0xe0d0ff, 0.6); game.fx.sparks(p.x, p.y + 0.5, p.z, 26, 0xf0e8ff, 12, 10); game.audio.play('thunder'); game.shake(0.7);
       post.tint.setRGB(1.5, 1.45, 1.7); game.eng.uiTweens.to(post.tint, { r: 1, g: 1, b: 1 }, 0.6);
-      game.area(p.x, p.y - (p.rod ? p.rod.elevation() + 1.5 : 0), p.z, 6, 'volt', game.reactBase * 2.6, { gauge: 2, air: true, src: st });
+      game.area(p.x, p.y - (p.rod ? p.rod.elevation() + 1.5 : 0), p.z, 5, 'volt', game.reactBase * 1.8, { gauge: 2, air: true, src: st });
       if (p.rod) { for (const q of game.pieces) if (q.alive && q.D.turret && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 3.2) { q.boost = 8; game.fx.rune(q.pos.x, q.pos.y - 0.5, q.pos.z, 1.4, EL[q.el].hi, 0.9); } }
       else for (const q of game.pieces) if (q.alive && !q.temp && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 2.4) q.damage(70, st);
       game.stage.physics.explode(p.x, p.y - 0.3, p.z, 3.5, p.rod ? 0.6 : 3.5, 0.6);
@@ -143,7 +143,7 @@ export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora']
       for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU + st.i; const m = new Enemy(game, k === 0 ? 'dash' : 'nib', { x: P.x + Math.cos(a) * 2.6, z: P.z + Math.sin(a) * 2.6, surf: boss.surf }, { el, hpMul: 1.3 }); game.enemies.push(m); }
     }
     if (st.stomp <= 0 && !boss.frozen && boss.stunT <= 0 && !boss.airborne) {
-      st.stomp = stompEvery; const P = boss.pos; boss.anim.fire('attack', { at: { u: 0.5, fn: () => { if (boss.dead) return; game.fx.ring(P.x, P.y, P.z, 7, 0xffe0b0, 0.6); game.fx.ring(P.x, P.y, P.z, 4.5, 0xffffff, 0.4); game.fx.dust(P.x, P.y, P.z, 16, 0xd8c8a8, 1.4); game.shake(1); game.audio.play('boom', 0.6); game.stage.physics.explode(P.x, P.y - 0.5, P.z, 7, 7, 0.9); for (const p of game.pieces) if (p.alive && !p.temp && Math.hypot(p.pos.x - P.x, p.pos.z - P.z) < 5) p.damage(60, boss); } } });
+      st.stomp = stompEvery; const P = boss.pos; boss.anim.fire('attack', { at: { u: 0.5, fn: () => { if (boss.dead) return; game.fx.ring(P.x, P.y, P.z, 7, 0xffe0b0, 0.6); game.fx.ring(P.x, P.y, P.z, 4.5, 0xffffff, 0.4); game.fx.dust(P.x, P.y, P.z, 16, 0xd8c8a8, 1.4); game.shake(1); game.audio.play('boom', 0.6); game.stage.physics.explode(P.x, P.y - 0.5, P.z, 7, 7, 0.9); for (const p of game.pieces) if (p.alive && !p.temp && Math.hypot(p.pos.x - P.x, p.pos.z - P.z) < 5) p.damage(45, boss); } } });
     }
   });
   return st;

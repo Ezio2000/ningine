@@ -89,7 +89,7 @@ export class Stage {
     const slope = s.slopeAt(x, z); if (slope > (def.maxSlope ?? 0.85)) return 0;
     let cost = 1 + slope * 1.6;
     if (s === this.groundSurf) { const lq = this.liquidAt(x, z, s.rawHeight(x, z)); if (lq) { if (lq.kind === 'lava') return lq.depth > 0.05 ? 0 : cost; if (lq.depth > (def.maxWade ?? 0.95)) return 0; if (lq.depth > 0.12) cost += 1.4; } }
-    for (const b of this.blockers) if ((b.s === s || !b.s) && (x - b.x) ** 2 + (z - b.z) ** 2 < b.r * b.r) return 0;
+    for (const b of this.blockers) if ((b.s === s || !b.s) && (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 0.3) * (b.r + 0.3)) return 0;
     if (def.walkMod) cost = def.walkMod(s, x, z, cost);
     return cost;
   }

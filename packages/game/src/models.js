@@ -113,6 +113,7 @@ export function riftMesh(game) {
   for (let i = 0; i < 9; i++) { const a = -0.2 + (i / 8) * (Math.PI + 0.4), r = 1.7, h = 0.9 + rng.next() * 0.9; let g = new THREE.ConeGeometry(0.26 + rng.next() * 0.14, h, 4); g.deleteAttribute('uv'); g = N.facet(g); N.xform(g, { t: [0, h / 2, 0] }); N.xform(g, { r: [0, rng.next() * 3, a - Math.PI / 2] }); N.xform(g, { t: [Math.cos(a) * r, Math.sin(a) * r * 1.2 + 0.1, 0] }); N.paint(g, shadeY(0x2a1c48, 0x9a6cff, 0, 3)); N.glow(g, (x, y) => N.sat(y / 3) * 0.6); geos.push(g); }
   const m = withOutline(new THREE.Mesh(N.merge(geos), mat(game, 'rift', () => N.toon(game.atm, { vertexColors: true, emissive: 0x8a5cff, rim: 0.8, rimColor: 0xd0b0ff, outline: 0.02 })))); m.castShadow = true; return m;
 }
+export function riftBridgeMat(game) { return mat(game, 'riftbridge', () => N.toon(game.atm, { vertexColors: true, color: 0x5a3ca8, emissive: 0x6a4cff, glowAll: 0.35, rim: 0.9, rimColor: 0xd0b8ff, spec: 0.6 })); }
 /** stone / rope bridge deck between two points (visual only). kind: 'stone' | 'wood' */
 export function bridgeMesh(game, len, width = 2.2, kind = 'wood') {
   const parts = [], n = Math.max(3, Math.round(len / 0.75));

@@ -10,7 +10,7 @@ const deep = [[[-40, -15], [-9, -13], [-2, -16.5], [6, -13]], [[40, -2], [10, -3
 const knolls = [[-9, -21, 5], [9, -18, 4.5], [-10, -6, 4.5], [8, -9, 3.6], [-3, 3, 4.6], [10, 5, 4.5], [-10, 15, 4.2], [6, 15, 4], [0, 24, 7]];
 
 export default {
-  id: 4, key: 'marsh', glyph: 'volt', medal: ['#8a7cf0', '#22306c'], seed: 41, size: [30, 62], theme: T, maxWade: 0.9, drownDepth: 1.2,
+  id: 4, key: 'marsh', hpScale: 2.7, glyph: 'volt', medal: ['#8a7cf0', '#22306c'], seed: 41, size: [30, 62], theme: T, maxWade: 0.9, drownDepth: 1.2,
   height(x, z, c) {
     const n = c.noise; let h = n.fbm2(x * 0.07, z * 0.07, 4) * 0.55 - 0.42;
     for (const [kx, kz, r] of knolls) h += bump(x, z, kx, kz, r) * 1.15;
@@ -42,8 +42,8 @@ export default {
   },
   init(g) { storm(g, { period: 10 }); },
   tick(g, dt) { if (g.rng.chance(dt * 9)) { const f = g.rig.target, x = f.x + g.rng.range(-15, 15), z = f.z + g.rng.range(-26, 20), y = g.stage.yAt(x, z); g.fx.p.emit({ pos: [x, Math.max(y, WL) + g.rng.range(0.4, 2.2), z], count: 1, frame: N.SPR.glow, life: [2.5, 4.5], speed: [0.2, 0.6], size: [0.16, 0.32], color: g.rng.pick([0xc8ff70, 0x9affd8, 0xa8c8ff]), fadeIn: 0.4, fadeOut: 0.4 }); if (y < WL && g.rng.chance(0.5)) g.fx.ring(x, WL, z, 0.5, 0xbfe8ff, 0.5); } },
-  spawns: [{ x: -8, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 24 },
-  cam: { x: 0, z: 3, dist: 80 },
+  spawns: [{ x: -8, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
+  cam: { x: 0, z: 1.5, dist: 80 },
   mana: 260, loadout: ['volt', 'water', 'ice', 'flora', 'block', 'plank'],
   waves: [
     [w('nib', 8, 0.9, 0), w('nib', 5, 1, 1, 3)],

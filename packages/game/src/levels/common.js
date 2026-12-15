@@ -82,7 +82,7 @@ export const THEMES = {
     tex: [['rock', ['#2c2832', '#3e3844', '#544c58', '#7e7074']], ['rock', ['#1e1a24', '#342c36', '#4c4048', '#84696a']], ['dirt', ['#3a3436', '#4c4446', '#625858', '#847470']], ['lava', ['#2a0c08', '#8a2408', '#ff7a1a', '#ffd060']]],
     glow: [1.0, 0.42, 0.1, 0.9], strata: [2.2, 0.5],
     post: { bloom: 1.0, threshold: 0.72, saturation: 1.12, contrast: 1.1, vignette: 0.42 },
-    water: { shallow: 0xffb030, deep: 0xe23a0a, foam: 0xfff0a0, spark: 0xffe080, depthRange: 0.9, foamWidth: 0.22, emissive: 0.45, speed: 0.35, wave: 0.02 },
+    water: { shallow: 0xffb030, deep: 0xe23a0a, foam: 0xfff0a0, spark: 0xffe080, depthRange: 0.9, foamWidth: 0.22, emissive: 0.4, speed: 0.35, wave: 0.02, crust: 1 },
     grass: { colors: [0x4a4048, 0x5a4c50, 0x6c5a58], tip: 0xff9a50 },
     ambient: 'embers', music: { root: 110, scale: [0, 1, 5, 7, 8], tempo: 0.55, bright: 0.8 },
   }),

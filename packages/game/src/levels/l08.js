@@ -11,7 +11,7 @@ const deckSplat = (x, z, y, ny, o, c) => { const rock = ss(0.9, 0.7, ny), moss =
 const deck = (cx, cz, hx, hz) => ({ mask: boxMask(cx, cz, hx, hz, 0.3, 0.9), rect: [Math.floor(cx - hx - 3), Math.floor(cz - hz - 3), Math.ceil(hx * 2 + 6), Math.ceil(hz * 2 + 6)], thickness: 1.4, depth: 1.5, skirt: 1.3, flatBottom: 1.25, splat: deckSplat, tint: [1.2, 1.13, 1.02], height: (x, z, c) => DY + c.noise.n2(x * 0.4, z * 0.4) * 0.07 });
 
 export default {
-  id: 8, key: 'ruins', glyph: 'block', medal: ['#ffc890', '#9a5a48'], seed: 83, size: [30, 62], theme: T,
+  id: 8, key: 'ruins', hpScale: 2.15, glyph: 'block', medal: ['#ffc890', '#9a5a48'], seed: 83, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 0.9 + 0.9 + n.n2(x * 0.02, z * 0.02 + 6) * 0.8;
@@ -55,8 +55,8 @@ export default {
     spanBridge(g, [0, -7], [8, -7], { kind: 'wood', width: 2.2, sa: 1, sb: 2 });                                     // scaffold (burns)
     for (const [x, z] of [[-7, -7], [8.4, 2]]) g.spawnPiece('boulder', x, z);
   },
-  spawns: [{ x: -2.4, z: -27, s: 0 }, { x: -11.6, z: -7, s: 1 }], goal: { x: 0, z: 24, s: 0 },
-  cam: { x: 0, z: 3, dist: 82 },
+  spawns: [{ x: -2.4, z: -27, s: 0 }, { x: -11.6, z: -7, s: 1 }], goal: { x: 0, z: 21.6, s: 0 },
+  cam: { x: 0, z: 1.5, dist: 82 },
   mana: 300, loadout: ['stone', 'fire', 'volt', 'flora', 'block', 'boulder', 'plank'],
   waves: [
     [w('nib', 8, 0.8, 0), w('nib', 5, 1, 1, 4)],
