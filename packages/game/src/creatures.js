@@ -160,7 +160,7 @@ const rayClips = {
   flail: { base: true, fn(P, t) { const a = t * 16; P.set('root', sin(a * 0.4) * 0.9, a * 0.5, cos(a * 0.3) * 0.9); P.set('wingL1', 0, 0, 0.9 + sin(a) * 0.3); P.set('wingR1', 0, 0, -0.9 - sin(a) * 0.3); P.set('wingL2', 0, 0, 0.6); P.set('wingR2', 0, 0, -0.6); } },
   attack: { dur: 0.6, fn(P, u) { const w = sin(PI * u); P.set('root', 0.7 * w); P.set('wingL1', 0, 0, 0.8 * w); P.set('wingR1', 0, 0, -0.8 * w); P.root(0, -0.2 * w, 0.2 * w); } },
   hit: { dur: 0.4, fn(P, u, c) { const w = sin(PI * Math.pow(u, 0.6)); P.set('root', -0.5 * w, 0, (c.hx ?? 0.5) * w); P.set('wingL1', 0, 0, -0.5 * w); P.set('wingR1', 0, 0, 0.5 * w); P.squash(-0.1 * w); } },
-  die: { dur: 0.6, fn(P, u) { const g = E.cubicOut(N.sat(u * 2)); P.set('wingL1', 0, 0, 1.2 * g); P.set('wingL2', 0, 0, 0.9 * g); P.set('wingR1', 0, 0, -1.2 * g); P.set('wingR2', 0, 0, -0.9 * g); P.set('root', 0.5 * g, 0, 0.6 * g); } },
+  die: { dur: 0.7, fn(P, u) { const g = E.cubicOut(N.sat(u * 1.6)), f = sin(PI * N.sat(u * 1.6)); P.set('wingL1', 0, 0, -0.18 * g + 0.5 * f); P.set('wingL2', 0, 0, -0.3 * g + 0.4 * f); P.set('wingR1', 0, 0, 0.18 * g - 0.5 * f); P.set('wingR2', 0, 0, 0.3 * g - 0.4 * f); P.set('root', 0.1 * g, 0, 0.12 * g); P.set('tail1', -0.15 * g, 0.4 * g); P.set('tail2', -0.1 * g, 0.5 * g); P.set('head', 0.2 * g); P.squash(-0.12 * g); } },
 };
 const raySprings = [{ bone: 'tail1', freq: 1.8, damp: 0.3, gain: [0.03, 0.04, 0.3] }, { bone: 'tail2', freq: 1.5, damp: 0.2, gain: [0.05, 0.06, 0.5] }, { bone: 'head', freq: 3, damp: 0.4, gain: [0.01, 0.01, 0.05] }];
 
@@ -174,6 +174,7 @@ const SPEC = {
   fox: { model: () => quadModel({ pal: PAL.fox, leg: 0.3, bodyR: 0.17, len: 0.7, wid: 0.11, neckUp: 0.24, headR: 0.2, snout: 0.3, ear: 0.7, legR: 0.045, tail: 0.6, fluff: 2.0 }), clips: quadClips(true), springs: quadSprings, cell: 0.032, stride: 1.6, hip: 0.34, outline: 0.014, baseClip: 'sit' },
   ray: { model: rayModel.bind(null, { pal: PAL.ray }), clips: rayClips, springs: raySprings, cell: 0.036, stride: 1, hip: 0, outline: 0.016 },
 };
+for (const k in SPEC) SPEC[k].clips.rest = { base: true, fn() {} };   // neutral base so a death pose is not fighting a walk / flail cycle
 const cache = new Map();
 function getProto(kind) {
   let p = cache.get(kind); if (p) return p; const s = SPEC[kind], model = s.model();

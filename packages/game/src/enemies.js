@@ -64,7 +64,7 @@ export class Enemy {
   knock(vx, vy, vz) { const k = 1 / Math.max(0.6, Math.sqrt(this.mass)); this.vel.x += vx * k; this.vel.z += vz * k; if (vy > 0) { this.vel.y = Math.max(this.vel.y, vy * k); if (vy * k > 2.5) { this.airborne = true; this.link = null; } } }
   die(o = {}) {
     if (this.dead) return; this.dead = true; this.dying = 0; const g = this.game; this.attacking = null;
-    this.anim.frozen = false; this.mat.uniforms.uFrost.value = 0; this.anim.fire('die', { hold: true, ctx: { side: this.side, hip: this.c.spec.hip }, dur: this.T.boss ? 1.8 : this.c.spec.clips.die.dur });
+    this.anim.frozen = false; this.mat.uniforms.uFrost.value = 0; if (!this.airborne && !this.fly) this.anim.play('rest', 0.2); this.anim.fire('die', { hold: true, ctx: { side: this.side, hip: this.c.spec.hip }, dur: this.T.boss ? 1.8 : this.c.spec.clips.die.dur });
     if (!this.leak) { g.onKill(this); const k = o.swept ? 'swept' : o.fell ? 'fell' : 'slain'; g.stats[k] = (g.stats[k] || 0) + 1; }
     g.audio.play('die', 0.8 + g.rng.next() * 0.5);
   }
@@ -228,7 +228,7 @@ export class Enemy {
   updateDead(dt) {
     this.dying += dt; const P = this.pos, st = this.game.stage; this.mat.uniforms.uFrost.value = 0;
     if (this.sunk !== undefined) { P.y = N.damp(P.y, this.sunk - this.height * 0.8, 1.5, dt); this.mat.uniforms.uDissolve.value = Math.min(1, this.dying / 0.9); if (this.dying > 0.9) this.remove(); this.anim.update(dt, null); this.group.position.copy(P); return; }
-    if (this.airborne || this.fly) { this.vel.y -= G * dt; P.addScaledVector(this.vel, dt); const gy = st.yAt(P.x, P.z); if (gy > -1e8 && P.y <= gy + (this.fly ? 0.25 : 0)) { P.y = gy + (this.fly ? 0.25 : 0); this.vel.set(0, 0, 0); this.airborne = false; this.fly = 0; } }
+    if (this.airborne || this.fly) { this.vel.y -= G * dt; P.addScaledVector(this.vel, dt); const gy = st.yAt(P.x, P.z); if (gy > -1e8 && P.y <= gy + (this.fly ? 0.25 : 0)) { P.y = gy + (this.fly ? 0.25 : 0); this.vel.set(0, 0, 0); this.airborne = false; this.fly = 0; this.anim.play('rest', 0.15); st.game.fx.dust(P.x, gy, P.z, 4); } else if (this.fly) this.anim.play('flail', 0.15); }
     else { const dr = Math.exp(-4 * dt); this.vel.x *= dr; this.vel.z *= dr; const nx = P.x + this.vel.x * dt, nz = P.z + this.vel.z * dt, h = this.surf.heightAt(nx, nz); if (h > -1e8) { P.x = nx; P.z = nz; P.y = N.damp(P.y, h, 20, dt); } }
     const t0 = this.T.boss ? 2.2 : 1.1; if (this.dying > t0) { const u = (this.dying - t0) / 0.9; this.mat.uniforms.uDissolve.value = u; if (u >= 1) this.remove(); }
     this.anim.update(dt, null); this.group.position.copy(P);
