@@ -1,0 +1,40 @@
+import * as N from 'ningine';
+const { THREE } = N;
+const canvas = document.getElementById('gl');
+const eng = new N.Engine({ canvas });
+const atm = new N.Atmosphere(); atm.attach(eng.scene);
+atm.uniforms.uCloudTex.value = N.noiseTexture(256, 3);
+eng.post = new N.PostFX(eng.renderer, {}); eng.resize();
+const noise = new N.Noise(11);
+const river = [[-40, -6], [-14, -2], [0, 6], [16, 2], [40, -8]];
+const pd = {};
+const H = (x, z) => {
+  let h = noise.fbm2(x * 0.035, z * 0.035, 4) * 3.2 + noise.n2(x * 0.012 + 5, z * 0.012) * 3;
+  const pl = N.smoothstep(0.1, 0.3, noise.n2(x * 0.02 + 40, z * 0.02 - 7) + (-z - 14) * 0.03); h += pl * 6;
+  N.polyDist(river, x, z, pd); h = N.lerp(h, -1.5, 1 - N.smoothstep(2.2, 7.5, pd.d)) ;
+  const bx = Math.max(Math.abs(x) - 30, 0), bz = Math.max(Math.abs(z) - 44, 0), b = Math.hypot(bx, bz);
+  h += N.smoothstep(4, 60, b) * (10 + noise.ridge2(x * 0.012, z * 0.012, 4) * 46);
+  return h;
+};
+const tex = [N.groundTexture('grass', ['#4f9a4a', '#6dbb55', '#98d862', '#c9ec7a'], 1), N.groundTexture('rock', ['#6c6a86', '#8f8ea6', '#b9b6c9', '#e6d9c6'], 2), N.groundTexture('dirt', ['#9a7a58', '#b8966c', '#d4b488', '#e8d0a0'], 3), N.groundTexture('sand', ['#cdb88a', '#e2d2a4', '#f1e6c0', '#ffffff'], 4)];
+const mat = N.terrainMaterial(atm, { textures: tex });
+const splat = (x, z, y, ny, o) => { const rock = N.smoothstep(0.86, 0.72, ny); const sand = 1 - N.smoothstep(-0.9, 0.1, y); o[0] = 1 - rock; o[1] = rock * 1.4; o[2] = 0; o[3] = sand * 1.5; };
+const tint = (x, z, y, o) => { const v = 0.9 + noise.n2(x * 0.03, z * 0.03) * 0.14; o[0] = v * 1.02; o[1] = v; o[2] = v * 0.96; };
+eng.scene.add(N.buildTerrainMesh(mat, N.gridAxis(-32, 32, 1, 240), N.gridAxis(-46, 46, 1, 240), H, splat, tint));
+eng.scene.add(N.buildWater(atm, { x0: -90, z0: -60, w: 180, d: 120, res: 1.5, levelFn: () => -0.55, groundFn: H, flowFn: (x, z, o) => { N.polyDist(river, x, z, pd); o[0] = pd.dx; o[1] = pd.dz; } }));
+eng.scene.add(N.buildSky(atm, {}));
+const rng = new N.RNG(5);
+const grass = N.scatter(rng, { x0: -34, z0: -48, w: 68, d: 96, count: 16000, accept: (x, z) => { const y = H(x, z); if (y < -0.2) return false; const e = 0.5, s = Math.hypot(H(x + e, z) - H(x - e, z), H(x, z + e) - H(x, z - e)); if (s > 0.7) return false; const v = 0.8 + rng.next() * 0.3; return { y, s: rng.range(0.7, 1.3), rot: rng.next() * 6.28, color: [0.36 * v, 0.68 * v, 0.3 * v] }; } });
+eng.scene.add(N.buildGrass(atm, grass));
+const leafTex = N.leafTexture('round'); const fmat = N.foliageMaterial(atm, leafTex); const tmat = N.toon(atm, { vertexColors: true });
+for (let v = 0; v < 3; v++) {
+  const t = N.makeTree(v === 2 ? 'pine' : 'broadleaf', 100 + v);
+  const items = N.scatter(rng, { x0: -34, z0: -48, w: 68, d: 96, count: 14, minDist: 5, accept: (x, z) => { const y = H(x, z); if (y < 0.3) return false; return { y, s: rng.range(0.9, 1.3), rot: rng.next() * 6.28 }; } });
+  eng.scene.add(N.instanced(t.trunk, tmat, items)); eng.scene.add(N.instanced(t.leaves, fmat, items));
+}
+const rmat = N.toon(atm, { vertexColors: true, map: tex[1], triplanar: 0.5 });
+const rg = N.rockGeometry(noise, 3); eng.scene.add(N.instanced(rg, rmat, N.scatter(rng, { x0: -34, z0: -48, w: 68, d: 96, count: 30, minDist: 3, accept: (x, z) => ({ y: H(x, z) - 0.1, s: rng.range(0.5, 1.6), rot: rng.next() * 6 }) })));
+const rig = new N.TopDownRig(eng.camera, { dist: 70, pitch: 50 }); rig.snap();
+eng.add({ update(dt) { rig.update(dt); atm.update(eng.time, rig.target); } });
+window.__g = { eng, rig, atm };
+eng.start();

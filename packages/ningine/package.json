@@ -1,0 +1,9 @@
+{
+  "name": "ningine",
+  "version": "0.1.0",
+  "description": "ningine — a self-made 3D game engine (rendering backend: three.js)",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js" },
+  "dependencies": { "three": "^0.170.0" }
+}
