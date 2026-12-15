@@ -10,14 +10,14 @@ const rim = [[3.5, -22], [8.5, -15], [10.5, -6], [10.5, 4], [8.5, 12], [3.5, 20]
 const VOL = [34, -118];
 
 export default {
-  id: 6, key: 'ember', hpScale: 1.85, glyph: 'fire', medal: ['#ffb050', '#a02818'], seed: 61, size: [30, 62], theme: T, vista: 300,
+  id: 6, key: 'ember', hpScale: 1.6, glyph: 'fire', medal: ['#ffb050', '#a02818'], seed: 61, size: [30, 62], theme: T, vista: 300,
   height(x, z, c) {
     const n = c.noise;
     let h = 3 + n.fbm2(x * 0.06, z * 0.06, 4) * 0.8 + bump(x, z, 0, 24, 9) * 1.2;
     // caldera lake
     const lakeD = Math.hypot(x * 0.88, (z + 1) * 0.62) - 10.8 + n.n2(x * 0.14, z * 0.14) * 1.8, lk = ss(1.6, -1.2, lakeD);
     h = lerp(h, -1.6 + n.n2(x * 0.3, z * 0.3) * 0.3, lk);
-    h = Math.max(h, lerp(-5, 0.62 + n.n2(x * 0.5, z * 0.5) * 0.12, channel(causeway, x, z, 1.5, 1.6)));        // low road
+    h = Math.max(h, lerp(-5, 0.62 + ss(13, 19.5, Math.abs(z + 1)) * 2.5 + n.n2(x * 0.5, z * 0.5) * 0.12, channel(causeway, x, z, 1.5, 1.6)));        // low road
     h = Math.max(h, lerp(-5, 3.1 + n.n2(x * 0.3, z * 0.3) * 0.25, channel(rim, x, z, 2.1, 1.3)));           // high road
     for (const [bx, bz, r, t] of [[-10, -6, 2.6, 2.4], [-10.5, 5, 2.3, 2.8], [3.6, -5, 1.8, 2.6], [4.2, 5, 1.7, 2.2]]) h = Math.max(h, lerp(-5, t, ss(r, r - 1.1, Math.hypot(x - bx, z - bz))));   // basalt stacks
     // far volcano
@@ -29,7 +29,7 @@ export default {
     const dv = Math.hypot(x - VOL[0], z - VOL[1]), cr = ss(26, 6, dv);
     o[0] = (1 - rock) * (1 - ash); o[1] = rock * 1.4; o[2] = ash * (1 - rock); o[3] = Math.max(hot, cr * 2) * 1.2;
   },
-  water: [{ level: 0, kind: 'lava', style: T.water, rise: 1.9, res: 1.25, flow: (x, z, o) => { o[0] = 0.3; o[1] = 0.2; }, flowSpeed: 0.5 }],
+  water: [{ level: 0, kind: 'lava', style: T.water, rise: 1.9, res: 0.9, flow: (x, z, o) => { o[0] = 0.3; o[1] = 0.2; }, flowSpeed: 0.5 }],
   decorate(S, c) {
     const n = c.noise;
     S.addGrass(2600, { colors: T.grass.colors, tip: T.grass.tip, height: 0.4, where: (x, z, y, sl, lq) => sl < 0.5 && !lq && y > 2.4 && n.n2(x * 0.1 + 5, z * 0.1) > 0.1 });

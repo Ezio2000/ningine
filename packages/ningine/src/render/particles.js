@@ -41,7 +41,7 @@ class Pool {
     this.aPos = mk(4); this.aCol = mk(4); this.aMisc = mk(4); this.aVel = mk(3);
     g.setAttribute('aPosSize', this.aPos); g.setAttribute('aCol', this.aCol); g.setAttribute('aMisc', this.aMisc); g.setAttribute('aVel', this.aVel);
     g.instanceCount = 0; this.geo = g;
-    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
+    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, side: THREE.DoubleSide });   // flat (ground-hugging) sprites face either way
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5; this.mesh.matrixAutoUpdate = false;
     this.imm = []; this.immA = []; this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
   }

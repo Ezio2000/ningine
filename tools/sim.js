@@ -7,7 +7,7 @@ window.cam = (x, z, dist, pitch) => { const r = __g.rig; r.goal.x = x; r.goal.z 
 window.autoplay = (maxSec = 400, opts = {}) => {
   const g = __g.game, e = __g.eng, st = g.stage, T = ['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora'], kinds = g.def.loadout.filter((k) => T.includes(k)); let ki = 0, slot = 0, err = null;
   e.stop(); e.skipRender = true;
-  const spots = () => { const out = []; for (const sp of g.spawns) { if (!sp.path) continue; const P = sp.path; for (const f of [0.34, 0.5, 0.64, 0.76, 0.42, 0.58, 0.7, 0.26]) { const i = Math.floor(P.length * f), a = P[i], b = P[Math.min(P.length - 1, i + 2)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1; for (const s of [1, -1]) out.push([a[0] - (dz / l) * 2.6 * s, a[2] + (dx / l) * 2.6 * s]); } } return out; };
+  const spots = () => { const out = []; for (const f of [0.5, 0.7, 0.34, 0.8, 0.6, 0.42, 0.26]) for (const sp of g.spawns) { if (!sp.path || sp.path.length < 12) continue; const P = sp.path; { const i = Math.floor(P.length * f), a = P[i], b = P[Math.min(P.length - 1, i + 2)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1; for (const s of [1, -1]) out.push([a[0] - (dz / l) * 2.6 * s, a[2] + (dx / l) * 2.6 * s]); } } return out; };
   const buy = () => {
     g.pathVer = -1; g.drawWorldUi(0, 0); const S = spots(); let guard = 0;
     while (guard++ < 30) {
@@ -22,7 +22,7 @@ window.autoplay = (maxSec = 400, opts = {}) => {
   try {
     let t = 0; if (g.phase === 'intro') { g.phase = 'build'; }
     while (!g.ended && t < maxSec) { if (g.phase === 'build') { buy(); const w0 = g.wave; g.startWave(); log.push({ wave: g.wave, t: +g.time.toFixed(0), mana: g.mana, lamp: g.lamp, pieces: g.pieces.length }); } for (let i = 0; i < 30; i++) e.step(1 / 30); t += 1; }
-  } catch (x) { err = x.stack.slice(0, 900); }
+  } catch (x) { err = x.stack.slice(0, 1400); }
   e.skipRender = false; try { e.step(1 / 60); } catch (x) { err = err || x.stack.slice(0, 900); }
   return { level: g.def.id, phase: g.phase, wave: g.wave, lamp: g.lamp, time: +g.time.toFixed(0), kills: g.stats.kills, swept: g.stats.swept, fell: g.stats.fell, react: g.stats.reactions, pieces: g.pieces.length, alive: g.enemies.filter((e2) => !e2.dead).length, err, log: opts.log ? log : undefined };
 };

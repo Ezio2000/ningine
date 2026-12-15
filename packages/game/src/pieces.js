@@ -40,8 +40,8 @@ export class Piece {
   get pos() { return this.body.pos; }
   /** height of the base above terrain → range bonus for elevated cores */
   elevation() { const st = this.game.stage, P = this.body.pos; let low = 1e9; for (const s of st.surfaces) { const h = s.heightAt(P.x, P.z); if (h > -1e8 && h < low) low = h; } return low < 1e8 ? Math.max(0, P.y - this.D.half[1] - low) : 0; }
-  get range() { return this.D.range + (this.level - 1) * 1.1 + Math.min(5, this.elevation() * 0.9); }
-  get dmg() { return this.D.dmg * (1 + (this.level - 1) * 0.6) * this.game.dmgScale; }
+  get range() { return this.D.range + (this.level - 1) * 1.1 + Math.min(5, this.elevation() * 0.9) + (this.node ? 1.5 : 0); }
+  get dmg() { return this.D.dmg * (1 + (this.level - 1) * 0.6) * this.game.dmgScale * (this.node ? 1.35 : 1); }
   upgradeCost() { return this.level >= 3 ? 0 : Math.round(this.D.cost * (0.7 + 0.5 * this.level)); }
   upgrade() { this.level++; this.maxHp *= 1.3; this.hp = this.maxHp; this.spent += 0; const g = this.game; g.fx.rune(this.pos.x, this.pos.y - this.D.half[1], this.pos.z, 1.6, EL[this.el].hi, 0.9); g.fx.flare(this.pos.x, this.pos.y + 1.6, this.pos.z, 3, EL[this.el].hi, 0.4); this.inner.scale.setScalar(0.8); const us = K * (1 + (this.level - 1) * 0.1); g.eng.tweens.to(this.inner.scale, { x: us, y: us, z: us }, 0.5, { ease: N.Ease.elasticOut }); }
   damage(n, src) { if (!this.alive) return; this.hp -= n; this.recoil = 1; if (this.hp <= 0) this.destroy(true); }
@@ -88,7 +88,7 @@ export class Piece {
     c.head.scale.y = 1 - this.recoil * 0.12; if (this.el === 'wind') c.head.rotation.y += dt * (2 + charge * 6);
     if (g.rng.chance(dt * 2.5)) g.fx.p.emit({ pos: [b.pos.x, b.pos.y + 1.5, b.pos.z], count: 1, frame: S.dot, life: [0.6, 1.2], speed: [0.3, 0.9], dir: [0, 1, 0], spread: 0.6, radius: 0.5, size: [0.06, 0.12], color: e.hi });
     if (this.boost > 0) { this.boost -= dt; if (g.rng.chance(dt * 14)) g.fx.sparks(b.pos.x, b.pos.y + 1.4, b.pos.z, 2, 0xe8d8ff, 4, 2); }
-    this.cd -= dt * (this.boost > 0 ? 2.2 : 1); if (this.cd > 0 || g.phase !== 'wave') return;
+    this.cd -= dt * (this.boost > 0 ? 2.2 : 1) * (1 + 0.12 * (this.reso || 0)); if (this.cd > 0 || g.phase !== 'wave') return;
     const R = this.range, muzzle = _c.set(b.pos.x, b.pos.y + 1.6 * K, b.pos.z);
     const tgt = g.pickTarget(b.pos.x, b.pos.z, R, this.el); if (!tgt) return;
     this.cd = this.D.cd / (1 + (this.level - 1) * 0.12); this.recoil = 1; g.audio.play('shot_' + this.el, 0.9 + g.rng.next() * 0.2);

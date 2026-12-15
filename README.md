@@ -5,7 +5,7 @@
 | 包 | 说明 |
 | --- | --- |
 | [`packages/ningine`](packages/ningine) | 自研 3D 游戏引擎（渲染后端为 three.js）：风格化渲染、程序化世界、SDF 建模与骨骼动画、自研刚体物理、自由寻路、合成音频。 |
-| [`packages/game`](packages/game) | 《霁野》——用 ningine 制作的元素反应 × 刚体物理塔防，十个差异巨大的关卡，竖屏全触屏。 |
+| [`packages/game`](packages/game) | 《霁野》——用 ningine 制作的元素反应 × 刚体物理塔防，十一个差异巨大的关卡（含一个室内关），竖屏全触屏。 |
 
 ## 运行
 

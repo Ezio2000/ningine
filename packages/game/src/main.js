@@ -7,6 +7,7 @@ import { iconAtlas } from './icons.js';
 import { defineSfx } from './sfx.js';
 import { warmCreatures } from './creatures.js';
 import { LEVELS } from './levels/index.js';
+import { Thumbs } from './thumbs.js';
 
 const RECIPE = { vaporize: ['fire', 'water'], melt: ['fire', 'ice'], overload: ['fire', 'volt'], superconduct: ['ice', 'volt'], charged: ['water', 'volt'], frozen: ['water', 'ice'], burning: ['fire', 'flora'], bloom: ['water', 'flora'], quicken: ['volt', 'flora'] };
 const store = { get(k, d) { try { const v = localStorage.getItem('jiye.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('jiye.' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -21,7 +22,8 @@ class App {
     this.audio = new N.Audio(); defineSfx(this.audio); this.audio.muted = store.get('mute', false);
     this.rig = new N.TopDownRig(eng.camera, { dist: 78, pitch: 52, fov: 34, minDist: 40, maxDist: 104 });
     this.progress = store.get('stars', {}); this.seen = store.get('seen', {}); this.game = null; this.attract = false; this.busy = false; this.levelId = 0;
-    this.ui = new UI(this); this.ui.setSound(!this.audio.muted);
+    this.levels = LEVELS; this.thumbs = new Thumbs(this); this.opt = Object.assign({ sfx: true, music: true, shake: true, quality: 'auto', speed: false }, store.get('opt', {})); this.audio.muted = false;
+    this.ui = new UI(this); this.applyOptions();
     const inp = (this.input = new N.Input(canvas));
     inp.on('down', (p) => { this.audio.unlock(); this.startMusic(); if (this.playing) this.game.pointerDown(p); });
     inp.on('move', (p, dx, dy, h) => { if (this.playing) this.game.pointerMove(p, dx, dy, h); });
@@ -52,11 +54,11 @@ class App {
       const def = this.def(id); this.levelId = def.id; this.attract = attract; this.applyTheme(def.theme);
       const g = (this.game = new Game(this, def, {
         hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
-        built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), flung: () => this.ui.hideHint(),
+        built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), flung: () => this.ui.hideHint(), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },
       }));
       this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; g.stage.setQuality(this.eng.quality);
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
-      else { this.ui.hideTitle(); this.ui.bind(g); g.intro(this.q.has('fast')); if (def.id === 1 && !this.progress[1]) this.eng.uiTweens.delay(3.6, () => this.hintBuild()); }
+      else { this.ui.hideTitle(); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); if (def.id === 1 && !this.progress[1]) this.eng.uiTweens.delay(3.6, () => this.hintBuild()); }
       this.startMusic(true);
       requestAnimationFrame(() => requestAnimationFrame(() => { this.ui.fade(false); this.busy = false; }));
     }, this.game ? 480 : 60);
@@ -65,10 +67,17 @@ class App {
   home(first) { const next = LEVELS.find((l) => !this.progress[l.id]) || LEVELS[0]; this.load(first ? next.id : this.levelId || next.id, true); }
   retry() { this.load(this.levelId, false); }
   next() { const i = LEVELS.findIndex((l) => l.id === this.levelId); this.load(LEVELS[Math.min(LEVELS.length - 1, i + 1)].id, false); }
-  pause(on) { if (!this.game || this.attract || this.game.ended) return; this.eng.paused = on; this.game.cancelInput(); this.ui.pause(on); this.ui.refreshCards(); }
+  pause(on) { if (!this.game || this.attract || this.game.ended) return; if (!on) { this.ui.settings(false); this.ui.codex(false); } this.eng.paused = on; this.game.cancelInput(); this.ui.pause(on); this.ui.refreshCards(); }
   toggleSpeed() { const g = this.game; if (!g) return; g.speed = g.speed > 1 ? 1 : 2; this.audio.play('tap', g.speed > 1 ? 1.3 : 1); this.ui.onHud(g); }
-  toggleSound() { const m = !this.audio.muted; this.audio.setMuted(m); store.set('mute', m); this.ui.setSound(!m); if (!m) this.startMusic(true); }
-  startMusic(force) { const a = this.audio; if (!a.ctx || a.muted) return; const key = this.levelId; if (!force && this._music === key && a.music) return; if (this._music === key && a.music) return; this._music = key; a.startMusic(this.def(key).theme.music || {}); }
+  setOption(k) { const o = this.opt; if (k === 'quality') o.quality = { auto: 'high', high: 'low', low: 'auto' }[o.quality]; else o[k] = !o[k]; store.set('opt', o); this.applyOptions(); this.ui.syncOptions(); }
+  applyOptions() {
+    const o = this.opt, e = this.eng, dpr = Math.min(window.devicePixelRatio || 1, e.maxPixelRatio); this.audio.sfxOff = !o.sfx;
+    if (!o.music) { this.audio.stopMusic(); this._music = null; } else this.startMusic(true);
+    e.autoQuality = o.quality === 'auto'; if (o.quality !== 'auto') { e.quality = o.quality === 'high' ? 1 : 0.5; e.setPixelRatio(Math.max(1, dpr * (o.quality === 'high' ? 1 : 0.6))); if (this.game) this.game.stage.setQuality(e.quality); }
+    if (this.game && !this.attract) { this.game.speed = o.speed ? 2 : this.game.speed > 1 && !o.speed ? 1 : this.game.speed; this.ui.onHud(this.game); }
+  }
+  resetProgress() { this.progress = {}; this.seen = {}; store.set('stars', {}); store.set('seen', {}); if (this.attract) this.ui.showTitle(LEVELS, this.progress); }
+  startMusic(force) { const a = this.audio; if (!a.ctx || !this.opt.music) return; const key = this.levelId; if (!force && this._music === key && a.music) return; if (this._music === key && a.music) return; this._music = key; a.startMusic(this.def(key).theme.music || {}); }
   onEnd(res) {
     if (res.win) { const prev = this.progress[this.levelId] || 0; if (res.stars > prev) { this.progress[this.levelId] = res.stars; store.set('stars', this.progress); } }
     this.ui.hud.classList.remove('on'); this.ui.select(null); const i = LEVELS.findIndex((l) => l.id === this.levelId); this.ui.result(res, i < LEVELS.length - 1);
@@ -78,6 +87,6 @@ class App {
     this.ui.hideHint();
     if (p.kind === 'boulder' && !this.seen.fling) { this.seen.fling = 1; store.set('seen', this.seen); this.eng.uiTweens.delay(0.9, () => { if (!p.alive || !this.game) return; const s = this.game.project(p.pos); this.ui.hint({ x: s.x, y: s.y }, { x: s.x + 10, y: s.y + 110 }, { dur: 1100 }); }); }
   }
-  onReaction(t) { const r = RECIPE[t]; if (!r || this.seen[t]) return; this.seen[t] = 1; store.set('seen', this.seen); this.ui.recipe(r[0], r[1]); }
+  onReaction(t) { if (this.seen[t]) return; this.seen[t] = 1; store.set('seen', this.seen); const r = RECIPE[t]; if (r) this.ui.recipe(r[0], r[1]); }
 }
 new App();

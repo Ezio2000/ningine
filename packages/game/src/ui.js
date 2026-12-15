@@ -3,6 +3,8 @@ import * as N from 'ningine';
 import { EL } from './elements.js';
 import { PIECES } from './pieces.js';
 import { glyph, badge, glyphCanvas, badgeCanvas } from './icons.js';
+import { ETYPES } from './enemies.js';
+import { REACTIONS, PIECE_INFO, ENEMY_INFO, LEVEL_INFO, TIPS } from './codex.js';
 
 const CSS = `
 #ui{font:700 15px ui-rounded,"SF Pro Rounded","Nunito","Avenir Next",system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
@@ -98,6 +100,54 @@ const CSS = `
 .toast.on{opacity:1;transform:translate(-50%,0) scale(1)}
 .toast canvas{width:38px;height:38px}
 .toast b{font-size:20px;color:#fff;opacity:.9}
+
+.card{width:56px;padding:0 0 4px;border-radius:11px;gap:0;overflow:visible;background:linear-gradient(180deg,var(--t,#565c86) 0%,#1c2038 62%,#12142a 100%);border:1.5px solid var(--c,#c8cce6);box-shadow:0 6px 16px rgba(8,10,30,.45),inset 0 0 0 1.5px rgba(255,255,255,.16),inset 0 12px 14px rgba(255,255,255,.14)}
+.card .art{position:relative;width:100%;aspect-ratio:1/1.02;border-radius:9px 9px 0 0;overflow:hidden;background:radial-gradient(ellipse at 50% 78%,rgba(255,255,255,.34),transparent 62%)}
+.card .art canvas{position:absolute;left:-9%;top:-7%;width:118%;height:118%}
+.card .tag{position:absolute;left:-5px;top:-5px;width:21px;height:21px;filter:drop-shadow(0 2px 3px rgba(0,0,20,.5))}
+.card .tag canvas{width:21px;height:21px}
+.card .cost{margin-top:-7px;padding:2px 7px 2px 5px;border-radius:9px;background:linear-gradient(180deg,#2a3158,#141830);border:1px solid rgba(255,255,255,.35);font-size:12px;position:relative;z-index:1}
+.card.off{filter:saturate(.2) brightness(.62)}
+.card.armed{transform:translateY(-14px) scale(1.08);box-shadow:0 0 0 2px #fff,0 0 18px var(--c,#fff),0 12px 24px rgba(8,10,30,.5)}
+.panel{width:min(300px,84%);padding:18px 16px 16px;border-radius:22px;background:linear-gradient(180deg,rgba(38,44,82,.96),rgba(18,20,42,.97));border:1px solid rgba(255,255,255,.22);box-shadow:0 20px 50px rgba(0,0,20,.55),inset 0 1px 0 rgba(255,255,255,.2);display:flex;flex-direction:column;gap:9px;transform:translateY(24px) scale(.94);transition:transform .4s cubic-bezier(.2,1.3,.4,1);pointer-events:auto}
+.veil.on .panel{transform:none}
+.panel h2{margin:0 0 6px;text-align:center;font:800 19px "Songti SC","STSong","Noto Serif CJK SC",serif;letter-spacing:8px;padding-left:8px;color:#eaf2ff}
+.mb{display:flex;align-items:center;gap:12px;height:46px;padding:0 16px;border-radius:14px;background:linear-gradient(180deg,rgba(70,78,128,.6),rgba(40,44,84,.6));border:1px solid rgba(255,255,255,.16);font-size:15px;letter-spacing:2px;cursor:pointer;touch-action:none;transition:transform .15s cubic-bezier(.3,1.6,.5,1),background .2s}
+.mb:active{transform:scale(.96)}
+.mb canvas{width:22px;height:22px}
+.mb.gold{background:linear-gradient(180deg,#ffd978,#e79a2e);color:#3a2408;border-color:#fff3c4}
+.mb .sw{margin-left:auto;min-width:54px;height:26px;border-radius:13px;background:rgba(10,12,30,.55);display:grid;place-items:center;font-size:12px;letter-spacing:0;color:#9aa4d0;transition:background .2s,color .2s}
+.mb .sw.on{background:linear-gradient(180deg,#7fd8ff,#3a8ae8);color:#fff}
+.mb.warn{color:#ffb0b0}
+.tbar{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px;pointer-events:none}
+.tbar .mb{pointer-events:auto;height:42px;background:linear-gradient(180deg,rgba(40,46,86,.88),rgba(18,20,42,.9));box-shadow:0 6px 18px rgba(0,0,20,.4)}
+.title .map{margin-bottom:calc(66px + env(safe-area-inset-bottom))}
+.dex{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(24,28,58,.97),rgba(12,14,32,.98));opacity:0;pointer-events:none;transform:translateY(16px);transition:opacity .3s,transform .35s cubic-bezier(.2,.9,.3,1)}
+.dex.on{opacity:1;pointer-events:auto;transform:none}
+.dex .hd{display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 14px 8px}
+.dex .hd b{font:800 20px "Songti SC","STSong","Noto Serif CJK SC",serif;letter-spacing:8px}
+.tabs{display:flex;gap:6px;padding:0 12px 8px}
+.tabs div{flex:1;height:34px;border-radius:17px;display:grid;place-items:center;font-size:13px;letter-spacing:2px;background:rgba(255,255,255,.08);color:#aab4e0;cursor:pointer;transition:background .2s,color .2s}
+.tabs div.on{background:linear-gradient(180deg,#7fd8ff,#3a8ae8);color:#fff}
+.dlist{flex:1;overflow-y:auto;padding:4px 12px calc(20px + env(safe-area-inset-bottom));touch-action:pan-y;display:flex;flex-direction:column;gap:8px;scrollbar-width:none}
+.dlist::-webkit-scrollbar{display:none}
+.de{display:flex;gap:11px;align-items:center;padding:9px 11px;border-radius:16px;background:linear-gradient(180deg,rgba(60,68,116,.5),rgba(34,38,74,.5));border:1px solid rgba(255,255,255,.12);animation:dein .35s cubic-bezier(.2,.9,.3,1) backwards}
+@keyframes dein{from{opacity:0;transform:translateY(10px)}}
+.de .pic{flex:none;width:66px;height:66px;border-radius:14px;background:radial-gradient(circle at 50% 70%,var(--c,#6a78c0),#1a1e3c 75%);display:grid;place-items:center;overflow:hidden;border:1px solid rgba(255,255,255,.18)}
+.de .pic canvas{width:66px;height:66px}
+.de .pic.rx{width:92px;display:flex;justify-content:center;align-items:center;gap:1px;background:rgba(10,12,30,.4)}
+.de .pic.rx canvas{width:34px;height:34px}.de .pic.rx i{font-style:normal;font-size:15px;opacity:.8}
+.de .tx{flex:1;min-width:0;font-weight:500;font-size:12.5px;line-height:1.5;color:#c9d2f2}
+.de .tx b{display:block;font-size:15px;font-weight:800;letter-spacing:2px;color:#fff;margin-bottom:1px}
+.de .tx em{font-style:normal;display:inline-block;margin-right:8px;color:#ffd978;font-weight:700;font-size:12px}
+.de.unk .pic canvas{filter:brightness(0) opacity(.55)}
+.de.unk .tx{color:#7a84b0}
+.veil{z-index:5}.dex{z-index:6}.fader{z-index:9}.hand{z-index:4}
+.next-w{position:absolute;right:10px;bottom:calc(196px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none;transition:opacity .4s,transform .4s cubic-bezier(.2,.9,.3,1)}
+.next-w.off{opacity:0;transform:translateX(30px)}
+.nw{display:flex;align-items:center;gap:3px;height:30px;padding:0 8px 0 2px;border-radius:15px;background:rgba(18,20,42,.72);border:1px solid rgba(255,255,255,.18);font-size:12px}
+.nw canvas{width:28px;height:28px}.nw .tg{width:15px;height:15px;margin-left:-9px;margin-top:12px}
+.pips{bottom:calc(178px + env(safe-area-inset-bottom))}
 `;
 const el = (cls, parent, tag = 'div') => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
 const PIECE_COL = { block: ['#b9bace', '#5c5d78'], plank: ['#e0b070', '#7a4a26'], boulder: ['#a8a6ba', '#4c4a60'] };
@@ -111,7 +161,7 @@ export class UI {
     const hud = (this.hud = el('hud', root)), top = el('top', hud), stats = el('stats', top);
     this.lamp = this.stat(stats, 'lamp', '#8ae8ff'); this.mana = this.stat(stats, 'mana', '#bff4ff');
     const btns = el('btns', top); this.bSpeed = this.button(btns, 'fast', () => app.toggleSpeed()); this.bPause = this.button(btns, 'pause', () => app.pause(true));
-    this.cards = el('cards', hud); this.pips = el('pips', hud);
+    this.cards = el('cards', hud); this.pips = el('pips', hud); this.nextW = el('next-w off', hud);
     const wv = (this.wave = el('wave', hud)); wv.innerHTML = '<svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="30" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="4"/><circle class="arc" cx="33" cy="33" r="30" fill="none" stroke="#ffd978" stroke-width="4" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="0"/></svg>';
     this.waveArc = wv.querySelector('.arc'); this.waveCore = el('core', wv); this.waveIcons = { play: glyphCanvas('next', 64), busy: glyphCanvas('skull', 64) }; this.waveCore.appendChild(this.waveIcons.play);
     this.tapBind(wv, () => { if (this.game && this.game.startWave()) app.audio.play('tap'); });
@@ -121,12 +171,19 @@ export class UI {
     this.bSell = this.button(rad, 'sell', () => this.game && this.game.sell(this.game.selected)); this.sellGain = el('', this.bSell, 'span');
     this.toast = el('toast', hud);
     // overlays
-    const pv = (this.pauseV = el('veil', root)), pr = el('row', pv);
-    this.button(pr, 'home', () => app.home()).classList.add('big'); this.button(pr, 'retry', () => app.retry()).classList.add('big'); this.bSound = this.button(pr, 'sound', () => app.toggleSound()); this.bSound.classList.add('big'); const res = this.button(pr, 'play', () => app.pause(false)); res.classList.add('big', 'gold');
+    const pv = (this.pauseV = el('veil', root)), pp = el('panel', pv); el('', pp, 'h2').textContent = '暂停';
+    this.menuBtn(pp, 'play', '继续游戏', () => app.pause(false)).classList.add('gold'); this.menuBtn(pp, 'retry', '重新开始', () => app.retry()); this.menuBtn(pp, 'book', '图鉴', () => this.codex(true)); this.menuBtn(pp, 'gear', '设置', () => this.settings(true)); this.menuBtn(pp, 'home', '返回地图', () => app.home());
+    const sv = (this.setV = el('veil', root)), sp = el('panel', sv); el('', sp, 'h2').textContent = '设置'; this.sw = {};
+    const tog = (key, icon, label) => { const b = this.menuBtn(sp, icon, label, () => app.setOption(key)); this.sw[key] = el('sw', b); };
+    tog('sfx', 'sound', '音效'); tog('music', 'music', '音乐'); tog('shake', 'burst', '震屏'); tog('quality', 'star', '画质'); tog('speed', 'fast', '默认二倍速');
+    this.bReset = this.menuBtn(sp, 'sell', '清除存档', () => { if (this.bReset._arm) { app.resetProgress(); this.bReset._arm = 0; this.bReset.lastChild.textContent = '已清除'; } else { this.bReset._arm = 1; this.bReset.lastChild.textContent = '再点一次确认'; } }); this.bReset.classList.add('warn');
+    this.menuBtn(sp, 'close', '关闭', () => this.settings(false));
     const rv = (this.resultV = el('veil', root)); this.stars = el('stars', rv); this.emblem = el('emblem', rv); this.resRow = el('row', rv);
     // title / level map
     const tv = (this.titleV = el('title', root)); el('logo', tv).textContent = '霁野'; el('sub', tv).textContent = 'NINGINE'; this.map = el('map', tv);
-    const tb = el('btns', tv); tb.style.cssText = 'position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top))'; this.bSound2 = this.button(tb, 'sound', () => app.toggleSound());
+    const tb = el('tbar', tv); this.menuBtn(tb, 'book', '图鉴', () => this.codex(true)); this.menuBtn(tb, 'gear', '设置', () => this.settings(true));
+    const dx = (this.dexV = el('dex', root)), hd = el('hd', dx); el('', hd, 'b').textContent = '图鉴'; this.button(hd, 'close', () => this.codex(false)); this.tabs = el('tabs', dx); this.dlist = el('dlist', dx); this.dexTab = 0;
+    ['反应', '构件', '敌人', '战术'].forEach((t, i) => { const d = el('', this.tabs); d.textContent = t; this.tapBind(d, () => { this.dexTab = i; this.fillCodex(); app.audio.play('tap'); }); });
     this.hand = el('hand', root); { const c = N.makeCanvas(108), x = c.getContext('2d'), rr = (X, Y, W, H, R) => { x.beginPath(); x.roundRect(X, Y, W, H, R); };
       const shape = () => { rr(44, 8, 19, 60, 9.5); x.fill(); x.stroke(); x.save(); x.translate(30, 62); x.rotate(-0.5); rr(-8, -8, 17, 36, 8.5); x.fill(); x.stroke(); x.restore(); rr(30, 46, 52, 50, 15); x.fill(); x.stroke(); };
       x.shadowColor = 'rgba(0,10,40,.45)'; x.shadowBlur = 8; x.shadowOffsetY = 3; x.lineJoin = 'round'; x.lineWidth = 5; x.strokeStyle = 'rgba(40,52,96,.9)'; x.fillStyle = '#fff'; shape(); x.shadowColor = 'transparent'; x.lineWidth = 0.01; x.strokeStyle = '#fff'; shape();
@@ -136,6 +193,7 @@ export class UI {
     this.manaShown = 0; this.radT = 0; this.handAnim = null;
   }
   stat(parent, icon, color) { const s = el('stat', parent); s.appendChild(glyphCanvas(icon, 54, color)); const v = el('', s, 'span'); v.textContent = '0'; return { el: s, v, last: null }; }
+  menuBtn(parent, icon, label, fn) { const b = el('mb', parent); b.appendChild(glyphCanvas(icon, 48, '#fff')); el('', b, 'span').textContent = label; this.tapBind(b, () => { this.app.audio.play('tap'); fn(); }); return b; }
   button(parent, icon, fn) { const b = el('rb', parent); b.appendChild(glyphCanvas(icon, 64)); b._icon = icon; this.tapBind(b, fn); return b; }
   setIcon(b, icon) { if (b._icon === icon) return; b._icon = icon; b.replaceChild(glyphCanvas(icon, 64), b.firstChild); }
   tapBind(node, fn) { node.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); this.app.audio.unlock(); node._down = true; }); node.addEventListener('pointerup', (e) => { e.stopPropagation(); if (node._down) { node._down = false; fn(e); } }); node.addEventListener('pointerleave', () => { node._down = false; }); }
@@ -163,10 +221,10 @@ export class UI {
   // ── game binding ──
   bind(game) {
     this.game = game; this.cards.innerHTML = ''; this.cardEls = []; this.pips.innerHTML = ''; this.select(null); this.manaShown = game.mana; this.lamp.last = this.mana.last = null; this.hideHint();
-    const nC = game.def.loadout.length, cw = Math.min(54, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px';
+    const nC = game.def.loadout.length, cw = Math.min(58, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px';
     game.def.loadout.forEach((kind, i) => {
       const D = PIECES[kind], c = el('card pop', this.cards); c.style.animationDelay = 0.5 + i * 0.07 + 's'; c.style.width = cw + 'px'; if (cw < 50) c.firstChild && 0; if (D.el) { c.style.setProperty('--c', EL[D.el].css); c.style.setProperty('--g', EL[D.el].css + '88'); }
-      const md = medallion(kind); if (cw < 50) { md.style.width = md.style.height = cw - 8 + 'px'; } c.appendChild(md); const cost = el('cost', c); el('', cost, 'i'); el('', cost, 'span').textContent = D.cost; this.cardEls.push({ el: c, kind, D });
+      const art = el('art', c); art.appendChild(this.app.thumbs.piece(kind, 192)); if (D.el) { c.style.setProperty('--t', EL[D.el].css); el('tag', c).appendChild(badgeCanvas(D.el, 48)); } const cost = el('cost', c); el('', cost, 'i'); el('', cost, 'span').textContent = D.cost; this.cardEls.push({ el: c, kind, D });
       let st = null;
       c.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.app.audio.unlock(); try { c.setPointerCapture(e.pointerId); } catch (_) {} st = { x: e.clientX, y: e.clientY, drag: false }; });
       c.addEventListener('pointermove', (e) => { if (!st) return; const p = this.pos(e); if (!st.drag && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 9) { st.drag = true; game.armed = null; c.classList.add('drag'); this.hideHint(); game.beginPlace(kind, p.x, p.y, true); this.refreshCards(); } if (st.drag) game.updatePlace(p.x, p.y); });
@@ -179,7 +237,7 @@ export class UI {
     for (let i = 0; i < game.waveCount; i++) el('', this.pips, 'i');
     this.hud.classList.add('on'); this.onHud(game);
   }
-  unbind() { this.game = null; this.hud.classList.remove('on'); this.radial.classList.remove('on'); this.hideHint(); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); }
+  unbind() { this.nextW.classList.add('off'); this._nw = -2; this.game = null; this.hud.classList.remove('on'); this.radial.classList.remove('on'); this.hideHint(); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); }
   refreshCards() { const g = this.game; if (!g) return; for (const c of this.cardEls) { c.el.classList.toggle('off', g.mana < c.D.cost); c.el.classList.toggle('armed', g.armed === c.kind); } }
   onHud(g) {
     if (g !== this.game) return; const L = this.lamp, v = Math.ceil(g.lamp);
@@ -188,6 +246,7 @@ export class UI {
     const w = this.wave, ready = g.phase === 'build', busy = g.phase === 'wave'; w.classList.toggle('ready', ready); w.classList.toggle('busy', busy); w.style.opacity = g.phase === 'intro' || g.ended ? 0 : 1;
     const want = busy ? this.waveIcons.busy : this.waveIcons.play; if (this.waveCore.firstChild !== want) this.waveCore.replaceChild(want, this.waveCore.firstChild);
     [...this.pips.children].forEach((p, i) => { p.classList.toggle('done', i < g.wave || (i === g.wave && !busy)); p.classList.toggle('now', i === g.wave && busy); });
+    const nwKey = ready ? g.wave + 1 : -1; if (this._nw !== nwKey || this._nwG !== g) { this._nw = nwKey; this._nwG = g; const W = g.def.waves[nwKey]; this.nextW.classList.toggle('off', !W); if (W) { this.nextW.innerHTML = ''; const m = new Map(); for (const q of W) { const k = q.t + '|' + (q.el || '') + '|' + (q.shield || ''); m.set(k, (m.get(k) || 0) + q.n); } for (const [k, n] of m) { const [t, e2, sh] = k.split('|'), d = el('nw', this.nextW); d.appendChild(this.app.thumbs.enemy(t, 96, e2 || null)); if (e2 || sh) { const tg = badgeCanvas(e2 || sh, 32); tg.className = 'tg'; d.appendChild(tg); } el('', d, 'span').textContent = '×' + n; } } }
     this.setIcon(this.bSpeed, g.speed > 1 ? 'fast' : 'play'); this.bSpeed.classList.toggle('lit', g.speed > 1);
     if (g.selected) this.select(g.selected);
   }
@@ -207,7 +266,17 @@ export class UI {
   }
   // ── overlays ──
   pause(on) { this.pauseV.classList.toggle('on', on); if (on) this.hideHint(); }
-  setSound(on) { this.setIcon(this.bSound, on ? 'sound' : 'mute'); this.setIcon(this.bSound2, on ? 'sound' : 'mute'); }
+  settings(on) { this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }
+  syncOptions() { const o = this.app.opt, T = { quality: { auto: '自动', high: '高', low: '低' }[o.quality] }; for (const k in this.sw) { const v = k === 'quality' ? true : !!o[k]; this.sw[k].textContent = T[k] || (v ? '开' : '关'); this.sw[k].classList.toggle('on', v); } }
+  codex(on) { this.dexV.classList.toggle('on', on); if (on) this.fillCodex(); }
+  fillCodex() {
+    const L = this.dlist, app = this.app, seen = app.seen, th = app.thumbs; L.innerHTML = ''; L.scrollTop = 0; [...this.tabs.children].forEach((d, i) => d.classList.toggle('on', i === this.dexTab));
+    const row = (i, unk) => { const d = el('de' + (unk ? ' unk' : ''), L); d.style.animationDelay = Math.min(i, 10) * 0.035 + 's'; return d; };
+    if (this.dexTab === 0) REACTIONS.forEach((r, i) => { const d = row(i, false), p = el('pic rx', d); p.appendChild(badgeCanvas(r.a, 68)); el('', p, 'i').textContent = '+'; p.appendChild(r.id === 'swirl' || r.id === 'crystal' ? glyphCanvas('burst', 68, '#cfd6ff') : badgeCanvas(r.b, 68)); const t = el('tx', d); el('', t, 'b').textContent = r.name; t.appendChild(document.createTextNode(r.desc)); });
+    else if (this.dexTab === 1) Object.keys(PIECE_INFO).forEach((k, i) => { const I = PIECE_INFO[k], D = PIECES[k], d = row(i), p = el('pic', d); if (D.el) p.style.setProperty('--c', EL[D.el].css); p.appendChild(th.piece(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = I.name; el('', t, 'em').textContent = '◆ ' + D.cost; if (D.turret) { el('', t, 'em').textContent = '射程 ' + D.range; el('', t, 'em').textContent = '间隔 ' + D.cd + 's'; } t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(I.desc)); });
+    else if (this.dexTab === 2) Object.keys(ENEMY_INFO).forEach((k, i) => { const I = ENEMY_INFO[k], T = ETYPES[k], unk = !seen['e_' + k], d = row(i, unk), p = el('pic', d); p.style.setProperty('--c', '#7a68c8'); p.appendChild(th.enemy(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = unk ? '？？？' : I.name; if (!unk) { el('', t, 'em').textContent = '生命 ' + T.hp; el('', t, 'em').textContent = '速度 ' + T.speed; t.appendChild(document.createElement('br')); } t.appendChild(document.createTextNode(unk ? '尚未遭遇。' : I.desc)); });
+    else { TIPS.forEach((tp, i) => { const d = row(i), p = el('pic', d); p.style.setProperty('--c', '#c89a3a'); p.appendChild(glyphCanvas(['star', 'spark', 'up', 'plank'][i], 132, '#ffe9a8')); const t = el('tx', d); el('', t, 'b').textContent = tp[0]; t.appendChild(document.createTextNode(tp[1])); }); app.levels.forEach((Lv, i) => { const I = LEVEL_INFO[Lv.id] || ['', ''], d = row(i), p = el('pic', d), c = N.makeCanvas(132), ctx = c.getContext('2d'); badge(ctx, 'fire', 66, 66, 60, Lv.medal || ['#7fb0ff', '#2a3c80'], Lv.glyph || 'lamp'); p.style.background = 'none'; p.style.border = 'none'; p.appendChild(c); const t = el('tx', d); el('', t, 'b').textContent = Lv.id + ' · ' + I[0]; const st = app.progress[Lv.id] || 0; el('', t, 'em').textContent = '★'.repeat(st) + '☆'.repeat(3 - st); t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(I[1])); }); }
+  }
   result(res, hasNext) {
     const v = this.resultV; this.hideHint(); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = '';
     if (res.win) { this.stars.style.display = ''; for (let i = 0; i < 3; i++) this.stars.appendChild(starCanvas(i < res.stars, 216)); for (let i = 0; i < res.stars; i++) setTimeout(() => this.app.audio.play('star', 1 + i * 0.12), 250 + i * 250); }
@@ -216,7 +285,7 @@ export class UI {
     if (res.win && hasNext) this.button(this.resRow, 'next', () => this.app.next()).classList.add('big', 'gold');
     void v.offsetWidth; v.classList.add('on');
   }
-  hideOverlays() { this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); }
+  hideOverlays() { this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); }
   /** wordless tutorial: a hand that drags from a to b, looping */
   hint(a, b, { dur = 1500, hold = 350 } = {}) {
     this.hideHint(); const h = this.hand; h.style.opacity = 1;

@@ -32,7 +32,7 @@ export class Audio {
   }
   /** play a named recipe (registered via define) with rate limiting */
   play(name, p = 1, v = 1) {
-    if (!this.ctx || this.muted) return; const now = this.ctx.currentTime, r = this.recipes[name]; if (!r) return;
+    if (!this.ctx || this.muted || this.sfxOff) return; const now = this.ctx.currentTime, r = this.recipes[name]; if (!r) return;
     if (this._last[name] && now - this._last[name] < (r.gap ?? 0.05)) return; this._last[name] = now; r.fn(this, p, v);
   }
   define(recipes) { this.recipes = Object.assign(this.recipes || {}, recipes); }

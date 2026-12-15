@@ -133,7 +133,7 @@ export class Enemy {
           else { _flow.x = (from.x - P.x) / d; _flow.z = (from.z - P.z) / d; } }
         wx = _flow.x; wz = _flow.z; wantSpeed = this.speed * this.slow;
         // blocked by a player structure → attack it
-        if (_flow.occ && _flow.occ.alive && T.atk > 0) { const pc = _flow.occ, d = Math.hypot(pc.body.pos.x - P.x, pc.body.pos.z - P.z) - pc.footR - this.radius; if (d < 0.55) { this.attacking = pc; this.attackT = 0; } }
+        if (_flow.occ && _flow.occ.alive && T.atk > 0 && !(_flow.occ.D && _flow.occ.D.fling)) { const pc = _flow.occ, d = Math.hypot(pc.body.pos.x - P.x, pc.body.pos.z - P.z) - pc.footR - this.radius; if (d < 0.55) { this.attacking = pc; this.attackT = 0; } }
         else if (T.smasher) { const pc = g.nearestPiece(P.x, P.z, this.radius + 1.6); if (pc) { this.attacking = pc; this.attackT = 0; } }
         // separation
         let sx = 0, sz = 0; const E = g.enemies;

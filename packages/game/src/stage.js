@@ -26,7 +26,7 @@ export class Stage {
     // ── surfaces ──
     this.surfaces = []; this.walkSurfaces = [];
     const pad = 6;
-    this.groundSurf = new N.Surface({ id: 0, x0: -W / 2 - pad, z0: -D / 2 - pad, w: W + pad * 2, d: D + pad * 2, res: 1, heightFn: this.heightFn });
+    this.groundSurf = new N.Surface({ id: 0, x0: -W / 2 - pad, z0: -D / 2 - pad, w: W + pad * 2, d: D + pad * 2, res: def.meshRes ?? 0.6, heightFn: this.heightFn });   // same sampling as the terrain mesh, so things sit exactly on the drawn ground
     this.groundSurf.friction = def.groundFriction ?? 1;
     if (def.ground !== false) { this.surfaces.push(this.groundSurf); this.walkSurfaces.push(this.groundSurf); }
     this.islands = [];
@@ -43,7 +43,7 @@ export class Stage {
     const splat = (x, z, y, ny, o) => def.splat(x, z, y, ny, o, ctx), tint = def.tint ? (x, z, y, o) => def.tint(x, z, y, o, ctx) : (x, z, y, o) => { const v = 0.92 + this.noise.n2(x * 0.03, z * 0.03) * 0.12; o[0] = v * 1.02; o[1] = v; o[2] = v * 0.97; };
     if (def.groundMesh !== false) {
       const ext = def.vista ?? 260;
-      this.terrain = N.buildTerrainMesh(this.terrainMat, N.gridAxis(-W / 2 - pad, W / 2 + pad, 1, ext, 1.2), N.gridAxis(-D / 2 - pad, D / 2 + pad, 1, ext, 1.2), this.heightFn, splat, tint);
+      const tr = def.meshRes ?? 0.6; this.terrain = N.buildTerrainMesh(this.terrainMat, N.gridAxis(-W / 2 - pad, W / 2 + pad, tr, ext, 1.2), N.gridAxis(-D / 2 - pad, D / 2 + pad, tr, ext, 1.2), this.heightFn, splat, tint);
       this.root.add(this.terrain);
     }
     for (const s of this.islands) {
@@ -57,7 +57,7 @@ export class Stage {
       const wo = { def: w, kind: w.kind || 'water', offset: 0, solid: !!w.solid };
       wo.levelFn = (x, z) => base(x, z) + wo.offset;
       const r = w.rect || [-W / 2 - 80, -D / 2 - 80, W + 160, D + 160];
-      wo.mesh = N.buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 1.25, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0 });
+      wo.mesh = N.buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 0.8, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0 });
       this.root.add(wo.mesh); this.waters.push(wo);
     }
     // ── sky & clouds ──

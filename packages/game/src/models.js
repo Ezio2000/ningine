@@ -20,8 +20,13 @@ const G = (key, make) => { let g = geos.get(key); if (!g) geos.set(key, (g = mak
 const shadeY = (lo, hi, y0, y1) => { const a = new THREE.Color(lo), b = new THREE.Color(hi), c = new THREE.Color(); return (x, y) => c.copy(a).lerp(b, N.sat((y - y0) / (y1 - y0))); };
 
 export function blockMesh(game) {
-  const g = G('block', () => { const s = N.softBox(1.56, 1.56, 1.56, { bevel: 0.16, seg: 5, noise, amp: 0.035, freq: 1.4 }); N.paint(s, (x, y, z, nx, ny) => new THREE.Color(0xffffff).multiplyScalar(0.82 + 0.18 * N.sat(y / 1.5 + 0.5) + (ny > 0.7 ? 0.08 : 0))); return s; });
-  const m = withOutline(new THREE.Mesh(g, stoneMat(game))); m.castShadow = true; m.receiveShadow = true; return m;
+  const g = G('block', () => {
+    const body = N.softBox(1.46, 1.3, 1.46, { bevel: 0.12, seg: 5, noise, amp: 0.03, freq: 1.4 }); N.paint(body, (x, y, z, nx, ny) => new THREE.Color(0xffffff).multiplyScalar(0.8 + 0.2 * N.sat(y / 1.3 + 0.5)));
+    const parts = [body];
+    for (const sy of [-1, 1]) { const cap = N.softBox(1.6, 0.2, 1.6, { bevel: 0.07, seg: 4, noise, amp: 0.02 }); N.xform(cap, { t: [0, sy * 0.68, 0] }); N.paint(cap, () => new THREE.Color(sy > 0 ? 0xf4f0ff : 0xb8b4cc)); parts.push(cap); }
+    for (let i = 0; i < 4; i++) { const d = N.softBox(0.46, 0.46, 0.07, { bevel: 0.03, seg: 2 }); N.xform(d, { r: [0, 0, Math.PI / 4] }); N.xform(d, { t: [0, 0, 0.74] }); N.xform(d, { r: [0, (i * Math.PI) / 2, 0] }); N.paint(d, () => 0xf2c860); N.glow(d, 0.22); parts.push(d); }
+    return N.merge(parts); });
+  const m = withOutline(new THREE.Mesh(g, mat(game, 'blockstone', () => N.toon(game.atm, { vertexColors: true, map: Assets.ground('tile', STONE, 21), triplanar: 0.55, rim: 0.3, emissive: 0xffd070, outline: 0.018, outlineColor: 0x2c2a3c })))); m.castShadow = true; m.receiveShadow = true; return m;
 }
 export function plankMesh(game, len = 4.6) {
   const g = G('plank' + len, () => { const body = N.softBox(len, 0.34, 1.1, { bevel: 0.07, seg: 8, noise, amp: 0.02, freq: 2 }); N.paint(body, () => 0xffffff);
@@ -44,7 +49,7 @@ function pedestalGeo() {
   return G('pedestal', () => {
     const prof = N.smoothPts([[0.0, 0], [0.62, 0], [0.66, 0.1], [0.52, 0.2], [0.4, 0.34], [0.34, 0.6], [0.36, 0.85], [0.5, 1.0], [0.56, 1.1], [0.46, 1.18], [0.0, 1.2]], 3);
     const g = N.lathe(prof, 14); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), f = 1 + Math.cos(a * 7) * 0.035 * (p.getY(i) > 0.25 && p.getY(i) < 0.95 ? 1 : 0); p.setXYZ(i, p.getX(i) * f, p.getY(i), p.getZ(i) * f); } g.computeVertexNormals();
-    N.paint(g, (x, y) => { const c = new THREE.Color(0xd8d6e6); if (y > 0.96 && y < 1.16) c.set(0xf0c868); else if (y < 0.12) c.set(0xa8a6ba); else c.multiplyScalar(0.8 + 0.2 * y); return c; });
+    N.paint(g, (x, y) => { const c = new THREE.Color(0xe6e2f2); if (y > 0.96 && y < 1.16) c.set(0xf0c868); else if (y > 0.17 && y < 0.27) c.set(0xe8bc58); else if (y < 0.12) c.set(0x9c98b4); else c.multiplyScalar(0.78 + 0.22 * y); return c; });
     return g;
   });
 }
@@ -89,6 +94,7 @@ export function coreMesh(game, el) {
   const ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(game, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
   const head = withOutline(new THREE.Mesh(headGeo(el), mat(game, 'head' + el, () => N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.6, rimColor: e.hi, outline: 0.015, spec: 0.5 })))); head.castShadow = true; group.add(head);
   const crystal = new THREE.Mesh(crystalGeo(el), mat(game, 'cry' + el, () => N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.7, rimColor: e.hi, spec: 0.9 }))); crystal.position.y = 2.2; group.add(crystal);
+  const band = new THREE.Mesh(ringGeo(0.4, 0.04), mat(game, 'ring' + el, () => N.toon(game.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); band.position.y = 0.66; group.add(band);
   const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(ringGeo(0.5 + i * 0.16, 0.02), mat(game, 'ring' + el, () => N.toon(game.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
   return { group, crystal, rings, head, ped };
 }
@@ -105,7 +111,16 @@ export function shrineMesh(game) {
   let fl = new THREE.OctahedronGeometry(0.55, 1); fl.deleteAttribute('uv'); fl.scale(0.8, 1.25, 0.8); fl = N.facet(fl); N.paint(fl, shadeY(0x2a9cf0, 0xa8f0ff, -0.6, 0.6)); N.glow(fl, (x, y) => 0.25 + 0.3 * N.sat(y + 0.5));
   const flame = new THREE.Mesh(fl, mat(game, 'lampflame', () => N.toon(game.atm, { vertexColors: true, emissive: 0x58c8ff, rim: 0.8, rimColor: 0xe8fbff, spec: 0.7 }))); flame.position.y = 2.85; group.add(flame);
   const ring = new THREE.Mesh(ringGeo(1.0, 0.035), glowMat(game, 0xfff0b0, 'lampring')); ring.position.y = 2.85; group.add(ring);
+  const dais = N.lathe([[0, 0.52], [1.72, 0.52], [1.78, 0.46], [1.78, 0.36], [2.12, 0.34], [2.18, 0.28], [2.18, 0.18], [2.52, 0.16], [2.58, 0.1], [2.58, -0.4], [0, -0.4]], 20);
+  N.paint(dais, (x, y, z) => { const r = Math.hypot(x, z), c = new THREE.Color(0xcfcbe4).multiplyScalar(0.84 + 0.16 * N.sat(y * 2)); if (y > 0.5 && r > 1.2 && r < 1.34) c.set(0x9ae8ff); else if ((y > 0.3 && y < 0.38) || (y > 0.12 && y < 0.2)) c.set(0xe0b450); return c; }); N.glow(dais, (x, y, z) => { const r = Math.hypot(x, z); return y > 0.5 && r > 1.2 && r < 1.34 ? 0.7 : 0; });
+  const dm = withOutline(new THREE.Mesh(dais, mat(game, 'dais', () => N.toon(game.atm, { vertexColors: true, emissive: 0x8ae8ff, rim: 0.4, rimColor: 0xcfe8ff, spec: 0.3, outline: 0.02, outlineColor: 0x4a4a78 })))); dm.position.y = -0.5; dm.receiveShadow = true; group.add(dm);
   return { group, flame, ring };
+}
+/** a sliding portcullis for indoor doorways */
+export function gateMesh(game, w = 3.3, h = 2.9) {
+  const parts = []; for (let i = 0; i < 6; i++) { const x = (i / 5 - 0.5) * (w - 0.3), bar = N.tube([[x, 0, 0], [x, h, 0]], (t) => 0.085, 6); N.paint(bar, shadeY(0x4a4660, 0x9a94b8, 0, h)); parts.push(bar); const tip = N.lathe([[0, 0], [0.13, 0.08], [0, 0.34]], 5); N.xform(tip, { r: [Math.PI, 0, 0] }); N.xform(tip, { t: [x, 0.02, 0] }); N.paint(tip, () => 0xe0b450); parts.push(tip); }
+  for (const y of [0.55, h - 0.35]) { const beam = N.softBox(w, 0.24, 0.24, { bevel: 0.05, seg: 2 }); N.xform(beam, { t: [0, y, 0] }); N.paint(beam, () => 0xd8ac4c); parts.push(beam); }
+  const m = withOutline(new THREE.Mesh(N.merge(parts), plainMat(game, 'gate', { spec: 0.7, rim: 0.5 }))); m.castShadow = true; return m;
 }
 /** spawn rift: a jagged arch of dark crystal */
 export function riftMesh(game) {

@@ -11,7 +11,7 @@ const deckSplat = (x, z, y, ny, o, c) => { const rock = ss(0.9, 0.7, ny), moss =
 const deck = (cx, cz, hx, hz) => ({ mask: boxMask(cx, cz, hx, hz, 0.3, 0.9), rect: [Math.floor(cx - hx - 3), Math.floor(cz - hz - 3), Math.ceil(hx * 2 + 6), Math.ceil(hz * 2 + 6)], thickness: 1.4, depth: 1.5, skirt: 1.3, flatBottom: 1.25, splat: deckSplat, tint: [1.2, 1.13, 1.02], height: (x, z, c) => DY + c.noise.n2(x * 0.4, z * 0.4) * 0.07 });
 
 export default {
-  id: 8, key: 'ruins', hpScale: 2.15, glyph: 'block', medal: ['#ffc890', '#9a5a48'], seed: 83, size: [30, 62], theme: T,
+  id: 8, key: 'ruins', hpScale: 1.9, glyph: 'block', medal: ['#ffc890', '#9a5a48'], seed: 83, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 0.9 + 0.9 + n.n2(x * 0.02, z * 0.02 + 6) * 0.8;

@@ -10,7 +10,7 @@ const deep = [[[-40, -15], [-9, -13], [-2, -16.5], [6, -13]], [[40, -2], [10, -3
 const knolls = [[-9, -21, 5], [9, -18, 4.5], [-10, -6, 4.5], [8, -9, 3.6], [-3, 3, 4.6], [10, 5, 4.5], [-10, 15, 4.2], [6, 15, 4], [0, 24, 7]];
 
 export default {
-  id: 4, key: 'marsh', hpScale: 3, glyph: 'volt', medal: ['#8a7cf0', '#22306c'], seed: 41, size: [30, 62], theme: T, maxWade: 0.9, drownDepth: 1.2,
+  id: 4, key: 'marsh', hpScale: 2.5, glyph: 'volt', medal: ['#8a7cf0', '#22306c'], seed: 41, size: [30, 62], theme: T, maxWade: 0.9, drownDepth: 1.2,
   height(x, z, c) {
     const n = c.noise; let h = n.fbm2(x * 0.07, z * 0.07, 4) * 0.55 - 0.42;
     for (const [kx, kz, r] of knolls) h += bump(x, z, kx, kz, r) * 1.15;
@@ -21,7 +21,7 @@ export default {
     const rock = ss(0.86, 0.7, ny), mud = 1 - ss(WL - 0.05, WL + 0.4, y), wet = ss(0.1, 0.5, c.noise.n2(x * 0.09, z * 0.09 + 3)) * 0.6;
     o[0] = (1 - rock) * (1 - mud); o[1] = rock * 1.4; o[2] = mud * 1.3 + wet * (1 - mud) * 0.5; o[3] = mud * ss(-0.5, -1.4, y);
   },
-  water: [{ level: WL, style: T.water, res: 1.25 }],
+  water: [{ level: WL, style: T.water, res: 0.9 }],
   decorate(S, c) {
     const n = c.noise, g = S.game;
     S.addGrass(8000, { colors: T.grass.colors, tip: T.grass.tip, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && y > 0.12 });

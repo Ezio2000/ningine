@@ -74,6 +74,20 @@ export class NavField {
     const rd = (ii, jj) => { if (ii < 0 || jj < 0 || ii >= g.nx || jj >= g.nz) return fallback; const n = g.off + jj * g.nx + ii; return this.base[n] > 0 && d[n] < INF ? d[n] : fallback; };
     return (rd(i, j) * (1 - u) + rd(i + 1, j) * u) * (1 - v) + (rd(i, j + 1) * (1 - u) + rd(i + 1, j + 1) * u) * v;
   }
+  /** discrete steepest-descent route from a point to the goal: [{surf,x,z,link?}] — monotone, so it can never loop (route previews) */
+  route(surf, x, z, max = 400) {
+    const out = []; let n = this.node(surf, x, z); if (n < 0 || this.dist[n] >= INF) return out; const c = this.cell;
+    for (let k = 0; k < max; k++) {
+      let g = null; for (const gg of this.grids) if (n >= gg.off && n < gg.off + gg.nx * gg.nz) { g = gg; break; }
+      const li = n - g.off, i = li % g.nx, j = (li / g.nx) | 0; out.push({ surf: g.s, x: g.x0 + (i + 0.5) * c, z: g.z0 + (j + 0.5) * c });
+      if (this.dist[n] <= 0) break;
+      if (this.via[n] >= 0) { const L = this.links[this.via[n]], to = L.na === n ? L.b : L.a, from = L.na === n ? L.a : L.b; out.push({ surf: from.surf, x: from.x, z: from.z, link: L, to }); n = L.na === n ? L.nb : L.na; continue; }
+      let best = -1, bd = this.dist[n];
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= g.nx || jj >= g.nz) continue; const v = g.off + jj * g.nx + ii; if (this.base[v] <= 0) continue; if (di && dj && (this.base[g.off + j * g.nx + ii] <= 0 || this.base[g.off + jj * g.nx + i] <= 0)) continue; if (this.dist[v] < bd) { bd = this.dist[v]; best = v; } }
+      if (best < 0) break; n = best;
+    }
+    return out;
+  }
   /**
    * steering query. out = {x,z (unit flow dir), dist, link (Link to take from here or null), occ (blocking owner ahead or null)}
    */
