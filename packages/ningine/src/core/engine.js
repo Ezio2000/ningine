@@ -108,7 +108,7 @@ export class Engine {
     for (const s of this.systems) if (s.update) s.update(dt, this, realDt);
     for (const s of this.systems) if (s.lateUpdate) s.lateUpdate(dt, this, realDt);
     this.stats.logicMs += (performance.now() - t0 - this.stats.logicMs) * 0.05;
-    this.render();
+    if (!this.skipRender) this.render();
   }
   render() {
     const r = this.renderer; r.info.reset();

@@ -43,7 +43,7 @@ class Pool {
     g.instanceCount = 0; this.geo = g;
     const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5; this.mesh.matrixAutoUpdate = false;
-    this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
+    this.imm = []; this.immA = []; this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
   }
   spawn() { if (this.n >= this.max) return this.P[(Math.random() * this.max) | 0]; return this.P[this.n++]; }
   update(dt) {
@@ -61,7 +61,11 @@ class Pool {
       ma[j] = p.r; ma[j + 1] = p.frame; ma[j + 2] = p.stretch; ma[j + 3] = p.flat;
       va[i * 3] = p.vx; va[i * 3 + 1] = p.vy; va[i * 3 + 2] = p.vz;
     }
-    this.n = n; this.geo.instanceCount = n;
+    this.n = n;
+    // immediate-mode sprites (markers, HUD-in-world): drawn for exactly one frame
+    const I = this.imm; let m = 0;
+    for (let k = 0; k < I.length && n + m < this.max; k += 10, m++) { const i = n + m, j = i * 4; pa[j] = I[k]; pa[j + 1] = I[k + 1]; pa[j + 2] = I[k + 2]; pa[j + 3] = I[k + 3]; ma[j] = I[k + 8]; ma[j + 1] = I[k + 4]; ma[j + 2] = 0; ma[j + 3] = I[k + 9]; ca[j] = I[k + 5]; ca[j + 1] = I[k + 6]; ca[j + 2] = I[k + 7]; ca[j + 3] = this.immA[m]; va[i * 3] = va[i * 3 + 1] = va[i * 3 + 2] = 0; }
+    I.length = 0; this.immA.length = 0; n += m; this.geo.instanceCount = n;
     if (n > 0) { for (const a of [this.aPos, this.aCol, this.aMisc, this.aVel]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } }
   }
 }
@@ -101,6 +105,8 @@ export class Particles {
       p.g = o.gravity ?? 0; p.drag = o.drag ?? 0; p.c0 = c0; p.c1 = c1; p.a = o.alpha ?? 1; p.fadeIn = o.fadeIn ?? 0.08; p.fadeOut = o.fadeOut ?? 0.5;
     }
   }
+  /** one-frame sprite (call every frame before update). color: [r,g,b] */
+  sprite(blend, x, y, z, size, frame, color, alpha = 1, rot = 0, flat = 0) { const p = blend === 'alpha' ? this.alpha : this.add; p.imm.push(x, y, z, size, frame, color[0], color[1], color[2], rot, flat); p.immA.push(alpha); }
   update(dt) { this.add.update(dt); this.alpha.update(dt); }
   clear() { this.add.n = 0; this.alpha.n = 0; this.add.geo.instanceCount = 0; this.alpha.geo.instanceCount = 0; }
 }

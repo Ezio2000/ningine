@@ -18,17 +18,21 @@ void main(){
   float h = position.y; vH = h;
   vec3 wp = p + aOffset.xyz;
   float ph = wp.x * 0.22 + wp.z * 0.17;
-  float gust = sin(uTimeG * 0.7 + ph * 0.6) * 0.5 + 0.5;
-  vec2 sway = uWindG.xy * (sin(uTimeG * 2.1 + ph * 2.0) * 0.12 + gust * 0.3 * uWindG.w + sin(uTimeG * 5.3 + ph * 7.0) * 0.03) * uWindG.z;
+  // rolling gust bands sweep across the field (two incommensurate waves)
+  float gust = sin(uTimeG * 0.9 - dot(aOffset.xz, uWindG.xy) * 0.16 + sin(ph * 0.5) * 1.5) * 0.5 + 0.5;
+  gust = gust * gust * (0.6 + 0.4 * sin(uTimeG * 0.37 + ph * 0.23));
+  vec2 sway = uWindG.xy * (sin(uTimeG * 2.1 + ph * 2.0) * 0.1 + gust * 0.42 * uWindG.w + sin(uTimeG * 5.3 + ph * 7.0) * 0.025) * uWindG.z;
   // bend away from actors
   vec2 push = vec2(0.0);
   for (int i = 0; i < 8; i++) { vec3 d = aOffset.xyz - uActors[i].xyz; float r = uActors[i].w; float l = length(d.xz); float k = (1.0 - smoothstep(r * 0.4, r, l)) * step(abs(d.y), 1.6) * step(0.001, r); push += (d.xz / max(l, 0.05)) * k * 0.55; }
-  wp.xz += (sway + push) * h * h * aOffset.w; wp.y -= dot(push, push) * h * 0.5 * aOffset.w;
+  wp.xz += (sway + push) * h * h * aOffset.w; wp.y -= (dot(push, push) * 0.5 + dot(sway, sway) * 0.6) * h * aOffset.w;
   vec3 transformed = wp; vec3 transformedNormal = normalMatrix * vec3(0.0, 1.0, 0.0);
   vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition;
   vec4 worldPosition = modelMatrix * vec4(aOffset.xyz + vec3(0.0, 0.1, 0.0), 1.0);
   #include <shadowmap_vertex>
-  vWorldPos = wp; vCol = mix(aColorRot.rgb, uTipColor * (0.6 + 0.4 * aColorRot.rgb / max(aColorRot.g, 0.2)), h * h * (0.55 + 0.25 * gust));
+  vWorldPos = wp;
+  vec3 tip = mix(aColorRot.rgb, uTipColor, 0.34 + 0.3 * gust);
+  vCol = mix(aColorRot.rgb * 0.8, tip, h * h);
 }`;
 const G_FRAG = /* glsl */ `
 #include <common>
@@ -43,19 +47,19 @@ void main(){
   #ifdef USE_SHADOWMAP
     shadow *= getShadowMask();
   #endif
-  float ramp = shadow * (0.82 + 0.18 * vH);
+  float ramp = shadow * (0.86 + 0.14 * vH);
   vec3 col = ninShade(vCol, vec3(0.0, 1.0, 0.0), ramp);
   col = ninFog(col, vWorldPos, cameraPosition);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
 /** instanced grass tufts. items: [{x,y,z,s,rot,color:[r,g,b]}] */
-export function buildGrass(atm, items, { tipColor = 0xd8f08a, blades = 3, height = 0.55, width = 0.13 } = {}) {
+export function buildGrass(atm, items, { tipColor = 0xd8f08a, blades = 4, height = 0.5, width = 0.1, spread = 0.2 } = {}) {
   const pos = [], idx = [];
   for (let b = 0; b < blades; b++) {
-    const a = (b / blades) * Math.PI + 0.3, ca = Math.cos(a), sa = Math.sin(a), lean = 0.22, ox = Math.cos(a * 2.1) * 0.08, oz = Math.sin(a * 1.7) * 0.08, hh = height * (0.75 + 0.25 * ((b * 7) % 3) / 2), base = pos.length / 3;
+    const a = (b / blades) * TAU * 1.37 + 0.3, ca = Math.cos(a), sa = Math.sin(a), lean = 0.3, rr = b ? spread * (0.55 + 0.45 * ((b * 5) % 4) / 3) : 0, ox = Math.cos(a * 2.1 + 1) * rr, oz = Math.sin(a * 2.1 + 1) * rr, hh = height * (0.62 + 0.38 * ((b * 7) % 5) / 4), base = pos.length / 3;
     const pt = (u, v) => pos.push(ox + ca * u * width + sa * lean * v * v, v * hh / height, oz + sa * u * width - ca * lean * v * v);
-    pt(-1, 0); pt(1, 0); pt(-0.7, 0.5 * height); pt(0.7, 0.5 * height); pt(0, height);
+    pt(-1, 0); pt(1, 0); pt(-0.68, 0.52 * height); pt(0.68, 0.52 * height); pt(0, height);
     idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
   }
   // normalise y so that "h" varying is 0..1
@@ -190,11 +194,16 @@ export function crystalGeometry(seed, { n = 5, h = 1.6, colors = [0x7a5cff, 0xc8
   return g;
 }
 /** small flower: stem + petal fan, vertex-coloured */
-export function flowerGeometry(petal = 0xffffff, core = 0xffd24a, stem = 0x4f9a4a) {
-  const pos = [], col = [], idx = [], cP = new THREE.Color(petal), cC = new THREE.Color(core), cS = new THREE.Color(stem);
+export function flowerGeometry(petal = 0xffffff, core = 0xffd24a, stem = 0x4f9a4a, { r = 0.2, h = 0.34, petals = 5 } = {}) {
+  const pos = [], col = [], idx = [], cP = new THREE.Color(petal), cC = new THREE.Color(core), cS = new THREE.Color(stem), cT = cP.clone().lerp(new THREE.Color(0xffffff), 0.35);
   const tri = (a, b, c2, cols) => { const base = pos.length / 3; pos.push(...a, ...b, ...c2); for (const cc of cols) col.push(cc.r, cc.g, cc.b); idx.push(base, base + 1, base + 2); };
-  tri([-0.02, 0, 0], [0.02, 0, 0], [0, 0.34, 0], [cS, cS, cS]); tri([0, 0, -0.02], [0, 0, 0.02], [0, 0.34, 0], [cS, cS, cS]);
-  for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, a2 = a + TAU / 5 * 0.8, r = 0.13; tri([0, 0.35, 0], [Math.cos(a) * r, 0.33 + 0.04, Math.sin(a) * r], [Math.cos(a2) * r, 0.33 + 0.04, Math.sin(a2) * r], [cC, cP, cP]); }
+  tri([-0.022, 0, 0], [0.022, 0, 0], [0, h, 0], [cS, cS, cS]); tri([0, 0, -0.022], [0, 0, 0.022], [0, h, 0], [cS, cS, cS]);
+  tri([-0.1, 0.02, 0.03], [0.02, 0.02, -0.02], [-0.02, 0.12, 0.1], [cS, cS, cS]);
+  for (let i = 0; i < petals; i++) { // each petal: a kite, cupped upward, wound to face the sky
+    const a = (i / petals) * TAU, w = (TAU / petals) * 0.46, c = [0, h, 0], l = [Math.cos(a - w) * r * 0.62, h + 0.035, Math.sin(a - w) * r * 0.62], t = [Math.cos(a) * r, h + 0.06, Math.sin(a) * r], rgt = [Math.cos(a + w) * r * 0.62, h + 0.035, Math.sin(a + w) * r * 0.62];
+    tri(c, rgt, l, [cP, cP, cP]); tri(l, rgt, t, [cP, cP, cT]);
+  }
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, a2 = a + TAU / 5, rc = r * 0.26; tri([0, h + 0.05, 0], [Math.cos(a2) * rc, h + 0.03, Math.sin(a2) * rc], [Math.cos(a) * rc, h + 0.03, Math.sin(a) * rc], [cC, cC, cC]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const nrm = new Float32Array(pos.length); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); return g;
 }

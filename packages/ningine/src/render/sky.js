@@ -43,12 +43,17 @@ ${GLSL_ENV}
 uniform vec3 uCol, uShade; uniform vec4 uP; uniform float uOff; varying vec3 vW;
 void main(){
   vec2 uv = vW.xz * uP.x + uWind.xy * uTime * uP.y + uOff;
-  float n = texture2D(uCloudTex, uv).r * 0.6 + texture2D(uCloudTex, uv * 2.3 + 0.17).g * 0.3 + texture2D(uCloudTex, uv * 5.7).b * 0.1;
-  vec2 uvs = uv + normalize(uSunDir.xz + 0.0001) * 0.02;
-  float ns = texture2D(uCloudTex, uvs).r * 0.6 + texture2D(uCloudTex, uvs * 2.3 + 0.17).g * 0.3;
-  float th = 1.0 - uP.z * 0.62; float a = smoothstep(th, th + 0.09, n);
-  float lit = smoothstep(-0.03, 0.05, n - ns) * 0.7 + smoothstep(th + 0.08, th + 0.28, n) * 0.3;
-  vec3 col = mix(uShade, uCol, lit) * mix(vec3(1.0), uSunColor, 0.5);
+  vec2 wq = vec2(texture2D(uCloudTex, uv * 0.6 + 0.3).g, texture2D(uCloudTex, uv * 0.6 + 0.71).r) - 0.5;   // domain warp → billows
+  uv += wq * 0.18;
+  float n = texture2D(uCloudTex, uv).r * 0.58 + texture2D(uCloudTex, uv * 2.3 + 0.17).g * 0.3 + texture2D(uCloudTex, uv * 5.7).b * 0.12;
+  vec2 uvs = uv + normalize(uSunDir.xz + 0.0001) * 0.03;
+  float ns = texture2D(uCloudTex, uvs).r * 0.58 + texture2D(uCloudTex, uvs * 2.3 + 0.17).g * 0.3 + texture2D(uCloudTex, uvs * 5.7).b * 0.12;
+  float th = 1.0 - uP.z * 0.62; float a = smoothstep(th, th + 0.06, n);
+  float puff = smoothstep(th, th + 0.3, n);
+  float lit = clamp(smoothstep(-0.04, 0.045, n - ns) * 0.55 + puff * 0.6, 0.0, 1.0);
+  lit = smoothstep(0.25, 0.6, lit) * 0.75 + lit * 0.25;                                  // cel banding
+  vec3 col = mix(uShade, uCol, lit) * mix(vec3(1.0), uSunColor, 0.45);
+  col = mix(col, uShade * 0.86, (1.0 - puff) * 0.35 * a);
   col = ninFog(col, vW, cameraPosition);
   float edge = smoothstep(0.5, 0.35, length(vW.xz - cameraPosition.xz) / ${'(' + (size).toFixed(1) + ')'});
   gl_FragColor = vec4(col, a * uP.w * edge);

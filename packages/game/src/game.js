@@ -1,0 +1,389 @@
+// Game session — one level being played: waves, economy, elemental reactions ↔ physics, free-form building, slingshot, camera.
+import * as N from 'ningine';
+import { Stage } from './stage.js';
+import { Enemy } from './enemies.js';
+import { Piece, PIECES, Seed } from './pieces.js';
+import { FX } from './fx.js';
+import { EL, ICON } from './elements.js';
+import * as M from './models.js';
+const { THREE } = N;
+const S = N.SPR, TAU = Math.PI * 2;
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
+const WHITE = [1, 1, 1], RED = [1, 0.3, 0.3], GOLD = [1, 0.85, 0.45], CYAN = [0.55, 0.92, 1];
+const rgbOf = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+const ELRGB = {}; for (const k in EL) ELRGB[k] = { c: rgbOf(EL[k].color), hi: rgbOf(EL[k].hi) };
+
+/** a pre-built (level) bridge: visual deck + nav link; wooden ones burn */
+class Bridge {
+  constructor(game, o) {
+    this.game = game; this.o = o; const st = game.stage, sa = o.sa !== undefined ? st.walkSurfaces[o.sa] : game.surfAt(o.a[0], o.a[1]), sb = o.sb !== undefined ? st.walkSurfaces[o.sb] : game.surfAt(o.b[0], o.b[1]);
+    this.a = { surf: sa, x: o.a[0], z: o.a[1] }; this.b = { surf: sb, x: o.b[0], z: o.b[1] }; const ya = sa.heightAt(o.a[0], o.a[1]), yb = sb.heightAt(o.b[0], o.b[1]);
+    const dx = o.b[0] - o.a[0], dz = o.b[1] - o.a[1], len = Math.hypot(dx, dz), full = Math.hypot(len, yb - ya); this.len = len; this.kind = o.kind || 'wood'; this.width = o.width ?? 2.2;
+    this.mesh = M.bridgeMesh(game, full + 0.6, this.width, this.kind); this.mesh.position.set((o.a[0] + o.b[0]) / 2, (ya + yb) / 2 + 0.08, (o.a[1] + o.b[1]) / 2); this.mesh.rotation.order = 'YZX'; this.mesh.rotation.y = Math.atan2(-dz, dx); this.mesh.rotation.z = Math.atan2(yb - ya, len); st.root.add(this.mesh);
+    const sag = this.kind === 'wood' ? -full * 0.035 : full * 0.05; this.mid = new THREE.Vector3((o.a[0] + o.b[0]) / 2, (ya + yb) / 2, (o.a[1] + o.b[1]) / 2);
+    this.link = game.nav.addLink(this.a, this.b, { cost: len * (o.costMul ?? 1.1), oneWay: !!o.oneWay, user: { width: this.width * 0.5, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * sag + 0.1 } });
+    this.burnable = o.burnable ?? this.kind === 'wood'; this.burning = false; this.burnT = 0; this.alive = true;
+  }
+  near(x, y, z, r) { if (!this.alive) return false; const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < r + this.width * 0.5 && Math.abs(y - this.mid.y) < r + 2.5; }
+  ignite() { if (this.burnable && !this.burning && this.alive) { this.burning = true; this.burnT = 0; this.game.audio.play('ignite'); } }
+  douse() { if (this.burning && this.burnT < 3.2) { this.burning = false; this.game.fx.reaction('vaporize', this.mid.x, this.mid.y, this.mid.z); } }
+  update(dt) {
+    if (!this.alive || !this.burning) return; const g = this.game, a = this.a, b = this.b; this.burnT += dt;
+    if (g.rng.chance(dt * 40)) { const t = g.rng.next(), w = g.rng.range(-0.5, 0.5) * this.width; g.fx.p.emit({ pos: [N.lerp(a.x, b.x, t), this.mid.y + 0.3, N.lerp(a.z, b.z, t) + w], count: 1, frame: S.flame, life: [0.4, 0.8], speed: [0.6, 2.2], dir: [0, 1, 0], spread: 0.3, size: [0.6, 1.2], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 }); }
+    if (Math.floor(this.burnT * 2) !== Math.floor((this.burnT - dt) * 2)) for (const e of g.enemies) if (!e.dead && e.link === this.link) e.damage(10 * g.dmgScale, 'fire', { gauge: 1, src: this, silent: true });
+    if (this.burnT > 4) this.collapse();
+  }
+  collapse() {
+    if (!this.alive) return; this.alive = false; const g = this.game, m = this.mesh; g.nav.setLinkEnabled(this.link, false); g.navDirty = true; g.audio.play('break'); g.shake(0.3);
+    for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6; g.fx.dust(N.lerp(this.a.x, this.b.x, t), this.mid.y, N.lerp(this.a.z, this.b.z, t), 3, 0x5a4638, 0.9); }
+    g.fx.p.emit({ pos: [this.mid.x, this.mid.y, this.mid.z], count: 26, frame: S.shard, blend: 'alpha', life: [0.8, 1.4], speed: [1, 5], dir: [0, 0.6, 0], spread: 1, radius: this.len * 0.4, gravity: 18, size: [0.25, 0.6], color: 0x6a4630, spin: 9 });
+    g.eng.tweens.to(m.position, { y: m.position.y - 14 }, 1.1, { ease: N.Ease.quadIn, onDone: () => m.removeFromParent() }); g.eng.tweens.to(m.rotation, { x: 0.9 }, 1.1, { ease: N.Ease.quadIn });
+  }
+}
+
+export class Game {
+  constructor(app, def, hooks = {}) {
+    Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
+    this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false;
+    this.hpScale = def.hpScale ?? 1 + (def.id - 1) * 0.17; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + (def.id - 1) * 0.16);
+    this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.elementHooks = [];
+    this.stats = { kills: 0, reactions: 0, built: 0 };
+    const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.fx = new FX(this);
+    // goal + shrine
+    const gs = def.goal.s !== undefined ? st.walkSurfaces[def.goal.s] : this.surfAt(def.goal.x, def.goal.z);
+    this.goal = { x: def.goal.x, z: def.goal.z, surf: gs, y: gs.heightAt(def.goal.x, def.goal.z) };
+    this.shrine = M.shrineMesh(this); this.shrine.group.position.set(this.goal.x, this.goal.y - 0.05, this.goal.z); this.shrine.group.scale.setScalar(1.15); st.root.add(this.shrine.group);
+    st.physics.add(new N.Body({ shape: 'box', half: [0.8, 1.6, 0.8], mass: 0, pos: [this.goal.x, this.goal.y + 1.6, this.goal.z], user: { kind: 'shrine' } }));
+    // spawn rifts
+    this.spawns = def.spawns.map((sp) => { const surf = sp.s !== undefined ? st.walkSurfaces[sp.s] : this.surfAt(sp.x, sp.z), y = surf.heightAt(sp.x, sp.z), m = M.riftMesh(this); m.position.set(sp.x, y - 0.1, sp.z); m.rotation.y = Math.atan2(this.goal.x - sp.x, this.goal.z - sp.z); m.scale.setScalar(1.25); st.root.add(m); return { x: sp.x, z: sp.z, surf, y, mesh: m, fly: !!sp.fly, path: null }; });
+    this.nav.setGoals([{ surf: gs, x: this.goal.x, z: this.goal.z }]);
+    this.lampMax = this.lamp = def.lamp ?? 20; this.mana = def.mana ?? 200; this.manaShown = this.mana;
+    this.phase = 'intro'; this.wave = -1; this.waveT = 0; this.queue = []; this.buildT = 0; this.buildMax = 1; this.navDirty = true; this.navT = 0; this.pathVer = -1; this.ended = false; this.speed = 1;
+    // input state
+    this.place = null; this.armed = null; this.fling = null; this.selected = null; this.panning = false;
+    this.ghosts = {}; this.ghostPos = new THREE.Vector3(); this.ghostYaw = 0;
+    st.physics.onImpact = (a, b, jn, p) => { const m = Math.min(a.mass || 9, b && b.mass ? b.mass : 9); const k = jn / m; if (k > 3.2) { this.audio.play(a.user?.kind === 'plank' || b?.user?.kind === 'plank' ? 'knock' : 'thud', 0.8 + 2 / (m + 1), Math.min(1, k / 9)); if (k > 5) this.fx.dust(p[0], p[1], p[2], 3, 0xd0c8b8, 0.5); } };
+    if (def.init) def.init(this);
+    this.refreshNav(true);
+    // camera
+    const c = def.cam || {}, W = st.W, D = st.D, rig = this.rig;
+    rig.bounds = c.bounds || { x0: -Math.max(0, W / 2 - 10), x1: Math.max(0, W / 2 - 10), z0: -D / 2 + 13, z1: D / 2 - 15 }; rig.minDist = c.minDist ?? 40; rig.maxDist = c.maxDist ?? 104; rig.heightFn = (x, z) => { const y = st.yAt(x, z); return y > -1e8 ? Math.max(y, c.minY ?? -2) : (c.voidY ?? 0); };
+    this.camHome = { x: c.x ?? 0, z: c.z ?? 4, dist: c.dist ?? 78, pitch: c.pitch ?? 52 };
+  }
+  surfAt(x, z) { const st = this.stage; let best = null, by = -1e9; for (const s of st.walkSurfaces) { const h = s.heightAt(x, z); if (h > by) { by = h; best = s; } } return best || st.walkSurfaces[0]; }
+  shake(a) { this.rig.shake(a); }
+
+  // ── flow ──
+  intro(fast = false) {
+    const rig = this.rig, h = this.camHome, sp = this.spawns[0]; rig.goalPitch = (h.pitch * Math.PI) / 180;
+    if (fast) { rig.goal.set(h.x, 0, h.z); rig.goalDist = h.dist; rig.goal.y = rig.heightFn(h.x, h.z); rig.snap(); this.phase = 'build'; this.hud(); return; }
+    rig.goal.set(sp.x * 0.6, sp.y, sp.z + 8); rig.goalDist = h.dist * 0.62; rig.goalPitch = (40 * Math.PI) / 180; rig.snap();
+    rig.fly(this.eng.uiTweens, { x: h.x, z: h.z, dist: h.dist, pitch: h.pitch }, 2.6, N.Ease.cubicInOut, () => { if (this.phase === 'intro') { this.phase = 'build'; this.hud(); } });
+  }
+  hud() { if (this.hooks.hud) this.hooks.hud(this); }
+  get waveCount() { return this.def.waves.length; }
+  startWave() {
+    if (this.phase !== 'build' || this.ended) return false; this.wave++; this.phase = 'wave'; this.waveT = 0; this.queue.length = 0;
+    if (this.wave > 0 && this.buildT > 1) this.addMana(Math.round(this.buildT * 1.5), this.goal.x, this.goal.y + 3, this.goal.z);
+    for (const g of this.def.waves[this.wave]) for (let i = 0; i < g.n; i++) this.queue.push({ t: (g.delay || 0) + i * g.gap + 0.6, g });
+    this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * 0.09); this.audio.play('wave');
+    for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) { this.fx.rune(sp.x, sp.y, sp.z, 3, 0xa880ff, 1.4); this.fx.flare(sp.x, sp.y + 1.5, sp.z, 5, 0x9070ff, 0.5); }
+    this.setSelected(null); this.hud(); return true;
+  }
+  spawnActive(sp, wave) { const w = this.def.waves[wave]; if (!w) return false; const i = this.spawns.indexOf(sp); return w.some((g) => (g.sp || 0) % this.spawns.length === i); }
+  spawnEnemy(g) {
+    const sp = this.spawns[(g.sp || 0) % this.spawns.length];
+    const e = new Enemy(this, g.t, sp, { el: g.el, shield: g.shield, hpMul: g.hp, speedMul: g.speed, scale: g.scale, shieldMul: g.shieldMul, rewardMul: g.reward }); this.enemies.push(e); this.audio.play('spawn', 0.8 + this.rng.next() * 0.4); return e;
+  }
+  updateWaves(dt) {
+    if (this.phase === 'wave') {
+      this.waveT += dt; while (this.queue.length && this.queue[0].t <= this.waveT) this.spawnEnemy(this.queue.shift().g);
+      if (!this.queue.length && !this.enemies.some((e) => !e.dead)) {
+        if (this.wave >= this.waveCount - 1) return this.finish(true);
+        this.phase = 'build'; this.buildMax = this.buildT = this.def.buildTime ?? 16; this.addMana(18 + this.wave * 5, this.goal.x, this.goal.y + 3, this.goal.z); this.audio.play('clear'); this.hud();
+      }
+    } else if (this.phase === 'build' && this.wave >= 0) { this.buildT -= dt; if (this.buildT <= 0) this.startWave(); }
+  }
+  finish(win) {
+    if (this.ended) return; this.ended = true; this.phase = win ? 'won' : 'lost'; const g = this.goal, rig = this.rig; this.cancelInput();
+    const k = this.lamp / this.lampMax, stars = win ? (k >= 0.85 ? 3 : k >= 0.45 ? 2 : 1) : 0;
+    rig.fly(this.eng.uiTweens, { x: g.x, z: g.z - 3, dist: this.camHome.dist * 0.6 }, 1.8);
+    if (win) { this.audio.play('win'); for (let i = 0; i < 7; i++) this.eng.uiTweens.delay(i * 0.22, () => { const a = this.rng.next() * TAU, r = this.rng.range(1, 5), c = this.rng.pick([0xffe080, 0x8ae8ff, 0xff9ac8, 0xb0ff90]); this.fx.flare(g.x + Math.cos(a) * r, g.y + this.rng.range(3, 7), g.z + Math.sin(a) * r, 5, c, 0.5); this.fx.sparks(g.x + Math.cos(a) * r, g.y + 5, g.z + Math.sin(a) * r, 22, c, 9, 6); }); for (const e of this.enemies) if (!e.dead) e.die(); }
+    else { this.audio.play('lose'); this.fx.explosion(g.x, g.y + 1, g.z, 3, 0x6040c0, 0xc0b0ff); this.shake(1); this.eng.tweens.to(this.shrine.flame.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.6, { ease: N.Ease.backIn }); }
+    this.eng.uiTweens.delay(win ? 2.2 : 1.8, () => { if (!this.disposed && this.hooks.end) this.hooks.end({ win, stars, lamp: this.lamp, stats: this.stats }); });
+    this.hud();
+  }
+  addMana(n, x, y, z) { this.mana += n; if (x !== undefined && n > 0) this.floaters.push({ x, y, z, t: 0, n }); this.hud(); }
+  onKill(e) { this.stats.kills++; this.addMana(e.reward, e.pos.x, e.pos.y + e.height, e.pos.z); }
+  lampHit(e) {
+    if (this.ended) return; this.lamp = Math.max(0, this.lamp - e.T.dmg); this.shake(0.5); this.audio.play('lamp'); const g = this.goal;
+    this.fx.ring(g.x, g.y, g.z, 4, 0xff6080, 0.6); this.fx.flare(g.x, g.y + 3, g.z, 6, 0xff5070, 0.35); this.app.post.tint.setRGB(1.25, 0.8, 0.85); this.eng.uiTweens.to(this.app.post.tint, { r: 1, g: 1, b: 1 }, 0.5);
+    this.hud(); if (this.lamp <= 0) this.finish(false);
+  }
+
+  // ── elemental reactions → world ──
+  react(e, type, d) {
+    if (type === 'thaw') return; const P = e.pos, B = this.reactBase, fx = this.fx, src = d && d.src; this.stats.reactions++;
+    fx.reaction(type, P.x, P.y, P.z, d && d.el);
+    switch (type) {
+      case 'vaporize': this.audio.play('hiss'); break;
+      case 'melt': this.audio.play('hiss', 1.4); break;
+      case 'frozen': break;
+      case 'overload': {
+        this.audio.play('boom'); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 4.2, 5.5, 0.7);
+        for (const o of this.enemies) { if (o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, dd = Math.hypot(dx, dz); if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); } }
+        this.area(P.x, P.y, P.z, 3.2, 'fire', B * 1.9, { gauge: 0, air: true }); break; }
+      case 'superconduct': this.audio.play('shatter', 1.3); for (const o of this.enemies) if (!o.dead && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 3.4) o.aura.superT = 12; this.area(P.x, P.y, P.z, 3.4, 'ice', B * 0.7, { gauge: 0, air: true }); break;
+      case 'charged': this.audio.play('zap'); e.damage(B * 0.9, 'volt', { gauge: 0, silent: true }); break;
+      case 'chargedTick': {
+        this.audio.play('zap', 1.2); e.damage(B * 0.8, 'volt', { gauge: 0 }); e.stunT = Math.max(e.stunT, 0.4); let n = 0; e.center(_v); const from = [_v.x, _v.y, _v.z];
+        for (const o of this.enemies) { if (o === e || o.dead || n >= 3) continue; if (o.aura.g.water > 0 && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 4.2) { n++; o.center(_v); this.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(B * 0.6, 'volt', { gauge: 0 }); o.aura.apply('volt', 0.6); } }
+        break; }
+      case 'shatter': this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stunT = Math.max(e.stunT, 0.5); break;
+      case 'swirl': {
+        this.audio.play('gust'); const el = d.el;
+        for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = P.x - o.pos.x, dz = P.z - o.pos.z, dd = Math.hypot(dx, dz); if (dd < 3.8) { o.damage(B * 0.7, el, { gauge: 1, src: e, dx: -dx, dz: -dz }); o.knock((dx / (dd || 1)) * 2.5, 0, (dz / (dd || 1)) * 2.5); } }
+        this.areaObjects(P.x, P.y + 0.5, P.z, 3.4, el); break; }
+      case 'crystal': this.audio.play('coin'); e.damage(B * 0.8, 'stone', { gauge: 0 }); this.addMana(3, P.x, P.y + e.height + 0.4, P.z); break;
+      case 'burning': this.audio.play('ignite'); break;
+      case 'burnTick': e.damage(B * 0.42, 'fire', { gauge: 0, silent: true }); this.areaObjects(P.x, P.y + 0.4, P.z, 1.2, 'fire'); break;
+      case 'bloom': this.audio.play('puff', 1.3); if (this.seeds.length < 14) this.seeds.push(new Seed(this, P.x + this.rng.range(-0.4, 0.4), P.y + 0.3, P.z + this.rng.range(-0.4, 0.4))); break;
+      case 'quicken': this.audio.play('zap', 1.6); break;
+      case 'aggravate': e.damage(B * 1.5, 'volt', { gauge: 0 }); break;
+      case 'spread': e.damage(B * 1.5, 'flora', { gauge: 0 }); break;
+    }
+    if (this.hooks.reaction) this.hooks.reaction(type);
+  }
+  /** elemental area damage; o: {gauge, src, flat, air} */
+  area(x, y, z, r, el, dmg, o = {}) {
+    const E = this.enemies;
+    for (let i = 0; i < E.length; i++) { const e = E[i]; if (e.dead) continue; const dx = e.pos.x - x, dz = e.pos.z - z, rr = r + e.radius; if (dx * dx + dz * dz > rr * rr) continue; const dy = e.pos.y + e.height * 0.5 - y; if (Math.abs(dy) > (o.flat ? 3.6 : r + 2.2)) continue; e.damage(dmg, el, { gauge: o.gauge ?? 1, src: o.src, dx, dz }); }
+    this.areaObjects(x, y, z, r, el);
+  }
+  /** elements also act on the built world: fire burns timber & detonates seeds, lightning triggers seeds, water douses, wind shoves */
+  areaObjects(x, y, z, r, el) {
+    if (el === 'fire' || el === 'volt') { const S2 = this.seeds; for (let i = S2.length - 1; i >= 0; i--) { const s = S2[i]; if (!s.dead && s.t > 0.25 && s.body.pos.distanceTo(_v.set(x, y, z)) < r + 0.6) s.pop(el === 'fire' ? 'burgeon' : 'hyperbloom'); } }
+    if (el === 'fire' || el === 'water') {
+      for (const p of this.pieces) { if (!p.alive || !p.D.flammable) continue; if (this.stage.physics.pointDist(p.body, x, y, z, _nrm) < r * 0.8) el === 'fire' ? p.ignite() : p.douse(); }
+      for (const b of this.bridges) if (b.near(x, y, z, r * 0.7)) el === 'fire' ? b.ignite() : b.douse();
+    }
+    for (const f of this.elementHooks) f(this, x, y, z, r, el);
+  }
+  pickTarget(x, z, R, el) {
+    let best = null, bs = 1e9; const g = this.goal;
+    for (const e of this.enemies) { if (e.dead || e.spawnT < 0.3) continue; const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d > R + e.radius) continue; let s = Math.hypot(e.pos.x - g.x, e.pos.z - g.z); if (el && e.innate === el) s += 500; if (el && e.shield > 0 && e.shieldEl === el) s += 300; if (s < bs) { bs = s; best = e; } }
+    return best;
+  }
+  nearestPiece(x, z, r) { let best = null, bd = r; for (const p of this.pieces) { if (!p.alive || p.temp || p.kind === 'boulder') continue; const d = Math.hypot(p.body.pos.x - x, p.body.pos.z - z) - p.footR; if (d < bd) { bd = d; best = p; } } return best; }
+
+  // ── navigation upkeep ──
+  refreshNav(force) {
+    const nav = this.nav, st = this.stage; nav.clearDynamic();
+    for (const p of this.pieces) {
+      if (!p.alive || p.temp || p.link) continue; const b = p.body; if (!(b.sleeping || b.speed < 0.5)) continue;
+      const s = st.ground.below(b.pos.x, b.pos.y, b.pos.z, 1); if (!s || st.walkSurfaces.indexOf(s) < 0) continue; const gy = st.ground.y, ext = b.shape === 'sphere' ? b.radius : b.topY() - b.pos.y; if (b.pos.y - ext > gy + 1.3) continue;
+      if (p.kind === 'plank') { const hx = p.D.half[0] * 0.72; for (const t of [-hx, 0, hx]) nav.stamp(s, b.pos.x + b.R[0] * t, b.pos.z + b.R[6] * t, 0.7, 7, p); }
+      else nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' ? 16 : p.D.turret ? 12 : 5, p);
+    }
+    for (const f of this.navStampers) f(this, nav);
+    nav.compute(); this.navDirty = false; this.navT = 0.25;
+  }
+  navPointNear(x, z, y, rad = 1.3, tol = 1.5) {
+    const nav = this.nav; for (const s of this.stage.walkSurfaces) for (const r of rad > 0.5 ? [0, 0.7, rad] : [0]) for (let k = 0; k < (r ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * r, pz = z + Math.sin(k * 0.785) * r; if (nav.walkable(s, px, pz) && Math.abs(s.heightAt(px, pz) - y) < tol) return { surf: s, x: px, z: pz }; }
+    return null;
+  }
+  /** a timber that comes to rest across a gap becomes a walkable bridge (for better or worse) */
+  tryBridge(p) {
+    const b = p.body, R = b.R, hx = p.D.half[0]; if (Math.abs(R[3]) > 0.42 || Math.abs(R[5]) > 0.5) return false;
+    const ex = hx - 0.35, A = this.navPointNear(b.pos.x - R[0] * ex, b.pos.z - R[6] * ex, b.pos.y - R[3] * ex), Bp = this.navPointNear(b.pos.x + R[0] * ex, b.pos.z + R[6] * ex, b.pos.y + R[3] * ex); if (!A || !Bp) return false;
+    if (this.navPointNear(b.pos.x, b.pos.z, b.pos.y - 0.2, 0, 0.9)) return false;
+    const top = b.pos.y + p.D.half[1];
+    p.link = this.nav.addLink(A, Bp, { cost: Math.hypot(A.x - Bp.x, A.z - Bp.z) * 1.05, user: { width: 0.7, piece: p, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * (top - (y0 + y1) / 2) } });
+    this.navDirty = true; this.fx.ring(b.pos.x, top, b.pos.z, 2.4, 0xfff0b0, 0.5); this.audio.play('link'); return true;
+  }
+  bridgeYaw(x, z, y) { // which orientation would span a gap here?
+    if (this.navPointNear(x, z, y, 0, 1.0)) return null; const hx = PIECES.plank.half[0] - 0.35;
+    for (const a of [Math.PI / 2, 0, Math.PI / 4, -Math.PI / 4, Math.PI / 3, -Math.PI / 3, Math.PI / 6, -Math.PI / 6]) { const cx = Math.cos(a) * hx, cz = -Math.sin(a) * hx; if (this.navPointNear(x - cx, z - cz, y, 0.7, 1.6) && this.navPointNear(x + cx, z + cz, y, 0.7, 1.6)) return a; }
+    return null;
+  }
+  addBridge(o) { const b = new Bridge(this, o); this.bridges.push(b); return b; }
+  /** predicted route from a spawn (for the dotted preview) */
+  tracePath(sp) {
+    const nav = this.nav, pts = []; let s = sp.surf, x = sp.x, z = sp.z; const g = this.goal;
+    for (let i = 0; i < 260; i++) {
+      pts.push([x, s.heightAt(x, z) + 0.25, z]); if (s === g.surf && Math.hypot(x - g.x, z - g.z) < 1.6) break;
+      nav.flow(s, x, z, _flow); if (_flow.dist >= 1e8) break;
+      if (_flow.link) { const L = _flow.link, from = L.nb === nav.node(s, x, z) && !L.oneWay ? L.b : L.a, to = from === L.a ? L.b : L.a; if (Math.hypot(from.x - x, from.z - z) < 0.9) { const y0 = from.surf.heightAt(from.x, from.z), y1 = to.surf.heightAt(to.x, to.z); for (let k = 1; k <= 6; k++) { const t = k / 6; pts.push([N.lerp(from.x, to.x, t), (L.user && L.user.yAt ? L.user.yAt(t, y0, y1) : N.lerp(y0, y1, t)) + 0.25, N.lerp(from.z, to.z, t)]); } s = to.surf; x = to.x; z = to.z; continue; } const dd = Math.hypot(from.x - x, from.z - z); _flow.x = (from.x - x) / dd; _flow.z = (from.z - z) / dd; }
+      if (!_flow.x && !_flow.z) break; x += _flow.x * 0.8; z += _flow.z * 0.8;
+    }
+    return pts;
+  }
+
+  // ── building ──
+  screenRay(px, py) { const e = this.eng, cam = e.camera; _d.set((px / e.width) * 2 - 1, -(py / e.height) * 2 + 1, 0.5).unproject(cam); _o.copy(cam.position); _d.sub(_o).normalize(); }
+  project(v, out = {}) { const e = this.eng; _p.copy(v).project(e.camera); out.x = (_p.x * 0.5 + 0.5) * e.width; out.y = (-_p.y * 0.5 + 0.5) * e.height; out.ok = _p.z < 1; return out; }
+  pickPiece(px, py, filter, grow = 0.25) { this.screenRay(px, py); const st = this.stage, hb = st.physics.raycast(_o, _d, 600, (b) => b.user instanceof Piece && b.user.alive && (!filter || filter(b.user)), grow); if (!hb) return null; const hg = st.ground.raycast(_o, _d, 600, _hit); if (hg && hg.t < hb.t - 0.6) return null; return hb.body.user; }
+  /** where would `kind` land for a pointer at (px,py)? */
+  placementAt(px, py, kind, dirYaw) {
+    const D = PIECES[kind], st = this.stage, ph = st.physics, res = { ok: false, x: 0, y: 0, z: 0, yaw: 0, on: null, surf: null, why: '' }; this.screenRay(px, py);
+    const hy = D.radius || D.half[1];
+    const hb = ph.raycast(_o, _d, 600, (b) => b.user instanceof Piece && b.user.alive && b.user.D.struct && (b.sleeping || b.speed < 1)), hg = st.ground.raycast(_o, _d, 600, _hit);
+    if (hb && (!hg || hb.t < hg.t)) { // stack on a structure
+      const pc = hb.body.user, b = hb.body; res.on = pc; res.yaw = Math.atan2(-b.R[6], b.R[0]);
+      if (pc.kind === 'block' && kind !== 'plank') { res.x = b.pos.x; res.z = b.pos.z; res.y = b.topY() + hy + 0.03; if (b.R[4] < 0.92) res.why = 'tilt'; }
+      else { res.x = hb.point.x; res.z = hb.point.z; res.y = Math.max(hb.point.y, b.topY() - 0.05) + hy + 0.03; if (kind === 'plank') res.yaw = dirYaw ?? res.yaw + Math.PI / 2; }
+      res.surf = st.ground.below(res.x, res.y, res.z, 1);
+    } else if (hg) {
+      res.x = hg.point.x; res.z = hg.point.z; res.surf = hg.surface; res.y = hg.point.y + hy + 0.04; res.yaw = dirYaw ?? 0;
+      const lq = hg.surface === st.groundSurf ? st.liquidAt(res.x, res.z, hg.point.y) : null;
+      if (lq) { if (D.turret || lq.kind === 'lava') res.why = 'liquid'; else if (D.struct) res.y = Math.max(res.y, lq.level + hy * 0.3); }
+      if (kind === 'plank') { const by = this.bridgeYaw(res.x, res.z, lq ? lq.level + 0.3 : hg.point.y + 0.3); if (by !== null && (dirYaw === undefined || dirYaw === null || Math.abs(Math.sin(by - dirYaw)) < 0.75)) { res.yaw = by; res.bridge = true; res.y = Math.max(res.y, (lq ? lq.level : hg.point.y) + 0.6); if (res.why === 'liquid') res.why = ''; } }
+      else if (st.slopeAt(res.x, res.z) > (D.turret ? 0.8 : 1.3)) res.why = 'slope';
+      if (hg.surface.maskFn && hg.surface.maskFn(res.x, res.z) > -0.4) res.why = 'edge';
+    } else { res.why = 'void'; return res; }
+    if (!st.inPlay(res.x, res.z, 0.8) && !(this.def.walkOutside && this.def.walkOutside(res.x, res.z))) res.why = res.why || 'bounds';
+    if (Math.hypot(res.x - this.goal.x, res.z - this.goal.z) < 2.7 && Math.abs(res.y - this.goal.y) < 5) res.why = res.why || 'goal';
+    for (const sp of this.spawns) if (Math.hypot(res.x - sp.x, res.z - sp.z) < 3.4 && Math.abs(res.y - sp.y) < 5) res.why = res.why || 'spawn';
+    if (!res.why) { const rr = D.radius || Math.min(D.half[0], D.half[2]) * 0.8; for (const b of ph.bodies) { if (b === (res.on && res.on.body) || (b.user && b.user.ghost)) continue; const dx = b.pos.x - res.x, dy = b.pos.y - res.y, dz = b.pos.z - res.z, R2 = b.radius + rr; if (dx * dx + dy * dy + dz * dz > R2 * R2) continue; if (ph.pointDist(b, res.x, res.y, res.z, _nrm) < rr * (kind === 'plank' ? 0.2 : 0.75)) { res.why = 'overlap'; break; } } }
+    if (!res.why && kind !== 'boulder') for (const e of this.enemies) if (!e.dead && Math.hypot(e.pos.x - res.x, e.pos.z - res.z) < e.radius + 0.7 && Math.abs(e.pos.y - res.y) < 2.5) { res.why = 'enemy'; break; }
+    if (!res.why && this.mana < D.cost) res.why = 'mana';
+    res.ok = !res.why; return res;
+  }
+  ghostFor(kind) {
+    let g = this.ghosts[kind]; if (g) return g; const D = PIECES[kind];
+    const inner = D.turret ? M.coreMesh(this, D.el).group : kind === 'block' ? M.blockMesh(this) : kind === 'plank' ? M.plankMesh(this, 4.6) : M.boulderMesh(this, 0.8, 1); inner.scale.setScalar(1.15);
+    g = new THREE.Group(); if (D.turret) inner.position.y = -D.half[1]; g.add(inner); g.visible = false; g.traverse((o) => { o.castShadow = false; }); this.stage.root.add(g); this.ghosts[kind] = g; return g;
+  }
+  beginPlace(kind, px, py, drag = true) {
+    if (this.ended || this.phase === 'intro') return; this.setSelected(null); this.fling = null;
+    this.place = { kind, px, py, drag, res: null, dirYaw: null, lx: null, lz: null, t: 0, shown: false, off: drag ? 64 : 0 }; this.audio.play('tap'); this.updatePlace(px, py);
+  }
+  updatePlace(px, py) {
+    const pl = this.place; if (!pl) return; pl.px = px; pl.py = py; const res = this.placementAt(px, py - pl.off, pl.kind, pl.dirYaw);
+    if (pl.kind === 'plank' && res.why !== 'void') { if (pl.lx !== null) { const dx = res.x - pl.lx, dz = res.z - pl.lz; if (dx * dx + dz * dz > 1.2) { const a = Math.atan2(-dz, dx); pl.dirYaw = pl.dirYaw === null ? a : N.dampAngle(pl.dirYaw, Math.abs(N.wrapAngle(a - pl.dirYaw)) > Math.PI / 2 ? a + Math.PI : a, 0.6, 1); pl.lx = res.x; pl.lz = res.z; } } else { pl.lx = res.x; pl.lz = res.z; } }
+    pl.res = res;
+  }
+  endPlace(px, py, cancel = false) {
+    const pl = this.place; if (!pl) return null; this.place = null; const g = this.ghosts[pl.kind]; if (g) g.visible = false; if (px !== undefined) { pl.px = px; pl.py = py; }
+    if (cancel) return null; const res = this.placementAt(pl.px, pl.py - pl.off, pl.kind, pl.dirYaw);
+    if (!res.ok) { if (res.why !== 'void') { this.audio.play('deny'); this.fx.ring(res.x, res.y - 0.5, res.z, 1.2, 0xff5050, 0.4); } if (this.hooks.deny) this.hooks.deny(res.why, pl.kind); return null; }
+    return this.build(pl.kind, res);
+  }
+  build(kind, res) {
+    const D = PIECES[kind]; this.mana -= D.cost; this.stats.built++;
+    const p = new Piece(this, kind, { x: res.x, y: res.y + 0.25, z: res.z }, res.yaw); this.pieces.push(p); this.navDirty = true;
+    const gy = res.y - (D.radius || D.half[1]); this.fx.ring(res.x, gy, res.z, 1.6, D.el ? EL[D.el].hi : 0xfff0d0, 0.45); this.fx.dust(res.x, gy, res.z, 6, 0xe0d8c0, 0.6); if (D.el) this.fx.rune(res.x, gy, res.z, 1.5, EL[D.el].color, 0.8);
+    this.audio.play(D.el ? 'place_core' : 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
+  }
+  /** free pre-placed piece (level set-pieces) */
+  spawnPiece(kind, x, z, yaw = 0, dy = 0) { const D = PIECES[kind], y = this.stage.yAt(x, z) + (D.radius || D.half[1]) + 0.05 + dy, p = new Piece(this, kind, { x, y, z }, yaw); p.spent = 0; this.pieces.push(p); this.navDirty = true; return p; }
+  sell(p) { if (!p || !p.alive) return; const back = Math.round(p.spent * 0.6); this.addMana(back, p.pos.x, p.pos.y + 1.5, p.pos.z); p.destroy(false); this.audio.play('sell'); this.setSelected(null); }
+  upgrade(p) { if (!p || !p.alive || !p.D.turret) return; const c = p.upgradeCost(); if (!c || this.mana < c) { this.audio.play('deny'); return; } this.mana -= c; p.spent += c; p.upgrade(); this.audio.play('upgrade'); this.hud(); this.setSelected(p); }
+  setSelected(p) { if (this.selected === p && !p) return; this.selected = p; if (this.hooks.select) this.hooks.select(p); }
+  cancelInput() { if (this.place) this.endPlace(undefined, undefined, true); this.fling = null; this.armed = null; this.setSelected(null); }
+
+  // ── pointer handling (canvas) ──
+  pointerDown(ptr) {
+    if (this.ended || this.phase === 'intro') return; this.panning = false;
+    if (this.armed) return;
+    const p = this.pickPiece(ptr.x, ptr.y, (u) => u.D.fling && !u.temp, 0.55);
+    if (p && (p.flingCd || 0) <= 0) { this.fling = { p, id: ptr.id, sx: ptr.x, sy: ptr.y, x: ptr.x, y: ptr.y, pow: 0 }; this.setSelected(null); this.audio.play('tap'); return; }
+    this.panning = true;
+  }
+  pointerMove(ptr, dx, dy, h) {
+    if (this.fling && this.fling.id === ptr.id) { this.fling.x = ptr.x; this.fling.y = ptr.y; return; }
+    if (this.armed || !this.panning || this.phase === 'intro') return;
+    if (ptr.moved > 8) this.rig.panScreen(dx, dy, h);
+  }
+  pointerUp(ptr) {
+    const f = this.fling; if (f && f.id === ptr.id) { this.fling = null; if (f.pow > 0.12 && f.p.alive) this.launch(f); }
+  }
+  tap(ptr) {
+    if (this.ended || this.phase === 'intro') return;
+    if (this.armed) { this.beginPlace(this.armed, ptr.x, ptr.y, false); const p = this.endPlace(ptr.x, ptr.y); if (!p && this.mana < PIECES[this.armed].cost) { this.armed = null; this.hud(); } return; }
+    const p = this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.3); this.setSelected(p && p !== this.selected ? p : null); if (p) this.audio.play('tap');
+  }
+  pinch(f, dx, dy, h) { if (this.phase === 'intro' || this.fling) return; this.rig.zoom(f); if (dx || dy) this.rig.panScreen(dx, dy, h); }
+  flingVel(f, out) { // screen pull → world launch velocity (slingshot: opposite the pull)
+    const dx = f.x - f.sx, dy = f.y - f.sy, len = Math.hypot(dx, dy), pow = N.sat((len - 14) / 120); f.pow = pow; if (pow <= 0) return out.set(0, 0, 0);
+    const yaw = this.rig.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), sx = -dx / len, sz = -dy / len, sp = 6 + pow * 15;
+    return out.set((sx * cy + sz * sy) * sp, 3 + pow * 5.5, (-sx * sy + sz * cy) * sp);
+  }
+  launch(f) {
+    const b = f.p.body; this.flingVel(f, _v); b.wake(); b.vel.copy(_v); b.ang.set(_v.z * 0.8, 0, -_v.x * 0.8); f.p.flingCd = 1.4; this.audio.play('whoosh', 0.8 + f.pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 6); this.fx.ring(b.pos.x, b.pos.y - b.radius + 0.1, b.pos.z, 1.6, 0xfff0c0, 0.35); if (this.hooks.flung) this.hooks.flung();
+  }
+
+  // ── frame ──
+  fixedUpdate(h) { if (!this.disposed) this.stage.physics.step(h); }
+  update(dt, eng, realDt) {
+    if (this.disposed) return; const st = this.stage, rig = this.rig; this.time += dt;
+    // slingshot aiming slows the world a little
+    const wantScale = this.fling ? 0.3 : this.ended ? (this.phase === 'lost' ? 0.45 : 1) : this.speed; eng.timeScale = N.damp(eng.timeScale, wantScale, 10, realDt);
+    if (dt > 0) {
+      st.update(dt); if (this.def.tick) this.def.tick(this, dt); for (const t of this.tickers) t(dt);
+      if (!this.ended) this.updateWaves(dt);
+      const E = this.enemies; for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; e.update(dt); if (e.removed) E.splice(i, 1); }
+      const P = this.pieces; for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; if (p.alive) { p.update(dt); if (p.flingCd > 0) p.flingCd -= dt; } if (!p.alive) { if (this.selected === p) this.setSelected(null); P.splice(i, 1); } }
+      const Q = this.projectiles; for (let i = Q.length - 1; i >= 0; i--) { Q[i].update(dt); if (Q[i].dead) Q.splice(i, 1); }
+      const Sd = this.seeds; for (let i = Sd.length - 1; i >= 0; i--) { Sd[i].update(dt); if (Sd[i].dead) Sd.splice(i, 1); }
+      for (const b of this.bridges) b.update(dt);
+      this.navT -= dt; if (this.navDirty && this.navT <= 0) this.refreshNav();
+      this.fx.ambient(this.def.theme.ambient, dt, rig.target);
+      this.updateShrine(dt);
+    }
+    this.drawWorldUi(dt, realDt);
+    // grass benders
+    const A = this.atm.uniforms.uActors.value; let n = 0; const tx = rig.target.x, tz = rig.target.z;
+    for (const e of this.enemies) { if (n >= 6) break; if (e.dead || e.fly || Math.abs(e.pos.x - tx) > 16 || Math.abs(e.pos.z - tz) > 30) continue; A[n++].set(e.pos.x, e.pos.y, e.pos.z, e.radius * 2.2 + 0.4); }
+    for (const p of this.pieces) { if (n >= 8) break; if (p.D.radius && p.body.speed > 0.5) A[n++].set(p.pos.x, p.pos.y - p.D.radius, p.pos.z, 1.6); }
+    for (; n < 8; n++) A[n].set(0, -999, 0, 0);
+  }
+  updateShrine(dt) {
+    const s = this.shrine, k = this.lamp / this.lampMax, t = this.time; if (this.phase !== 'lost') { s.flame.position.y = 2.85 + Math.sin(t * 1.8) * 0.12; s.flame.rotation.y += dt * 0.9; const sc = 0.55 + 0.55 * k + Math.sin(t * 5) * 0.03; s.flame.scale.set(sc, sc, sc); }
+    s.ring.rotation.y -= dt * 0.6; s.ring.rotation.x = Math.sin(t * 0.7) * 0.35; s.ring.position.y = s.flame.position.y;
+    const g = this.goal; this.particles.sprite('add', g.x, g.y + 3.3, g.z, 3.4 + Math.sin(t * 3) * 0.25, S.glow, CYAN, 0.1 + 0.16 * k); this.particles.sprite('add', g.x, g.y + 0.2, g.z, 5.5, S.rune, CYAN, 0.3, t * 0.3, 1);
+    if (this.rng.chance(dt * 5)) this.fx.p.emit({ pos: [g.x, g.y + 3.2, g.z], count: 1, frame: S.star, life: [0.8, 1.6], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.7, radius: 0.5, size: [0.1, 0.22], color: 0xbff4ff, spin: 2 });
+    for (const sp of this.spawns) { const act = this.phase === 'wave' ? this.spawnActive(sp, this.wave) : this.spawnActive(sp, this.wave + 1), a = act ? 0.55 + 0.2 * Math.sin(t * 4 + sp.x) : 0.14; this.particles.sprite('add', sp.x, sp.y + 1.5, sp.z, 4.4, S.glow, [0.5, 0.3, 1], a); this.particles.sprite('add', sp.x, sp.y + 0.2, sp.z, 4.6, S.rune, [0.6, 0.4, 1], a * 0.8, -t * 0.5, 1);
+      if (act && this.rng.chance(dt * 6)) this.fx.p.emit({ pos: [sp.x, sp.y + 0.3, sp.z], count: 1, frame: S.dot, life: [0.8, 1.5], speed: [0.5, 1.8], dir: [0, 1, 0], spread: 0.4, radius: 1.3, size: [0.08, 0.18], color: 0xb090ff }); }
+  }
+  /** in-world interface: markers, route preview, ghost, range rings, slingshot arc — all one-frame sprites */
+  drawWorldUi(dt, realDt) {
+    const cam = this.eng.camera, ps = this.particles, ic = this.iconSprites, t = this.eng.realTime; _right.setFromMatrixColumn(cam.matrixWorld, 0);
+    for (const e of this.enemies) e.markers(_right);
+    // floating mana gains
+    for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += realDt; const u = f.t / 0.9; if (u >= 1) { this.floaters.splice(i, 1); continue; } const y = f.y + N.Ease.cubicOut(u) * 1.6, a = Math.min(1, (1 - u) * 3), n = Math.min(4, 1 + Math.floor(f.n / 12)); for (let k = 0; k < n; k++) ps.sprite('add', f.x + _right.x * (k - (n - 1) / 2) * 0.36, y, f.z + _right.z * (k - (n - 1) / 2) * 0.36, 0.42, S.star, GOLD, a, u * 3); }
+    // route preview while building
+    if (this.phase === 'build' || this.place) {
+      if (this.pathVer !== this.nav.version) { this.pathVer = this.nav.version; for (const sp of this.spawns) sp.path = sp.fly ? null : this.tracePath(sp); }
+      const nextW = this.phase === 'wave' ? this.wave : this.wave + 1;
+      for (const sp of this.spawns) { if (!this.spawnActive(sp, nextW)) continue; if (!sp.path) { const g = this.goal, n = 30; for (let i = 0; i < n; i++) { const u = (i + (t * 1.2) % 1) / n, x = N.lerp(sp.x, g.x, u), z = N.lerp(sp.z, g.z, u); ps.sprite('add', x, Math.max(this.stage.yAt(x, z), g.y - 2) + 3.2, z, 0.3, S.dot, [0.75, 0.6, 1], 0.6 * Math.sin(u * Math.PI)); } continue; }
+        const P = sp.path, n = P.length, ph = (t * 2.2) % 3; for (let i = 0; i < n; i++) { const k = (i - ph + 300) % 3; if (k >= 1) continue; const a = P[i], b = P[Math.min(i + 1, n - 1)], x = N.lerp(a[0], b[0], k), y = N.lerp(a[1], b[1], k), z = N.lerp(a[2], b[2], k); ps.sprite('add', x, y, z, 0.34, S.dot, [0.8, 0.65, 1], 0.75 * Math.min(1, i / 4, (n - i) / 4)); } }
+      // incoming elements above the rifts
+      const w = this.def.waves[nextW]; if (w && this.phase === 'build') for (const sp of this.spawns) { const i = this.spawns.indexOf(sp), els = []; for (const g of w) if ((g.sp || 0) % this.spawns.length === i) for (const el of [g.el, g.shield]) if (el && els.indexOf(el) < 0) els.push(el); els.forEach((el, k) => ic.sprite('alpha', sp.x + _right.x * (k - (els.length - 1) / 2) * 1.2, sp.y + 4.4 + Math.sin(t * 2 + k) * 0.15, sp.z, 1.1, ICON[el], WHITE, 0.95)); }
+    }
+    // placement ghost
+    const pl = this.place;
+    if (pl && pl.res && pl.res.why !== 'void') {
+      const r = pl.res, D = PIECES[pl.kind], g = this.ghostFor(pl.kind), hy = D.radius || D.half[1]; pl.t += realDt;
+      if (!pl.shown) { pl.shown = true; this.ghostPos.set(r.x, r.y, r.z); this.ghostYaw = r.yaw; } else { const k = 1 - Math.exp(-22 * realDt); this.ghostPos.x += (r.x - this.ghostPos.x) * k; this.ghostPos.y += (r.y - this.ghostPos.y) * k; this.ghostPos.z += (r.z - this.ghostPos.z) * k; this.ghostYaw = N.dampAngle(this.ghostYaw, r.yaw, 14, realDt); }
+      g.visible = true; g.position.copy(this.ghostPos); g.position.y += 0.45 + Math.sin(t * 5) * 0.08; g.rotation.y = this.ghostYaw; const s = N.Ease.backOut(Math.min(1, pl.t / 0.22)) * (r.ok ? 1 : 0.86); g.scale.setScalar(s);
+      const col = r.ok ? (D.el ? ELRGB[D.el].hi : WHITE) : RED, gy = this.ghostPos.y - hy + 0.12;
+      ps.sprite('add', this.ghostPos.x, gy, this.ghostPos.z, (D.footR || 1) * 3.2, S.ring, col, r.ok ? 0.8 : 0.9, t * 1.5, 1);
+      if (r.bridge && r.ok) ps.sprite('add', this.ghostPos.x, gy + 0.2, this.ghostPos.z, 2.2, S.star, GOLD, 0.9, t * 2);
+      if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range + Math.min(5, Math.max(0, gy - this.stage.yAt(this.ghostPos.x, this.ghostPos.z)) * 0.9), ELRGB[D.el].c, t);
+    }
+    // selection
+    const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = P.y - sel.D.half[1] + 0.12; ps.sprite('add', P.x, gy, P.z, sel.footR * 3.4, S.ring, WHITE, 0.8, t * 1.5, 1); if (sel.D.turret) this.rangeRing(P.x, gy, P.z, sel.range, ELRGB[sel.el].c, t); }
+    // flingable boulders glint; slingshot arc
+    for (const p of this.pieces) if (p.D.fling && !p.temp && p.alive && (p.flingCd || 0) <= 0 && (!this.fling || this.fling.p !== p)) ps.sprite('add', p.pos.x, p.pos.y - p.D.radius + 0.1, p.pos.z, 2.6 + Math.sin(t * 4 + p.id) * 0.2, S.ring, GOLD, 0.35, 0, 1);
+    const f = this.fling;
+    if (f) { if (!f.p.alive) this.fling = null; else { const b = f.p.body; this.flingVel(f, _v); const gy = b.pos.y - b.radius + 0.1; ps.sprite('add', b.pos.x, gy, b.pos.z, 2.4 + f.pow * 1.6, S.ring, GOLD, 0.9, t * 3, 1);
+      if (f.pow > 0) { for (let i = 1; i <= 14; i++) { const tt = i * 0.07, x = b.pos.x + _v.x * tt, y = b.pos.y + _v.y * tt - 12 * tt * tt, z = b.pos.z + _v.z * tt; if (y < this.stage.yAt(x, z) - 0.3) break; ps.sprite('add', x, y, z, 0.5 - i * 0.02, S.dot, GOLD, 0.95 - i * 0.05); }
+        const l = Math.hypot(_v.x, _v.z) || 1; for (let i = 1; i <= 4; i++) ps.sprite('add', b.pos.x - (_v.x / l) * i * 0.45 * (0.5 + f.pow), gy + 0.1, b.pos.z - (_v.z / l) * i * 0.45 * (0.5 + f.pow), 0.5 - i * 0.07, S.dot, WHITE, 0.7); } } }
+  }
+  rangeRing(x, y, z, r, col, t) { const ps = this.particles, n = Math.round(r * 5); for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.25, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, py = this.stage.yAt(px, pz); ps.sprite('add', px, (py > -1e8 ? Math.max(py, y - 3) : y) + 0.25, pz, 0.26, S.dot, col, 0.8); } ps.sprite('add', x, y, z, r * 2, S.glow, col, 0.1, 0, 1); }
+  dispose() {
+    this.disposed = true; this.cancelInput(); this.eng.timeScale = 1; for (const e of this.enemies) e.remove(); this.stage.physics.clear(); this.stage.dispose(); this.particles.clear(); this.iconSprites.clear(); this.ribbons.clear(); this.rig.heightFn = null; this.rig.bounds = null;
+    const A = this.atm.uniforms.uActors.value; for (const a of A) a.set(0, -999, 0, 0);
+  }
+}

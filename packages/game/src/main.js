@@ -1,40 +1,81 @@
+// 霁野 — application shell: boots ningine, owns the persistent render services, runs the title → level → result flow.
 import * as N from 'ningine';
-const { THREE } = N;
-const canvas = document.getElementById('gl');
-const eng = new N.Engine({ canvas });
-const atm = new N.Atmosphere(); atm.attach(eng.scene);
-atm.uniforms.uCloudTex.value = N.noiseTexture(256, 3);
-eng.post = new N.PostFX(eng.renderer, {}); eng.resize();
-const noise = new N.Noise(11);
-const river = [[-40, -6], [-14, -2], [0, 6], [16, 2], [40, -8]];
-const pd = {};
-const H = (x, z) => {
-  let h = noise.fbm2(x * 0.035, z * 0.035, 4) * 3.2 + noise.n2(x * 0.012 + 5, z * 0.012) * 3;
-  const pl = N.smoothstep(0.1, 0.3, noise.n2(x * 0.02 + 40, z * 0.02 - 7) + (-z - 14) * 0.03); h += pl * 6;
-  N.polyDist(river, x, z, pd); h = N.lerp(h, -1.5, 1 - N.smoothstep(2.2, 7.5, pd.d)) ;
-  const bx = Math.max(Math.abs(x) - 30, 0), bz = Math.max(Math.abs(z) - 44, 0), b = Math.hypot(bx, bz);
-  h += N.smoothstep(4, 60, b) * (10 + noise.ridge2(x * 0.012, z * 0.012, 4) * 46);
-  return h;
-};
-const tex = [N.groundTexture('grass', ['#4f9a4a', '#6dbb55', '#98d862', '#c9ec7a'], 1), N.groundTexture('rock', ['#6c6a86', '#8f8ea6', '#b9b6c9', '#e6d9c6'], 2), N.groundTexture('dirt', ['#9a7a58', '#b8966c', '#d4b488', '#e8d0a0'], 3), N.groundTexture('sand', ['#cdb88a', '#e2d2a4', '#f1e6c0', '#ffffff'], 4)];
-const mat = N.terrainMaterial(atm, { textures: tex });
-const splat = (x, z, y, ny, o) => { const rock = N.smoothstep(0.86, 0.72, ny); const sand = 1 - N.smoothstep(-0.9, 0.1, y); o[0] = 1 - rock; o[1] = rock * 1.4; o[2] = 0; o[3] = sand * 1.5; };
-const tint = (x, z, y, o) => { const v = 0.9 + noise.n2(x * 0.03, z * 0.03) * 0.14; o[0] = v * 1.02; o[1] = v; o[2] = v * 0.96; };
-eng.scene.add(N.buildTerrainMesh(mat, N.gridAxis(-32, 32, 1, 240), N.gridAxis(-46, 46, 1, 240), H, splat, tint));
-eng.scene.add(N.buildWater(atm, { x0: -90, z0: -60, w: 180, d: 120, res: 1.5, levelFn: () => -0.55, groundFn: H, flowFn: (x, z, o) => { N.polyDist(river, x, z, pd); o[0] = pd.dx; o[1] = pd.dz; } }));
-eng.scene.add(N.buildSky(atm, {}));
-const rng = new N.RNG(5);
-const grass = N.scatter(rng, { x0: -34, z0: -48, w: 68, d: 96, count: 16000, accept: (x, z) => { const y = H(x, z); if (y < -0.2) return false; const e = 0.5, s = Math.hypot(H(x + e, z) - H(x - e, z), H(x, z + e) - H(x, z - e)); if (s > 0.7) return false; const v = 0.8 + rng.next() * 0.3; return { y, s: rng.range(0.7, 1.3), rot: rng.next() * 6.28, color: [0.36 * v, 0.68 * v, 0.3 * v] }; } });
-eng.scene.add(N.buildGrass(atm, grass));
-const leafTex = N.leafTexture('round'); const fmat = N.foliageMaterial(atm, leafTex); const tmat = N.toon(atm, { vertexColors: true });
-for (let v = 0; v < 3; v++) {
-  const t = N.makeTree(v === 2 ? 'pine' : 'broadleaf', 100 + v);
-  const items = N.scatter(rng, { x0: -34, z0: -48, w: 68, d: 96, count: 14, minDist: 5, accept: (x, z) => { const y = H(x, z); if (y < 0.3) return false; return { y, s: rng.range(0.9, 1.3), rot: rng.next() * 6.28 }; } });
-  eng.scene.add(N.instanced(t.trunk, tmat, items)); eng.scene.add(N.instanced(t.leaves, fmat, items));
+import { Assets } from './stage.js';
+import { Game } from './game.js';
+import { UI } from './ui.js';
+import { iconAtlas } from './icons.js';
+import { defineSfx } from './sfx.js';
+import { warmCreatures } from './creatures.js';
+import { LEVELS } from './levels/index.js';
+
+const RECIPE = { vaporize: ['fire', 'water'], melt: ['fire', 'ice'], overload: ['fire', 'volt'], superconduct: ['ice', 'volt'], charged: ['water', 'volt'], frozen: ['water', 'ice'], burning: ['fire', 'flora'], bloom: ['water', 'flora'], quicken: ['volt', 'flora'] };
+const store = { get(k, d) { try { const v = localStorage.getItem('jiye.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('jiye.' + k, JSON.stringify(v)); } catch (e) {} } };
+
+class App {
+  constructor() {
+    const canvas = document.getElementById('gl'), q = new URLSearchParams(location.search);
+    const eng = (this.eng = new N.Engine({ canvas, maxPixelRatio: 2 })); this.atm = new N.Atmosphere(); this.atm.attach(eng.scene); this.atm.uniforms.uCloudTex.value = Assets.noise();
+    this.post = eng.post = new N.PostFX(eng.renderer, {}); eng.resize();
+    this.particles = new N.Particles(this.atm, Assets.atlas()); this.iconSprites = new N.Particles(this.atm, iconAtlas(), { maxAdd: 16, maxAlpha: 420 }); this.ribbons = new N.Ribbons();
+    eng.scene.add(this.particles.group, this.iconSprites.group, this.ribbons.mesh);
+    this.audio = new N.Audio(); defineSfx(this.audio); this.audio.muted = store.get('mute', false);
+    this.rig = new N.TopDownRig(eng.camera, { dist: 78, pitch: 52, fov: 34, minDist: 40, maxDist: 104 });
+    this.progress = store.get('stars', {}); this.seen = store.get('seen', {}); this.game = null; this.attract = false; this.busy = false; this.levelId = 0;
+    this.ui = new UI(this); this.ui.setSound(!this.audio.muted);
+    const inp = (this.input = new N.Input(canvas));
+    inp.on('down', (p) => { this.audio.unlock(); this.startMusic(); if (this.playing) this.game.pointerDown(p); });
+    inp.on('move', (p, dx, dy, h) => { if (this.playing) this.game.pointerMove(p, dx, dy, h); });
+    inp.on('up', (p) => { if (this.playing) this.game.pointerUp(p); });
+    inp.on('tap', (p) => { if (this.playing) { this.game.tap(p); this.ui.refreshCards(); } });
+    inp.on('pinch', (f, dx, dy, h) => { if (this.playing) this.game.pinch(f, dx, dy, h); });
+    eng.add({
+      fixedUpdate: (h) => { if (this.game) this.game.fixedUpdate(h); },
+      update: (dt, e, rdt) => { if (this.game) this.game.update(dt, e, rdt); if (this.attract) { this.rig.goalYaw = Math.sin(e.realTime * 0.09) * 0.5; } this.ui.update(rdt); },
+      lateUpdate: (dt, e, rdt) => { this.rig.update(rdt); this.atm.update(e.time, this.rig.target); this.particles.update(dt); this.iconSprites.update(dt); this.ribbons.update(dt, e.camera.position); },
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && !this.game.ended) this.pause(true); });
+    window.__g = this; this.q = q;
+    eng.start();
+    const lv = +q.get('level');
+    setTimeout(() => { warmCreatures(['nib', 'dash']); if (lv) this.load(lv, false); else this.home(true); }, 30);
+  }
+  get playing() { return this.game && !this.attract && !this.eng.paused; }
+  def(id) { return LEVELS.find((l) => l.id === id) || LEVELS[0]; }
+  applyTheme(th) { const p = th.post || {}; this.post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, p.vignette ?? 0.3); this.post.mBright.uniforms.th.value = p.threshold ?? 0.84; this.post.tint.setRGB(1, 1, 1); }
+  /** swap the world behind a fade */
+  load(id, attract) {
+    if (this.busy) return; this.busy = true; this.ui.fade(true, true); this.ui.hideOverlays();
+    setTimeout(() => {
+      if (this.game) this.game.dispose(); this.ui.unbind(); this.eng.paused = false; this.eng.timeScale = 1; this.eng.tweens.clear(); this.eng.uiTweens.clear();
+      const def = this.def(id); this.levelId = def.id; this.attract = attract; this.applyTheme(def.theme);
+      const g = (this.game = new Game(this, def, {
+        hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
+        built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), flung: () => this.ui.hideHint(),
+      }));
+      this.rig.goalYaw = 0; this.rig.yaw = 0;
+      if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
+      else { this.ui.hideTitle(); this.ui.bind(g); g.intro(this.q.has('fast')); if (def.id === 1 && !this.progress[1]) this.eng.uiTweens.delay(3.6, () => this.hintBuild()); }
+      this.startMusic(true);
+      requestAnimationFrame(() => requestAnimationFrame(() => { this.ui.fade(false); this.busy = false; }));
+    }, this.game ? 480 : 60);
+  }
+  startLevel(id) { this.load(id, false); }
+  home(first) { const next = LEVELS.find((l) => !this.progress[l.id]) || LEVELS[0]; this.load(first ? next.id : this.levelId || next.id, true); }
+  retry() { this.load(this.levelId, false); }
+  next() { const i = LEVELS.findIndex((l) => l.id === this.levelId); this.load(LEVELS[Math.min(LEVELS.length - 1, i + 1)].id, false); }
+  pause(on) { if (!this.game || this.attract || this.game.ended) return; this.eng.paused = on; this.game.cancelInput(); this.ui.pause(on); this.ui.refreshCards(); }
+  toggleSpeed() { const g = this.game; if (!g) return; g.speed = g.speed > 1 ? 1 : 2; this.audio.play('tap', g.speed > 1 ? 1.3 : 1); this.ui.onHud(g); }
+  toggleSound() { const m = !this.audio.muted; this.audio.setMuted(m); store.set('mute', m); this.ui.setSound(!m); if (!m) this.startMusic(true); }
+  startMusic(force) { const a = this.audio; if (!a.ctx || a.muted) return; const key = this.levelId; if (!force && this._music === key && a.music) return; if (this._music === key && a.music) return; this._music = key; a.startMusic(this.def(key).theme.music || {}); }
+  onEnd(res) {
+    if (res.win) { const prev = this.progress[this.levelId] || 0; if (res.stars > prev) { this.progress[this.levelId] = res.stars; store.set('stars', this.progress); } }
+    this.ui.hud.classList.remove('on'); this.ui.select(null); const i = LEVELS.findIndex((l) => l.id === this.levelId); this.ui.result(res, i < LEVELS.length - 1);
+  }
+  hintBuild() { const g = this.game; if (!g || g.ended || g.stats.built > 0 || this.attract) return; const a = this.ui.cardPos(g.def.loadout[0]); if (!a) return; const sp = g.spawns[0], s = g.project({ x: N.lerp(sp.x, g.goal.x, 0.45), y: 0, z: N.lerp(sp.z, g.goal.z, 0.45) }); this.ui.hint(a, { x: N.clamp(s.x, 60, this.eng.width - 60), y: N.clamp(s.y, 200, this.eng.height - 260) }); }
+  onBuilt(p) {
+    this.ui.hideHint();
+    if (p.kind === 'boulder' && !this.seen.fling) { this.seen.fling = 1; store.set('seen', this.seen); this.eng.uiTweens.delay(0.9, () => { if (!p.alive || !this.game) return; const s = this.game.project(p.pos); this.ui.hint({ x: s.x, y: s.y }, { x: s.x + 10, y: s.y + 110 }, { dur: 1100 }); }); }
+  }
+  onReaction(t) { const r = RECIPE[t]; if (!r || this.seen[t]) return; this.seen[t] = 1; store.set('seen', this.seen); this.ui.recipe(r[0], r[1]); }
 }
-const rmat = N.toon(atm, { vertexColors: true, map: tex[1], triplanar: 0.5 });
-const rg = N.rockGeometry(noise, 3); eng.scene.add(N.instanced(rg, rmat, N.scatter(rng, { x0: -34, z0: -48, w: 68, d: 96, count: 30, minDist: 3, accept: (x, z) => ({ y: H(x, z) - 0.1, s: rng.range(0.5, 1.6), rot: rng.next() * 6 }) })));
-const rig = new N.TopDownRig(eng.camera, { dist: 70, pitch: 50 }); rig.snap();
-eng.add({ update(dt) { rig.update(dt); atm.update(eng.time, rig.target); } });
-window.__g = { eng, rig, atm };
-eng.start();
+new App();
