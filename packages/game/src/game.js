@@ -201,22 +201,31 @@ export class Game {
     if (this.noRouteT > 7) { this.noRouteT = 0; const b = this.bridges.filter((q) => !q.alive && !q.restored).pop(); if (b) { b.restored = true; const nb = this.addBridge({ ...b.o, kind: 'stone', burnable: false }); nb.mesh.material = M.riftBridgeMat(this); if (nb.mesh.children[0]) nb.mesh.children[0].visible = false; this.fx.flare(b.mid.x, b.mid.y + 1, b.mid.z, 8, 0x9070ff, 0.6); this.fx.ring(b.mid.x, b.mid.y, b.mid.z, 5, 0xb090ff, 0.7); this.audio.play('wave', 1.3); nav.compute(); } }
   }
   navPointNear(x, z, y, rad = 1.3, tol = 1.5) {
-    const nav = this.nav; for (const s of this.stage.walkSurfaces) for (const r of rad > 0.5 ? [0, 0.7, rad] : [0]) for (let k = 0; k < (r ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * r, pz = z + Math.sin(k * 0.785) * r; if (nav.walkable(s, px, pz) && Math.abs(s.heightAt(px, pz) - y) < tol) return { surf: s, x: px, z: pz }; }
+    const nav = this.nav; for (const r of [0, 0.7, 1.4, 2.1]) { if (r > rad + 1e-3) break; for (const s of this.stage.walkSurfaces) for (let k = 0; k < (r ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * r, pz = z + Math.sin(k * 0.785) * r; if (nav.walkable(s, px, pz) && (y === null || Math.abs(s.heightAt(px, pz) - y) < tol)) return { surf: s, x: px, z: pz }; } }
     return null;
   }
   /** a timber that comes to rest across a gap becomes a walkable bridge (for better or worse) */
   tryBridge(p) {
     const b = p.body, R = b.R, hx = p.D.half[0]; if (Math.abs(R[3]) > 0.42 || Math.abs(R[5]) > 0.5) return false;
-    const ex = hx - 0.35, A = this.navPointNear(b.pos.x - R[0] * ex, b.pos.z - R[6] * ex, b.pos.y - R[3] * ex), Bp = this.navPointNear(b.pos.x + R[0] * ex, b.pos.z + R[6] * ex, b.pos.y + R[3] * ex); if (!A || !Bp) return false;
+    const ex = hx - 0.3, A = this.navPointNear(b.pos.x - R[0] * ex, b.pos.z - R[6] * ex, b.pos.y - R[3] * ex, 2.1, 1.7), Bp = this.navPointNear(b.pos.x + R[0] * ex, b.pos.z + R[6] * ex, b.pos.y + R[3] * ex, 2.1, 1.7); if (!A || !Bp || (A.surf === Bp.surf && Math.hypot(A.x - Bp.x, A.z - Bp.z) < 2.5)) return false;
     if (this.navPointNear(b.pos.x, b.pos.z, b.pos.y - 0.2, 0, 0.9)) return false;
     const top = b.pos.y + p.D.half[1];
-    p.link = this.nav.addLink(A, Bp, { cost: Math.hypot(A.x - Bp.x, A.z - Bp.z) * 1.05, user: { width: 0.7, piece: p, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * (top - (y0 + y1) / 2) } });
-    this.navDirty = true; this.fx.ring(b.pos.x, top, b.pos.z, 2.4, 0xfff0b0, 0.5); this.audio.play('link'); return true;
+    p.link = this.nav.addLink(A, Bp, { cost: Math.hypot(A.x - Bp.x, A.z - Bp.z) * 1.05, user: { width: 0.7, piece: p, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * Math.max(0, top - (y0 + y1) / 2) } });
+    this.navDirty = true; this.fx.ring(b.pos.x, top, b.pos.z, 2.4, 0xfff0b0, 0.5); this.fx.flare(b.pos.x, top + 0.5, b.pos.z, 3, 0xfff0b0, 0.4); this.audio.play('link'); return true;
   }
-  bridgeYaw(x, z, y) { // which orientation would span a gap here?
-    if (this.navPointNear(x, z, y, 0, 1.0)) return null; const hx = PIECES.plank.half[0] - 0.35;
-    for (const a of [Math.PI / 2, 0, Math.PI / 4, -Math.PI / 4, Math.PI / 3, -Math.PI / 3, Math.PI / 6, -Math.PI / 6]) { const cx = Math.cos(a) * hx, cz = -Math.sin(a) * hx; if (this.navPointNear(x - cx, z - cz, y, 0.7, 1.6) && this.navPointNear(x + cx, z + cz, y, 0.7, 1.6)) return a; }
-    return null;
+  /** would a timber near here span a gap? reads the ground profile along each candidate heading → {yaw, x, z, y} of the tightest fit */
+  bridgeSpan(x, z) {
+    const st = this.stage, nav = this.nav, L = PIECES.plank.half[0], step = 0.3, reach = L + 2.1; let best = null;
+    for (const a of [Math.PI / 2, 0, Math.PI / 4, -Math.PI / 4, Math.PI / 3, -Math.PI / 3, Math.PI / 6, -Math.PI / 6]) {
+      const dx = Math.cos(a), dz = -Math.sin(a); let A = null, B = null;
+      for (let t = 0.6; t <= reach; t += step) for (const sg of [-1, 1]) { const px = x + dx * t * sg, pz = z + dz * t * sg, y = st.yAt(px, pz); if (y < -1e8 || !nav.walkable(st._surf, px, pz)) continue; if (sg < 0) { if (!A || y > A.y + 0.4) A = { y, t: -t }; } else if (!B || y > B.y + 0.4) B = { y, t }; }
+      if (!A || !B || Math.abs(A.y - B.y) > 2.2) continue;
+      let ta = A.t, tb = B.t; for (let t = A.t; t < 0; t += step) { if (st.yAt(x + dx * t, z + dz * t) > A.y - 0.7) ta = t; else break; } for (let t = B.t; t > 0; t -= step) { if (st.yAt(x + dx * t, z + dz * t) > B.y - 0.7) tb = t; else break; }
+      const gap = tb - ta; if (gap < 1.2 || gap > 2 * L - 0.6) continue;
+      const tm = (ta + tb) / 2, mx = x + dx * tm, mz = z + dz * tm, ym = st.yAt(mx, mz); if (ym > Math.min(A.y, B.y) - 0.8 && nav.walkable(st._surf, mx, mz)) continue;
+      if (!best || gap < best.gap) best = { yaw: a, x: mx, z: mz, y: Math.max(A.y, B.y) + 0.2, gap };
+    }
+    return best;
   }
   addBridge(o) { const b = new Bridge(this, o); this.bridges.push(b); return b; }
   /** predicted route from a spawn (for the dotted preview) */
@@ -249,7 +258,7 @@ export class Game {
       res.x = hg.point.x; res.z = hg.point.z; res.surf = hg.surface; res.y = hg.point.y + hy + 0.04; res.yaw = dirYaw ?? 0;
       const lq = hg.surface === st.groundSurf ? st.liquidAt(res.x, res.z, hg.point.y) : null;
       if (lq) { if (D.turret || lq.kind === 'lava') res.why = 'liquid'; else if (D.struct) res.y = Math.max(res.y, lq.level + hy * 0.3); }
-      if (kind === 'plank') { const by = this.bridgeYaw(res.x, res.z, lq ? lq.level + 0.3 : hg.point.y + 0.3); if (by !== null && (dirYaw === undefined || dirYaw === null || Math.abs(Math.sin(by - dirYaw)) < 0.75)) { res.yaw = by; res.bridge = true; res.y = Math.max(res.y, (lq ? lq.level : hg.point.y) + 0.6); if (res.why === 'liquid') res.why = ''; } }
+      if (kind === 'plank') { const sp = this.bridgeSpan(res.x, res.z); if (sp && (dirYaw === undefined || dirYaw === null || Math.abs(Math.sin(sp.yaw - dirYaw)) < 0.75)) { res.yaw = sp.yaw; res.bridge = true; res.x = sp.x; res.z = sp.z; res.y = sp.y + hy; if (res.why === 'liquid') res.why = ''; } }
       else if (st.slopeAt(res.x, res.z) > (D.turret ? 0.8 : 1.3)) res.why = 'slope';
       if (hg.surface.maskFn && hg.surface.maskFn(res.x, res.z) > -0.4) res.why = 'edge';
     } else { res.why = 'void'; return res; }

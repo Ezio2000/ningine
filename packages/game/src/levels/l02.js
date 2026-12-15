@@ -9,13 +9,14 @@ const gorge = [[-60, -3], [-16, -5.5], [-6, -3.5], [3, -6.5], [12, -4], [60, -7]
 const WL = -3.7, T = THEMES.blossom;
 
 export default {
-  id: 2, key: 'blossom', hpScale: 1.5, glyph: 'seed', medal: ['#ffb0cc', '#b0447a'], seed: 23, size: [30, 62], theme: T, drownDepth: 0.8,
+  id: 2, key: 'blossom', hpScale: 1.3, glyph: 'seed', medal: ['#ffb0cc', '#b0447a'], seed: 23, size: [30, 62], theme: T, drownDepth: 0.8,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 1.2 + 1.2 + n.n2(x * 0.018, z * 0.018 + 4) * 1.4;
     h += bump(x, z, 0, 24, 9) * 1.6 + bump(x, z, -9, 9, 7) * 1.8;
     h += mesa(c, x, z, 12, -17, 5, 2, 2) * 4.2 + mesa(c, x, z, -13, 17, 4.5, 2, 1.6) * 3.6;
-    const d = pdist(gorge, x, z).d, wall = ss(5.6, 2.6, d + n.n2(x * 0.25, z * 0.25) * 0.6);   // the gorge
+    const pin = 1 - 0.68 * bump(x, 0, 0.5, 0, 4.2);                                             // a pinch where a timber can span it
+    const d = pdist(gorge, x, z).d, wall = ss(5.6 * pin, 2.6 * pin, d + n.n2(x * 0.25, z * 0.25) * 0.6 * pin);   // the gorge
     h = lerp(h, -4.9 + n.n2(x * 0.2, z * 0.2) * 0.4 + ss(0, 2.6, d) * 1.0, wall);
     return h + vista(c, x, z, { peak: 48, rise: 9 });
   },
@@ -43,7 +44,7 @@ export default {
   },
   spawns: [{ x: -2, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 230, loadout: ['fire', 'water', 'flora', 'plank', 'block', 'boulder'],
+  mana: 250, loadout: ['fire', 'water', 'flora', 'plank', 'block', 'boulder'],
   waves: [
     [w('nib', 7, 1, 0)],
     [w('nib', 6, 0.9, 1), w('dash', 4, 1.1, 0, 3)],
