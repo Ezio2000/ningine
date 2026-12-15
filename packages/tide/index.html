@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <title>星汐守境 · Tideguard</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="world"></canvas><canvas id="light"></canvas>
+      <header>
+        <button id="map" aria-label="关卡地图">
+          <span id="compass"></span><span id="level"></span><i>⌄</i>
+        </button>
+        <button id="help" aria-label="玩法说明">?</button
+        ><button id="pause" aria-label="暂停"></button>
+      </header>
+      <div id="wave"></div>
+      <footer>
+        <section>
+          <div id="balance"><span></span><b></b></div>
+          <button id="go">迎 战</button><button id="speed">1×</button>
+        </section>
+        <nav></nav>
+      </footer>
+      <div id="tip"></div>
+      <aside hidden></aside>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

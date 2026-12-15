@@ -1,0 +1,10 @@
+{
+  "name": "ningine",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "three": "0.180.0",
+    "cannon-es": "0.20.0"
+  }
+}
