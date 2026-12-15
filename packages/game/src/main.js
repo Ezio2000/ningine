@@ -30,9 +30,11 @@ class App {
     inp.on('pinch', (f, dx, dy, h) => { if (this.playing) this.game.pinch(f, dx, dy, h); });
     eng.add({
       fixedUpdate: (h) => { if (this.game) this.game.fixedUpdate(h); },
-      update: (dt, e, rdt) => { if (this.game) this.game.update(dt, e, rdt); if (this.attract) { this.rig.goalYaw = Math.sin(e.realTime * 0.09) * 0.5; } this.ui.update(rdt); },
+      update: (dt, e, rdt) => { if (this.game) this.game.update(dt, e, rdt); if (this.attract) { this.rig.goalYaw = this.game.camHome.yaw + Math.sin(e.realTime * 0.09) * 0.5; } this.ui.update(rdt); },
       lateUpdate: (dt, e, rdt) => { this.rig.update(rdt); this.atm.update(e.time, this.rig.target); this.particles.update(dt); this.iconSprites.update(dt); this.ribbons.update(dt, e.camera.position); },
     });
+    for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, () => { this.audio.unlock(); this.startMusic(); }, { passive: true });
+    eng.events.on('quality', (q) => { if (this.game) this.game.stage.setQuality(q); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && !this.game.ended) this.pause(true); });
     window.__g = this; this.q = q;
     eng.start();
@@ -52,7 +54,7 @@ class App {
         hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
         built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), flung: () => this.ui.hideHint(),
       }));
-      this.rig.goalYaw = 0; this.rig.yaw = 0;
+      this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; g.stage.setQuality(this.eng.quality);
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
       else { this.ui.hideTitle(); this.ui.bind(g); g.intro(this.q.has('fast')); if (def.id === 1 && !this.progress[1]) this.eng.uiTweens.delay(3.6, () => this.hintBuild()); }
       this.startMusic(true);

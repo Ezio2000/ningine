@@ -11,7 +11,7 @@ const sp = (x, z, y, ny, o, c) => { const rock = ss(0.86, 0.64, ny), gold = ss(0
 const R = [-17, -32, 34, 64];
 
 export default {
-  id: 10, key: 'crown', hpScale: 2.2, glyph: 'lamp', medal: ['#ffe9a0', '#c8782a'], seed: 101, size: [32, 64], theme: T, ground: false, groundMesh: false, killY: -30, lamp: 25,
+  id: 10, key: 'crown', hpScale: 2.05, glyph: 'lamp', medal: ['#ffe9a0', '#c8782a'], seed: 101, size: [32, 64], theme: T, ground: false, groundMesh: false, killY: -30, lamp: 25,
   height: () => -300, splat: sp,
   islands: [isle(A, 2.2, { depth: 10 }), isle(B, 3.6, { depth: 11 }), isle(C, 3.3, { depth: 11 }), isle(D, 4.7, { depth: 12 }), isle(E, 4.5, { depth: 12 }), isle(G, 6, { depth: 16, dome: 1 })],
   decorate(S, c) {
@@ -48,7 +48,7 @@ export default {
     spanBridge(g, [-8, -9.5], [8, -10], { kind: 'wood', width: 2.2 });
     warden(g);
   },
-  spawns: [{ x: 0, z: -25.5 }, { x: -12, z: -11 }, { x: 12, z: -11.5 }], goal: { x: 0, z: 19.6 },
+  spawns: [{ x: 0, z: -25.5 }, { x: -11, z: -10.5 }, { x: 11, z: -11 }], goal: { x: 0, z: 19.6 },
   cam: { x: 0, z: 1, dist: 86, voidY: 3, bounds: { x0: -6, x1: 6, z0: -18, z1: 14 } },
   mana: 380, loadout: ['fire', 'water', 'volt', 'ice', 'wind', 'flora', 'stone', 'block'],
   waves: [

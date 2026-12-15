@@ -68,7 +68,17 @@ export class Game {
     // camera
     const c = def.cam || {}, W = st.W, D = st.D, rig = this.rig;
     rig.bounds = c.bounds || { x0: -Math.max(0, W / 2 - 10), x1: Math.max(0, W / 2 - 10), z0: -D / 2 + 13, z1: D / 2 - 15 }; rig.minDist = c.minDist ?? 40; rig.maxDist = c.maxDist ?? 104; rig.heightFn = (x, z) => { const y = st.yAt(x, z); return y > -1e8 ? Math.max(y, c.minY ?? -2) : (c.voidY ?? 0); };
-    this.camHome = { x: c.x ?? 0, z: c.z ?? 4, dist: c.dist ?? 78, pitch: c.pitch ?? 52 };
+    this.camHome = { x: c.x ?? 0, z: c.z ?? 4, dist: c.dist ?? 78, pitch: c.pitch ?? 52, yaw: ((c.yaw ?? 0) * Math.PI) / 180 }; this.frameCamera();
+  }
+  /** fit the home view to this screen: rifts just under the top HUD, the lamp just above the card bar */
+  frameCamera() {
+    const rig = this.rig, h = this.camHome, H = this.eng.height, top = Math.max(92, H * 0.11), bot = H - 128, o = {};
+    const meas = () => { rig.goal.set(h.x, 0, h.z); rig.goal.y = rig.heightFn(h.x, h.z); rig.goalDist = h.dist; rig.goalPitch = (h.pitch * Math.PI) / 180; rig.goalYaw = rig.yaw = h.yaw; rig.snap(); let s0 = 1e9, s1 = -1e9; for (const p of this.spawns) { const y = this.project({ x: p.x, y: p.y, z: p.z }, o).y; s0 = Math.min(s0, y); s1 = Math.max(s1, y); } const yg = this.project({ x: this.goal.x, y: this.goal.y, z: this.goal.z }, o).y; return yg > s0 ? [s0 - 14, yg + 22] : [yg - 58, s1 + 26]; };
+    for (let i = 0; i < 5; i++) {
+      let [lo, hi] = meas(); const span = hi - lo, want = bot - top; if (span > want * 1.01 || span < want * 0.92) { h.dist = N.clamp((h.dist * span) / want, 60, 98); [lo, hi] = meas(); }
+      const z0 = h.z; h.z = z0 + 1; const k = meas()[1] - hi; h.z = z0 + N.clamp((bot - hi) / (k || -13), -6, 6);
+    }
+    meas(); rig.maxDist = Math.max(rig.maxDist, h.dist + 12);
   }
   surfAt(x, z) { const st = this.stage; let best = null, by = -1e9; for (const s of st.walkSurfaces) { const h = s.heightAt(x, z); if (h > by) { by = h; best = s; } } return best || st.walkSurfaces[0]; }
   shake(a) { this.rig.shake(a); }
@@ -76,8 +86,8 @@ export class Game {
   // ── flow ──
   intro(fast = false) {
     const rig = this.rig, h = this.camHome, sp = this.spawns[0]; rig.goalPitch = (h.pitch * Math.PI) / 180;
-    if (fast) { rig.goal.set(h.x, 0, h.z); rig.goalDist = h.dist; rig.goal.y = rig.heightFn(h.x, h.z); rig.snap(); this.phase = 'build'; this.hud(); return; }
-    rig.goal.set(sp.x * 0.6, sp.y, sp.z + 8); rig.goalDist = h.dist * 0.62; rig.goalPitch = (40 * Math.PI) / 180; rig.snap();
+    if (fast) { rig.goal.set(h.x, 0, h.z); rig.goalDist = h.dist; rig.goal.y = rig.heightFn(h.x, h.z); rig.goalYaw = rig.yaw = h.yaw; rig.snap(); this.phase = 'build'; this.hud(); return; }
+    rig.goal.set(sp.x * 0.6, sp.y, sp.z + 8 * Math.sign(this.goal.z - sp.z)); rig.goalDist = h.dist * 0.62; rig.goalPitch = (40 * Math.PI) / 180; rig.goalYaw = rig.yaw = h.yaw; rig.snap();
     rig.fly(this.eng.uiTweens, { x: h.x, z: h.z, dist: h.dist, pitch: h.pitch }, 2.6, N.Ease.cubicInOut, () => { if (this.phase === 'intro') { this.phase = 'build'; this.hud(); } });
   }
   hud() { if (this.hooks.hud) this.hooks.hud(this); }

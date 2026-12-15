@@ -49,11 +49,11 @@ void main(){
   vec2 uvs = uv + normalize(uSunDir.xz + 0.0001) * 0.03;
   float ns = texture2D(uCloudTex, uvs).r * 0.58 + texture2D(uCloudTex, uvs * 2.3 + 0.17).g * 0.3 + texture2D(uCloudTex, uvs * 5.7).b * 0.12;
   float th = 1.0 - uP.z * 0.62; float a = smoothstep(th, th + 0.06, n);
-  float puff = smoothstep(th, th + 0.3, n);
-  float lit = clamp(smoothstep(-0.04, 0.045, n - ns) * 0.55 + puff * 0.6, 0.0, 1.0);
-  lit = smoothstep(0.25, 0.6, lit) * 0.75 + lit * 0.25;                                  // cel banding
-  vec3 col = mix(uShade, uCol, lit) * mix(vec3(1.0), uSunColor, 0.45);
-  col = mix(col, uShade * 0.86, (1.0 - puff) * 0.35 * a);
+  float body = smoothstep(0.36, 0.6, n);                                               // crests vs troughs of the sheet
+  float lit = smoothstep(-0.028, 0.03, n - ns);                                         // sun-facing flanks
+  float tone = clamp(lit * 0.62 + body * 0.5, 0.0, 1.0); tone = smoothstep(0.22, 0.62, tone) * 0.8 + tone * 0.2;   // cel bands
+  vec3 col = mix(uShade, uCol, tone) * mix(vec3(1.0), uSunColor, 0.4);
+  col = mix(uShade * 0.8, col, 0.35 + 0.65 * body);
   col = ninFog(col, vW, cameraPosition);
   float edge = smoothstep(0.5, 0.35, length(vW.xz - cameraPosition.xz) / ${'(' + (size).toFixed(1) + ')'});
   gl_FragColor = vec4(col, a * uP.w * edge);

@@ -26,7 +26,7 @@ export class PostFX {
     const W = Math.max(2, Math.floor(w * pr)), H = Math.max(2, Math.floor(h * pr));
     const mk = (ww, hh, depth, samples) => new THREE.WebGLRenderTarget(ww, hh, { depthBuffer: depth, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace });
     for (const k of ['rtScene', 'a1', 'a2', 'b1', 'b2']) if (this[k]) this[k].dispose();
-    this.rtScene = mk(W, H, true, this.msaa);
+    this.rtScene = mk(W, H, true, pr >= 1.75 ? Math.min(this.msaa, 2) : this.msaa); // dense screens need fewer samples
     const w4 = Math.max(2, W >> 2), h4 = Math.max(2, H >> 2), w8 = Math.max(2, W >> 3), h8 = Math.max(2, H >> 3);
     this.a1 = mk(w4, h4, false, 0); this.a2 = mk(w4, h4, false, 0); this.b1 = mk(w8, h8, false, 0); this.b2 = mk(w8, h8, false, 0);
     this.W = W; this.H = H;

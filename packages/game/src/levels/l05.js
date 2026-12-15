@@ -3,13 +3,13 @@
 import * as N from 'ningine';
 import { ss, lerp, bump, vista, w, THEMES, inPlay } from './common.js';
 import { thinIce } from './mech.js';
-const T = { ...THEMES.frost, cloudLayers: [{ y: -24, cover: 1.7, opacity: 1, color: 0xd4e2f8, shade: 0x8eaae4, scale: 0.011, speed: 0.004, seedOff: 0.3 }, { y: -13, cover: 0.62, opacity: 0.92, color: 0xe4eefc, shade: 0xa4bef0, scale: 0.02, speed: 0.008 }] };
+const T = { ...THEMES.frost, cloudLayers: [{ y: -24, cover: 1.7, opacity: 1, color: 0xc8daf6, shade: 0x7c9cde, scale: 0.016, speed: 0.004, seedOff: 0.3 }, { y: -13, cover: 0.6, opacity: 0.9, color: 0xdce8fa, shade: 0x94b2ea, scale: 0.024, speed: 0.008 }] };
 const LV = 5.5, lake = (x, z, n) => ss(8.6, 7.2, Math.hypot((x - 1) * 0.92, (z - 1) * 1.05) + n * 1.2);
 const half = (z) => 7.5 + bump(0, z, 0, 1, 16) * 6.5 + bump(0, z, 0, -26, 8) * 3 + bump(0, z, 0, 25, 9) * 3.5;
 const cx = (z) => Math.sin(z * 0.09) * 2.2;
 
 export default {
-  id: 5, key: 'frost', hpScale: 2.7, glyph: 'ice', medal: ['#c8f0ff', '#3a78c8'], seed: 53, size: [30, 62], theme: T, killY: -16, vista: 300,
+  id: 5, key: 'frost', hpScale: 3, glyph: 'ice', medal: ['#c8f0ff', '#3a78c8'], seed: 53, size: [30, 62], theme: T, killY: -16, vista: 300,
   height(x, z, c) {
     const n = c.noise, nz = n.n2(x * 0.12, z * 0.12), edge = half(z) + n.n2(z * 0.16, x * 0.05) * 1.6 - Math.abs(x - cx(z));
     const top = 6 + n.fbm2(x * 0.06, z * 0.06, 4) * 1.0 + bump(x, z, 0, 24, 8) * 1.4 + bump(x, z, -8.5, -8, 4) * 2.4 + bump(x, z, 10.5, 9, 3.6) * 2.6;

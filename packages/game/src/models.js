@@ -51,7 +51,7 @@ function pedestalGeo() {
 function crystalGeo(el) {
   return G('crystal' + el, () => {
     const e = EL[el]; let g = new THREE.OctahedronGeometry(0.3, 0); g.scale(0.72, 1.3, 0.72); g.deleteAttribute('uv'); g = N.facet(g);
-    N.paint(g, shadeY(e.color, e.hi, -0.4, 0.4)); N.glow(g, 0.9); return g;
+    const cm = new THREE.Color(e.color).lerp(new THREE.Color(e.hi), 0.35); N.paint(g, shadeY(e.dark, cm.getHex(), -0.5, 0.35)); N.glow(g, (x, y) => 0.3 + 0.35 * N.sat(y * 1.5 + 0.5)); return g;
   });
 }
 function ringGeo(r, tr = 0.03) { return G('ring' + r + tr, () => { const pts = []; for (let i = 0; i <= 24; i++) { const a = (i / 24) * TAU; pts.push([Math.cos(a) * r, 0, Math.sin(a) * r]); } const g = N.tube(pts, tr, 5, { capStart: false, capEnd: false }); N.paint(g, () => 0xffe6a0); N.glow(g, 0.5); return g; }); }
@@ -88,8 +88,8 @@ export function coreMesh(game, el) {
   const e = EL[el], group = new THREE.Group();
   const ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(game, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
   const head = withOutline(new THREE.Mesh(headGeo(el), mat(game, 'head' + el, () => N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.6, rimColor: e.hi, outline: 0.015, spec: 0.5 })))); head.castShadow = true; group.add(head);
-  const crystal = new THREE.Mesh(crystalGeo(el), glowMat(game, e.color, el)); crystal.position.y = 2.2; group.add(crystal);
-  const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(ringGeo(0.5 + i * 0.16, 0.018), glowMat(game, e.color, el + 'ring')); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
+  const crystal = new THREE.Mesh(crystalGeo(el), mat(game, 'cry' + el, () => N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.7, rimColor: e.hi, spec: 0.9 }))); crystal.position.y = 2.2; group.add(crystal);
+  const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(ringGeo(0.5 + i * 0.16, 0.02), mat(game, 'ring' + el, () => N.toon(game.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
   return { group, crystal, rings, head, ped };
 }
 

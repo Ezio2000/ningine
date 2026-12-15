@@ -166,6 +166,8 @@ export class Stage {
     this.root.add(N.instanced(mesh.geometry, mesh.material, its, { cast })); if (mesh.material.outlineMaterial) this.root.add(N.instanced(mesh.geometry, mesh.material.outlineMaterial, its, { cast: false, receive: false }));
     for (const it of its) { if (collider) this.staticBodies.push(new N.Body({ shape: 'box', half: [collider[0], collider[1], collider[2]], mass: 0, pos: [it.x, it.y + collider[1], it.z], user: { kind: 'prop' } })); if (block) this.blockers.push({ x: it.x, z: it.z, r: block, s: surf }); }
   }
+  /** scale instance-heavy dressing with the engine's adaptive quality (0.5..1) */
+  setQuality(q) { const k = N.sat(0.35 + 0.65 * (q - 0.5) / 0.5); for (const m of this.grassMeshes || []) m.geometry.instanceCount = Math.floor(m.userData.count * k); }
   update(dt) { for (const u of this.updaters) u(dt); }
   dispose() {
     this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { o.material.dispose(); if (o.material.outlineMaterial) o.material.outlineMaterial.dispose(); } });

@@ -55,7 +55,7 @@ export default {
     spanBridge(g, [0, -7], [8, -7], { kind: 'wood', width: 2.2, sa: 1, sb: 2 });                                     // scaffold (burns)
     for (const [x, z] of [[-7, -7], [8.4, 2]]) g.spawnPiece('boulder', x, z);
   },
-  spawns: [{ x: -2.4, z: -27, s: 0 }, { x: -11.6, z: -7, s: 1 }], goal: { x: 0, z: 21.6, s: 0 },
+  spawns: [{ x: -2.4, z: -27, s: 0 }, { x: -10.8, z: -7, s: 1 }], goal: { x: 0, z: 21.6, s: 0 },
   cam: { x: 0, z: 1.5, dist: 82 },
   mana: 300, loadout: ['stone', 'fire', 'volt', 'flora', 'block', 'boulder', 'plank'],
   waves: [

@@ -63,7 +63,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
       game.stage.physics.explode(p.x, p.y - 0.3, p.z, 3.5, p.rod ? 0.6 : 3.5, 0.6);
     }
   });
-  st.id = 'storm'; return st;
+  st.id = 'storm'; game.storm = st; return st;
 }
 
 /** 05 · thin ice: a frozen lake that is slick to walk on; fire melts holes that swallow whatever slides in */

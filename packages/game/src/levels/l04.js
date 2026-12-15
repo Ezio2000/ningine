@@ -10,7 +10,7 @@ const deep = [[[-40, -15], [-9, -13], [-2, -16.5], [6, -13]], [[40, -2], [10, -3
 const knolls = [[-9, -21, 5], [9, -18, 4.5], [-10, -6, 4.5], [8, -9, 3.6], [-3, 3, 4.6], [10, 5, 4.5], [-10, 15, 4.2], [6, 15, 4], [0, 24, 7]];
 
 export default {
-  id: 4, key: 'marsh', hpScale: 2.7, glyph: 'volt', medal: ['#8a7cf0', '#22306c'], seed: 41, size: [30, 62], theme: T, maxWade: 0.9, drownDepth: 1.2,
+  id: 4, key: 'marsh', hpScale: 3, glyph: 'volt', medal: ['#8a7cf0', '#22306c'], seed: 41, size: [30, 62], theme: T, maxWade: 0.9, drownDepth: 1.2,
   height(x, z, c) {
     const n = c.noise; let h = n.fbm2(x * 0.07, z * 0.07, 4) * 0.55 - 0.42;
     for (const [kx, kz, r] of knolls) h += bump(x, z, kx, kz, r) * 1.15;
