@@ -14,6 +14,7 @@ const srv = createServer((q, r) => { const u = q.url.split('?')[0], p = join(roo
     if (s.eval) { try { const r = await pg.evaluate(s.eval); if (r !== undefined && r !== null) console.log('eval:', JSON.stringify(r).slice(0, 1500)); } catch (e) { console.log('[evalerr]', e.message.slice(0, 500)); } }
     if (s.tapAt) { const xy = await pg.evaluate(s.tapAt); console.log('tapAt:', JSON.stringify(xy)); if (xy) await pg.touchscreen.tap(xy[0], xy[1]); }
     if (s.tap) await pg.touchscreen.tap(s.tap[0], s.tap[1]);
+    if (s.dragAt) { const d = await pg.evaluate(s.dragAt); console.log('dragAt:', JSON.stringify(d)); if (d) s.drag = d; }
     if (s.twist) { // two-finger gesture: [cx, cy, r0, r1, a0, a1] (radius and angle, start → end)
       const [cx, cy, r0, r1, a0, a1] = s.twist, cdp = await pg.context().newCDPSession(pg), pts = (r, a) => [{ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, id: 0 }, { x: cx - Math.cos(a) * r, y: cy - Math.sin(a) * r, id: 1 }];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(r0, a0) });
