@@ -9,7 +9,7 @@ import * as M from './models.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 const _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
-const WHITE = [1, 1, 1], RED = [1, 0.3, 0.3], GOLD = [1, 0.85, 0.45], CYAN = [0.55, 0.92, 1];
+const ROUTE = [1, 0.97, 0.86], ROUTE_INK = [0.12, 0.07, 0.26], ROUTE_GLOW = [1, 0.8, 0.5], WHITE = [1, 1, 1], RED = [1, 0.3, 0.3], GOLD = [1, 0.85, 0.45], CYAN = [0.55, 0.92, 1];
 const rgbOf = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const ELRGB = {}; for (const k in EL) ELRGB[k] = { c: rgbOf(EL[k].color), hi: rgbOf(EL[k].hi) };
 
@@ -266,7 +266,7 @@ export class Game {
   /** predicted route from a spawn (for the dotted preview) */
   tracePath(sp) {
     const R = this.nav.route(sp.surf, sp.x, sp.z), raw = [];
-    for (const p of R) { if (p.link) { const L = p.link, y0 = p.surf.heightAt(p.x, p.z), y1 = p.to.surf.heightAt(p.to.x, p.to.z); for (let k = 0; k <= 6; k++) { const t = k / 6; raw.push([N.lerp(p.x, p.to.x, t), (L.user && L.user.yAt ? L.user.yAt(t, y0, y1) : N.lerp(y0, y1, t)) + 0.25, N.lerp(p.z, p.to.z, t), 1]); } } else raw.push([p.x, 0, p.z, 0, p.surf]); }
+    for (const p of R) { if (p.link) { const L = p.link, y0 = p.surf.heightAt(p.x, p.z), y1 = p.to.surf.heightAt(p.to.x, p.to.z); for (let k = 0; k <= 6; k++) { const t = k / 6; raw.push([N.lerp(p.x, p.to.x, t), (L.user && L.user.yAt ? L.user.yAt(t, y0, y1) : N.lerp(y0, y1, t)) + 0.5, N.lerp(p.z, p.to.z, t), 1]); } } else raw.push([p.x, 0, p.z, 0, p.surf]); }
     // relax the grid staircase, then drop onto the ground
     for (let it = 0; it < 3; it++) for (let i = 1; i < raw.length - 1; i++) { const a = raw[i - 1], b = raw[i], c = raw[i + 1]; if (b[3] || a[3] || c[3]) continue; b[0] = (a[0] + b[0] * 2 + c[0]) / 4; b[2] = (a[2] + b[2] * 2 + c[2]) / 4; }
     for (const p of raw) if (!p[3]) { const h = p[4].heightAt(p[0], p[2]); p[1] = (h > -1e8 ? h : this.stage.yAt(p[0], p[2])) + 0.62; }
@@ -427,11 +427,16 @@ export class Game {
     // floating mana gains
     for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += realDt; const u = f.t / 0.9; if (u >= 1) { this.floaters.splice(i, 1); continue; } const y = f.y + N.Ease.cubicOut(u) * 1.6, a = Math.min(1, (1 - u) * 3), n = Math.min(4, 1 + Math.floor(f.n / 12)); for (let k = 0; k < n; k++) ps.sprite('add', f.x + _right.x * (k - (n - 1) / 2) * 0.36, y, f.z + _right.z * (k - (n - 1) / 2) * 0.36, 0.42, S.star, GOLD, a, u * 3); }
     // route preview while building
-    if (this.phase === 'build' || this.place) {
+    if (this.phase === 'build' || this.place || this.phase === 'wave') {
       if (this.pathVer !== this.nav.version) { this.pathVer = this.nav.version; for (const sp of this.spawns) sp.path = sp.fly ? null : this.tracePath(sp); }
       const nextW = this.phase === 'wave' ? this.wave : this.wave + 1;
       for (const sp of this.spawns) { if (!this.spawnActive(sp, nextW)) continue; if (!sp.path) { const g = this.goal, n = 30; for (let i = 0; i < n; i++) { const u = (i + (t * 1.2) % 1) / n, x = N.lerp(sp.x, g.x, u), z = N.lerp(sp.z, g.z, u); ps.sprite('add', x, Math.max(this.stage.yAt(x, z), g.y - 2) + 3.2, z, 0.3, S.dot, [0.75, 0.6, 1], 0.6 * Math.sin(u * Math.PI)); } continue; }
-        const P = sp.path, n = P.length, ph = (t * 2.2) % 3; for (let i = 0; i < n; i++) { const k = (i - ph + 300) % 3; if (k >= 1) continue; const a = P[i], b = P[Math.min(i + 1, n - 1)], x = N.lerp(a[0], b[0], k), y = N.lerp(a[1], b[1], k), z = N.lerp(a[2], b[2], k); ps.sprite('add', x, y, z, 0.42, S.dot, [0.85, 0.7, 1], 0.9 * Math.min(1, i / 4, (n - i) / 4)); } }
+        // a steady stream of ground arrows at even spacing (the path is resampled by arc length, so nothing pops or jumps), over a faint static thread
+        const P = sp.path, n = P.length; if (n < 2) continue; let L = sp.pathLen; if (!L || L.src !== P) { L = sp.pathLen = new Float32Array(n); L.src = P; for (let i = 1; i < n; i++) L[i] = L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]); }
+        const tot = L[n - 1], gap = 2.1, dim = this.phase === 'build' || this.place ? 1 : 0.4; let seg = 1;
+        for (let d = 0.25; d < tot; d += 0.56) { while (seg < n - 1 && L[seg] < d) seg++; const a = P[seg - 1], b = P[seg], k = (d - L[seg - 1]) / Math.max(1e-4, L[seg] - L[seg - 1]); ps.sprite('alpha', N.lerp(a[0], b[0], k), N.lerp(a[1], b[1], k) - 0.06, N.lerp(a[2], b[2], k), 0.3, S.dot, ROUTE, 0.6 * dim * Math.min(1, d / 2, (tot - d) / 2), 0, 1); }
+        seg = 1; for (let d = (t * 2.0) % gap; d < tot; d += gap) { while (seg < n - 1 && L[seg] < d) seg++; const a = P[seg - 1], b = P[seg], k = (d - L[seg - 1]) / Math.max(1e-4, L[seg] - L[seg - 1]), x = N.lerp(a[0], b[0], k), y = N.lerp(a[1], b[1], k) - 0.04, z = N.lerp(a[2], b[2], k), fade = Math.min(1, d / 2.5, (tot - d) / 2.5), rot = Math.atan2(b[0] - a[0], -(b[2] - a[2]));
+          ps.sprite('alpha', x, y, z, 1.5, S.chev, ROUTE_INK, 0.55 * dim * fade, rot, 1); ps.sprite('add', x, y + 0.02, z, 1.9, S.glow, ROUTE_GLOW, 0.22 * dim * fade, 0, 1); ps.sprite('alpha', x, y + 0.04, z, 1.22, S.chev, ROUTE, 1 * dim * fade, rot, 1); } }
       // incoming elements above the rifts
       const w = this.def.waves[nextW]; if (w && this.phase === 'build') for (const sp of this.spawns) { const i = this.spawns.indexOf(sp), els = []; for (const g of w) if ((g.sp || 0) % this.spawns.length === i) for (const el of [g.el, g.shield]) if (el && els.indexOf(el) < 0) els.push(el); els.forEach((el, k) => ic.sprite('alpha', sp.x + _right.x * (k - (els.length - 1) / 2) * 1.2, sp.y + 4.4 + Math.sin(t * 2 + k) * 0.15, sp.z, 1.1, ICON[el], WHITE, 0.95)); }
     }
