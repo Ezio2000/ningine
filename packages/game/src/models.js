@@ -253,8 +253,8 @@ export function plantMesh(game, kind) {
       const knot = N.blob(0.2, 1, noise, 0.2, 2, [1, 0.6, 1], 3); N.xform(knot, { t: [0, 0.1, 0] }); N.paint(knot, () => 0x4a7a3c); N.glow(knot, 0); parts.push(knot);
     } else {
       stem(0.85, 0.16, 0.055); leaf(2.2, 0.26, 0.18); leaf(5.2, 0.24, 0.24);
-      const ball = N.blob(0.36, 2, noise, 0.1, 3.2, [1, 1, 1], 9); N.xform(ball, { t: [0.16, 1.12, 0] }); N.paint(ball, (x, y, z) => c.set(0xcfeee0).lerp(new THREE.Color(0xffffff), N.sat((y - 0.9) * 2))); N.glow(ball, 0.22); parts.push(ball);
-      for (let i = 0; i < 12; i++) { const a = rng.next() * TAU, e = rng.range(-0.7, 1.2), d = 0.42, s = N.blob(0.055, 1); N.xform(s, { t: [0.16 + Math.cos(a) * Math.cos(e) * d, 1.12 + Math.sin(e) * d, Math.sin(a) * Math.cos(e) * d] }); N.paint(s, () => 0xffffff); N.glow(s, 0.6); parts.push(s); }
+      const ball = N.blob(0.36, 2, noise, 0.1, 3.2, [1, 1, 1], 9); N.xform(ball, { t: [0.16, 1.12, 0] }); N.paint(ball, (x, y, z) => c.set(0x9ad8c0).lerp(new THREE.Color(0xf4fff8), N.sat((y - 0.85) * 1.8))); N.glow(ball, 0.03); parts.push(ball);
+      for (let i = 0; i < 12; i++) { const a = rng.next() * TAU, e = rng.range(-0.7, 1.2), d = 0.42, s = N.blob(0.055, 1); N.xform(s, { t: [0.16 + Math.cos(a) * Math.cos(e) * d, 1.12 + Math.sin(e) * d, Math.sin(a) * Math.cos(e) * d] }); N.paint(s, () => 0xf0fff8); N.glow(s, 0.18); parts.push(s); }
     }
     return N.merge(parts);
   });

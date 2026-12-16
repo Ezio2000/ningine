@@ -27,11 +27,11 @@ export const PIECES = {
   pod: { cost: 55, hp: 260, el: 'flora', dev: 'pod', range: 6.5, cd: 4.2, dmg: 0 },
   bastion: { cost: 30, hp: 720, mass: 7, half: [0.7, 1.05, 0.7], footR: 1.0, icon: 'stone', struct: true, wall: true, el: 'stone' },
   // plants: rooted helpers that are not towers — an economy bloom, contact blooms, a bramble mat, a one-shot puffball
-  honey: { cost: 35, hp: 120, plant: 'honey', every: 8, give: 10 },
-  thorn: { cost: 20, hp: 200, plant: 'thorn', el: 'flora', reach: 1.5, every: 0.6, dmg: 7, flat: true },
-  puff: { cost: 20, hp: 80, plant: 'puff', el: 'wind', reach: 2.1, dmg: 12 },
-  ember: { cost: 25, hp: 140, plant: 'ember', el: 'fire', reach: 1.8, every: 0.7, dmg: 6 },
-  rime: { cost: 25, hp: 140, plant: 'rime', el: 'ice', reach: 2.0, every: 0.9, dmg: 4 },
+  honey: { cost: 50, hp: 120, plant: 'honey', every: 10, give: 8 },
+  thorn: { cost: 20, hp: 200, plant: 'thorn', el: 'flora', reach: 1.5, every: 0.6, dmg: 5, flat: true, wear: 5 },
+  puff: { cost: 20, hp: 80, plant: 'puff', el: 'wind', reach: 2.1, dmg: 18 },
+  ember: { cost: 25, hp: 140, plant: 'ember', el: 'fire', reach: 2.0, every: 0.6, dmg: 10 },
+  rime: { cost: 20, hp: 140, plant: 'rime', el: 'ice', reach: 2.0, every: 0.9, dmg: 6 },
 };
 export const K = 1.15; // world scale of every piece (bodies and meshes together)
 for (const k in PIECES) { const p = PIECES[k]; p.kind = k; if (p.plant) { p.mass = 1.6; p.half = p.flat ? [0.6, 0.16, 0.6] : [0.36, 0.5, 0.36]; p.footR = p.flat ? 0.2 : 0.55; p.icon = p.el || 'seed'; } else if (p.el && !p.wall) { p.mass = 3.2; p.half = [0.56, 0.62, 0.56]; p.footR = 0.85; p.icon = p.el; p.turret = true; } if (p.half) p.half = p.half.map((v) => v * K); if (p.radius) p.radius *= K; p.footR *= K; }
@@ -158,7 +158,7 @@ Piece.prototype.updatePlant = function (dt) {
     if (!wave || !near(D.reach).length) return; const R = 4.4;
     fx.shock(P.x, gy, P.z, R, EL.wind.hi, 0.5); fx.whirl(P.x, gy, P.z, R * 0.8, 16, EL.wind.color, { speed: 12, h: 2.4, rise: 4 }); fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 26, frame: S.dot, blend: 'add', life: [0.8, 1.6], speed: [3, 9], dir: [0, 0.5, 0], spread: 1, drag: 2, size: [0.08, 0.16], color: 0xffffff }); g.audio.play('gust'); g.audio.play('whoosh', 1.4);
     g.area(P.x, gy + 0.5, P.z, R, 'wind', D.dmg * g.dmgScale, { gauge: 1, src: this, air: true }); g.stage.physics.explode(P.x, gy - 0.3, P.z, R, 5, 0.7);
-    for (const e of g.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - P.x, dz = e.pos.z - P.z, d = Math.hypot(dx, dz); if (d < R + e.radius && Math.abs(e.pos.y - gy) < 4) e.knock((dx / (d || 1)) * 10, 6, (dz / (d || 1)) * 10); }
+    for (const e of g.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - P.x, dz = e.pos.z - P.z, d = Math.hypot(dx, dz); if (d < R + e.radius && Math.abs(e.pos.y - gy) < 4) { e.knock((dx / (d || 1)) * 10, 6, (dz / (d || 1)) * 10); e.stunT = Math.max(e.stunT, 1.5); } }
     this.destroy(false); return;
   }
   const e = EL[this.el], col = COLS(e.color);
@@ -167,7 +167,7 @@ Piece.prototype.updatePlant = function (dt) {
     if (g.rng.chance(dt * 5)) fx.p.emit(k === 'ember' ? { pos: [P.x, P.y + 0.9, P.z], count: 1, frame: S.flame, life: [0.4, 0.7], speed: [0.5, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.25, 0.45], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -2 } : { pos: [P.x, P.y + 0.5, P.z], count: 1, frame: S.wisp, blend: 'alpha', life: [0.8, 1.4], speed: [0.2, 0.6], dir: [0, 0.3, 0], spread: 1, radius: 0.8, size: [0.4, 0.8], grow: 1.2, color: 0xd8f4ff, alpha: 0.45, fadeIn: 0.2, fadeOut: 0.5 }); }
   if (!wave) return; this.pt -= dt; if (this.pt > 0) return; this.pt = D.every; const hit = near(D.reach); if (!hit.length) return; this.pulse = 0.6;
   for (const o of hit) { o.damage(D.dmg * g.dmgScale, k === 'thorn' ? 'phys' : this.el, { gauge: 1, src: this, silent: k === 'thorn' }); if (k === 'thorn') { o.aura.apply('flora', 0.5); o.dsK = Math.min(o.dsK ?? 1, 0.7); o.dsT = 0.8; if (g.rng.chance(0.5)) fx.sparks(o.pos.x, o.pos.y + 0.3, o.pos.z, 2, 0xc8a0ff, 3, 6); } else if (k === 'rime') { o.dsK = Math.min(o.dsK ?? 1, 0.6); o.dsT = 1.1; } }
-  if (k !== 'thorn') fx.hit(this.el, P.x, P.y + 0.6, P.z, 0.7);
+  if (k !== 'thorn') fx.hit(this.el, P.x, P.y + 0.6, P.z, 0.7); else if (D.wear) { this.hp -= D.wear; this.hpT = g.time; if (this.hp <= 0) this.destroy(false); }
 };
 Piece.prototype.updateDevice = function (dt) {
   const g = this.game, b = this.body, D = this.D, e = EL[this.el], R = this.range, P = b.pos, gy = this.baseY, fx = g.fx, ps = g.particles, rng = g.rng, wave = g.phase === 'wave', c = this.core, lvK = 1 + (this.level - 1) * 0.15;
