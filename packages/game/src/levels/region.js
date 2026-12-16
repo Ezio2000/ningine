@@ -12,6 +12,9 @@ const shade = (lo, hi, y0, y1) => { const a = new THREE.Color(lo), b = new THREE
 const _s = {};
 
 /** nearest of `items` to a tap, in screen space (items need x, y, z) */
+/** a circle of marks laid on the terrain, so that it reads on slopes and beside cliffs */
+function groundRing(game, x, z, r, col, a, t = 0) { const st = game.stage, ps = game.particles, n = Math.round(r * 5.5), K = N.clamp(game.rig.dist / 40, 1, 2.4); for (let i = 0; i < n; i++) { const ang = (i / n) * Math.PI * 2 + t, px = x + Math.cos(ang) * r, pz = z + Math.sin(ang) * r, h = st.yAt(px, pz); if (h < -1e8) continue; ps.sprite('alpha', px, h + 0.5, pz, 0.36 * K, S.dot, INK, 0.5 * a); ps.sprite('alpha', px, h + 0.5, pz, 0.24 * K, S.dot, col, a); } }
+const INK = [0.1, 0.06, 0.16];
 function tapPick(game, ptr, items, lift = 1, reach = 46) {
   let best = null, bd = reach;
   for (const it of items) { if (it.gone) continue; const s = game.project({ x: it.x, y: it.y + lift, z: it.z }, _s), d = Math.hypot(s.x - ptr.x, s.y - ptr.y); if (d < bd) { bd = d; best = it; } }
@@ -33,7 +36,7 @@ function toss(game, x, y, z, r, up, out, dir = null) {
   return n;
 }
 
-/** 01 · powder kegs: the camp stores of the plains. Fire, or a hard knock, sets one off — a blast that burns and throws. They are restocked between waves. */
+/** 01 · powder kegs: the camp stores of the plains. A tap lights the fuse; so does fire, a burning enemy brushing past, or a hard knock — a blast that burns and throws. They are restocked between waves. */
 export function kegs(game, list) {
   const stg = game.stage, out = [];
   const geo = (() => {
@@ -58,13 +61,20 @@ export function kegs(game, list) {
   game.elementHooks.push((g, x, y, z, r, el) => { if (el !== 'fire') return; for (const kg of out) if (!kg.gone && !kg.fuse && Math.hypot(x - kg.x, z - kg.z) < r + 0.7 && Math.abs(y - kg.y) < r + 2.5) kg.fuse = 0.3; });
   const prev = stg.physics.onImpact;
   stg.physics.onImpact = (a, b, jn, p, n, vn) => { if (prev) prev(a, b, jn, p, n, vn); const u = (a.user && a.user.keg) || (b && b.user && b.user.keg); if (u && jn > 5 && !u.fuse) u.fuse = 0.12; };
+  // your own hand on the fuse: tap a keg during a wave
+  game.tapHooks.push((ptr) => { const kg = tapPick(game, ptr, out.filter((k) => !k.gone), 0.7, 40); if (!kg) return false; if (kg.fuse > 0) return true; if (game.phase !== 'wave') { game.audio.play('tap', 0.7); game.eng.tweens.to(kg.mesh.scale, { x: 1.12, y: 0.9, z: 1.12 }, 0.08, { onDone: () => game.eng.tweens.to(kg.mesh.scale, { x: 1, y: 1, z: 1 }, 0.3, { ease: N.Ease.elasticOut }) }); return true; } kg.fuse = 0.75; game.audio.play('ignite'); return true; });
   let lastPhase = game.phase;
   game.tickers.push((dt) => {
     if (game.phase !== lastPhase) { lastPhase = game.phase; if (game.phase === 'build') out.forEach((kg, i) => { if (!kg.gone) return; kg.gone = false; kg.mesh.visible = true; stg.physics.add(kg.body); kg.mesh.scale.setScalar(0.01); game.eng.tweens.to(kg.mesh.scale, { x: 1, y: 1, z: 1 }, 0.45, { ease: N.Ease.backOut, delay: 0.3 + i * 0.12 }); }); }
     for (const kg of out) {
-      if (kg.gone) continue; if (kg.fuse > 0) { kg.fuse -= dt; kg.mesh.scale.setScalar(1 + Math.sin(game.time * 60) * 0.06); game.particles.sprite('add', kg.x, kg.y + 1.2, kg.z, 1.6, S.flare, [1, 0.7, 0.3], 0.9); if (kg.fuse <= 0) blow(kg); continue; }
+      if (kg.gone) continue; if (kg.fuse > 0) { kg.fuse -= dt; kg.mesh.scale.setScalar(1 + Math.sin(game.time * 60) * 0.06); game.particles.sprite('add', kg.x, kg.y + 1.2, kg.z, 1.6, S.flare, [1, 0.7, 0.3], 0.9); groundRing(game, kg.x, kg.z, 4.2, [1, 0.45, 0.2], 1, game.time * 2); if (kg.fuse <= 0) blow(kg); continue; }
+      // who is standing in the blast? a burning one sets it off by itself; otherwise the keg beckons: the more there are, the harder it throbs
+      let near = 0, lit = false; if (game.phase === 'wave') for (const e of game.enemies) { if (e.dead || e.spawnT < 0.5) continue; const d = Math.hypot(e.pos.x - kg.x, e.pos.z - kg.z); if (d < 3.9 && Math.abs(e.pos.y - kg.y) < 3) { near++; if (d < 2.6 && e.aura.g.fire > 0) lit = true; } }
+      if (lit) { kg.fuse = 0.45; game.audio.play('ignite'); continue; }
+      kg.near = N.damp(kg.near || 0, Math.min(1, near / 3), 6, dt); if (kg.near > 0.02 || game.app.opt.tac) { const tt = game.eng.realTime, k = kg.near, u = (tt * (1.1 + k)) % 1, s = 1 + Math.sin(tt * (7 + k * 6)) * 0.05 * k; kg.mesh.scale.set(s, 2 - s, s);
+        groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.4 + 0.6 * k, tt * 0.25); if (k > 0.02) { game.particles.sprite('add', kg.x, kg.y + 0.52, kg.z, 2 + u * 6.4, S.shock, [1, 0.55, 0.2], 0.7 * k * (1 - u), 0, 1); game.particles.sprite('add', kg.x, kg.y + 1.9 + Math.sin(tt * 6) * 0.12, kg.z, 0.9 + 0.3 * k, S.flame, [1, 0.72, 0.3], 0.5 + 0.5 * k); game.particles.sprite('add', kg.x, kg.y + 1.9, kg.z, 2, S.glow, [1, 0.5, 0.2], 0.35 * k); } }
       if (game.rng.chance(dt * 1.6)) game.fx.p.emit({ pos: [kg.x, kg.y + 1.2, kg.z], count: 1, frame: S.spark, blend: 'add', life: [0.4, 0.7], speed: [0.5, 1.4], dir: [0, 1, 0], spread: 0.6, size: [0.08, 0.14], color: 0xffb060 });
-      if (game.place && (game.place.kind === 'fire' || game.place.kind === 'jet')) game.particles.sprite('alpha', kg.x, kg.y + 0.6, kg.z, 8.4, S.ring, [1, 0.6, 0.3], 0.5, 0, 1);   // blast reach while a fire piece is in hand
+      if (!(kg.near > 0.02 || game.app.opt.tac) && game.place && !game.place.cancel && (game.place.kind === 'fire' || game.place.kind === 'jet')) groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.6, game.eng.realTime * 0.25);   // blast reach while a fire piece is in hand
     }
   });
   game.kegs = out; return out;

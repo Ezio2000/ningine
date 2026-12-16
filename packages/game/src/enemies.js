@@ -124,6 +124,7 @@ export class Enemy {
     if (this.dsT > 0) { this.dsT -= dt; this.slow *= this.dsK; } // standing in a device's field (泉眼 / 霜灯)
     // wedged against scenery: after a while without progress, slip past static props
     if (this.ghostT > 0) this.ghostT -= dt;
+    if (this.navV !== g.nav.version) { this.navV = g.nav.version; this.lastDist = undefined; }
     this.progT = (this.progT || 0) + dt; if (this.progT > 2.5) { this.progT = 0; g.nav.flow(this.surf, P.x, P.z, _flow); const d0 = _flow.dist; if (active && !this.attacking && !this.link && this.lastDist !== undefined && d0 < 1e8 && this.lastDist - d0 < 0.6) this.ghostT = 3; this.lastDist = d0; }
     // lost (knocked somewhere with no way to the lamp): the rift pulls it back
     if (active && !this.attacking) { g.nav.flow(this.surf, P.x, P.z, _flow); if (_flow.dist >= 1e8) { this.lostT = (this.lostT || 0) + dt; if (this.lostT > 3.5) { this.lostT = 0; this.recall(); return; } } else this.lostT = 0; }
@@ -138,8 +139,11 @@ export class Enemy {
           else { _flow.x = (from.x - P.x) / d; _flow.z = (from.z - P.z) / d; } }
         this.surf.normalAt(P.x, P.z, _n); const grade = -(_n.x * _flow.x + _n.z * _flow.z) / Math.max(0.4, _n.y); this.grade = grade; this.slow *= N.clamp(1 - grade * 0.6, 0.6, 1.22); // climbing is slow, descending quick
         wx = _flow.x; wz = _flow.z; wantSpeed = this.speed * this.slow;
+        // a ley blossom within reach is trampled before anything else
+        for (const n of g.nodes) if (n.alive && n.surf === this.surf && Math.hypot(n.x - P.x, n.z - P.z) < 1.9 + this.radius && Math.abs(n.y - P.y) < 2) { this.attacking = n; this.attackT = 0.25; break; }
         // blocked by a player structure → attack it
-        if (_flow.occ && _flow.occ.alive && T.atk > 0 && !(_flow.occ.D && _flow.occ.D.fling)) { const pc = _flow.occ, d = Math.hypot(pc.body.pos.x - P.x, pc.body.pos.z - P.z) - pc.footR - this.radius; if (d < 0.55) { this.attacking = pc; this.attackT = 0; } }
+        if (this.attacking) { /* busy with the blossom */ }
+        else if (_flow.occ && _flow.occ.alive && T.atk > 0 && !(_flow.occ.D && _flow.occ.D.fling)) { const pc = _flow.occ, d = Math.hypot(pc.body.pos.x - P.x, pc.body.pos.z - P.z) - pc.footR - this.radius; if (d < 0.55) { this.attacking = pc; this.attackT = 0; } }
         else if (T.smasher) { const pc = g.nearestPiece(P.x, P.z, this.radius + 1.6); if (pc) { this.attacking = pc; this.attackT = 0; } }
         // separation
         let sx = 0, sz = 0; const E = g.enemies;
@@ -200,7 +204,8 @@ export class Enemy {
     if (d > pc.footR + this.radius + 1.6) { this.attacking = null; return; }
     this.yaw = N.dampAngle(this.yaw, Math.atan2(dx, dz), 9, dt); this.attackT -= dt;
     if (this.attackT <= 0) { this.attackT = this.T.smasher ? 1.5 : 1.0; const self = this;
-      this.anim.fire('attack', { at: { u: 0.5, fn() { if (self.dead || !pc.alive) return; pc.damage(self.T.atk * g.hpScale, self); const b = pc.body, k = self.T.smasher ? 5 * Math.min(b.mass, 6) : 0.8; b.applyImpulse((dx / d) * k, k * 0.5, (dz / d) * k, b.pos.x, b.pos.y + 0.4, b.pos.z); g.fx.hit('phys', (pc.body.pos.x + self.pos.x) / 2, self.pos.y + 0.8, (pc.body.pos.z + self.pos.z) / 2); g.audio.play('thud', self.T.smasher ? 0.6 : 1.2); if (self.T.smasher) g.shake(0.25); } } }); }
+      const hit = { at: { u: 0.5, fn() { if (self.dead || !pc.alive) return; pc.damage(Math.max(self.T.atk, pc.ley ? 8 : 0) * g.hpScale, self); const b = pc.body, k = self.T.smasher ? 5 * Math.min(b.mass, 6) : 0.8; b.applyImpulse((dx / d) * k, k * 0.5, (dz / d) * k, b.pos.x, b.pos.y + 0.4, b.pos.z); g.fx.hit('phys', (pc.body.pos.x + self.pos.x) / 2, self.pos.y + 0.8, (pc.body.pos.z + self.pos.z) / 2); g.audio.play('thud', self.T.smasher ? 0.6 : 1.2); if (self.T.smasher) g.shake(0.25); } } };
+      if (!this.anim.fire('attack', hit)) { this.anim.fire('cast'); hit.at.fn(); } }
   }
   updateHealer(dt) {
     this.healT -= dt; if (this.healT > 0) return; this.healT = 4; const g = this.game; let any = false;
@@ -210,7 +215,7 @@ export class Enemy {
   collideBodies(dt) {
     const g = this.game, ph = g.stage.physics, P = this.pos, r = this.radius, cy = P.y + Math.min(this.height * 0.45, r + 0.2), B = ph.bodies;
     for (let i = 0; i < B.length; i++) {
-      const b = B[i]; if (b.sensor || (b.user && (b.user.ghost || b.user.deck)) || (this.ghostT > 0 && b.invMass === 0)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      const b = B[i]; if (b.sensor || (b.user && (b.user.ghost || b.user.deck || b.user.link || b.user.flat)) || (this.ghostT > 0 && b.invMass === 0)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
       const d = ph.pointDist(b, P.x, cy, P.z, _nrm); if (d > r) continue;
       const pen = r - d; let nx = _nrm[0], nz = _nrm[2]; const nl = Math.hypot(nx, nz);
       if (b.invMass > 0 && !b.sleeping) {

@@ -46,7 +46,7 @@ export class NavField {
   setGoals(goals) { this.goals = goals; } // [{surf,x,z}]
   compute() {
     const { dist, via, base, dyn, cell } = this; dist.fill(INF); via.fill(-1); const heap = new Heap(4096);
-    for (const gl of this.goals) { const n = this.node(gl.surf, gl.x, gl.z); if (n >= 0) { dist[n] = 0; heap.push(0, n); } }
+    for (const gl of this.goals) { const n = this.node(gl.surf, gl.x, gl.z); if (n >= 0) { const d0 = gl.d0 || 0; if (d0 < dist[n]) { dist[n] = d0; heap.push(d0, n); } } }   // d0: a head start the other goals have over this one
     const D = Math.SQRT2;
     while (heap.n > 0) {
       const key = heap.k[1], u = heap.pop(); if (key > dist[u] + 1e-4) continue;
@@ -80,7 +80,6 @@ export class NavField {
     for (let k = 0; k < max; k++) {
       let g = null; for (const gg of this.grids) if (n >= gg.off && n < gg.off + gg.nx * gg.nz) { g = gg; break; }
       const li = n - g.off, i = li % g.nx, j = (li / g.nx) | 0; out.push({ surf: g.s, x: g.x0 + (i + 0.5) * c, z: g.z0 + (j + 0.5) * c });
-      if (this.dist[n] <= 0) break;
       if (this.via[n] >= 0) { const L = this.links[this.via[n]], to = L.na === n ? L.b : L.a, from = L.na === n ? L.a : L.b; out.push({ surf: from.surf, x: from.x, z: from.z, link: L, to }); n = L.na === n ? L.nb : L.na; continue; }
       let best = -1, bd = this.dist[n];
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= g.nx || jj >= g.nz) continue; const v = g.off + jj * g.nx + ii; if (this.base[v] <= 0) continue; if (di && dj && (this.base[g.off + j * g.nx + ii] <= 0 || this.base[g.off + jj * g.nx + i] <= 0)) continue; if (this.dist[v] < bd) { bd = this.dist[v]; best = v; } }

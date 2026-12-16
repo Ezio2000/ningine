@@ -87,7 +87,7 @@ export class Piece {
     // settle bookkeeping → navigation obstacles / bridges
     const still = b.sleeping || b.speed < 0.25;
     if (still !== this._still) { this._still = still; g.navDirty = true; if (!still && this.link && !this.anchored) { g.nav.setLinkEnabled(this.link, false); this.link = null; } }
-    if (still && this.kind === 'plank' && !this.link && !this._triedLink) { this._triedLink = true; g.tryBridge(this); } if (!still) this._triedLink = false;
+    if (still && this.kind === 'plank' && !this.link && !this._triedLink) { this._triedLink = true; g.tryBridge(this); } if (!still) { this._triedLink = false; this.flat = false; }
     if (this.burning) this.updateBurn(dt);
     if (D.plant) return this.updatePlant(dt);
     if (D.turret) this.updateTurret(dt);

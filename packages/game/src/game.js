@@ -9,7 +9,7 @@ import { EL, ICON, heightReach } from './elements.js';
 import * as M from './models.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
-const _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
+const _gp = new THREE.Vector3(), _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
 const LEY = [0.5, 0.86, 1], HP_G = [0.45, 0.95, 0.5], HP_Y = [1, 0.85, 0.3], HP_R = [1, 0.35, 0.3], HP_OFF = [0.28, 0.26, 0.4], RING_INK = [0.08, 0.06, 0.2], ROUTE = [1, 0.97, 0.86], ROUTE_INK = [0.12, 0.07, 0.26], ROUTE_GLOW = [1, 0.8, 0.5], WHITE = [1, 1, 1], RED = [1, 0.3, 0.3], GOLD = [1, 0.85, 0.45], CYAN = [0.55, 0.92, 1];
 const rgbOf = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const ELRGB = {}; for (const k in EL) ELRGB[k] = { c: rgbOf(EL[k].color), hi: rgbOf(EL[k].hi) };
@@ -52,6 +52,9 @@ class Bridge {
 }
 
 const RISKY = { slope: 1, tilt: 1, liquid: 1, edge: 1 };
+const DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22], LOWC = [0.62, 0.74, 1], MINT = [0.6, 1, 0.82];
+/** how far out of its way (in path cost) an enemy will go to trample a ley blossom before the lamp */
+const LURE = 12;
 export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
@@ -67,7 +70,7 @@ export class Game {
     st.physics.add(new N.Body({ shape: 'box', half: [0.8, 1.6, 0.8], mass: 0, pos: [this.goal.x, this.goal.y + 1.6, this.goal.z], user: { kind: 'shrine' } }));
     // spawn rifts
     this.spawns = def.spawns.map((sp) => { const surf = sp.s !== undefined ? st.walkSurfaces[sp.s] : this.surfAt(sp.x, sp.z), y = surf.heightAt(sp.x, sp.z), m = M.riftMesh(this); m.position.set(sp.x, y - 0.1, sp.z); m.rotation.y = Math.atan2(this.goal.x - sp.x, this.goal.z - sp.z); m.scale.setScalar(1.25); st.root.add(m); return { x: sp.x, z: sp.z, surf, y, mesh: m, fly: !!sp.fly, path: null }; });
-    this.nav.setGoals([{ surf: gs, x: this.goal.x, z: this.goal.z }]);
+    this.setGoals();
     this.lampMax = this.lamp = def.lamp ?? 20; this.mana = def.mana ?? 200; this.manaShown = this.mana;
     this.phase = 'intro'; this.wave = -1; this.waveT = 0; this.queue = []; this.buildT = 0; this.buildMax = 1; this.navDirty = true; this.navT = 0; this.pathVer = -1; this.ended = false; this.speed = 1;
     // input state
@@ -75,7 +78,8 @@ export class Game {
     this.ghosts = {}; this.ghostPos = new THREE.Vector3(); this.ghostYaw = 0;
     st.physics.onImpact = (a, b, jn, p) => { const m = Math.min(a.mass || 9, b && b.mass ? b.mass : 9); const k = jn / m; if (k > 3.2) { this.audio.play(a.user?.kind === 'plank' || b?.user?.kind === 'plank' ? 'knock' : 'thud', 0.8 + 2 / (m + 1), Math.min(1, k / 9)); if (k > 5) this.fx.dust(p[0], p[1], p[2], 3, 0xd0c8b8, 0.5); } };
     if (def.init) def.init(this);
-    this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.open = 0; st.root.add(n.fl.group); }
+    this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.open = 0; st.root.add(n.fl.group); this.initNode(n); }
+    if (this.nodes.length) { this.setGoals(); this.refreshNav(true); }
     // camera
     const c = def.cam || {}, W = st.W, D = st.D, rig = this.rig;
     rig.bounds = c.bounds || { x0: -Math.max(0, W / 2 - 10), x1: Math.max(0, W / 2 - 10), z0: -D / 2 + 13, z1: D / 2 - 15 }; rig.minDist = c.minDist ?? 40; rig.maxDist = c.maxDist ?? 104; rig.heightFn = (x, z) => { const y = st.yAt(x, z); return y > -1e8 ? Math.max(y, c.minY ?? -2) : (c.voidY ?? 0); };
@@ -98,11 +102,24 @@ export class Game {
     [0.3, 0.54, 0.76].forEach((f, i) => { const P = paths[i % paths.length], k = Math.floor(P.length * f), a = P[k], b = P[Math.min(P.length - 1, k + 3)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
       for (const side of i % 2 ? [-1, 1] : [1, -1]) for (const off of [3.4, 2.6, 4.4]) { const x = a[0] - (dz / l) * off * side, z = a[2] + (dx / l) * off * side, y = st.yAt(x, z); if (y < -1e8) continue; const surf = st._surf; if (!this.nav.walkable(surf, x, z) || st.slopeAt(x, z) > 0.5 || (surf === st.groundSurf && st.liquidAt(x, z, y)) || Math.hypot(x - this.goal.x, z - this.goal.z) < 5 || this.spawns.some((s) => Math.hypot(x - s.x, z - s.z) < 5) || out.some((n) => Math.hypot(x - n.x, z - n.z) < 6)) continue; out.push({ x, z, y, surf }); return; } });
   }
+  // ── ley blossoms: a prize for you, a lure for them. Anything that can strike will leave the road to trample one, and a few blows are enough ──
+  initNode(n) {
+    const g = this; n.alive = true; n.ley = true; n.kind = 'ley'; n.id = 'ley' + this.nodes.indexOf(n); n.maxHp = n.hp = 26 * this.baseHp; n.footR = 0.9; n.D = {}; n.wilt = 0; n.hpT = -99;
+    n.body = { pos: new THREE.Vector3(n.x, n.y + 0.4, n.z), mass: 1, applyImpulse() {} };
+    n.damage = (d) => { if (!n.alive) return; n.hp -= d; n.hpT = g.time; g.fx.p.emit({ pos: [n.x, n.y + 0.7, n.z], count: 7, frame: S.petal, blend: 'add', life: [0.5, 0.9], speed: [1.5, 4], dir: [0, 1, 0], spread: 1, gravity: 6, size: [0.2, 0.36], color: 0x8adcff, spin: 6 }); if (n.hp <= 0) g.wiltNode(n); };
+  }
+  setGoals(skip) { const g = this.goal, live = this.nodes.filter((n) => n.alive && n.surf && !(skip && skip.indexOf(n) >= 0)); this.nav.setGoals([{ surf: g.surf, x: g.x, z: g.z, d0: live.length ? LURE : 0 }, ...live.map((n) => ({ surf: n.surf, x: n.x, z: n.z }))]); }
+  wiltNode(n) {
+    n.alive = false; n.hp = 0; this.fx.shock(n.x, n.y, n.z, 3.2, 0x8adcff, 0.5); this.fx.p.emit({ pos: [n.x, n.y + 0.8, n.z], count: 22, frame: S.petal, blend: 'add', life: [0.7, 1.4], speed: [2, 6], dir: [0, 1, 0], spread: 1, gravity: 5, size: [0.24, 0.44], color: 0x8adcff, spin: 7 }); this.audio.play('break', 1.5, 0.6);
+    this.setGoals(); this.navDirty = true; this.navT = 0; this.updateTactics();
+  }
+  /** between waves the ley lines push every trampled blossom up again */
+  bloomNodes() { let any = false; for (const n of this.nodes) if (!n.alive) { n.alive = true; n.hp = n.maxHp; any = true; this.fx.rune(n.x, n.y, n.z, 2.2, 0x6ad0ff, 1); this.fx.flare(n.x, n.y + 1, n.z, 3, 0x9ae4ff, 0.5); } if (any) { this.setGoals(); this.navDirty = true; this.navT = 0; this.updateTactics(); this.audio.play('link', 1.2, 0.6); } }
   nodeAt(x, z, y) { for (const n of this.nodes) if (Math.hypot(n.x - x, n.z - z) < 1.7 && (y === undefined || Math.abs(y - n.y) < 3)) return n; return null; }
   /** resonance: a core fires 12% faster for each different element among its neighbours (up to 3) */
   updateTactics() {
     const T = this.pieces.filter((p) => p.alive && p.D.turret); this.links = [];
-    for (const p of T) { p.node = this.nodeAt(p.pos.x, p.pos.z, p.pos.y - p.D.half[1]); const els = new Set(); for (const q of T) if (q !== p && q.el !== p.el && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 4.4) { els.add(q.el); if (p.id < q.id) this.links.push([p, q]); } p.reso = Math.min(3, els.size); }
+    for (const p of T) { const nd = this.nodeAt(p.pos.x, p.pos.z, p.pos.y - p.D.half[1]); p.node = nd && nd.alive ? nd : null; p.onNode = nd; const els = new Set(); for (const q of T) if (q !== p && q.el !== p.el && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 4.4) { els.add(q.el); if (p.id < q.id) this.links.push([p, q]); } p.reso = Math.min(3, els.size); }
   }
   surfAt(x, z) { const st = this.stage; let best = null, by = -1e9; for (const s of st.walkSurfaces) { const h = s.heightAt(x, z); if (h > by) { by = h; best = s; } } return best || st.walkSurfaces[0]; }
   shake(a) { if (this.app.opt && this.app.opt.shake === false) return; this.rig.shake(a); }
@@ -121,6 +138,7 @@ export class Game {
     for (const g of this.def.waves[this.wave]) for (let i = 0; i < g.n; i++) this.queue.push({ t: (g.delay || 0) + i * g.gap + 0.6, g });
     this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * 0.11); this.audio.play('wave');
     for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) { this.fx.rune(sp.x, sp.y, sp.z, 3, 0xa880ff, 1.4); this.fx.flare(sp.x, sp.y + 1.5, sp.z, 5, 0x9070ff, 0.5); }
+    for (const p of this.pieces) p.fresh = false;
     this.setSelected(null); this.hud(); return true;
   }
   spawnActive(sp, wave) { const w = this.def.waves[wave]; if (!w) return false; const i = this.spawns.indexOf(sp); return w.some((g) => (g.sp || 0) % this.spawns.length === i); }
@@ -212,7 +230,7 @@ export class Game {
     for (const e of this.enemies) { if (e.dead || e.spawnT < 0.3) continue; const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d > R + e.radius + (y === undefined ? 0 : heightReach(y - e.pos.y))) continue; let s = Math.hypot(e.pos.x - g.x, e.pos.z - g.z); if (el && e.innate === el) s += 500; if (el && e.shield > 0 && e.shieldEl === el) s += 300; if (s < bs) { bs = s; best = e; } }
     return best;
   }
-  nearestPiece(x, z, r) { let best = null, bd = r; for (const p of this.pieces) { if (!p.alive || p.temp || p.kind === 'boulder') continue; const d = Math.hypot(p.body.pos.x - x, p.body.pos.z - z) - p.footR; if (d < bd) { bd = d; best = p; } } return best; }
+  nearestPiece(x, z, r) { let best = null, bd = r; for (const p of this.pieces) { if (!p.alive || p.temp || p.kind === 'boulder' || p.link || p.flat) continue; const d = Math.hypot(p.body.pos.x - x, p.body.pos.z - z) - p.footR; if (d < bd) { bd = d; best = p; } } return best; }
 
   // ── navigation upkeep ──
   refreshNav(force) {
@@ -220,7 +238,8 @@ export class Game {
     for (const p of this.pieces) {
       if (!p.alive || p.temp || p.link) continue; const b = p.body; if (!(b.sleeping || b.speed < 0.5)) continue;
       const s = st.ground.below(b.pos.x, b.pos.y, b.pos.z, 1); if (!s || st.walkSurfaces.indexOf(s) < 0) continue; const gy = st.ground.y, ext = b.shape === 'sphere' ? b.radius : b.topY() - b.pos.y; if (b.pos.y - ext > gy + 1.3) continue;
-      if (p.kind === 'plank') { const hx = b.half[0] * 0.72; for (const t of [-hx, 0, hx]) nav.stamp(s, b.pos.x + b.R[0] * t, b.pos.z + b.R[6] * t, 0.7, 7, p); }
+      if (p.kind === 'plank') { p.flat = Math.abs(b.R[4]) > 0.9 && b.pos.y - b.half[1] < gy + 0.45; // a timber lying flat on the ground is stepped over, not a barricade
+        if (p.flat) continue; const hx = b.half[0] * 0.72; for (const t of [-hx, 0, hx]) nav.stamp(s, b.pos.x + b.R[0] * t, b.pos.z + b.R[6] * t, 0.7, 7, p); }
       else if (!p.ghost) nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' || p.D.wall ? 16 : p.D.turret ? 12 : 5, p);
     }
     for (const f of this.navStampers) f(this, nav);
@@ -266,7 +285,15 @@ export class Game {
   addBridge(o) { const b = new Bridge(this, o); this.bridges.push(b); return b; }
   /** predicted route from a spawn (for the dotted preview) */
   tracePath(sp) {
-    const R = this.nav.route(sp.surf, sp.x, sp.z), raw = [];
+    // blossoms come first: the route runs to the nearest lure, then on from there as if it had been trampled
+    let raw = this.routePts(sp.surf, sp.x, sp.z); const gone = []; raw.stops = [];
+    for (let k = 0; k < this.nodes.length && raw.length; k++) { const last = raw[raw.length - 1], nd = this.nodes.find((n) => n.alive && gone.indexOf(n) < 0 && Math.hypot(n.x - last[0], n.z - last[2]) < 1.8); if (!nd) break;
+      gone.push(nd); const stops = raw.stops; stops.push(nd); this.setGoals(gone); this.nav.compute(); raw = raw.concat(this.routePts(nd.surf, nd.x, nd.z)); raw.stops = stops; }
+    if (gone.length) { this.setGoals(); this.nav.compute(); }
+    return raw;
+  }
+  routePts(surf, x, z) {
+    const R = this.nav.route(surf, x, z), raw = [];
     for (const p of R) { if (p.link) { const L = p.link, y0 = p.surf.heightAt(p.x, p.z), y1 = p.to.surf.heightAt(p.to.x, p.to.z); for (let k = 0; k <= 6; k++) { const t = k / 6; raw.push([N.lerp(p.x, p.to.x, t), (L.user && L.user.yAt ? L.user.yAt(t, y0, y1) : N.lerp(y0, y1, t)) + 0.5, N.lerp(p.z, p.to.z, t), 1]); } } else raw.push([p.x, 0, p.z, 0, p.surf]); }
     // relax the grid staircase, then drop onto the ground
     for (let it = 0; it < 3; it++) for (let i = 1; i < raw.length - 1; i++) { const a = raw[i - 1], b = raw[i], c = raw[i + 1]; if (b[3] || a[3] || c[3]) continue; b[0] = (a[0] + b[0] * 2 + c[0]) / 4; b[2] = (a[2] + b[2] * 2 + c[2]) / 4; }
@@ -285,6 +312,8 @@ export class Game {
     const hb = ph.raycast(_o, _d, 600, (b) => b.user instanceof Piece && b.user.alive && b.user.D.struct && (b.sleeping || b.speed < 1)), hg = st.ground.raycast(_o, _d, 600, _hit);
     const hd = ph.raycast(_o, _d, 600, (b) => b.user && b.user.deck);
     const hs = kind === 'plank' || kind === 'boulder' ? null : ph.raycast(_o, _d, 600, (b) => b.user && b.user.stand);
+    // anything else that is solid (scenery, a keg, somebody else's core): the piece goes to the foot of it, on the side you pointed at
+    const hx = ph.raycast(_o, _d, 600, (b) => { const u = b.user; if (b.sensor || (u && (u.deck || u.stand || u.ghost || u.seed))) return false; return u instanceof Piece ? u.alive && !u.D.struct && !u.D.fling && (b.sleeping || b.speed < 1) : b.invMass === 0; });
     if (hs && (!hg || hs.t < hg.t + 0.6) && (!hb || hs.t < hb.t) && (!hd || hs.t < hd.t)) { // on top of a standing pillar: a ready-made perch
       const b = hs.body; res.x = b.pos.x; res.z = b.pos.z; res.y = b.user.stand + hy + 0.03; res.perch = b; res.surf = st.ground.below(res.x, res.y, res.z, 1); res.yaw = 0;
     } else if (hd && (!hg || hd.t < hg.t) && (!hb || hd.t < hb.t)) { // on a bridge deck
@@ -295,26 +324,43 @@ export class Game {
       const pc = hb.body.user, b = hb.body; res.on = pc; res.yaw = Math.atan2(-b.R[6], b.R[0]);
       if ((pc.kind === 'block' || pc.kind === 'bastion') && kind !== 'plank') { res.x = b.pos.x; res.z = b.pos.z; res.y = b.topY() + hy + 0.03; if (b.R[4] < 0.92) res.why = 'tilt'; }
       else if (pc.kind === 'plank' && kind !== 'plank' && Math.abs(b.R[4]) > 0.85) { // on a timber: centre it across the beam so it doesn't topple off the edge
-        const hx = b.half[0], t = N.clamp((hb.point.x - b.pos.x) * b.R[0] + (hb.point.y - b.pos.y) * b.R[3] + (hb.point.z - b.pos.z) * b.R[6], -hx + 0.5, hx - 0.5); res.x = b.pos.x + b.R[0] * t; res.z = b.pos.z + b.R[6] * t; res.y = b.pos.y + b.R[3] * t + pc.D.half[1] + hy + 0.03; }
+        const hx2 = b.half[0], t = N.clamp((hb.point.x - b.pos.x) * b.R[0] + (hb.point.y - b.pos.y) * b.R[3] + (hb.point.z - b.pos.z) * b.R[6], -hx2 + 0.5, hx2 - 0.5); res.x = b.pos.x + b.R[0] * t; res.z = b.pos.z + b.R[6] * t; res.y = b.pos.y + b.R[3] * t + pc.D.half[1] + hy + 0.03; }
       else { res.x = hb.point.x; res.z = hb.point.z; res.y = Math.max(hb.point.y, b.topY() - 0.05) + hy + 0.03; if (kind === 'plank') res.yaw = dirYaw ?? res.yaw + Math.PI / 2; }
       res.surf = st.ground.below(res.x, res.y, res.z, 1);
-    } else if (hg) {
-      res.x = hg.point.x; res.z = hg.point.z; res.surf = hg.surface; res.y = hg.point.y + hy + 0.04; res.yaw = dirYaw ?? 0;
-      const lq = hg.surface === st.groundSurf ? st.liquidAt(res.x, res.z, hg.point.y) : null;
-      if (lq) { if (D.turret || lq.kind === 'lava') res.why = 'liquid'; else if (D.struct) res.y = Math.max(res.y, lq.level + hy * 0.3); }
-      if (kind === 'plank') { const sp = this.bridgeSpan(res.x, res.z); if (sp && (dirYaw === undefined || dirYaw === null || Math.abs(Math.sin(sp.yaw - dirYaw)) < 0.75)) { res.yaw = sp.yaw; res.bridge = true; res.x = sp.x; res.z = sp.z; res.y = sp.y + hy; if (res.why === 'liquid') res.why = ''; } }
-      else if (st.slopeAt(res.x, res.z) > (D.turret ? 0.5 : D.wall ? 0.6 : 1.3)) res.why = 'slope'; // cores only go where they will stand
-      if (D.turret) { const nd = this.nodeAt(res.x, res.z, hg.point.y); if (nd) { res.x = nd.x; res.z = nd.z; res.y = nd.y + hy + 0.04; res.node = nd; } }
-      if (hg.surface.maskFn && hg.surface.maskFn(res.x, res.z) > -0.4) res.why = 'edge';
+    } else if (hg || hx) {
+      const prop = hx && (!hg || hx.t < hg.t - 0.3) ? hx : null; let gp = hg ? hg.point : null, surf = hg ? hg.surface : null;
+      if (prop) { const s = st.ground.below(prop.point.x, prop.point.y + 0.5, prop.point.z, 1); if (s) { surf = s; _gp.set(prop.point.x, st.ground.y, prop.point.z); gp = _gp; } }
+      if (!gp) { res.why = 'void'; return res; }
+      res.x = gp.x; res.z = gp.z; res.surf = surf; res.y = gp.y + hy + 0.04; res.yaw = dirYaw ?? 0; res.ground = true;
+      if (D.turret) { const nd = this.nodeAt(res.x, res.z, gp.y); if (nd && nd.alive) { res.x = nd.x; res.z = nd.z; res.y = nd.y + hy + 0.04; res.node = nd; } }
     } else { res.why = 'void'; return res; }
-    if (RISKY[res.why] && !(res.why === 'liquid' && !D.turret && !D.plant)) { res.risk = res.why; res.why = ''; }   // a bad spot is a warning, not a wall: you may build there and live with it
-    if (!st.inPlay(res.x, res.z, 0.8) && !(this.def.walkOutside && this.def.walkOutside(res.x, res.z))) res.why = res.why || 'bounds';
-    if (Math.hypot(res.x - this.goal.x, res.z - this.goal.z) < 2.7 && Math.abs(res.y - this.goal.y) < 5) res.why = res.why || 'goal';
-    for (const sp of this.spawns) if (Math.hypot(res.x - sp.x, res.z - sp.z) < 3.4 && Math.abs(res.y - sp.y) < 5) res.why = res.why || 'spawn';
-    if (!res.why) { const rr = D.radius || Math.min(D.half[0], D.half[2]) * 0.8; for (const b of ph.bodies) { if (b === (res.on && res.on.body) || b === res.perch || (b.user && (b.user.ghost || (b.user.deck && res.deck)))) continue; const dx = b.pos.x - res.x, dy = b.pos.y - res.y, dz = b.pos.z - res.z, R2 = b.radius + rr; if (dx * dx + dy * dy + dz * dz > R2 * R2) continue; if (ph.pointDist(b, res.x, res.y, res.z, _nrm) < rr * (kind === 'plank' ? 0.2 : 0.75)) { res.why = 'overlap'; break; } } }
-    if (!res.why && kind !== 'boulder') for (const e of this.enemies) if (!e.dead && Math.hypot(e.pos.x - res.x, e.pos.z - res.z) < e.radius + 0.7 && Math.abs(e.pos.y - res.y) < 2.5) { res.why = 'enemy'; break; }
+    this.settle(res, kind);
+    if (res.ground) { // what the ground there will do to it: a warning, never a wall
+      const gy = res.y - hy - 0.04, lq = res.surf === st.groundSurf ? st.liquidAt(res.x, res.z, gy) : null;
+      if (lq) { if (D.turret || D.plant || lq.kind === 'lava') res.why = 'liquid'; else if (D.struct) res.y = Math.max(res.y, lq.level + hy * 0.3); }
+      if (!res.why && !res.lifted && st.slopeAt(res.x, res.z) > (D.turret ? 0.5 : D.wall ? 0.6 : 1.3)) res.why = 'slope';
+      if (!res.why && res.surf && res.surf.maskFn && res.surf.maskFn(res.x, res.z) > -0.4) res.why = 'edge';
+      if (!res.why && res.lifted) res.why = 'tilt';
+    }
+    if (RISKY[res.why]) { res.risk = res.why; res.why = ''; }
+    // the only places that refuse a piece: off the map, or more than you can pay for
+    if (!st.inPlay(res.x, res.z, 0.8) && !(this.def.walkOutside && this.def.walkOutside(res.x, res.z))) res.why = 'bounds';
     if (!res.why && this.mana < D.cost) res.why = 'mana';
     res.ok = !res.why; return res;
+  }
+  /** nothing is put down inside something else: slide the spot out of whatever solid is in the way (scenery, kegs, the shrine, other pieces), the way the piece itself would be shouldered aside */
+  settle(res, kind) {
+    const D = PIECES[kind], st = this.stage, ph = st.physics, hy = D.radius || D.half[1], rf = (D.radius || Math.max(D.half[0], D.half[2])) + 0.04, tall = hy > rf + 0.05, B = ph.bodies, skip = res.on && res.on.body;
+    for (let it = 0; it < 8; it++) { let moved = false;
+      for (let i = 0; i < B.length; i++) { const b = B[i], u = b.user; if (b === skip || b === res.perch || b.sensor || (u && (u.ghost || u.seed || (u.deck && res.deck))) || (b.invMass > 0 && !b.sleeping && b.speed > 1)) continue;
+        const R = b.radius + rf + hy, dx = res.x - b.pos.x, dy = res.y - b.pos.y, dz = res.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > R * R) continue;
+        for (let k = 0; k < (tall ? 2 : 1); k++) { const ty = tall ? res.y + (k ? hy - rf : rf - hy) : res.y, d = ph.pointDist(b, res.x, ty, res.z, _nrm); if (d >= rf - 0.01) continue; const push = rf - d + 0.02;
+          if (_nrm[1] > 0.7) { res.y += push; res.lifted = b; } // it is lying under us: we end up on top of it
+          else { let nx = _nrm[0], nz = _nrm[2], nl = Math.hypot(nx, nz); if (nl < 0.05) { nx = dx; nz = dz; nl = Math.hypot(nx, nz); if (nl < 0.05) { nx = 1; nz = 0; nl = 1; } } res.x += (nx / nl) * push; res.z += (nz / nl) * push; res.node = null; }
+          moved = true; } }
+      if (!moved) break;
+      if (res.ground && !res.lifted && res.surf) { const h = res.surf.heightAt(res.x, res.z); if (h > -1e8) res.y = h + hy + 0.04; }
+    }
   }
   ghostFor(kind) {
     let g = this.ghosts[kind]; if (g) return g; const D = PIECES[kind];
@@ -332,19 +378,21 @@ export class Game {
   }
   endPlace(px, py, cancel = false) {
     const pl = this.place; if (!pl) return null; this.place = null; const g = this.ghosts[pl.kind]; if (g) g.visible = false; if (px !== undefined) { pl.px = px; pl.py = py; }
-    if (cancel) return null; const res = this.placementAt(pl.px, pl.py - pl.off, pl.kind, pl.dirYaw);
-    if (!res.ok) { if (res.why !== 'void') { this.audio.play('deny'); this.fx.ring(res.x, res.y - 0.5, res.z, 1.2, 0xff5050, 0.4); } if (this.hooks.deny) this.hooks.deny(res.why, pl.kind); return null; }
+    if (cancel || pl.cancel) { this.audio.play('tap', 0.7); return null; } const res = this.placementAt(pl.px, pl.py - pl.off, pl.kind, pl.dirYaw);
+    if (!res.ok) { if (res.why === 'mana') this.audio.play('deny'); if (this.hooks.deny) this.hooks.deny(res.why, pl.kind); return null; }
     return this.build(pl.kind, res);
   }
   build(kind, res) {
     const D = PIECES[kind]; this.mana -= D.cost; this.stats.built++;
     const p = new Piece(this, kind, { x: res.x, y: res.y + (res.quat ? 0.08 : 0.25), z: res.z }, res.yaw, res.quat ? { quat: res.quat } : undefined); this.pieces.push(p); this.navDirty = true;
     const gy = res.y - (D.radius || D.half[1]); this.fx.ring(res.x, gy, res.z, 1.6, D.el ? EL[D.el].hi : 0xfff0d0, 0.45); this.fx.dust(res.x, gy, res.z, 6, 0xe0d8c0, 0.6); if (D.el) this.fx.rune(res.x, gy, res.z, 1.5, EL[D.el].color, 0.8);
-    this.audio.play(D.el ? 'place_core' : 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
+    p.fresh = this.phase === 'build'; this.audio.play(D.el ? 'place_core' : 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
   }
   /** free pre-placed piece (level set-pieces) */
   spawnPiece(kind, x, z, yaw = 0, dy = 0) { const D = PIECES[kind], y = this.stage.yAt(x, z) + (D.radius || D.half[1]) + 0.05 + dy, p = new Piece(this, kind, { x, y, z }, yaw); p.spent = 0; this.pieces.push(p); this.navDirty = true; return p; }
-  sell(p) { if (!p || !p.alive) return; const back = Math.round(p.spent * 0.6); this.addMana(back, p.pos.x, p.pos.y + 1.5, p.pos.z); p.destroy(false); this.audio.play('sell'); this.setSelected(null); }
+  /** what taking a piece back returns: all of it for anything put down since the last wave ended, 60% once it has stood through a fight */
+  refund(p) { return p.fresh ? p.spent : Math.round(p.spent * 0.6); }
+  sell(p) { if (!p || !p.alive) return; const back = this.refund(p); this.addMana(back, p.pos.x, p.pos.y + 1.5, p.pos.z); p.destroy(false); this.audio.play('sell'); this.setSelected(null); }
   upgrade(p) { if (!p || !p.alive || !p.D.turret) return; const c = p.upgradeCost(); if (!c || this.mana < c) { this.audio.play('deny'); return; } this.mana -= c; p.spent += c; p.upgrade(); this.audio.play('upgrade'); this.hud(); this.setSelected(p); }
   setSelected(p) { if (this.selected === p && !p) return; this.selected = p; if (this.hooks.select) this.hooks.select(p); }
   cancelInput() { if (this.place) this.endPlace(undefined, undefined, true); this.fling = null; this.armed = null; this.span = null; this.hideSpanGhost(); this.setSelected(null); }
@@ -355,11 +403,11 @@ export class Game {
     if (d > MAX) { const k = MAX / d; b.x = a.x + dx * k; b.z = a.z + dz * k; const y = st.yAt(b.x, b.z); if (y > -1e8) b.y = y; dx *= k; dz *= k; d = MAX; }
     sp.d = d; sp.len = d + 0.7; sp.cost = Math.max(PIECES.plank.cost, Math.round(sp.len * 2.2)); const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, my = (a.y + b.y) / 2, gm = st.yAt(mx, mz);
     sp.gap = d > 1.6 && (gm < my - 0.9 || !this.nav.walkable(st._surf, mx, mz)); // nothing under the middle: this one will be a bridge
-    sp.why = d < 1.4 ? 'short' : Math.abs(b.y - a.y) / d > 0.6 ? 'slope' : this.mana < sp.cost ? 'mana' : !st.inPlay(a.x, a.z, 0.5) || !st.inPlay(b.x, b.z, 0.5) ? 'bounds' : ''; sp.ok = !sp.why;
+    sp.risk = Math.abs(b.y - a.y) / d > 0.6 ? 'slope' : ''; sp.why = d < 1.4 ? 'short' : this.mana < sp.cost ? 'mana' : !st.inPlay(a.x, a.z, 0.5) || !st.inPlay(b.x, b.z, 0.5) ? 'bounds' : ''; sp.ok = !sp.why;
   }
   buildSpan() {
     const sp = this.span, a = sp.a, b = sp.b, D = PIECES.plank, dx = b.x - a.x, dz = b.z - a.z, e = new THREE.Euler(0, Math.atan2(-dz, dx), Math.atan2(b.y - a.y, sp.d), 'YZX');
-    this.mana -= sp.cost; this.stats.built++; const p = new Piece(this, 'plank', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + D.half[1] + 0.05, z: (a.z + b.z) / 2 }, 0, { quat: new THREE.Quaternion().setFromEuler(e), len: sp.len }); p.spent = sp.cost; this.pieces.push(p); this.navDirty = true;
+    this.mana -= sp.cost; this.stats.built++; const p = new Piece(this, 'plank', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + D.half[1] + 0.05, z: (a.z + b.z) / 2 }, 0, { quat: new THREE.Quaternion().setFromEuler(e), len: sp.len }); p.spent = sp.cost; p.fresh = this.phase === 'build'; this.pieces.push(p); this.navDirty = true;
     if (sp.gap) { p._triedLink = true; this.tryBridge(p); } // laid across a gap it is a crossing at once, resting on both banks
     for (const q of [a, b]) { this.fx.dust(q.x, q.y, q.z, 4, 0xe0d8c0, 0.6); this.fx.ring(q.x, q.y, q.z, 1.1, 0xfff0d0, 0.4); } this.audio.play('place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
   }
@@ -388,7 +436,9 @@ export class Game {
   }
   tap(ptr) {
     if (this.ended || this.phase === 'intro') return;
-    for (const h of this.tapHooks) if (h(ptr)) return;
+    // a piece squarely under the finger wins over scenery that can be tapped (kegs, boughs, braziers…)
+    const direct = this.armed ? null : this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.02);
+    if (!direct) for (const h of this.tapHooks) if (h(ptr)) return;
     if (this.armed === 'plank') return;
     if (this.armed) { this.beginPlace(this.armed, ptr.x, ptr.y, false); const p = this.endPlace(ptr.x, ptr.y); if (!p && this.mana < PIECES[this.armed].cost) { this.armed = null; this.hud(); } return; }
     const p = this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.3); this.setSelected(p && p !== this.selected ? p : null); if (p) this.audio.play('tap');
@@ -417,6 +467,7 @@ export class Game {
     if (dt > 0) {
       st.update(dt); if (this.def.tick) this.def.tick(this, dt); for (const t of this.tickers) t(dt);
       if (!this.ended) this.updateWaves(dt);
+      if (this.phase !== this._ph) { const was = this._ph; this._ph = this.phase; if (this.phase === 'build' && was === 'wave') this.bloomNodes(); }
       const E = this.enemies; for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; e.update(dt); if (e.removed) E.splice(i, 1); }
       const P = this.pieces; for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; if (p.alive) { p.update(dt); if (p.flingCd > 0) p.flingCd -= dt; } if (!p.alive) { if (this.selected === p) this.setSelected(null); P.splice(i, 1); } }
       const Q = this.projectiles; for (let i = Q.length - 1; i >= 0; i--) { Q[i].update(dt); if (Q[i].dead) Q.splice(i, 1); }
@@ -461,6 +512,11 @@ export class Game {
     for (const e of this.enemies) e.markers(_right);
     const tac = !!this.app.opt.tac, holding = !!(this.place && PIECES[this.place.kind].turret);
     for (const n of this.nodes) { const used = this.pieces.some((p) => p.node === n), near = holding && Math.hypot(this.ghostPos.x - n.x, this.ghostPos.z - n.z) < 6, fl = n.fl;
+      // trampled: it lies flat and dark until the wave is over
+      n.wilt = N.damp(n.wilt, n.alive ? 0 : 1, n.alive ? 3 : 7, realDt); { const w = n.wilt, sy = 1.1 * (1 - w * 0.72) * (1 + (n.alive && w > 0.02 ? Math.sin(w * Math.PI) * 0.25 : 0)); fl.group.scale.set(1.1 * (1 - w * 0.12), sy, 1.1 * (1 - w * 0.12)); }
+      if (!n.alive) { n.open = N.damp(n.open, 1, 6, realDt); const o = n.open; for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = 0.42 + o * 1.12; for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = 0.2 + o * 1.3; fl.orb.scale.setScalar(0.001); fl.halo.scale.setScalar(0.001); ps.sprite('add', n.x, n.y + 0.5, n.z, 3.2, S.rune, LEY, 0.08, t * 0.1, 1); continue; }
+      if (this.time - n.hpT < 4 || n.hp < n.maxHp) { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4), k = N.sat(n.hp / n.maxHp), m = 4, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R; for (let i = 0; i < m; i++) { const off = (i - (m - 1) / 2) * w, on = i < Math.ceil(k * m - 1e-6); ps.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7); ps.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, 1); } }
+      if (n.lured && (tac || this.place)) { const u = (t * 0.9) % 1; ps.sprite('alpha', n.x, n.y + 0.6, n.z, 2.2 + u * 1.6, S.ring, AMBER, 0.75 * (1 - u), 0, 1); ps.sprite('add', n.x, n.y + 0.62, n.z, 2.6, S.ring, AMBER, 0.35, -t * 0.6, 1); }   // the route runs through this one: they will come for it
       if (!used && (holding || tac)) { for (let k = 0; k < 2; k++) ps.sprite('add', n.x, n.y + 2.9 + k * 0.5 + Math.sin(t * 5 - k * 0.8) * 0.12, n.z, 1.15, S.chev, LEY, 0.95, Math.PI); ps.sprite('add', n.x, n.y + 0.66, n.z, 3.4 + ((t * 1.6) % 1) * 2.2, S.shock, LEY, 0.8 * (1 - ((t * 1.6) % 1)), 0, 1); }
       // the blossom: half-closed and breathing; it leans open as a core comes near and lies flat around one that is set on it
       n.open = N.damp(n.open, used ? 1 : near ? 0.38 : 0, 5, realDt); const o = n.open, br = Math.sin(t * 1.7 + n.x) * 0.05;
@@ -474,7 +530,7 @@ export class Game {
     for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += realDt; const u = f.t / 0.9; if (u >= 1) { this.floaters.splice(i, 1); continue; } const y = f.y + N.Ease.cubicOut(u) * 1.6, a = Math.min(1, (1 - u) * 3), n = Math.min(4, 1 + Math.floor(f.n / 12)); for (let k = 0; k < n; k++) ps.sprite('add', f.x + _right.x * (k - (n - 1) / 2) * 0.36, y, f.z + _right.z * (k - (n - 1) / 2) * 0.36, 0.42, S.star, GOLD, a, u * 3); }
     // route preview while building
     if (this.phase === 'build' || this.place || this.phase === 'wave') {
-      if (this.pathVer !== this.nav.version) { this.pathVer = this.nav.version; for (const sp of this.spawns) sp.path = sp.fly ? null : this.tracePath(sp); }
+      if (this.pathVer !== this.nav.version) { for (const n of this.nodes) n.lured = false; for (const sp of this.spawns) { sp.path = sp.fly ? null : this.tracePath(sp); if (sp.path && sp.path.stops) for (const n of sp.path.stops) n.lured = true; } this.pathVer = this.nav.version; }
       const nextW = this.phase === 'wave' ? this.wave : this.wave + 1;
       // the route shows in tactical view, and while a piece is in hand
       if (tac || this.place) for (const sp of this.spawns) { if (!this.spawnActive(sp, nextW)) continue; if (!sp.path) { const g = this.goal, n = 30; for (let i = 0; i < n; i++) { const u = (i + (t * 1.2) % 1) / n, x = N.lerp(sp.x, g.x, u), z = N.lerp(sp.z, g.z, u); ps.sprite('add', x, Math.max(this.stage.yAt(x, z), g.y - 2) + 3.2, z, 0.3, S.dot, [0.75, 0.6, 1], 0.6 * Math.sin(u * Math.PI)); } continue; }
@@ -489,23 +545,25 @@ export class Game {
     }
     // placement ghost
     const pl = this.place;
-    if (pl && pl.res && pl.res.why !== 'void') {
+    if (pl && (pl.cancel || !pl.res || pl.res.why === 'void' || pl.res.why === 'bounds')) { const g0 = this.ghosts[pl.kind]; if (g0) g0.visible = false; pl.shown = false; }
+    else if (pl) {
       const r = pl.res, D = PIECES[pl.kind], g = this.ghostFor(pl.kind), hy = D.radius || D.half[1]; pl.t += realDt;
       if (!pl.shown) { pl.shown = true; this.ghostPos.set(r.x, r.y, r.z); this.ghostYaw = r.yaw; } else { const k = 1 - Math.exp(-22 * realDt); this.ghostPos.x += (r.x - this.ghostPos.x) * k; this.ghostPos.y += (r.y - this.ghostPos.y) * k; this.ghostPos.z += (r.z - this.ghostPos.z) * k; this.ghostYaw = N.dampAngle(this.ghostYaw, r.yaw, 14, realDt); }
       g.visible = true; g.position.copy(this.ghostPos); g.position.y += 0.45 + Math.sin(t * 5) * 0.08; g.rotation.y = this.ghostYaw; const s = N.Ease.backOut(Math.min(1, pl.t / 0.22)) * (r.ok ? 1 : 0.86); g.scale.setScalar(s);
-      const bad = !r.ok || !!r.risk, col = bad ? RED : D.el ? ELRGB[D.el].hi : WHITE, gy = this.ghostPos.y - hy + 0.12;
-      ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, (D.footR || 1) * 3.3, S.shock, bad ? RED : RING_INK, bad ? 0.9 : 0.45, 0, 1); if (r.ok && r.risk) for (let k = 0; k < 2; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.6 + k * 0.42 + Math.sin(t * 9) * 0.06, this.ghostPos.z, 0.9, S.chev, RED, 0.95 * Math.abs(Math.sin(t * 6)), 0); ps.sprite('add', this.ghostPos.x, gy + 0.32, this.ghostPos.z, (D.footR || 1) * 3.2, S.ring, col, 1, t * 1.5, 1);
+      // nowhere on the map is forbidden. A spot that will cost you (too steep, in the water, on the brink) is marked in amber; one you cannot pay for yet is only dimmed
+      const warn = r.ok && !!r.risk, col = warn ? AMBER : D.el ? ELRGB[D.el].hi : WHITE, gy = this.ghostPos.y - hy + 0.12, da = r.ok ? 1 : 0.4;
+      ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, (D.footR || 1) * 3.3, S.shock, warn ? AMBER : RING_INK, (warn ? 0.8 : 0.45) * da, 0, 1); if (warn) for (let k = 0; k < 2; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.6 + k * 0.42 + Math.sin(t * 9) * 0.06, this.ghostPos.z, 0.9, S.chev, AMBER, 0.95 * Math.abs(Math.sin(t * 6)), 0); ps.sprite('add', this.ghostPos.x, gy + 0.32, this.ghostPos.z, (D.footR || 1) * 3.2, S.ring, col, da, t * 1.5, 1);
       if (D.turret && !r.node) for (const n of this.nodes) { const dd = Math.hypot(n.x - this.ghostPos.x, n.z - this.ghostPos.z); if (dd > 7 || dd < 1.7 || this.pieces.some((p) => p.node === n)) continue; const m = Math.ceil(dd / 0.7); for (let k = 1; k < m; k++) { const u = (k + (t * 2) % 1) / m; ps.sprite('add', N.lerp(this.ghostPos.x, n.x, u), N.lerp(gy, n.y, u) + 0.7, N.lerp(this.ghostPos.z, n.z, u), 0.26, S.star, LEY, 0.9 * (1 - dd / 7) * Math.sin(u * Math.PI), t * 3); } } // a trail of sparks toward a free ley node within reach
       if (r.node && r.ok) { ps.sprite('add', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 3.2, S.star, LEY, 1, t * 2); ps.sprite('add', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 5, S.flare, LEY, 0.7); }
       if (r.bridge && r.ok) ps.sprite('add', this.ghostPos.x, gy + 0.2, this.ghostPos.z, 2.2, S.star, GOLD, 0.9, t * 2);
       if (D.turret && r.ok && !r.risk) { // high-ground read-out: gold chevrons when this spot looks down on the route, red when it looks up at it
         let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 2) { const q = sp.path[i], d = Math.hypot(q[0] - this.ghostPos.x, q[2] - this.ghostPos.z); if (d < bd) { bd = d; py = q[1] - 0.62; } }
-        if (py !== null && bd < D.range + 4) { const dh = gy - py, n = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); for (let k = 0; k < n; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.5 + k * 0.42 + Math.sin(t * 6 - k) * 0.05, this.ghostPos.z, 1.0, S.chev, dh > 0 ? GOLD : RED, 0.95, dh > 0 ? Math.PI : 0); } }
+        if (py !== null && bd < D.range + 4) { const dh = gy - py, n = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); for (let k = 0; k < n; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.5 + k * 0.42 + Math.sin(t * 6 - k) * 0.05, this.ghostPos.z, 1.0, S.chev, dh > 0 ? GOLD : LOWC, 0.95, dh > 0 ? Math.PI : 0); } }
       if (D.dev === 'pylon' && r.ok) for (const p of this.pieces) { if (!p.alive || p.D.dev !== 'pylon') continue; const dd = Math.hypot(p.pos.x - this.ghostPos.x, p.pos.z - this.ghostPos.z); if (dd < Math.max(D.range, p.range) && dd > 0.6) this.ribbons.beam([this.ghostPos.x, this.ghostPos.y + 1.4, this.ghostPos.z], [p.pos.x, p.pos.y + 1.4, p.pos.z], { width: 0.12, color: 0xb884ff, life: 0.05 }); }
       if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range + (r.node ? 1.5 : 0), r.node ? LEY : ELRGB[D.el].hi, t);
     }
     // timber being drawn
-    const spn = this.span; if (spn && spn.d > 0.3) { const a = spn.a, b = spn.b, g = this.ghostFor('plank'), col = spn.ok ? (spn.gap ? GOLD : WHITE) : RED; g.visible = true; g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.45, (a.z + b.z) / 2); g.rotation.order = 'YZX'; g.rotation.set(0, Math.atan2(-(b.z - a.z), b.x - a.x), Math.atan2(b.y - a.y, spn.d)); g.scale.set(spn.len / (PIECES.plank.half[0] * 2), 1, 1);
+    const spn = this.span; if (spn && spn.d > 0.3) { const a = spn.a, b = spn.b, g = this.ghostFor('plank'), col = spn.ok ? (spn.risk ? AMBER : spn.gap ? GOLD : WHITE) : DIMC; g.visible = true; g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.45, (a.z + b.z) / 2); g.rotation.order = 'YZX'; g.rotation.set(0, Math.atan2(-(b.z - a.z), b.x - a.x), Math.atan2(b.y - a.y, spn.d)); g.scale.set(spn.len / (PIECES.plank.half[0] * 2), 1, 1);
       for (const q of [a, b]) { ps.sprite('alpha', q.x, q.y + 0.5, q.z, 1.5, S.shock, RING_INK, 0.5, 0, 1); ps.sprite('add', q.x, q.y + 0.52, q.z, 1.4, S.ring, col, 1, t * 1.5, 1); } const m = Math.ceil(spn.d / 0.6); for (let k = 0; k <= m; k++) { const u = k / m; ps.sprite('alpha', N.lerp(a.x, b.x, u), N.lerp(a.y, b.y, u) + 1.0, N.lerp(a.z, b.z, u), 0.3, S.dot, col, 0.95); }
       if (spn.gap && spn.ok) ps.sprite('add', (a.x + b.x) / 2, (a.y + b.y) / 2 + 1.3, (a.z + b.z) / 2, 2.2, S.star, GOLD, 0.95, t * 2); }
     // structure health: shown for a few seconds after it changes, while selected, and always once it is nearly gone
@@ -516,7 +574,10 @@ export class Game {
     const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = P.y - sel.D.half[1] + 0.12; ps.sprite('add', P.x, gy, P.z, sel.footR * 3.4, S.ring, WHITE, 0.8, t * 1.5, 1); if (sel.D.turret) this.rangeRing(P.x, gy, P.z, sel.range, ELRGB[sel.el].hi, t); }
     // tactical view: everyone's reach at once, and who holds high ground over the route
     if (tac) for (const p of this.pieces) { if (!p.alive || !p.D.turret || p === sel) continue; const P = p.pos, by = p.baseY; ps.sprite('add', P.x, by + 0.55, P.z, p.range * 2, S.ring, ELRGB[p.el].c, 0.3, 0, 1);
-      let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 3) { const q = sp.path[i], d = Math.hypot(q[0] - P.x, q[2] - P.z); if (d < bd) { bd = d; py = q[1] - 0.62; } } if (py !== null && bd < p.range + 4) { const dh = by - py, m = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); if (m) ps.sprite('add', P.x, P.y + 2.7, P.z, 0.8, S.chev, dh > 0 ? GOLD : RED, 0.9, dh > 0 ? Math.PI : 0); } }
+      let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 3) { const q = sp.path[i], d = Math.hypot(q[0] - P.x, q[2] - P.z); if (d < bd) { bd = d; py = q[1] - 0.62; } } if (py !== null && bd < p.range + 4) { const dh = by - py, m = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); if (m) ps.sprite('add', P.x, P.y + 2.7, P.z, 0.8, S.chev, dh > 0 ? GOLD : LOWC, 0.9, dh > 0 ? Math.PI : 0); } }
+    // put down since the last wave: still yours to take back at full price — a turning mint ring and a spark, in tactical view and while one is selected
+    if (this.phase === 'build' && (tac || (sel && sel.alive && sel.fresh))) for (const p of this.pieces) { if (!p.alive || !p.fresh || p.temp) continue; const P = p.pos, K2 = N.clamp(this.rig.dist / 44, 1, 2.2), by = P.y - (p.D.radius || p.D.half[1]) + 0.14, rr = (p.kind === 'plank' ? 1.2 : Math.max(0.6, p.footR)) * 3.6 * (0.7 + 0.3 * K2), u = (t * 0.8 + p.id * 0.37) % 1;
+      ps.sprite('alpha', P.x, by, P.z, rr, S.ring, RING_INK, 0.5, -t * 0.9, 1); ps.sprite('add', P.x, by + 0.02, P.z, rr, S.ring, MINT, 0.95, -t * 0.9, 1); ps.sprite('add', P.x, by + 0.04, P.z, rr * (0.7 + u * 0.5), S.shock, MINT, 0.5 * (1 - u), 0, 1); const my = P.y + (p.D.turret ? 2.4 : (p.D.radius || p.D.half[1]) + 0.9) + Math.sin(t * 3 + p.id) * 0.1; ps.sprite('alpha', P.x, my, P.z, 0.78 * K2, S.dot, RING_INK, 0.75); ps.sprite('alpha', P.x, my, P.z, 0.6 * K2, S.dot, MINT, 1); ps.sprite('alpha', P.x, my, P.z, 0.5 * K2, S.chev, RING_INK, 0.95, Math.PI); }
     // flingable boulders glint; slingshot arc
     for (const p of this.pieces) if (p.D.fling && !p.temp && p.alive && (p.flingCd || 0) <= 0 && (!this.fling || this.fling.p !== p)) ps.sprite('add', p.pos.x, p.pos.y - p.D.radius + 0.1, p.pos.z, 2.6 + Math.sin(t * 4 + p.id) * 0.2, S.ring, GOLD, 0.35, 0, 1);
     const f = this.fling;
