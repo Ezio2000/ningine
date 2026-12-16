@@ -29,7 +29,9 @@ class App {
     inp.on('move', (p, dx, dy, h) => { if (this.playing) this.game.pointerMove(p, dx, dy, h); });
     inp.on('up', (p) => { if (this.playing) this.game.pointerUp(p); });
     inp.on('tap', (p) => { if (this.playing) { this.game.tap(p); this.ui.refreshCards(); } });
-    inp.on('pinch', (f, dx, dy, h) => { if (this.playing) this.game.pinch(f, dx, dy, h); });
+    inp.on('pinch', (f, dx, dy, h, da) => { if (this.playing) this.game.pinch(f, dx, dy, h, da); });
+    inp.on('pinchstart', () => { if (this.game) this.game.twist = 0; });
+    addEventListener('keydown', (e) => { if (!this.playing || e.repeat) return; if (e.key === 'q' || e.key === 'Q') this.rig.rotate(-Math.PI / 4); else if (e.key === 'e' || e.key === 'E') this.rig.rotate(Math.PI / 4); });
     eng.add({
       fixedUpdate: (h) => { if (this.game) this.game.fixedUpdate(h); },
       update: (dt, e, rdt) => { if (this.game) this.game.update(dt, e, rdt); if (this.attract) { this.rig.goalYaw = this.game.camHome.yaw + Math.sin(e.realTime * 0.09) * 0.5; } this.ui.update(rdt); },

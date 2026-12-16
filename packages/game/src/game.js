@@ -8,7 +8,7 @@ import { EL, ICON } from './elements.js';
 import * as M from './models.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
-const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
+const _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
 const WHITE = [1, 1, 1], RED = [1, 0.3, 0.3], GOLD = [1, 0.85, 0.45], CYAN = [0.55, 0.92, 1];
 const rgbOf = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const ELRGB = {}; for (const k in EL) ELRGB[k] = { c: rgbOf(EL[k].color), hi: rgbOf(EL[k].hi) };
@@ -23,7 +23,16 @@ class Bridge {
     const sag = this.kind === 'wood' ? -full * 0.035 : full * 0.05; this.mid = new THREE.Vector3((o.a[0] + o.b[0]) / 2, (ya + yb) / 2, (o.a[1] + o.b[1]) / 2);
     this.link = game.nav.addLink(this.a, this.b, { cost: len * (o.costMul ?? 1.1), oneWay: !!o.oneWay, user: { width: this.width * 0.5, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * sag + 0.1 } });
     this.burnable = o.burnable ?? this.kind === 'wood'; this.burning = false; this.burnT = 0; this.alive = true;
+    // the deck is solid: things can be built on it, boulders roll across it. a few boxes follow the sag / arch
+    this.ya = ya; this.yb = yb; this.sag = sag; this.ux = dx / len; this.uz = dz / len; this.pitch = Math.abs(yb - ya) / len; this.decks = []; this.link.user.bridge = this;
+    const n = Math.max(2, Math.ceil(full / 3.2)), e = new THREE.Euler(0, 0, 0, 'YZX');
+    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, y0 = this.topAt(t0), y1 = this.topAt(t1), sl = len / n; e.set(0, Math.atan2(-dz, dx), Math.atan2(y1 - y0, sl));
+      this.decks.push(st.physics.add(new N.Body({ shape: 'box', half: [Math.hypot(sl, y1 - y0) / 2 + 0.05, 0.11, this.width / 2], mass: 0, friction: 0.9, pos: [N.lerp(o.a[0], o.b[0], (t0 + t1) / 2), (y0 + y1) / 2 - 0.11, N.lerp(o.a[1], o.b[1], (t0 + t1) / 2)], quat: new THREE.Quaternion().setFromEuler(e), user: { deck: true, bridge: this } }))); }
   }
+  /** height of the walking surface at t∈[0,1] along a→b */
+  topAt(t) { return N.lerp(this.ya, this.yb, t) + Math.sin(t * Math.PI) * this.sag + 0.17; }
+  /** project a world point onto the deck → {t, off (signed lateral)} */
+  locate(x, z, out = {}) { const a = this.a, rx = x - a.x, rz = z - a.z; out.t = (rx * this.ux + rz * this.uz) / this.len; out.off = rx * this.uz - rz * this.ux; return out; }
   near(x, y, z, r) { if (!this.alive) return false; const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < r + this.width * 0.5 && Math.abs(y - this.mid.y) < r + 2.5; }
   ignite() { if (this.burnable && !this.burning && this.alive) { this.burning = true; this.burnT = 0; this.game.audio.play('ignite'); } }
   douse() { if (this.burning && this.burnT < 3.2) { this.burning = false; this.game.fx.reaction('vaporize', this.mid.x, this.mid.y, this.mid.z); } }
@@ -34,7 +43,7 @@ class Bridge {
     if (this.burnT > 4) this.collapse();
   }
   collapse() {
-    if (!this.alive) return; this.alive = false; const g = this.game, m = this.mesh; g.nav.setLinkEnabled(this.link, false); g.navDirty = true; g.audio.play('break'); g.shake(0.3);
+    if (!this.alive) return; this.alive = false; const g = this.game, m = this.mesh, ph = g.stage.physics; g.nav.setLinkEnabled(this.link, false); for (const d of this.decks) ph.remove(d); this.decks.length = 0; this.alive = true; for (const b of ph.bodies) if (b.invMass > 0 && this.near(b.pos.x, b.pos.y, b.pos.z, 2)) b.wake(); this.alive = false; g.navDirty = true; g.audio.play('break'); g.shake(0.3);
     for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6; g.fx.dust(N.lerp(this.a.x, this.b.x, t), this.mid.y, N.lerp(this.a.z, this.b.z, t), 3, 0x5a4638, 0.9); }
     g.fx.p.emit({ pos: [this.mid.x, this.mid.y, this.mid.z], count: 26, frame: S.shard, blend: 'alpha', life: [0.8, 1.4], speed: [1, 5], dir: [0, 0.6, 0], spread: 1, radius: this.len * 0.4, gravity: 18, size: [0.25, 0.6], color: 0x6a4630, spin: 9 });
     g.eng.tweens.to(m.position, { y: m.position.y - 14 }, 1.1, { ease: N.Ease.quadIn, onDone: () => m.removeFromParent() }); g.eng.tweens.to(m.rotation, { x: 0.9 }, 1.1, { ease: N.Ease.quadIn });
@@ -209,6 +218,13 @@ export class Game {
       else nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' ? 16 : p.D.turret ? 12 : 5, p);
     }
     for (const f of this.navStampers) f(this, nav);
+    // pieces standing on a bridge (level-built or a player's timber) block that crossing the same way they block ground
+    for (const p of this.pieces) p.onLink = null;
+    for (const L of nav.links) { const u = L.user; if (!u || !u.yAt) continue; if (L.cost0 === undefined) L.cost0 = L.cost; const bl = (L.blockers = L.blockers || []); bl.length = 0; let add = 0; if (!L.enabled) continue;
+      const a = L.a, b = L.b, dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1, ya = a.surf.heightAt(a.x, a.z), yb = b.surf.heightAt(b.x, b.z), hw = u.bridge ? u.bridge.width / 2 : u.width;
+      for (const p of this.pieces) { if (!p.alive || p.temp || p.link === L || p.D.fling) continue; const pb = p.body; if (!(pb.sleeping || pb.speed < 0.5)) continue; const rx = pb.pos.x - a.x, rz = pb.pos.z - a.z, t = (rx * dx + rz * dz) / (len * len); if (t < 0.02 || t > 0.98 || Math.abs(rx * dz - rz * dx) / len > hw + 0.25) continue;
+        const ext = pb.shape === 'sphere' ? pb.radius : pb.topY() - pb.pos.y, h = pb.pos.y - ext - u.yAt(t, ya, yb); if (h < -0.7 || h > 0.9) continue; p.onLink = L; bl.push({ p, t }); add += p.kind === 'block' ? 26 : p.D.turret ? 20 : 9; }
+      L.cost = L.cost0 + add; }
     nav.compute(); this.navDirty = false; this.navT = 0.25;
     if (this.spawns.some((sp) => { if (sp.fly) return false; const n = nav.node(sp.surf, sp.x, sp.z); return !(n >= 0 && nav.dist[n] < 1e8); })) this.noRouteT = (this.noRouteT || 0) + 0.25; else this.noRouteT = 0;
     if (this.noRouteT > 7) { this.noRouteT = 0; const b = this.bridges.filter((q) => !q.alive && !q.restored).pop(); if (b) { b.restored = true; const nb = this.addBridge({ ...b.o, kind: 'stone', burnable: false }); nb.mesh.material = M.riftBridgeMat(this); if (nb.mesh.children[0]) nb.mesh.children[0].visible = false; this.fx.flare(b.mid.x, b.mid.y + 1, b.mid.z, 8, 0x9070ff, 0.6); this.fx.ring(b.mid.x, b.mid.y, b.mid.z, 5, 0xb090ff, 0.7); this.audio.play('wave', 1.3); nav.compute(); } }
@@ -224,6 +240,7 @@ export class Game {
     if (this.navPointNear(b.pos.x, b.pos.z, b.pos.y - 0.2, 0, 0.9)) return false;
     const top = b.pos.y + p.D.half[1];
     p.link = this.nav.addLink(A, Bp, { cost: Math.hypot(A.x - Bp.x, A.z - Bp.z) * 1.05, user: { width: 0.7, piece: p, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * Math.max(0, top - (y0 + y1) / 2) } });
+    b.setMass(0); b.vel.set(0, 0, 0); b.ang.set(0, 0, 0); p.anchored = true; // a timber that has become a crossing is pinned to both banks: it carries weight (you can build on it) until it burns or is broken
     this.navDirty = true; this.fx.ring(b.pos.x, top, b.pos.z, 2.4, 0xfff0b0, 0.5); this.fx.flare(b.pos.x, top + 0.5, b.pos.z, 3, 0xfff0b0, 0.4); this.audio.play('link'); return true;
   }
   /** would a timber near here span a gap? reads the ground profile along each candidate heading → {yaw, x, z, y} of the tightest fit */
@@ -260,9 +277,16 @@ export class Game {
     const D = PIECES[kind], st = this.stage, ph = st.physics, res = { ok: false, x: 0, y: 0, z: 0, yaw: 0, on: null, surf: null, why: '' }; this.screenRay(px, py);
     const hy = D.radius || D.half[1];
     const hb = ph.raycast(_o, _d, 600, (b) => b.user instanceof Piece && b.user.alive && b.user.D.struct && (b.sleeping || b.speed < 1)), hg = st.ground.raycast(_o, _d, 600, _hit);
-    if (hb && (!hg || hb.t < hg.t)) { // stack on a structure
+    const hd = ph.raycast(_o, _d, 600, (b) => b.user && b.user.deck);
+    if (hd && (!hg || hd.t < hg.t) && (!hb || hd.t < hb.t)) { // on a bridge deck
+      const B = hd.body.user.bridge, fr = D.footR || 0.7, q = B.locate(hd.point.x, hd.point.z, _loc), m = Math.min(0.45, (fr + 0.15) / B.len), t = N.clamp(q.t, m, 1 - m), lim = Math.max(0, B.width / 2 - fr * 0.85 - 0.12), off = kind === 'plank' ? 0 : N.clamp(q.off, -lim, lim);
+      res.x = B.a.x + B.ux * B.len * t + B.uz * off; res.z = B.a.z + B.uz * B.len * t - B.ux * off; res.y = B.topAt(t) + hy + 0.04; res.deck = B; res.surf = B.a.surf; const by = Math.atan2(-B.uz, B.ux); res.yaw = kind === 'plank' ? by : D.turret ? 0 : by;
+      if (B.pitch > 0.6) res.why = 'slope'; else if (B.pitch > 0.12 && kind !== 'boulder') res.quat = hd.body.quat;
+    } else if (hb && (!hg || hb.t < hg.t)) { // stack on a structure
       const pc = hb.body.user, b = hb.body; res.on = pc; res.yaw = Math.atan2(-b.R[6], b.R[0]);
       if (pc.kind === 'block' && kind !== 'plank') { res.x = b.pos.x; res.z = b.pos.z; res.y = b.topY() + hy + 0.03; if (b.R[4] < 0.92) res.why = 'tilt'; }
+      else if (pc.kind === 'plank' && kind !== 'plank' && Math.abs(b.R[4]) > 0.85) { // on a timber: centre it across the beam so it doesn't topple off the edge
+        const hx = pc.D.half[0], t = N.clamp((hb.point.x - b.pos.x) * b.R[0] + (hb.point.y - b.pos.y) * b.R[3] + (hb.point.z - b.pos.z) * b.R[6], -hx + 0.5, hx - 0.5); res.x = b.pos.x + b.R[0] * t; res.z = b.pos.z + b.R[6] * t; res.y = b.pos.y + b.R[3] * t + pc.D.half[1] + hy + 0.03; }
       else { res.x = hb.point.x; res.z = hb.point.z; res.y = Math.max(hb.point.y, b.topY() - 0.05) + hy + 0.03; if (kind === 'plank') res.yaw = dirYaw ?? res.yaw + Math.PI / 2; }
       res.surf = st.ground.below(res.x, res.y, res.z, 1);
     } else if (hg) {
@@ -277,7 +301,7 @@ export class Game {
     if (!st.inPlay(res.x, res.z, 0.8) && !(this.def.walkOutside && this.def.walkOutside(res.x, res.z))) res.why = res.why || 'bounds';
     if (Math.hypot(res.x - this.goal.x, res.z - this.goal.z) < 2.7 && Math.abs(res.y - this.goal.y) < 5) res.why = res.why || 'goal';
     for (const sp of this.spawns) if (Math.hypot(res.x - sp.x, res.z - sp.z) < 3.4 && Math.abs(res.y - sp.y) < 5) res.why = res.why || 'spawn';
-    if (!res.why) { const rr = D.radius || Math.min(D.half[0], D.half[2]) * 0.8; for (const b of ph.bodies) { if (b === (res.on && res.on.body) || (b.user && b.user.ghost)) continue; const dx = b.pos.x - res.x, dy = b.pos.y - res.y, dz = b.pos.z - res.z, R2 = b.radius + rr; if (dx * dx + dy * dy + dz * dz > R2 * R2) continue; if (ph.pointDist(b, res.x, res.y, res.z, _nrm) < rr * (kind === 'plank' ? 0.2 : 0.75)) { res.why = 'overlap'; break; } } }
+    if (!res.why) { const rr = D.radius || Math.min(D.half[0], D.half[2]) * 0.8; for (const b of ph.bodies) { if (b === (res.on && res.on.body) || (b.user && (b.user.ghost || (b.user.deck && res.deck)))) continue; const dx = b.pos.x - res.x, dy = b.pos.y - res.y, dz = b.pos.z - res.z, R2 = b.radius + rr; if (dx * dx + dy * dy + dz * dz > R2 * R2) continue; if (ph.pointDist(b, res.x, res.y, res.z, _nrm) < rr * (kind === 'plank' ? 0.2 : 0.75)) { res.why = 'overlap'; break; } } }
     if (!res.why && kind !== 'boulder') for (const e of this.enemies) if (!e.dead && Math.hypot(e.pos.x - res.x, e.pos.z - res.z) < e.radius + 0.7 && Math.abs(e.pos.y - res.y) < 2.5) { res.why = 'enemy'; break; }
     if (!res.why && this.mana < D.cost) res.why = 'mana';
     res.ok = !res.why; return res;
@@ -304,7 +328,7 @@ export class Game {
   }
   build(kind, res) {
     const D = PIECES[kind]; this.mana -= D.cost; this.stats.built++;
-    const p = new Piece(this, kind, { x: res.x, y: res.y + 0.25, z: res.z }, res.yaw); this.pieces.push(p); this.navDirty = true;
+    const p = new Piece(this, kind, { x: res.x, y: res.y + (res.quat ? 0.08 : 0.25), z: res.z }, res.yaw, res.quat ? { quat: res.quat } : undefined); this.pieces.push(p); this.navDirty = true;
     const gy = res.y - (D.radius || D.half[1]); this.fx.ring(res.x, gy, res.z, 1.6, D.el ? EL[D.el].hi : 0xfff0d0, 0.45); this.fx.dust(res.x, gy, res.z, 6, 0xe0d8c0, 0.6); if (D.el) this.fx.rune(res.x, gy, res.z, 1.5, EL[D.el].color, 0.8);
     this.audio.play(D.el ? 'place_core' : 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
   }
@@ -318,6 +342,7 @@ export class Game {
   // ── pointer handling (canvas) ──
   pointerDown(ptr) {
     if (this.ended || this.phase === 'intro') return; this.panning = false;
+    if (ptr.alt) return;
     if (this.armed) return;
     const p = this.pickPiece(ptr.x, ptr.y, (u) => u.D.fling && !u.temp, 0.55);
     if (p && (p.flingCd || 0) <= 0) { this.fling = { p, id: ptr.id, sx: ptr.x, sy: ptr.y, x: ptr.x, y: ptr.y, pow: 0 }; this.setSelected(null); this.audio.play('tap'); return; }
@@ -325,6 +350,7 @@ export class Game {
   }
   pointerMove(ptr, dx, dy, h) {
     if (this.fling && this.fling.id === ptr.id) { this.fling.x = ptr.x; this.fling.y = ptr.y; return; }
+    if (ptr.alt) { if (this.phase !== 'intro') this.rig.rotate(dx * 0.008); return; }
     if (this.armed || !this.panning || this.phase === 'intro') return;
     if (ptr.moved > 8) this.rig.panScreen(dx, dy, h);
   }
@@ -337,7 +363,12 @@ export class Game {
     if (this.armed) { this.beginPlace(this.armed, ptr.x, ptr.y, false); const p = this.endPlace(ptr.x, ptr.y); if (!p && this.mana < PIECES[this.armed].cost) { this.armed = null; this.hud(); } return; }
     const p = this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.3); this.setSelected(p && p !== this.selected ? p : null); if (p) this.audio.play('tap');
   }
-  pinch(f, dx, dy, h) { if (this.phase === 'intro' || this.fling) return; this.rig.zoom(f); if (dx || dy) this.rig.panScreen(dx, dy, h); }
+  pinch(f, dx, dy, h, da = 0) {
+    if (this.phase === 'intro' || this.fling) return; this.rig.zoom(f); if (dx || dy) this.rig.panScreen(dx, dy, h);
+    if (da) { this.twist = (this.twist || 0) + da; if (Math.abs(this.twist) > 0.13) this.rig.rotate(da); } // a small dead zone keeps plain pinches from turning the view
+  }
+  /** compass button: quarter turns; if the view was twisted freely, the first tap squares it back to the level's home heading */
+  rotateStep() { if (this.phase === 'intro') return; const rig = this.rig, h = this.camHome.yaw, off = N.wrapAngle(rig.goalYaw - h), q = Math.round(off / (Math.PI / 2)); rig.goalYaw = Math.abs(off - q * Math.PI / 2) > 0.1 ? h : h + (q + 1) * Math.PI / 2; this.audio.play('tap'); }
   flingVel(f, out) { // screen pull → world launch velocity (slingshot: opposite the pull)
     const dx = f.x - f.sx, dy = f.y - f.sy, len = Math.hypot(dx, dy), pow = N.sat((len - 14) / 120); f.pow = pow; if (pow <= 0) return out.set(0, 0, 0);
     const yaw = this.rig.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), sx = -dx / len, sz = -dy / len, sp = 6 + pow * 15;
@@ -409,7 +440,7 @@ export class Game {
       ps.sprite('add', this.ghostPos.x, gy, this.ghostPos.z, (D.footR || 1) * 3.2, S.ring, col, r.ok ? 0.8 : 0.9, t * 1.5, 1);
       if (r.node && r.ok) ps.sprite('add', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 2.6, S.star, GOLD, 0.9, t * 2);
       if (r.bridge && r.ok) ps.sprite('add', this.ghostPos.x, gy + 0.2, this.ghostPos.z, 2.2, S.star, GOLD, 0.9, t * 2);
-      if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range + Math.min(5, Math.max(0, gy - this.stage.yAt(this.ghostPos.x, this.ghostPos.z)) * 0.9), ELRGB[D.el].c, t);
+      if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range + (r.deck ? 0 : Math.min(5, Math.max(0, gy - this.stage.yAt(this.ghostPos.x, this.ghostPos.z)) * 0.9)), ELRGB[D.el].c, t);
     }
     // selection
     const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = P.y - sel.D.half[1] + 0.12; ps.sprite('add', P.x, gy, P.z, sel.footR * 3.4, S.ring, WHITE, 0.8, t * 1.5, 1); if (sel.D.turret) this.rangeRing(P.x, gy, P.z, sel.range, ELRGB[sel.el].c, t); }

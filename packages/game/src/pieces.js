@@ -25,7 +25,7 @@ export class Piece {
   constructor(game, kind, pos, yaw = 0, o = {}) {
     const D = (this.D = PIECES[kind]); this.game = game; this.kind = kind; this.id = game.nextId++; this.alive = true; this.level = 1; this.maxHp = this.hp = D.hp; this.footR = D.footR; this.el = D.el || null;
     this.cd = 0.6; this.t = game.rng.next() * 10; this.burnT = 0; this.burning = false; this.link = null; this.anchored = false; this.recoil = 0; this.pop = 0; this.spent = D.cost; this.kineticMul = 1; this.settleT = 0; this.life = o.life ?? Infinity; this.temp = !!o.temp;
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const q = o.quat ? o.quat.clone() : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     this.body = new N.Body({ shape: D.radius ? 'sphere' : 'box', radius: D.radius, half: D.half, mass: D.mass, pos: [pos.x, pos.y, pos.z], quat: q, friction: D.radius ? 0.9 : 0.85, restitution: D.radius ? 0.25 : 0.05, buoyancy: D.buoyancy ?? (D.radius ? 0.25 : 0.3), angDamp: D.radius ? 0.25 : 0.6, rollDamp: D.radius ? 0.5 : 0, user: this });
     game.stage.physics.add(this.body);
     if (D.turret) { const c = M.coreMesh(game, D.el); this.mesh = c.group; this.core = c; this.yOff = -D.half[1]; this.kineticMul = 0.4; }
@@ -39,14 +39,14 @@ export class Piece {
   sync() { this.mesh.position.copy(this.body.pos); this.mesh.quaternion.copy(this.body.quat); }
   get pos() { return this.body.pos; }
   /** height of the base above terrain → range bonus for elevated cores */
-  elevation() { const st = this.game.stage, P = this.body.pos; let low = 1e9; for (const s of st.surfaces) { const h = s.heightAt(P.x, P.z); if (h > -1e8 && h < low) low = h; } return low < 1e8 ? Math.max(0, P.y - this.D.half[1] - low) : 0; }
+  elevation() { if (this.onLink) return 0; const st = this.game.stage, P = this.body.pos; let low = 1e9; for (const s of st.surfaces) { const h = s.heightAt(P.x, P.z); if (h > -1e8 && h < low) low = h; } return low < 1e8 ? Math.max(0, P.y - this.D.half[1] - low) : 0; }
   get range() { return this.D.range + (this.level - 1) * 1.1 + Math.min(5, this.elevation() * 0.9) + (this.node ? 1.5 : 0); }
   get dmg() { return this.D.dmg * (1 + (this.level - 1) * 0.6) * this.game.dmgScale * (this.node ? 1.35 : 1); }
   upgradeCost() { return this.level >= 3 ? 0 : Math.round(this.D.cost * (0.7 + 0.5 * this.level)); }
   upgrade() { this.level++; this.maxHp *= 1.3; this.hp = this.maxHp; this.spent += 0; const g = this.game; g.fx.rune(this.pos.x, this.pos.y - this.D.half[1], this.pos.z, 1.6, EL[this.el].hi, 0.9); g.fx.flare(this.pos.x, this.pos.y + 1.6, this.pos.z, 3, EL[this.el].hi, 0.4); this.inner.scale.setScalar(0.8); const us = K * (1 + (this.level - 1) * 0.1); g.eng.tweens.to(this.inner.scale, { x: us, y: us, z: us }, 0.5, { ease: N.Ease.elasticOut }); }
   damage(n, src) { if (!this.alive) return; this.hp -= n; this.recoil = 1; if (this.hp <= 0) this.destroy(true); }
   destroy(violent = false) {
-    if (!this.alive) return; this.alive = false; const g = this.game, P = this.body.pos; g.stage.physics.remove(this.body); if (this.link) { g.nav.setLinkEnabled(this.link, false); this.link = null; }
+    if (!this.alive) return; this.alive = false; const g = this.game, P = this.body.pos; g.stage.physics.remove(this.body); { const r = this.body.radius + 2.5; for (const o of g.stage.physics.bodies) if (o.invMass > 0 && o.sleeping && o.pos.distanceToSquared(P) < r * r) o.wake(); } if (this.link) { g.nav.setLinkEnabled(this.link, false); this.link = null; }
     g.navDirty = true; g.fx.dust(P.x, P.y, P.z, 8, this.kind === 'plank' ? 0xc8a070 : 0xc8c4d0, 0.8);
     g.fx.p.emit({ pos: [P.x, P.y, P.z], count: 12, frame: S.shard, blend: 'alpha', life: [0.6, 1.1], speed: [2, 6], dir: [0, 1, 0], spread: 1, gravity: 18, size: [0.2, 0.5], color: this.kind === 'plank' ? 0x9a6a40 : 0xa8a8b8, spin: 9 });
     if (violent) g.audio.play('break');

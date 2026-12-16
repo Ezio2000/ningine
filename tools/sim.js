@@ -26,3 +26,11 @@ window.autoplay = (maxSec = 400, opts = {}) => {
   e.skipRender = false; try { e.step(1 / 60); } catch (x) { err = err || x.stack.slice(0, 900); }
   return { level: g.def.id, phase: g.phase, wave: g.wave, lamp: g.lamp, time: +g.time.toFixed(0), kills: g.stats.kills, swept: g.stats.swept, fell: g.stats.fell, react: g.stats.reactions, pieces: g.pieces.length, alive: g.enemies.filter((e2) => !e2.dead).length, err, log: opts.log ? log : undefined };
 };
+// placement audit: sample the screen, draw a dot per sample (green = can build, colour = reason it can't)
+window.probe = (kind = 'fire', step = 13) => {
+  const g = __g.game, e = __g.eng; g.mana += 9999; let c = document.getElementById('probe'); if (!c) { c = document.createElement('canvas'); c.id = 'probe'; c.width = e.width; c.height = e.height; c.style.cssText = 'position:fixed;left:0;top:0;z-index:99;pointer-events:none'; document.body.appendChild(c); }
+  const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); const col = { '': '#3f6', void: '#000', slope: '#f80', liquid: '#08f', edge: '#f0f', bounds: '#888', goal: '#ff0', spawn: '#ff0', overlap: '#f00', tilt: '#f00', enemy: '#f00' }, cnt = {};
+  for (let py = 100; py < e.height - 130; py += step) for (let px = 6; px < e.width; px += step) { const r = g.placementAt(px, py, kind); cnt[r.why || 'ok'] = (cnt[r.why || 'ok'] || 0) + 1; x.fillStyle = col[r.why] || '#fff'; x.fillRect(px - 2, py - 2, r.deck ? 6 : 4, r.deck ? 6 : 4); }
+  g.mana -= 9999; return cnt;
+};
+window.unprobe = () => { const c = document.getElementById('probe'); if (c) c.remove(); };

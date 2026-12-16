@@ -17,6 +17,8 @@ export class TopDownRig {
     const rx = -dx * wpp, rz = -dy * wpp * k;
     this.pan(rx * cy + rz * sy, -rx * sy + rz * cy);
   }
+  /** orbit around the target by `da` radians (positive turns the world clockwise on screen) */
+  rotate(da) { this.goalYaw += da; }
   zoom(f) { this.goalDist = clamp(this.goalDist * f, this.minDist, this.maxDist); }
   _clamp() { const b = this.bounds; if (b) { this.goal.x = clamp(this.goal.x, b.x0, b.x1); this.goal.z = clamp(this.goal.z, b.z0, b.z1); } }
   shake(a) { this.shakeAmt = Math.min(1.6, Math.max(this.shakeAmt, a)); }

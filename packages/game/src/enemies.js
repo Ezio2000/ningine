@@ -100,7 +100,9 @@ export class Enemy {
     // ── link traversal (bridges / ramps) ──
     if (this.link) {
       const L = this.link, a = this.linkFrom, b = this.linkTo, len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      if (!L.enabled) { this.link = null; this.airborne = true; this.vel.set(0, 0, 0); return; }
+      if (!L.enabled) { this.link = null; this.attacking = null; this.airborne = true; this.vel.set(0, 0, 0); return; }
+      if (active && this.attacking) { this.updateAttack(dt); if (this.attacking) { this.finish(dt, 0, 0); return; } }
+      if (active && L.blockers && L.blockers.length && T.atk > 0) for (const q of L.blockers) { if (!q.p.alive) continue; const gap = ((a === L.a ? q.t : 1 - q.t) - this.linkT) * len - q.p.footR - this.radius; if (gap > -1 && gap < 0.4) { this.attacking = q.p; this.attackT = 0; this.finish(dt, 0, 0); return; } }
       if (active) this.linkT += (this.speed * this.slow * dt) / len;
       const t = Math.min(1, this.linkT), ya = a.surf.heightAt(a.x, a.z), yb = b.surf.heightAt(b.x, b.z);
       P.x = N.lerp(a.x, b.x, t) + this.linkOff * (b.z - a.z) / len; P.z = N.lerp(a.z, b.z, t) - this.linkOff * (b.x - a.x) / len; P.y = L.user && L.user.yAt ? L.user.yAt(t, ya, yb) : N.lerp(ya, yb, t);
@@ -199,7 +201,7 @@ export class Enemy {
   collideBodies(dt) {
     const g = this.game, ph = g.stage.physics, P = this.pos, r = this.radius, cy = P.y + Math.min(this.height * 0.45, r + 0.2), B = ph.bodies;
     for (let i = 0; i < B.length; i++) {
-      const b = B[i]; if (b.sensor || (b.user && b.user.ghost) || (this.ghostT > 0 && b.invMass === 0)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      const b = B[i]; if (b.sensor || (b.user && (b.user.ghost || b.user.deck)) || (this.ghostT > 0 && b.invMass === 0)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
       const d = ph.pointDist(b, P.x, cy, P.z, _nrm); if (d > r) continue;
       const pen = r - d; let nx = _nrm[0], nz = _nrm[2]; const nl = Math.hypot(nx, nz);
       if (b.invMass > 0 && !b.sleeping) {

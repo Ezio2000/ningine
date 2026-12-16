@@ -14,6 +14,11 @@ const srv = createServer((q, r) => { const u = q.url.split('?')[0], p = join(roo
     if (s.eval) { try { const r = await pg.evaluate(s.eval); if (r !== undefined && r !== null) console.log('eval:', JSON.stringify(r).slice(0, 1500)); } catch (e) { console.log('[evalerr]', e.message.slice(0, 500)); } }
     if (s.tapAt) { const xy = await pg.evaluate(s.tapAt); console.log('tapAt:', JSON.stringify(xy)); if (xy) await pg.touchscreen.tap(xy[0], xy[1]); }
     if (s.tap) await pg.touchscreen.tap(s.tap[0], s.tap[1]);
+    if (s.twist) { // two-finger gesture: [cx, cy, r0, r1, a0, a1] (radius and angle, start → end)
+      const [cx, cy, r0, r1, a0, a1] = s.twist, cdp = await pg.context().newCDPSession(pg), pts = (r, a) => [{ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, id: 0 }, { x: cx - Math.cos(a) * r, y: cy - Math.sin(a) * r, id: 1 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(r0, a0) });
+      for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(r0 + (r1 - r0) * i / 12, a0 + (a1 - a0) * i / 12) }); await pg.waitForTimeout(40); }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
     if (s.drag) { const [x0, y0, x1, y1] = s.drag; await pg.mouse.move(x0, y0); await pg.mouse.down(); for (let i = 1; i <= 8; i++) { await pg.mouse.move(x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8); await pg.waitForTimeout(40); } if (!s.hold) await pg.mouse.up(); }
     if (s.down) { await pg.mouse.move(s.down[0], s.down[1]); await pg.mouse.down(); }
     if (s.move) { const [x1, y1, n = 8] = s.move; const x0 = s.from ? s.from[0] : x1, y0 = s.from ? s.from[1] : y1; for (let i = 1; i <= n; i++) { await pg.mouse.move(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); await pg.waitForTimeout(30); } }
