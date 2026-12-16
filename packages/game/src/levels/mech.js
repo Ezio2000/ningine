@@ -58,7 +58,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
       const p = st.pending; st.pending = null; st.t = period * game.rng.range(0.8, 1.2);
       const top = [p.x + game.rng.range(-5, 5), p.y + 46, p.z - 10]; game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.9, color: 0xe8dcff, life: 0.34, jag: 2.2, forks: 3 }); game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.4, color: 0xffffff, life: 0.3, jag: 1.4, forks: 0 });
       game.fx.flare(p.x, p.y + 0.5, p.z, 9, 0xd8c8ff, 0.35); game.fx.ring(p.x, p.y, p.z, 6, 0xe0d0ff, 0.6); game.fx.sparks(p.x, p.y + 0.5, p.z, 26, 0xf0e8ff, 12, 10); game.audio.play('thunder'); game.shake(0.7);
-      post.tint.setRGB(1.5, 1.45, 1.7); game.eng.uiTweens.to(post.tint, { r: 1, g: 1, b: 1 }, 0.6);
+      post.tint.setRGB(1.12, 1.1, 1.22); game.eng.uiTweens.to(post.tint, { r: 1, g: 1, b: 1 }, 0.6);
       game.area(p.x, p.y - (p.rod ? p.rod.elevation() + 1.5 : p.ward ? 2.2 : 0), p.z, p.ward ? 7.5 : 5, 'volt', game.reactBase * (p.ward ? 2.2 : 1.8), { gauge: 2, air: true, src: st });
       if (p.ward) { p.ward.hit(); return; }
       if (p.rod) { for (const q of game.pieces) if (q.alive && q.D.turret && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 3.2) { q.boost = 8; game.fx.rune(q.pos.x, q.pos.y - 0.5, q.pos.z, 1.4, EL[q.el].hi, 0.9); } }

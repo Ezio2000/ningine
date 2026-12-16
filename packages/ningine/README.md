@@ -35,6 +35,7 @@ const atm = new N.Atmosphere(); atm.attach(eng.scene);
 
 - 颜色全程在显示空间：`ColorManagement` 关闭、输出 `LinearSRGB`，贴图 `NoColorSpace`。
 - 材质共享 `Atmosphere.uniforms` 的引用，因此不要 `material.clone()`；需要新实例就再调一次 `N.toon(...)`。
+- 加色特效共用一份逐像素的「光量预算」：场景缓冲的 alpha 记录剩余额度，叠得再多也不会泛白。因此不透明材质必须输出 alpha = 1；必须始终可读的标记用 `new N.Particles(..., { order: 8 })` 画在特效之上。
 - 接触法线方向约定为「从 b（或地面）指向 a」。
 
 ## 性能

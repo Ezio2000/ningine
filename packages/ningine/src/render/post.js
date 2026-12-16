@@ -17,7 +17,8 @@ export class PostFX {
       void main(){ vec3 c = texture2D(t, vUv).rgb * 0.227027; c += (texture2D(t, vUv + dir * 1.3846).rgb + texture2D(t, vUv - dir * 1.3846).rgb) * 0.316216; c += (texture2D(t, vUv + dir * 3.2308).rgb + texture2D(t, vUv - dir * 3.2308).rgb) * 0.070270; gl_FragColor = vec4(c, 1.0); }`, { t: { value: null }, dir: { value: new THREE.Vector2() } });
     this.mFinal = pass(/* glsl */ `varying vec2 vUv; uniform sampler2D t, b1, b2; uniform vec4 p; uniform vec3 tint; uniform float fade;
       void main(){ vec3 c = texture2D(t, vUv).rgb; vec3 bl = texture2D(b1, vUv).rgb * 0.6 + texture2D(b2, vUv).rgb * 0.7;
-        c += bl * p.x; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, p.y); c = (c - 0.5) * p.z + 0.5;
+        bl *= p.x; float bm = max(bl.r, max(bl.g, bl.b)); bl *= 0.3 * (1.0 - exp(-bm / 0.3)) / max(bm, 1e-4);   // a glow, never a veil: large bright areas saturate at 0.3
+        c += bl; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, p.y); c = (c - 0.5) * p.z + 0.5;
         vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * p.w * 1.6; c *= tint; c = mix(c, vec3(0.04, 0.05, 0.09), fade);
         gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }`, { t: { value: null }, b1: { value: null }, b2: { value: null }, p: { value: new THREE.Vector4(bloom, saturation, contrast, vignette) }, tint: { value: new THREE.Color(1, 1, 1) }, fade: { value: 0 } });
     this.params = this.mFinal.uniforms.p.value; this.fade = this.mFinal.uniforms.fade; this.tint = this.mFinal.uniforms.tint.value;

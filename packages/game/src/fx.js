@@ -25,7 +25,7 @@ export class FX {
   arcs(x, y, z, r, n, color, w = 0.16, life = 0.16) { for (let i = 0; i < n; i++) { const a = this.rng.next() * 6.283, rr = r * this.rng.range(0.6, 1); this.rib.bolt([x, y, z], [x + Math.cos(a) * rr, y + this.rng.range(-0.7, 0.5), z + Math.sin(a) * rr], { width: w, color, life: life * this.rng.range(0.8, 1.3), jag: 0.35, forks: 0 }); } }
   /** lightning glyphs flickering around a point */
   forks(x, y, z, n, color, size = 1, spread = 0.6) { this.p.emit({ pos: [x, y, z], count: n, frame: S.fork, radius: spread, life: [0.07, 0.16], size: [size * 0.7, size * 1.3], color, fadeIn: 0.01, fadeOut: 0.3, delay: [0, 0.22] }); }
-  steam(x, y, z, n, k = 1, color = 0xffffff) { this.p.emit({ pos: [x, y, z], count: n, frame: [S.wisp, S.smoke, S.wisp], blend: 'alpha', radius: 0.5 * k, life: [0.8, 1.6], speed: [1.2, 3.2], dir: [0, 1, 0], spread: 0.45, drag: 1.3, size: [0.6 * k, 1.2 * k], grow: 2.3, color, alpha: 0.55, spin: 0.8, fadeIn: 0.12, fadeOut: 0.6, delay: [0, 0.18] }); }
+  steam(x, y, z, n, k = 1, color = 0xffffff) { this.p.emit({ pos: [x, y, z], count: n, frame: [S.wisp, S.smoke, S.wisp], blend: 'alpha', radius: 0.5 * k, life: [0.8, 1.6], speed: [1.2, 3.2], dir: [0, 1, 0], spread: 0.45, drag: 1.3, size: [0.6 * k, 1.2 * k], grow: 2.3, color, alpha: 0.34, spin: 0.8, fadeIn: 0.12, fadeOut: 0.6, delay: [0, 0.18] }); }
   embers(x, y, z, n, color = 0xffc060, sp = 4) { this.p.emit({ pos: [x, y, z], count: n, frame: S.spark, life: [0.5, 1.1], speed: [sp * 0.3, sp], dir: [0, 1, 0], spread: 0.9, gravity: 4, drag: 1.2, size: [0.14, 0.34], color, colorEnd: 0xff3010, spin: 3, fadeOut: 0.6 }); }
 
   /** element-flavoured impact: each element has its own silhouette, not just its own colour */
