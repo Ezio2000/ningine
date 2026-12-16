@@ -19,7 +19,8 @@ const CSS = `
 .stat.bump{transform:scale(1.14)}
 .stat.hurt{animation:hurt .5s ease}
 @keyframes hurt{0%{transform:translateX(0)}20%{transform:translateX(-5px) scale(1.1);background:rgba(190,40,70,.8)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}100%{transform:none}}
-.btns{display:flex;gap:8px}
+.btns{display:flex;gap:6px}.rb.lit{background:linear-gradient(180deg,#8ff0ff,#3a9ae8);border-color:#e8fbff;box-shadow:0 4px 16px rgba(60,170,255,.5),inset 0 1px 0 rgba(255,255,255,.6)}
+.tip{position:absolute;left:0;top:0;padding:5px 11px;border-radius:13px;font-size:12.5px;line-height:1.2;white-space:nowrap;color:#3a2a08;background:linear-gradient(180deg,#fff0b8,#ffc84a);border:1px solid #fff6d0;box-shadow:0 4px 14px rgba(120,80,0,.4);opacity:0;pointer-events:none;transition:opacity .16s}.tip.on{opacity:1}.tip b{margin-right:5px}
 .rb{pointer-events:auto;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,rgba(34,38,68,.7),rgba(16,18,36,.7));border:1px solid rgba(255,255,255,.22);box-shadow:0 4px 14px rgba(8,10,30,.28),inset 0 1px 0 rgba(255,255,255,.16);transition:transform .18s cubic-bezier(.3,1.6,.5,1),background .2s;touch-action:none;cursor:pointer}
 .rb:active{transform:scale(.88)}
 .rb canvas{width:22px;height:22px}
@@ -163,7 +164,7 @@ export class UI {
     // HUD
     const hud = (this.hud = el('hud', root)), top = el('top', hud), stats = el('stats', top);
     this.lamp = this.stat(stats, 'lamp', '#8ae8ff'); this.mana = this.stat(stats, 'mana', '#bff4ff');
-    const btns = el('btns', top); this.bComp = this.button(btns, 'compass', () => this.game && this.game.rotateStep()); this.bSpeed = this.button(btns, 'fast', () => app.toggleSpeed()); this.bPause = this.button(btns, 'pause', () => app.pause(true));
+    const btns = el('btns', top); this.bComp = this.button(btns, 'compass', () => this.game && this.game.rotateStep()); this.bTac = this.button(btns, 'eye', () => app.toggleTactical()); this.tip = el('tip', hud); this.tip.innerHTML = '<b>地脉</b> 伤害 +35% · 射程 +1.5'; this.bSpeed = this.button(btns, 'fast', () => app.toggleSpeed()); this.bPause = this.button(btns, 'pause', () => app.pause(true));
     this.cards = el('cards', hud); this.pips = el('pips', hud); this.nextW = el('next-w off', hud);
     const wv = (this.wave = el('wave', hud)); wv.innerHTML = '<svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="30" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="4"/><circle class="arc" cx="33" cy="33" r="30" fill="none" stroke="#ffd978" stroke-width="4" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="0"/></svg>';
     this.waveArc = wv.querySelector('.arc'); this.waveCore = el('core', wv); this.waveIcons = { play: glyphCanvas('next', 64), busy: glyphCanvas('skull', 64) }; this.waveCore.appendChild(this.waveIcons.play);
@@ -245,7 +246,7 @@ export class UI {
   onHud(g) {
     if (g !== this.game) return; const L = this.lamp, v = Math.ceil(g.lamp);
     if (L.last !== v) { if (L.last !== null && v < L.last) { L.el.classList.remove('hurt'); void L.el.offsetWidth; L.el.classList.add('hurt'); } L.last = v; L.v.textContent = v; }
-    this.refreshCards();
+    this.refreshCards(); this.bTac.classList.toggle('lit', !!this.app.opt.tac);
     const w = this.wave, ready = g.phase === 'build', busy = g.phase === 'wave'; w.classList.toggle('ready', ready); w.classList.toggle('busy', busy); w.style.opacity = g.phase === 'intro' || g.ended ? 0 : 1;
     const want = busy ? this.waveIcons.busy : this.waveIcons.play; if (this.waveCore.firstChild !== want) this.waveCore.replaceChild(want, this.waveCore.firstChild);
     [...this.pips.children].forEach((p, i) => { p.classList.toggle('done', i < g.wave || (i === g.wave && !busy)); p.classList.toggle('now', i === g.wave && busy); });
@@ -262,6 +263,7 @@ export class UI {
   /** per-frame: counters, radial tracking, wave ring */
   update(dt) {
     const g = this.game; if (!g) return;
+    { const pl = g.place, show = !!(pl && pl.res && pl.res.ok && pl.res.node); if (show) { const s = g.project(g.ghostPos, this._tp || (this._tp = {})); this.tip.style.transform = `translate(${Math.round(Math.max(96, Math.min(this.root.clientWidth - 96, s.x)))}px,${Math.round(s.y - 118)}px) translate(-50%,0)`; } if (show !== this._tipOn) { this._tipOn = show; this.tip.classList.toggle('on', show); } }
     const cy = Math.round((g.rig.yaw - g.camHome.yaw) * 200) / 200; if (cy !== this._cy) { this._cy = cy; this.bComp.firstChild.style.transform = `rotate(${cy}rad)`; }
     if (this.manaShown !== g.mana) { const d = g.mana - this.manaShown; this.manaShown = Math.abs(d) < 1 ? g.mana : this.manaShown + d * Math.min(1, dt * 12); }
     const mv = Math.round(this.manaShown); if (this.mana.last !== mv) { if (this.mana.last !== null && mv > this.mana.last) { this.mana.el.classList.add('bump'); clearTimeout(this._bt); this._bt = setTimeout(() => this.mana.el.classList.remove('bump'), 140); } this.mana.last = mv; this.mana.v.textContent = mv; if (this.sel) this.bUp.classList.toggle('no', g.mana < (this.sel.D.turret ? this.sel.upgradeCost() : 0)); }

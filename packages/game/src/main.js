@@ -70,6 +70,7 @@ class App {
   retry() { this.load(this.levelId, false); }
   next() { const i = LEVELS.findIndex((l) => l.id === this.levelId); this.load(LEVELS[Math.min(LEVELS.length - 1, i + 1)].id, false); }
   pause(on) { if (!this.game || this.attract || this.game.ended) return; if (!on) { this.ui.settings(false); this.ui.codex(false); } this.eng.paused = on; this.game.cancelInput(); this.ui.pause(on); this.ui.refreshCards(); }
+  toggleTactical() { const o = this.opt; o.tac = !o.tac; store.set('opt', o); this.audio.play('tap', o.tac ? 1.3 : 1); if (this.game) this.ui.onHud(this.game); }
   toggleSpeed() { const g = this.game; if (!g) return; g.speed = g.speed > 1 ? 1 : 2; this.audio.play('tap', g.speed > 1 ? 1.3 : 1); this.ui.onHud(g); }
   setOption(k) { const o = this.opt; if (k === 'quality') o.quality = { auto: 'high', high: 'low', low: 'auto' }[o.quality]; else o[k] = !o[k]; store.set('opt', o); this.applyOptions(); this.ui.syncOptions(); }
   applyOptions() {
