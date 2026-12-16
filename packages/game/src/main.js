@@ -17,7 +17,7 @@ class App {
     const canvas = document.getElementById('gl'), q = new URLSearchParams(location.search);
     const eng = (this.eng = new N.Engine({ canvas, maxPixelRatio: 2 })); this.atm = new N.Atmosphere(); this.atm.attach(eng.scene); this.atm.uniforms.uCloudTex.value = Assets.noise();
     this.post = eng.post = new N.PostFX(eng.renderer, {}); eng.resize();
-    this.particles = new N.Particles(this.atm, Assets.atlas()); this.iconSprites = new N.Particles(this.atm, iconAtlas(), { maxAdd: 16, maxAlpha: 420 }); this.ribbons = new N.Ribbons();
+    this.particles = new N.Particles(this.atm, Assets.atlas()); this.iconSprites = new N.Particles(this.atm, iconAtlas(), { maxAdd: 16, maxAlpha: 420, texMix: 1 }); this.ribbons = new N.Ribbons();
     eng.scene.add(this.particles.group, this.iconSprites.group, this.ribbons.mesh);
     this.audio = new N.Audio(); defineSfx(this.audio); this.audio.muted = store.get('mute', false);
     this.rig = new N.TopDownRig(eng.camera, { dist: 78, pitch: 52, fov: 34, minDist: 40, maxDist: 104 });

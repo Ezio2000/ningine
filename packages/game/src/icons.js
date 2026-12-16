@@ -59,6 +59,18 @@ export function badge(ctx, name, x, y, r, cols = null, glyphName = null) {
   ctx.save(); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.lineWidth = r * 0.12; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(x, y, r * 0.93, 0, TAU); ctx.stroke(); ctx.restore();
   const s = scratch(Math.ceil(r * 2.4)); glyph(s.ctx, glyphName || name, s.c.width / 2, s.c.height / 2, r * 0.62); ctx.drawImage(s.c, x - s.c.width / 2, y - s.c.height / 2);
 }
+/** in-world element emblem: the glyph itself in the element's own light — gradient fill, dark keyline, soft halo and a broken ring — with no disc behind it */
+export function emblem(ctx, name, x, y, r, cols = null, glyphName = null) {
+  const e = EL[name], hex = (v) => '#' + new N.THREE.Color(v).getHexString(), c0 = cols ? cols[0] : hex(e.hi), c1 = cols ? cols[1] : e.css, dark = cols ? '#1c1a34' : hex(new N.THREE.Color(e.dark).multiplyScalar(0.45));
+  const S = Math.ceil(r * 2.8), mk = (fill) => { const c = N.makeCanvas(S), k = c.getContext('2d'); glyph(k, glyphName || name, S / 2, S / 2, r * 0.6); k.globalCompositeOperation = 'source-in'; k.fillStyle = fill(k); k.fillRect(0, 0, S, S); return c; };
+  const lit = mk((k) => { const g = cols ? k.createLinearGradient(S * 0.2, 0, S * 0.8, 0) : k.createLinearGradient(0, S * 0.2, 0, S * 0.85); g.addColorStop(0, c0); g.addColorStop(cols ? 0.5 : 0.35, cols ? '#ffffff' : c0); g.addColorStop(1, c1); return g; }), ink = mk(() => dark);
+  const ring = (w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; ctx.beginPath(); ctx.arc(x, y, r * 0.93, a - 0.5, a + 0.5); ctx.stroke(); } for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, px = x + Math.cos(a) * r * 0.93, py = y + Math.sin(a) * r * 0.93, d = w * 0.75; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(px, py - d); ctx.lineTo(px + d, py); ctx.lineTo(px, py + d); ctx.lineTo(px - d, py); ctx.closePath(); ctx.fill(); } };
+  ctx.save();
+  ctx.shadowColor = c1; ctx.shadowBlur = r * 0.45; ctx.globalAlpha = 0.9; ctx.drawImage(lit, x - S / 2, y - S / 2); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  ring(r * 0.15, dark); const o = r * 0.075; for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; ctx.drawImage(ink, x - S / 2 + Math.cos(a) * o, y - S / 2 + Math.sin(a) * o); }
+  ring(r * 0.07, c1); ctx.drawImage(lit, x - S / 2, y - S / 2);
+  ctx.restore();
+}
 let _sc = null;
 function scratch(size) { if (!_sc) { _sc = N.makeCanvas(256); } const c = _sc; c.width = c.height = size; const ctx = c.getContext('2d'); ctx.clearRect(0, 0, size, size); return { c, ctx }; }
 /** glyph rendered alone to a canvas (for DOM buttons) */
@@ -68,7 +80,7 @@ export function badgeCanvas(name, size = 64) { const c = N.makeCanvas(size), ctx
 /** 4x4 icon atlas matching ICON indices in elements.js */
 export function iconAtlas(cell = 128) {
   const c = N.makeCanvas(cell * 4), ctx = c.getContext('2d'), names = ['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora'];
-  for (let i = 0; i < 16; i++) { const x = (i % 4) * cell + cell / 2, y = Math.floor(i / 4) * cell + cell / 2; if (i < 7) badge(ctx, names[i], x, y, cell * 0.44); else badge(ctx, 'fire', x, y, cell * 0.44, REACT_COL[i], REACT_GLYPH[i]); }
+  for (let i = 0; i < 16; i++) { const x = (i % 4) * cell + cell / 2, y = Math.floor(i / 4) * cell + cell / 2; if (i < 7) emblem(ctx, names[i], x, y, cell * 0.42); else emblem(ctx, 'fire', x, y, cell * 0.42, REACT_COL[i], REACT_GLYPH[i]); }
   return N.canvasTexture(c, { repeat: false });
 }
 export const GLYPHS = G;

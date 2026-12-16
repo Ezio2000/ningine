@@ -50,7 +50,7 @@ export default {
   },
   spawns: [{ x: 0, z: -25.5 }, { x: -11, z: -10.5 }, { x: 11, z: -11 }], goal: { x: 0, z: 19.6 },
   cam: { x: 0, z: 1, dist: 86, voidY: 3, bounds: { x0: -6, x1: 6, z0: -18, z1: 14 } },
-  mana: 380, loadout: ['fire', 'water', 'volt', 'ice', 'wind', 'flora', 'stone', 'block'],
+  mana: 380, loadout: ['fire', 'water', 'volt', 'ice', 'wind', 'flora', 'stone', 'fountain', 'jet', 'bellows', 'block'],
   waves: [
     [w('nib', 8, 0.7, 0), w('dash', 5, 0.8, 1, 2), w('dash', 5, 0.8, 2, 4)],
     [w('ray', 8, 0.8, 1), w('nib', 10, 0.6, 0, 1, { el: 'water' }), w('ray', 6, 0.9, 2, 5, { el: 'fire' })],

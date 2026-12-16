@@ -104,6 +104,8 @@ const CSS = `
 .card{width:56px;padding:0 0 4px;border-radius:11px;gap:0;overflow:visible;background:linear-gradient(180deg,var(--t,#565c86) 0%,#1c2038 62%,#12142a 100%);border:1.5px solid var(--c,#c8cce6);box-shadow:0 6px 16px rgba(8,10,30,.45),inset 0 0 0 1.5px rgba(255,255,255,.16),inset 0 12px 14px rgba(255,255,255,.14)}
 .card .art{position:relative;width:100%;aspect-ratio:1/1.02;border-radius:9px 9px 0 0;overflow:hidden;background:radial-gradient(ellipse at 50% 78%,rgba(255,255,255,.34),transparent 62%)}
 .card .art canvas{position:absolute;left:-9%;top:-7%;width:118%;height:118%}
+.cards.scroll{justify-content:flex-start;overflow-x:auto;overflow-y:hidden;padding:9px 16px 2px 10px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 12px,#000 calc(100% - 26px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 12px,#000 calc(100% - 26px),transparent 100%)}
+.cards.scroll::-webkit-scrollbar{display:none}.cards.scroll .card{flex:0 0 auto}
 .card .tag{position:absolute;left:-5px;top:-5px;width:21px;height:21px;filter:drop-shadow(0 2px 3px rgba(0,0,20,.5))}
 .card .tag canvas{width:21px;height:21px}
 .card .cost{margin-top:-7px;padding:2px 7px 2px 5px;border-radius:9px;background:linear-gradient(180deg,#2a3158,#141830);border:1px solid rgba(255,255,255,.35);font-size:12px;position:relative;z-index:1}
@@ -222,14 +224,14 @@ export class UI {
   // ── game binding ──
   bind(game) {
     this.game = game; this.cards.innerHTML = ''; this.cardEls = []; this.pips.innerHTML = ''; this.select(null); this.manaShown = game.mana; this.lamp.last = this.mana.last = null; this.hideHint();
-    const nC = game.def.loadout.length, cw = Math.min(58, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px';
+    const nC = game.def.loadout.length, scroll = nC > 7, cw = scroll ? 52 : Math.min(58, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px'; this.cards.classList.toggle('scroll', scroll); this.cards.scrollLeft = 0; // a long hand scrolls sideways instead of shrinking
     game.def.loadout.forEach((kind, i) => {
       const D = PIECES[kind], c = el('card pop', this.cards); c.style.animationDelay = 0.5 + i * 0.07 + 's'; c.style.width = cw + 'px'; if (cw < 50) c.firstChild && 0; if (D.el) { c.style.setProperty('--c', EL[D.el].css); c.style.setProperty('--g', EL[D.el].css + '88'); }
       const art = el('art', c); art.appendChild(this.app.thumbs.piece(kind, 192)); if (D.el) { c.style.setProperty('--t', EL[D.el].css); el('tag', c).appendChild(badgeCanvas(D.el, 48)); } const cost = el('cost', c); el('', cost, 'i'); el('', cost, 'span').textContent = D.cost; this.cardEls.push({ el: c, kind, D });
       let st = null;
-      c.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.app.audio.unlock(); try { c.setPointerCapture(e.pointerId); } catch (_) {} st = { x: e.clientX, y: e.clientY, drag: false }; });
-      c.addEventListener('pointermove', (e) => { if (!st) return; const p = this.pos(e); if (!st.drag && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 9) { st.drag = true; game.armed = null; c.classList.add('drag'); this.hideHint(); game.beginPlace(kind, p.x, p.y, true); this.refreshCards(); } if (st.drag) game.updatePlace(p.x, p.y); });
-      const up = (e) => { if (!st) return; const s = st; st = null; c.classList.remove('drag'); const p = this.pos(e);
+      c.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.app.audio.unlock(); try { c.setPointerCapture(e.pointerId); } catch (_) {} st = { x: e.clientX, y: e.clientY, drag: false, scroll: false, sl: this.cards.scrollLeft }; });
+      c.addEventListener('pointermove', (e) => { if (!st) return; const p = this.pos(e), ddx = e.clientX - st.x, ddy = e.clientY - st.y; if (!st.drag && !st.scroll && scroll && Math.abs(ddx) > 9 && Math.abs(ddx) > Math.abs(ddy) * 1.3) st.scroll = true; if (st.scroll) { this.cards.scrollLeft = st.sl - ddx; return; } if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; game.armed = null; c.classList.add('drag'); this.hideHint(); game.beginPlace(kind, p.x, p.y, true); this.refreshCards(); } if (st.drag) game.updatePlace(p.x, p.y); });
+      const up = (e) => { if (!st) return; const s = st; st = null; c.classList.remove('drag'); if (s.scroll) return; const p = this.pos(e);
         if (s.drag) { const bar = this.cards.getBoundingClientRect(), r = this.root.getBoundingClientRect(); game.endPlace(p.x, p.y, e.type === 'pointercancel' || p.y > bar.top - r.top + 6); }
         else { game.armed = game.armed === kind ? null : game.mana >= D.cost ? kind : null; if (game.armed) { game.setSelected(null); this.hideHint(); } this.app.audio.play(game.armed || game.mana >= D.cost ? 'tap' : 'deny'); }
         this.refreshCards(); };

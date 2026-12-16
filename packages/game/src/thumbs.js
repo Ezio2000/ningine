@@ -4,6 +4,7 @@ import * as M from './models.js';
 import { makeCreature } from './creatures.js';
 import { EL } from './elements.js';
 import { ETYPES } from './enemies.js';
+import { PIECES } from './pieces.js';
 const { THREE } = N;
 const NEUTRAL = { sunDir: [0.5, 0.75, 0.55], sun: 0xfff6e6, sky: 0xd6e6ff, ground: 0xa89a90, shadow: 0x7a84cc, fog: 0xffffff, fog2: 0xffffff, fogParams: [900, 1800, -500, 0.0001], cloud: [0.01, 0, 0.01, 0] };
 
@@ -31,7 +32,7 @@ export class Thumbs {
   _get(key, make, size, dir, pad) { let src = this.cache.get(key); if (!src) { try { src = this._snap(make(), size, dir, pad); } catch (e) { src = N.makeCanvas(size); } this.cache.set(key, src); } const c = N.makeCanvas(src.width); c.getContext('2d').drawImage(src, 0, 0); return c; }
   piece(kind, size = 192) {
     const g = { atm: this.app.atm };
-    return this._get('p' + kind + size, () => { const o = new THREE.Group(); let m; if (EL[kind]) m = M.coreMesh(g, kind).group; else if (kind === 'block') m = M.blockMesh(g); else if (kind === 'plank') { m = M.plankMesh(g, 4.6); m.rotation.y = 0.5; } else m = M.boulderMesh(g, 0.8, 1); o.add(m); return o; }, size, kind === 'plank' ? [0.2, 0.75, 1] : [0.5, 0.42, 1], EL[kind] ? 1.02 : 1.2);
+    return this._get('p' + kind + size, () => { const o = new THREE.Group(); let m; const D = PIECES[kind]; if (D && D.turret) m = M.coreMesh(g, D.el, D.dev).group; else if (kind === 'bastion') m = M.bastionMesh(g); else if (kind === 'block') m = M.blockMesh(g); else if (kind === 'plank') { m = M.plankMesh(g, 4.6); m.rotation.y = 0.5; } else m = M.boulderMesh(g, 0.8, 1); o.add(m); return o; }, size, kind === 'plank' ? [0.2, 0.75, 1] : [0.5, 0.42, 1], PIECES[kind] && PIECES[kind].turret ? 1.02 : 1.2);
   }
   enemy(kind, size = 192, el = null) {
     const T = ETYPES[kind];

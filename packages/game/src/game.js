@@ -157,6 +157,10 @@ export class Game {
   react(e, type, d) {
     if (type === 'thaw') return; const P = e.pos, B = this.reactBase, fx = this.fx, src = d && d.src; this.stats.reactions++;
     fx.reaction(type, P.x, P.y, P.z, d && d.el);
+    if (type !== 'chargedTick' && type !== 'burnTick') { // 岩嶂 nearby crystallises a little of every reaction into mana
+      let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }
+      if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.ribbons.beam([P.x, P.y + 0.8, P.z], [w.pos.x, wy, w.pos.z], { width: 0.14, color: 0xffc24a, life: 0.22 }); fx.p.emit({ pos: [w.pos.x, wy + 0.3, w.pos.z], count: 1, frame: S.hex, blend: 'alpha', life: [0.4, 0.4], size: [0.4, 0.4], grow: 3, color: 0xffb428, sEase: 1, fadeOut: 0.6 }); fx.p.emit({ pos: [w.pos.x, wy, w.pos.z], count: 4, frame: S.crystal, blend: 'alpha', life: [0.5, 0.8], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 0.7, gravity: 10, size: [0.16, 0.3], color: 0xffd070, spin: 7 }); this.addMana(3, w.pos.x, wy + 0.6, w.pos.z); }
+    }
     switch (type) {
       case 'vaporize': this.audio.play('hiss'); break;
       case 'melt': this.audio.play('hiss', 1.4); break;
@@ -216,7 +220,7 @@ export class Game {
       if (!p.alive || p.temp || p.link) continue; const b = p.body; if (!(b.sleeping || b.speed < 0.5)) continue;
       const s = st.ground.below(b.pos.x, b.pos.y, b.pos.z, 1); if (!s || st.walkSurfaces.indexOf(s) < 0) continue; const gy = st.ground.y, ext = b.shape === 'sphere' ? b.radius : b.topY() - b.pos.y; if (b.pos.y - ext > gy + 1.3) continue;
       if (p.kind === 'plank') { const hx = p.D.half[0] * 0.72; for (const t of [-hx, 0, hx]) nav.stamp(s, b.pos.x + b.R[0] * t, b.pos.z + b.R[6] * t, 0.7, 7, p); }
-      else nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' ? 16 : p.D.turret ? 12 : 5, p);
+      else nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' || p.D.wall ? 16 : p.D.turret ? 12 : 5, p);
     }
     for (const f of this.navStampers) f(this, nav);
     // pieces standing on a bridge (level-built or a player's timber) block that crossing the same way they block ground
@@ -224,7 +228,7 @@ export class Game {
     for (const L of nav.links) { const u = L.user; if (!u || !u.yAt) continue; if (L.cost0 === undefined) L.cost0 = L.cost; const bl = (L.blockers = L.blockers || []); bl.length = 0; let add = 0; if (!L.enabled) continue;
       const a = L.a, b = L.b, dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1, ya = a.surf.heightAt(a.x, a.z), yb = b.surf.heightAt(b.x, b.z), hw = u.bridge ? u.bridge.width / 2 : u.width;
       for (const p of this.pieces) { if (!p.alive || p.temp || p.link === L || p.D.fling) continue; const pb = p.body; if (!(pb.sleeping || pb.speed < 0.5)) continue; const rx = pb.pos.x - a.x, rz = pb.pos.z - a.z, t = (rx * dx + rz * dz) / (len * len); if (t < 0.02 || t > 0.98 || Math.abs(rx * dz - rz * dx) / len > hw + 0.25) continue;
-        const ext = pb.shape === 'sphere' ? pb.radius : pb.topY() - pb.pos.y, h = pb.pos.y - ext - u.yAt(t, ya, yb); if (h < -0.7 || h > 0.9) continue; p.onLink = L; bl.push({ p, t }); add += p.kind === 'block' ? 26 : p.D.turret ? 20 : 9; }
+        const ext = pb.shape === 'sphere' ? pb.radius : pb.topY() - pb.pos.y, h = pb.pos.y - ext - u.yAt(t, ya, yb); if (h < -0.7 || h > 0.9) continue; p.onLink = L; bl.push({ p, t }); add += p.kind === 'block' || p.D.wall ? 26 : p.D.turret ? 20 : 9; }
       L.cost = L.cost0 + add; }
     nav.compute(); this.navDirty = false; this.navT = 0.25;
     if (this.spawns.some((sp) => { if (sp.fly) return false; const n = nav.node(sp.surf, sp.x, sp.z); return !(n >= 0 && nav.dist[n] < 1e8); })) this.noRouteT = (this.noRouteT || 0) + 0.25; else this.noRouteT = 0;
@@ -285,7 +289,7 @@ export class Game {
       if (B.pitch > 0.6) res.why = 'slope'; else if (B.pitch > 0.12 && kind !== 'boulder') res.quat = hd.body.quat;
     } else if (hb && (!hg || hb.t < hg.t)) { // stack on a structure
       const pc = hb.body.user, b = hb.body; res.on = pc; res.yaw = Math.atan2(-b.R[6], b.R[0]);
-      if (pc.kind === 'block' && kind !== 'plank') { res.x = b.pos.x; res.z = b.pos.z; res.y = b.topY() + hy + 0.03; if (b.R[4] < 0.92) res.why = 'tilt'; }
+      if ((pc.kind === 'block' || pc.kind === 'bastion') && kind !== 'plank') { res.x = b.pos.x; res.z = b.pos.z; res.y = b.topY() + hy + 0.03; if (b.R[4] < 0.92) res.why = 'tilt'; }
       else if (pc.kind === 'plank' && kind !== 'plank' && Math.abs(b.R[4]) > 0.85) { // on a timber: centre it across the beam so it doesn't topple off the edge
         const hx = pc.D.half[0], t = N.clamp((hb.point.x - b.pos.x) * b.R[0] + (hb.point.y - b.pos.y) * b.R[3] + (hb.point.z - b.pos.z) * b.R[6], -hx + 0.5, hx - 0.5); res.x = b.pos.x + b.R[0] * t; res.z = b.pos.z + b.R[6] * t; res.y = b.pos.y + b.R[3] * t + pc.D.half[1] + hy + 0.03; }
       else { res.x = hb.point.x; res.z = hb.point.z; res.y = Math.max(hb.point.y, b.topY() - 0.05) + hy + 0.03; if (kind === 'plank') res.yaw = dirYaw ?? res.yaw + Math.PI / 2; }
@@ -309,7 +313,7 @@ export class Game {
   }
   ghostFor(kind) {
     let g = this.ghosts[kind]; if (g) return g; const D = PIECES[kind];
-    const inner = D.turret ? M.coreMesh(this, D.el).group : kind === 'block' ? M.blockMesh(this) : kind === 'plank' ? M.plankMesh(this, 4.6) : M.boulderMesh(this, 0.8, 1); inner.scale.setScalar(1.15);
+    const inner = D.turret ? M.coreMesh(this, D.el, D.dev).group : kind === 'bastion' ? M.bastionMesh(this) : kind === 'block' ? M.blockMesh(this) : kind === 'plank' ? M.plankMesh(this, 4.6) : M.boulderMesh(this, 0.8, 1); inner.scale.setScalar(1.15);
     g = new THREE.Group(); if (D.turret) inner.position.y = -D.half[1]; g.add(inner); g.visible = false; g.traverse((o) => { o.castShadow = false; }); this.stage.root.add(g); this.ghosts[kind] = g; return g;
   }
   beginPlace(kind, px, py, drag = true) {
@@ -444,6 +448,7 @@ export class Game {
       if (D.turret && r.ok) { // high-ground read-out: gold chevrons when this spot looks down on the route, red when it looks up at it
         let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 2) { const q = sp.path[i], d = Math.hypot(q[0] - this.ghostPos.x, q[2] - this.ghostPos.z); if (d < bd) { bd = d; py = q[1] - 0.62; } }
         if (py !== null && bd < D.range + 4) { const dh = gy - py, n = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); for (let k = 0; k < n; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.5 + k * 0.42 + Math.sin(t * 6 - k) * 0.05, this.ghostPos.z, 1.0, S.chev, dh > 0 ? GOLD : RED, 0.95, dh > 0 ? Math.PI : 0); } }
+      if (D.dev === 'pylon' && r.ok) for (const p of this.pieces) { if (!p.alive || p.D.dev !== 'pylon') continue; const dd = Math.hypot(p.pos.x - this.ghostPos.x, p.pos.z - this.ghostPos.z); if (dd < Math.max(D.range, p.range) && dd > 0.6) this.ribbons.beam([this.ghostPos.x, this.ghostPos.y + 1.4, this.ghostPos.z], [p.pos.x, p.pos.y + 1.4, p.pos.z], { width: 0.12, color: 0xb884ff, life: 0.05 }); }
       if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range, ELRGB[D.el].c, t);
     }
     // selection

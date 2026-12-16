@@ -44,7 +44,7 @@ export default {
   },
   spawns: [{ x: -5, z: -27 }, { x: 4, z: -27.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: -1.5, dist: 80, yaw: 180 },
-  mana: 260, loadout: ['wind', 'fire', 'ice', 'boulder', 'block'],
+  mana: 260, loadout: ['wind', 'fire', 'ice', 'bellows', 'lantern', 'boulder', 'block'],
   waves: [
     [w('dash', 6, 0.9, 0), w('nib', 5, 1, 1, 3)],
     [w('nib', 8, 0.7, 0, 0, { el: 'water' }), w('ray', 4, 1.6, 1, 4)],

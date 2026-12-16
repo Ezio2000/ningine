@@ -17,6 +17,7 @@ const SHIELD_EFF = { fire: { water: 2, ice: 1, volt: 1, stone: 0.5, wind: 0.5, f
 const _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _n = new THREE.Vector3(), _nrm = [0, 0, 0], _list = [], _q = new THREE.Quaternion(), _e = new THREE.Euler(), _up = new THREE.Vector3(0, 1, 0), _v = new THREE.Vector3();
 const G = 24;
 
+const _gc = new THREE.Color(), _gcc = {}; const GLOWC = (hex) => _gcc[hex] || (_gc.set(hex), (_gcc[hex] = [_gc.r, _gc.g, _gc.b]));
 export class Enemy {
   constructor(game, kind, spawn, o = {}) {
     const T = (this.T = ETYPES[kind]); this.game = game; this.kind = kind; this.id = game.nextId++;
@@ -120,6 +121,7 @@ export class Enemy {
     if (lq && lq.depth > 0.12) { if (lq.kind === 'lava') { this.wetT -= dt; if (this.wetT <= 0) { this.wetT = 0.5; this.damage(12 * g.hpScale, 'fire', { gauge: 1, silent: true }); } } else { this.slow *= 0.72; this.wetT -= dt; if (this.wetT <= 0) { this.wetT = 0.9; this.applyElement('water', 1); if (g.rng.chance(0.6)) g.fx.splash(P.x, lq.level, P.z, 0.5); } } }
     if (this.aura.g.ice > 0) this.slow *= 0.75;
     if (g.envSlow) this.slow *= g.envSlow(this);
+    if (this.dsT > 0) { this.dsT -= dt; this.slow *= this.dsK; } // standing in a device's field (泉眼 / 霜灯)
     // wedged against scenery: after a while without progress, slip past static props
     if (this.ghostT > 0) this.ghostT -= dt;
     this.progT = (this.progT || 0) + dt; if (this.progT > 2.5) { this.progT = 0; g.nav.flow(this.surf, P.x, P.z, _flow); const d0 = _flow.dist; if (active && !this.attacking && !this.link && this.lastDist !== undefined && d0 < 1e8 && this.lastDist - d0 < 0.6) this.ghostT = 3; this.lastDist = d0; }
@@ -252,8 +254,10 @@ export class Enemy {
   /** aura icons + health pips, drawn as one-frame sprites */
   markers(camRight) {
     if (this.dead || this.spawnT < 0.5) return; const g = this.game, P = this.pos, y = P.y + this.height + 0.55, ic = g.iconSprites;
-    this.aura.list(_list); const n = _list.length, s = 0.62;
-    for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * s * 1.05; ic.sprite('alpha', P.x + camRight.x * off, y + 0.5, P.z + camRight.z * off, s, ICON[_list[i]], WHITE, 1); }
+    this.aura.list(_list); const n = _list.length, s = 0.78, now = g.time, seen = this._seen || (this._seen = {}), ag = this.aura.g;
+    for (const k in seen) if (!(ag[k] > 0) && k !== this.innate) delete seen[k];
+    for (let i = 0; i < n; i++) { const k = _list[i], off = (i - (n - 1) / 2) * s * 0.98, t0 = seen[k] ?? (seen[k] = now), pop = 1 + 0.7 * Math.max(0, 1 - (now - t0) / 0.2), low = ag[k] !== undefined && ag[k] < 0.32 && k !== this.innate, al = low ? 0.4 + 0.6 * Math.abs(Math.sin(now * 9)) : 1, bob = Math.sin(now * 2.4 + i * 1.3 + this.id) * 0.05, ex = EL[k === 'frozen' ? 'ice' : k === 'quicken' ? 'flora' : k] || EL.phys;
+      const px = P.x + camRight.x * off, pz = P.z + camRight.z * off; g.particles.sprite('add', px, y + 0.5 + bob, pz, s * 1.5 * pop, N.SPR.glow, GLOWC(ex.color), 0.14 * al); ic.sprite('alpha', px, y + 0.5 + bob, pz, s * pop, ICON[k], WHITE, al); }
     if (this.shield > 0) { const k = this.shield / this.shieldMax; g.particles.sprite('add', P.x, P.y + this.height * 0.5, P.z, this.radius * 3.2, N.SPR.bubble, SH[this.shieldEl] || SH.stone, 0.35 + 0.4 * k); ic.sprite('alpha', P.x, y + 0.5 + (n ? s * 1.1 : 0), P.z, s * 0.8, ICON[this.shieldEl], WHITE, 0.95); }
     if (this.hp < this.maxHp) { const pips = this.T.boss ? 12 : 5, k = this.hp / this.maxHp, col = k > 0.5 ? PIP_G : k > 0.25 ? PIP_Y : PIP_R, w = 0.2;
       for (let i = 0; i < pips; i++) { const off = (i - (pips - 1) / 2) * w, on = i < Math.ceil(k * pips - 1e-6); g.particles.sprite('alpha', P.x + camRight.x * off, y, P.z + camRight.z * off, on ? 0.19 : 0.12, N.SPR.dot, on ? col : PIP_OFF, on ? 0.95 : 0.6); } }

@@ -36,7 +36,7 @@ export default {
   init(g) { thinIce(g, { onIce: (x, z) => lake(x, z, g.stage.noise.n2(x * 0.12, z * 0.12)) > 0.5, level: LV }); },
   spawns: [{ x: -1.5, z: -27 }, { x: 3, z: -26 }], goal: { x: 0, z: 22 },
   cam: { x: 0, z: 1.5, dist: 80, minY: 3 },
-  mana: 270, loadout: ['ice', 'fire', 'wind', 'stone', 'boulder', 'block'],
+  mana: 270, loadout: ['ice', 'fire', 'wind', 'stone', 'lantern', 'bellows', 'boulder', 'block'],
   waves: [
     [w('nib', 8, 0.8, 0), w('dash', 5, 0.9, 1, 3)],
     [w('nib', 10, 0.6, 0, 0, { el: 'ice' }), w('dash', 6, 0.8, 1, 4)],

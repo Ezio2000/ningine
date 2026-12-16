@@ -44,7 +44,7 @@ export default {
   },
   spawns: [{ x: -2, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 250, loadout: ['fire', 'water', 'flora', 'plank', 'block', 'boulder'],
+  mana: 250, loadout: ['fire', 'water', 'flora', 'pod', 'jet', 'plank', 'block', 'boulder'],
   waves: [
     [w('nib', 7, 1, 0)],
     [w('nib', 6, 0.9, 1), w('dash', 4, 1.1, 0, 3)],

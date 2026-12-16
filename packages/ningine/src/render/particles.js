@@ -23,17 +23,17 @@ void main(){
 }`;
 const P_FRAG = /* glsl */ `
 ${GLSL_ENV}
-uniform sampler2D uAtlas; uniform float uAdd;
+uniform sampler2D uAtlas; uniform float uAdd; uniform float uTexMix;
 varying vec2 vUv; varying vec4 vCol; varying vec3 vW;
 void main(){
   vec4 t = texture2D(uAtlas, vUv); float a = t.a * vCol.a; if (a < 0.004) discard;
-  vec3 col = vCol.rgb * mix(vec3(1.0), t.rgb, 0.5);
+  vec3 col = vCol.rgb * mix(vec3(1.0), t.rgb, uTexMix);
   if (uAdd > 0.5) { float f = 1.0 - smoothstep(uFogParams.x, uFogParams.y * 1.4, length(vW - cameraPosition)); gl_FragColor = vec4(col * a * f, 1.0); }
   else { col = ninFog(col, vW, cameraPosition); gl_FragColor = vec4(col, a); }
 }`;
 
 class Pool {
-  constructor(atm, atlas, max, additive) {
+  constructor(atm, atlas, max, additive, texMix = 0.5) {
     this.max = max; this.n = 0;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -41,7 +41,7 @@ class Pool {
     this.aPos = mk(4); this.aCol = mk(4); this.aMisc = mk(4); this.aVel = mk(3);
     g.setAttribute('aPosSize', this.aPos); g.setAttribute('aCol', this.aCol); g.setAttribute('aMisc', this.aMisc); g.setAttribute('aVel', this.aVel);
     g.instanceCount = 0; this.geo = g;
-    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 }, uRows: { value: (atlas.userData && atlas.userData.rows) || 4 } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, side: THREE.DoubleSide });   // flat (ground-hugging) sprites face either way
+    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 }, uRows: { value: (atlas.userData && atlas.userData.rows) || 4 }, uTexMix: { value: texMix } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, side: THREE.DoubleSide });   // flat (ground-hugging) sprites face either way
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5; this.mesh.matrixAutoUpdate = false;
     this.imm = []; this.immA = []; this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
   }
@@ -76,8 +76,9 @@ export const SPR = { glow: 0, dot: 1, star: 2, smoke: 3, ring: 4, shard: 5, leaf
   chev: 16, shock: 17, hex: 18, crystal: 19, spiral: 20, arc: 21, fork: 22, wisp: 23, crown: 24, spark: 25, vine: 26, flower: 27, crack: 28, ripple: 29, chunk: 30, scorch: 31 };
 
 export class Particles {
-  constructor(atm, atlas, { maxAdd = 2600, maxAlpha = 1800 } = {}) {
-    this.add = new Pool(atm, atlas, maxAdd, true); this.alpha = new Pool(atm, atlas, maxAlpha, false);
+  /** texMix: how much of the atlas's own colour shows through (0.5 for white shape sheets tinted per particle, 1 for full-colour icon sheets) */
+  constructor(atm, atlas, { maxAdd = 2600, maxAlpha = 1800, texMix = 0.5 } = {}) {
+    this.add = new Pool(atm, atlas, maxAdd, true, texMix); this.alpha = new Pool(atm, atlas, maxAlpha, false, texMix);
     this.group = new THREE.Group(); this.group.add(this.alpha.mesh, this.add.mesh); this.rng = new RNG(77);
   }
   /**

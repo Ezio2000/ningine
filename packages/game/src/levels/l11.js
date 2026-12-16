@@ -39,7 +39,7 @@ export default {
   init(g) { gates(g, [...DA.map((x) => ({ x, z: ZA })), ...DB.map((x) => ({ x, z: ZB }))], { max: 3 }); },
   spawns: [{ x: -6, z: -26 }, { x: 6, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 82 },
-  mana: 300, loadout: ['fire', 'ice', 'volt', 'stone', 'flora', 'block', 'boulder'],
+  mana: 300, loadout: ['fire', 'ice', 'volt', 'stone', 'flora', 'pylon', 'jet', 'bastion', 'block', 'boulder'],
   waves: [
     [w('nib', 8, 0.8, 0), w('nib', 6, 0.9, 1, 3)],
     [w('dash', 8, 0.6, 1), w('nib', 8, 0.7, 0, 2, { el: 'water' })],
