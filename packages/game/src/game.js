@@ -431,10 +431,11 @@ export class Game {
     if (this.phase === 'build' || this.place || this.phase === 'wave') {
       if (this.pathVer !== this.nav.version) { this.pathVer = this.nav.version; for (const sp of this.spawns) sp.path = sp.fly ? null : this.tracePath(sp); }
       const nextW = this.phase === 'wave' ? this.wave : this.wave + 1;
-      for (const sp of this.spawns) { if (!this.spawnActive(sp, nextW)) continue; if (!sp.path) { const g = this.goal, n = 30; for (let i = 0; i < n; i++) { const u = (i + (t * 1.2) % 1) / n, x = N.lerp(sp.x, g.x, u), z = N.lerp(sp.z, g.z, u); ps.sprite('add', x, Math.max(this.stage.yAt(x, z), g.y - 2) + 3.2, z, 0.3, S.dot, [0.75, 0.6, 1], 0.6 * Math.sin(u * Math.PI)); } continue; }
+      // the route is part of the tactical view only
+      if (tac) for (const sp of this.spawns) { if (!this.spawnActive(sp, nextW)) continue; if (!sp.path) { const g = this.goal, n = 30; for (let i = 0; i < n; i++) { const u = (i + (t * 1.2) % 1) / n, x = N.lerp(sp.x, g.x, u), z = N.lerp(sp.z, g.z, u); ps.sprite('add', x, Math.max(this.stage.yAt(x, z), g.y - 2) + 3.2, z, 0.3, S.dot, [0.75, 0.6, 1], 0.6 * Math.sin(u * Math.PI)); } continue; }
         // a steady stream of ground arrows at even spacing (the path is resampled by arc length, so nothing pops or jumps), over a faint static thread
         const P = sp.path, n = P.length; if (n < 2) continue; let L = sp.pathLen; if (!L || L.src !== P) { L = sp.pathLen = new Float32Array(n); L.src = P; for (let i = 1; i < n; i++) L[i] = L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]); }
-        const tot = L[n - 1], gap = 2.1, dim = this.phase === 'build' || this.place || tac ? 1 : 0.4; let seg = 1;
+        const tot = L[n - 1], gap = 2.1, dim = 1; let seg = 1;
         for (let d = 0.25; d < tot; d += 0.56) { while (seg < n - 1 && L[seg] < d) seg++; const a = P[seg - 1], b = P[seg], k = (d - L[seg - 1]) / Math.max(1e-4, L[seg] - L[seg - 1]); ps.sprite('alpha', N.lerp(a[0], b[0], k), N.lerp(a[1], b[1], k) - 0.06, N.lerp(a[2], b[2], k), 0.3, S.dot, ROUTE, 0.6 * dim * Math.min(1, d / 2, (tot - d) / 2), 0, 1); }
         seg = 1; for (let d = (t * 2.0) % gap; d < tot; d += gap) { while (seg < n - 1 && L[seg] < d) seg++; const a = P[seg - 1], b = P[seg], k = (d - L[seg - 1]) / Math.max(1e-4, L[seg] - L[seg - 1]), x = N.lerp(a[0], b[0], k), y = N.lerp(a[1], b[1], k) - 0.04, z = N.lerp(a[2], b[2], k), fade = Math.min(1, d / 2.5, (tot - d) / 2.5), rot = Math.atan2(b[0] - a[0], -(b[2] - a[2]));
           ps.sprite('alpha', x, y, z, 1.5, S.chev, ROUTE_INK, 0.55 * dim * fade, rot, 1); ps.sprite('add', x, y + 0.02, z, 1.9, S.glow, ROUTE_GLOW, 0.22 * dim * fade, 0, 1); ps.sprite('alpha', x, y + 0.04, z, 1.22, S.chev, ROUTE, 1 * dim * fade, rot, 1); } }
