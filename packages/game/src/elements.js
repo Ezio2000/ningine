@@ -92,3 +92,7 @@ export class Aura {
   }
   clear() { for (const e in this.g) this.g[e] = 0; this.burning = false; }
 }
+
+/** high ground: every metre a core stands above its target adds reach and damage; shooting uphill costs both */
+export const heightReach = (dh) => Math.max(-3, Math.min(5, dh * (dh > 0 ? 0.6 : 0.5)));
+export const heightDamage = (dh) => Math.max(0.8, Math.min(1.3, 1 + dh * (dh > 0 ? 0.05 : 0.04)));

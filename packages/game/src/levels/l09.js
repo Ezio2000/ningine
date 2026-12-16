@@ -1,11 +1,12 @@
 // 09 · 晶窟 — a lightless hollow threaded with tunnels. Great crystals answer a blow, or a foreign element, with a pulse of their own.
 // Teaches: environmental reaction chains — strike the right crystal at the right moment; shield-breaking by element.
 import * as N from 'ningine';
-import { ss, lerp, bump, pdist, w, THEMES, inPlay } from './common.js';
+import { ss, lerp, bump, pdist, w, THEMES, inPlay, mesa } from './common.js';
 import { resonators } from './mech.js';
 import * as P from '../props.js';
 import * as M from '../models.js';
 const T = THEMES.cavern, WL = -0.5;
+const ledges = [[-9.4, -10.2], [9.6, 0.6], [-7.6, 13.4]];
 const rooms = [[0, -25, 5.6], [-7, -11.5, 6.4], [7.5, -1.5, 6.6], [-5.5, 11.5, 6], [1.5, 24, 6.2]];
 const tunnels = [[[0, -25], [-4, -18], [-7, -11.5]], [[-7, -11.5], [0, -7], [7.5, -1.5]], [[7.5, -1.5], [2, 6], [-5.5, 11.5]], [[-5.5, 11.5], [-3, 18], [1.5, 24]], [[0, -25], [8, -19], [10, -10], [7.5, -1.5]], [[-7, -11.5], [-12, 0], [-5.5, 11.5]], [[7.5, -1.5], [11, 9], [9, 18], [1.5, 24]]];
 const tw = [2.6, 2.5, 2.5, 2.6, 1.9, 1.9, 1.9];
@@ -17,6 +18,7 @@ export default {
   height(x, z, c) {
     const n = c.noise, d = sd(x, z, n.n2(x * 0.16, z * 0.16)), wall = ss(-0.4, 2.2, d);
     let h = n.fbm2(x * 0.08, z * 0.08, 3) * 0.45 + 0.3 + bump(x, z, 1.5, 24, 6) * 0.9;
+    for (const [lx, lz] of ledges) h += mesa(c, x, z, lx, lz, 1.9, 1.2, 0.4, 0.3) * 2.5;       // flat-topped rock ledges inside the chambers: high ground, and they split the flow
     h = lerp(h, -1.25, bump(x, z, 9.5, -3, 4.4));                                             // glowing pool
     h += wall * (4.6 + n.fbm2(x * 0.12, z * 0.12, 3) * 1.4) + ss(2, 14, d) * 5;
     const far = c.border(x, z); return h + ss(2, 60, far) * (20 + n.ridge2(x * 0.02, z * 0.02, 3) * 30);

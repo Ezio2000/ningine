@@ -4,7 +4,7 @@ import { GLSL_ENV } from './env.js';
 import { TAU, RNG } from '../core/math.js';
 
 const P_VERT = /* glsl */ `
-attribute vec4 aPosSize; attribute vec4 aCol; attribute vec4 aMisc; attribute vec3 aVel;
+attribute vec4 aPosSize; attribute vec4 aCol; attribute vec4 aMisc; attribute vec3 aVel; uniform float uRows;
 varying vec2 vUv; varying vec4 vCol; varying vec3 vW;
 void main(){
   vec2 c = position.xy; float rot = aMisc.x, frame = aMisc.y, stretch = aMisc.z, flat_ = aMisc.w;
@@ -17,7 +17,7 @@ void main(){
     vec3 side = normalize(cross(d, toCam));
     wp = aPosSize.xyz + (side * c.x + d * c.y * (1.0 + stretch * sp)) * aPosSize.w;
   } else { vec2 r = mat2(cs, -sn, sn, cs) * c; wp = aPosSize.xyz + (right * r.x + up * r.y) * aPosSize.w; }
-  vUv = (vec2(mod(frame, 4.0), 3.0 - floor(frame / 4.0)) + (c + 0.5)) * 0.25;
+  vUv = (vec2(mod(frame, 4.0), uRows - 1.0 - floor(frame / 4.0)) + (c + 0.5)) / vec2(4.0, uRows);
   vCol = aCol; vW = wp;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
@@ -41,7 +41,7 @@ class Pool {
     this.aPos = mk(4); this.aCol = mk(4); this.aMisc = mk(4); this.aVel = mk(3);
     g.setAttribute('aPosSize', this.aPos); g.setAttribute('aCol', this.aCol); g.setAttribute('aMisc', this.aMisc); g.setAttribute('aVel', this.aVel);
     g.instanceCount = 0; this.geo = g;
-    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, side: THREE.DoubleSide });   // flat (ground-hugging) sprites face either way
+    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 }, uRows: { value: (atlas.userData && atlas.userData.rows) || 4 } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, side: THREE.DoubleSide });   // flat (ground-hugging) sprites face either way
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5; this.mesh.matrixAutoUpdate = false;
     this.imm = []; this.immA = []; this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
   }
@@ -72,7 +72,8 @@ class Pool {
 
 const _col = new THREE.Color();
 const rgb = (c) => { if (Array.isArray(c)) return c; _col.set(c); return [_col.r, _col.g, _col.b]; };
-export const SPR = { glow: 0, dot: 1, star: 2, smoke: 3, ring: 4, shard: 5, leaf: 6, drop: 7, flake: 8, flame: 9, streak: 10, petal: 11, rune: 12, flare: 13, bubble: 14, dust: 15 };
+export const SPR = { glow: 0, dot: 1, star: 2, smoke: 3, ring: 4, shard: 5, leaf: 6, drop: 7, flake: 8, flame: 9, streak: 10, petal: 11, rune: 12, flare: 13, bubble: 14, dust: 15,
+  chev: 16, shock: 17, hex: 18, crystal: 19, spiral: 20, arc: 21, fork: 22, wisp: 23, crown: 24, spark: 25, vine: 26, flower: 27, crack: 28, ripple: 29, chunk: 30, scorch: 31 };
 
 export class Particles {
   constructor(atm, atlas, { maxAdd = 2600, maxAlpha = 1800 } = {}) {

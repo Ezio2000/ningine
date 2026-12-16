@@ -13,14 +13,18 @@ const wallD = (x, z) => { // signed distance to the nearest wall face (negative 
   return Math.min(d, door(DA, ZA), door(DB, ZB));
 };
 
+// raised galleries along both side walls of the middle court, each with a stair down toward the lamp: the hall's high ground
+const GH = 1.9, GX = 10.4, GZ0 = -10.6, GZ1 = -2.2, STAIR = 4.2;
+const gallery = (x, z) => { const ax = Math.abs(x); if (ax < GX - 2.6) return 0; const side = ss(GX - 2.2, GX - 1.9, ax), top = ss(GZ0 - 0.3, GZ0, z) * ss(GZ1 + 0.3, GZ1, z), stair = z > GZ1 ? Math.max(0, 1 - (z - GZ1) / STAIR) * ss(GX - 0.6, GX - 0.3, ax) * ss(GZ1 + STAIR + 0.2, GZ1 + STAIR, z) : 0; return GH * Math.max(side * top, stair * ss(GX - 2.2, GX - 1.9, ax) ? stair : 0); };
+
 export default {
   id: 11, key: 'hall', hpScale: 1.7, glyph: 'lock', medal: ['#ffd9a0', '#7a4a6a'], seed: 113, size: [30, 62], theme: T, maxSlope: 0.8, meshRes: 0.5,
-  height(x, z, c) { const d = wallD(x, z), n = c.noise; return ss(0.22, -0.22, d) * (WH + n.n2(x * 0.3, z * 0.3) * 0.12) + n.n2(x * 0.5, z * 0.5) * 0.03 + bump(x, z, 0, 21.6, 5) * 0.25; },
+  height(x, z, c) { const d = wallD(x, z), n = c.noise; return Math.max(ss(0.22, -0.22, d) * (WH + n.n2(x * 0.3, z * 0.3) * 0.12), gallery(x, z)) + n.n2(x * 0.5, z * 0.5) * 0.03 + bump(x, z, 0, 21.6, 5) * 0.25; },
   splat(x, z, y, ny, o, c) {
-    const wall = ss(0.3, 1.2, y) , aisle = ss(1.9, 1.5, Math.abs(x)) * ss(-16, -14, z) + ss(1.9, 1.5, Math.abs(z + 4.5)) * ss(12.5, 11, Math.abs(x)) * ss(-14, -12, z) * ss(5, 3.5, z), ring = ss(0.5, 0.2, Math.abs(Math.hypot(x, z - 21.6) - 4.2)) + ss(0.4, 0.15, Math.abs(Math.hypot(x, z + 4.5) - 3.3));
-    const car = Math.min(1, aisle) * (1 - wall); o[0] = (1 - wall) * (1 - car); o[1] = wall * 1.6; o[2] = car * 1.4; o[3] = Math.min(1, ring) * (1 - wall) * 1.5;
+    const gt = gallery(x, z) > 0.25 && ny > 0.8 && y < GH + 0.4 ? 1 : 0, wall = ss(0.3, 1.2, y) * (1 - gt), aisle = ss(1.9, 1.5, Math.abs(x)) * ss(-16, -14, z) + ss(1.9, 1.5, Math.abs(z + 4.5)) * ss(12.5, 11, Math.abs(x)) * ss(-14, -12, z) * ss(5, 3.5, z), ring = ss(0.5, 0.2, Math.abs(Math.hypot(x, z - 21.6) - 4.2)) + ss(0.4, 0.15, Math.abs(Math.hypot(x, z + 4.5) - 3.3));
+    const car = Math.min(1, aisle) * (1 - wall) * (1 - gt); o[0] = (1 - wall) * (1 - car); o[1] = wall * 1.6; o[2] = car * 1.4; o[3] = Math.min(1, ring + gt * ss(GX - 1.35, GX - 1.75, Math.abs(x))) * (1 - wall) * 1.5;
   },
-  tint(x, z, y, o, c) { const out = c.border(x, z), v = (0.94 + c.noise.n2(x * 0.05, z * 0.05) * 0.08) * (1 - ss(0.5, 5, out) * 0.6) * (y > 1.5 ? 0.82 : 1); o[0] = v * 1.03; o[1] = v; o[2] = v * 0.97; },
+  tint(x, z, y, o, c) { const out = c.border(x, z), v = (0.94 + c.noise.n2(x * 0.05, z * 0.05) * 0.08) * (1 - ss(0.5, 5, out) * 0.6) * (y > 1.5 && !(gallery(x, z) > 0.25 && y < GH + 0.4) ? 0.82 : 1); o[0] = v * 1.03; o[1] = v; o[2] = v * 0.97; },
   vista: 40,
   decorate(S, c) {
     const g = S.game;

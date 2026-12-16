@@ -16,6 +16,7 @@ export default {
     h += bump(x, z, 0, 24, 10) * 1.8;                                // shrine knoll
     h += mesa(c, x, z, -10.5, -18.5, 5.2, 2.2, 2) * 5;                // cliff plateau (splits the approach)
     h += mesa(c, x, z, 10.5, 9.5, 3.6, 1.8, 1.5) * 3.4;               // rock outcrop
+    h += ss(6.5, 1.6, Math.abs(z + 13.5 + Math.sin(x * 0.2) * 1.2)) * 2.3;   // a ridge across the approach: a slow climb, then a run down to the river — whoever holds the crest shoots downhill both ways
     const ch = channel(river, x, z, 1.6, 3.4); let bed = -1.75;
     for (const f of fords) bed = lerp(bed, -0.82, bump(x, z, f[0], f[1], 4.6));
     h = lerp(h, bed, ch);

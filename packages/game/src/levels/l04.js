@@ -1,12 +1,13 @@
 // 04 · 雷泽 — a drowned marsh under a standing storm. Everything wades, everything is wet. Lightning hunts the tallest thing you build.
 // Teaches: electro-charged chains through wet crowds, freezing the soaked, lightning rods (stack height), deep channels & plank fords.
 import * as N from 'ningine';
-import { ss, lerp, bump, pdist, channel, vista, w, THEMES, inPlay } from './common.js';
+import { ss, lerp, bump, pdist, channel, vista, w, THEMES, inPlay, mesa } from './common.js';
 import { storm } from './mech.js';
 import * as M from '../models.js';
 import * as P from '../props.js';
 const T = THEMES.marsh, WL = 0;
 const deep = [[[-40, -15], [-9, -13], [-2, -16.5], [6, -13]], [[40, -2], [10, -3.5], [3, -0.5], [-4, -3]], [[-40, 9], [-10, 8], [-3, 11.5], [5, 9]]];
+const tors = [[-11.8, -4.6], [11.6, 2.4]];
 const knolls = [[-9, -21, 5], [9, -18, 4.5], [-10, -6, 4.5], [8, -9, 3.6], [-3, 3, 4.6], [10, 5, 4.5], [-10, 15, 4.2], [6, 15, 4], [0, 24, 7]];
 
 export default {
@@ -14,6 +15,7 @@ export default {
   height(x, z, c) {
     const n = c.noise; let h = n.fbm2(x * 0.07, z * 0.07, 4) * 0.55 - 0.42;
     for (const [kx, kz, r] of knolls) h += bump(x, z, kx, kz, r) * 1.15;
+    for (const [tx, tz] of tors) h += mesa(c, x, z, tx, tz, 1.5, 1.0, 0.35, 0.3) * 2.7;   // rock tors: dry, out of reach, and the tallest thing around when the lightning comes
     for (const d of deep) h = lerp(h, -1.9, channel(d, x, z, 1.1, 1.5));
     return h + vista(c, x, z, { peak: 26, rise: 2.5, ridge: 0, start: 6 });
   },

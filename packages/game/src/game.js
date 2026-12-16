@@ -4,7 +4,7 @@ import { Stage } from './stage.js';
 import { Enemy } from './enemies.js';
 import { Piece, PIECES, Seed } from './pieces.js';
 import { FX } from './fx.js';
-import { EL, ICON } from './elements.js';
+import { EL, ICON, heightReach } from './elements.js';
 import * as M from './models.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
@@ -201,9 +201,10 @@ export class Game {
     }
     for (const f of this.elementHooks) f(this, x, y, z, r, el);
   }
-  pickTarget(x, z, R, el) {
+  /** nearest-to-the-lamp enemy in reach. With `y` (the shooter's base height) reach follows the high-ground rule */
+  pickTarget(x, z, R, el, y) {
     let best = null, bs = 1e9; const g = this.goal;
-    for (const e of this.enemies) { if (e.dead || e.spawnT < 0.3) continue; const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d > R + e.radius) continue; let s = Math.hypot(e.pos.x - g.x, e.pos.z - g.z); if (el && e.innate === el) s += 500; if (el && e.shield > 0 && e.shieldEl === el) s += 300; if (s < bs) { bs = s; best = e; } }
+    for (const e of this.enemies) { if (e.dead || e.spawnT < 0.3) continue; const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d > R + e.radius + (y === undefined ? 0 : heightReach(y - e.pos.y))) continue; let s = Math.hypot(e.pos.x - g.x, e.pos.z - g.z); if (el && e.innate === el) s += 500; if (el && e.shield > 0 && e.shieldEl === el) s += 300; if (s < bs) { bs = s; best = e; } }
     return best;
   }
   nearestPiece(x, z, r) { let best = null, bd = r; for (const p of this.pieces) { if (!p.alive || p.temp || p.kind === 'boulder') continue; const d = Math.hypot(p.body.pos.x - x, p.body.pos.z - z) - p.footR; if (d < bd) { bd = d; best = p; } } return best; }
@@ -440,7 +441,10 @@ export class Game {
       ps.sprite('add', this.ghostPos.x, gy, this.ghostPos.z, (D.footR || 1) * 3.2, S.ring, col, r.ok ? 0.8 : 0.9, t * 1.5, 1);
       if (r.node && r.ok) ps.sprite('add', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 2.6, S.star, GOLD, 0.9, t * 2);
       if (r.bridge && r.ok) ps.sprite('add', this.ghostPos.x, gy + 0.2, this.ghostPos.z, 2.2, S.star, GOLD, 0.9, t * 2);
-      if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range + (r.deck ? 0 : Math.min(5, Math.max(0, gy - this.stage.yAt(this.ghostPos.x, this.ghostPos.z)) * 0.9)), ELRGB[D.el].c, t);
+      if (D.turret && r.ok) { // high-ground read-out: gold chevrons when this spot looks down on the route, red when it looks up at it
+        let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 2) { const q = sp.path[i], d = Math.hypot(q[0] - this.ghostPos.x, q[2] - this.ghostPos.z); if (d < bd) { bd = d; py = q[1] - 0.62; } }
+        if (py !== null && bd < D.range + 4) { const dh = gy - py, n = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); for (let k = 0; k < n; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.5 + k * 0.42 + Math.sin(t * 6 - k) * 0.05, this.ghostPos.z, 1.0, S.chev, dh > 0 ? GOLD : RED, 0.95, dh > 0 ? Math.PI : 0); } }
+      if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range, ELRGB[D.el].c, t);
     }
     // selection
     const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = P.y - sel.D.half[1] + 0.12; ps.sprite('add', P.x, gy, P.z, sel.footR * 3.4, S.ring, WHITE, 0.8, t * 1.5, 1); if (sel.D.turret) this.rangeRing(P.x, gy, P.z, sel.range, ELRGB[sel.el].c, t); }
@@ -451,7 +455,7 @@ export class Game {
       if (f.pow > 0) { for (let i = 1; i <= 14; i++) { const tt = i * 0.07, x = b.pos.x + _v.x * tt, y = b.pos.y + _v.y * tt - 12 * tt * tt, z = b.pos.z + _v.z * tt; if (y < this.stage.yAt(x, z) - 0.3) break; ps.sprite('add', x, y, z, 0.5 - i * 0.02, S.dot, GOLD, 0.95 - i * 0.05); }
         const l = Math.hypot(_v.x, _v.z) || 1; for (let i = 1; i <= 4; i++) ps.sprite('add', b.pos.x - (_v.x / l) * i * 0.45 * (0.5 + f.pow), gy + 0.1, b.pos.z - (_v.z / l) * i * 0.45 * (0.5 + f.pow), 0.5 - i * 0.07, S.dot, WHITE, 0.7); } } }
   }
-  rangeRing(x, y, z, r, col, t) { const ps = this.particles, n = Math.round(r * 5); for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.25, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, py = this.stage.yAt(px, pz); ps.sprite('add', px, (py > -1e8 ? Math.max(py, y - 3) : y) + 0.25, pz, 0.26, S.dot, col, 0.8); } ps.sprite('add', x, y, z, r * 2, S.glow, col, 0.1, 0, 1); }
+  rangeRing(x, y, z, r0, col, t) { const ps = this.particles, st = this.stage, n = Math.round(r0 * 5); for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.25, ca = Math.cos(a), sa = Math.sin(a); let r = r0; for (let k = 0; k < 2; k++) { const h = st.yAt(x + ca * r, z + sa * r); r = r0 + (h > -1e8 ? heightReach(y - h) : 0); } const px = x + ca * r, pz = z + sa * r, py = st.yAt(px, pz); ps.sprite('add', px, (py > -1e8 ? py : y) + 0.25, pz, 0.26, S.dot, col, 0.8); } ps.sprite('add', x, y, z, r0 * 2, S.glow, col, 0.1, 0, 1); }
   dispose() {
     this.disposed = true; this.cancelInput(); this.eng.timeScale = 1; for (const e of this.enemies) e.remove(); this.stage.physics.clear(); this.stage.dispose(); this.particles.clear(); this.iconSprites.clear(); this.ribbons.clear(); this.rig.heightFn = null; this.rig.bounds = null;
     const A = this.atm.uniforms.uActors.value; for (const a of A) a.set(0, -999, 0, 0);

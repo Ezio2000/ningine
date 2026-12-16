@@ -1,7 +1,7 @@
 // Enemies — free-roaming agents: flow-field steering, knockback/ballistic motor, rigid-body coupling, elemental auras.
 import * as N from 'ningine';
 import { makeCreature } from './creatures.js';
-import { Aura, EL, ICON } from './elements.js';
+import { Aura, EL, ICON, heightDamage } from './elements.js';
 const { THREE } = N;
 
 export const ETYPES = {
@@ -44,6 +44,7 @@ export class Enemy {
   /** amount, element, opts {gauge, src, dx, dz, kinetic, silent} */
   damage(amount, el = 'phys', o = {}) {
     if (this.dead) return 0; const g = this.game; let mult = 1;
+    let hm = 1; if (o.src && o.src.D && o.src.D.turret && !o.kinetic && o.src.alive) { hm = heightDamage(o.src.baseY - this.pos.y); if (hm > 1.12 && !o.silent && g.rng.chance(0.5)) g.fx.highGround(this.pos.x, this.pos.y + this.height, this.pos.z); }
     if (this.shield > 0) {
       const eff = o.kinetic ? (this.shieldEl === 'ice' || this.shieldEl === 'stone' ? 1.6 : 0.5) * Math.min(2, amount / 40) : (SHIELD_EFF[this.shieldEl]?.[el] ?? 0.3) * (o.gauge ?? 1);
       this.shield -= eff; amount *= 0.12; g.fx.ring(this.pos.x, this.pos.y + 0.3, this.pos.z, this.radius * 1.6, EL[this.shieldEl].hi, 0.3);
@@ -53,7 +54,7 @@ export class Enemy {
     if (el === this.innate) amount *= 0.15;
     if (o.kinetic && this.aura.superT > 0) amount *= 1.6;
     if (o.kinetic && this.aura.frozen) { this.aura.shatter(); }
-    const dmg = amount * mult; this.hp -= dmg; this.flash = Math.min(1, this.flash + 0.75);
+    const dmg = amount * mult * hm; this.hp -= dmg; this.flash = Math.min(1, this.flash + 0.75);
     if (!o.silent && this.hitCd <= 0 && (dmg > this.maxHp * 0.04 || o.kinetic)) {
       this.hitCd = 0.3; const dx = o.dx ?? 0, dz = o.dz ?? 0, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), lx = dx * cy - dz * sy, lz = dx * sy + dz * cy;
       this.anim.fire('hit', { ctx: { hx: lx, hz: lz || -1 }, weight: Math.min(1, 0.5 + dmg / this.maxHp * 2) }); this.anim.kick(lx, lz, 1.2);
@@ -90,7 +91,7 @@ export class Enemy {
       if (s && P.y <= gy) { // land
         const vy = -this.vel.y; P.y = gy; this.airborne = false; this.surf = s; this.vel.y = 0; this.vel.x *= 0.5; this.vel.z *= 0.5;
         g.fx.dust(P.x, gy, P.z, 5); this.anim.kick(0, 0, 0); this.anim.fire('hit', { ctx: { hx: 0, hz: 0.01 }, weight: 0.8 });
-        if (vy > 10) this.damage((vy - 10) * 9 * (1 + this.mass * 0.15), 'phys', { kinetic: true, silent: true });
+        if (vy > 7.5) { this.damage((vy - 7.5) * 9 * (1 + this.mass * 0.15) * g.hpScale, 'phys', { kinetic: true, silent: true }); g.fx.ring(P.x, gy, P.z, 1.2 + this.radius, 0xfff0d0, 0.35); this.stunT = Math.max(this.stunT, 0.5); } // knocked off high ground
         const lq = s === st.groundSurf ? st.liquidAt(P.x, P.z, gy) : null; if (lq && lq.depth > 0.2) { g.fx.splash(P.x, lq.level, P.z, 1.3); g.audio.play('splash'); }
       } else if (P.y < st.physics.killY + 4) { this.hp = 0; this.die({ fell: true }); g.audio.play('fall'); }
       if (!frozen) this.anim.play('flail', 0.12);
@@ -133,6 +134,7 @@ export class Enemy {
         if (_flow.link && !_flow.occ) { const L = _flow.link, from = L.nb === g.nav.node(this.surf, P.x, P.z) && !L.oneWay ? L.b : L.a, to = from === L.a ? L.b : L.a, d = Math.hypot(from.x - P.x, from.z - P.z);
           if (d < 0.7) { this.link = L; this.linkFrom = from; this.linkTo = to; this.linkT = 0; this.linkOff = g.rng.range(-0.35, 0.35) * (L.user?.width ?? 1); }
           else { _flow.x = (from.x - P.x) / d; _flow.z = (from.z - P.z) / d; } }
+        this.surf.normalAt(P.x, P.z, _n); const grade = -(_n.x * _flow.x + _n.z * _flow.z) / Math.max(0.4, _n.y); this.grade = grade; this.slow *= N.clamp(1 - grade * 0.6, 0.6, 1.22); // climbing is slow, descending quick
         wx = _flow.x; wz = _flow.z; wantSpeed = this.speed * this.slow;
         // blocked by a player structure → attack it
         if (_flow.occ && _flow.occ.alive && T.atk > 0 && !(_flow.occ.D && _flow.occ.D.fling)) { const pc = _flow.occ, d = Math.hypot(pc.body.pos.x - P.x, pc.body.pos.z - P.z) - pc.footR - this.radius; if (d < 0.55) { this.attacking = pc; this.attackT = 0; } }
