@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 import { ss, lerp, bump, pdist, channel, vista, w, THEMES, inPlay, mesa } from './common.js';
 import { storm } from './mech.js';
+import { wardStones } from './region.js';
 import * as M from '../models.js';
 import * as P from '../props.js';
 const T = THEMES.marsh, WL = 0;
@@ -42,7 +43,7 @@ export default {
     const mm = N.toon(S.atm, { vertexColors: true, emissive: 0x9ae8ff, rim: 0.6, rimColor: 0xd0ffff });
     for (let v = 0; v < 2; v++) { const it = sh.filter((p, i) => i % 2 === v).map((p) => ({ x: p.x, y: p.y, z: p.z, s: S.rng.range(0.35, 0.8), rot: S.rng.next() * 6.28 })); if (it.length) S.root.add(N.instanced(M.mushroomGeo(v + 3, 2.2, 1.3, v ? [0x2a6a8a, 0x7af0ff] : [0x4a3a9a, 0xc8a0ff]), mm, it)); }
   },
-  init(g) { storm(g, { period: 10 }); },
+  init(g) { storm(g, { period: 10 }); wardStones(g, [{ x: 2.5, z: -10.5 }, { x: -8.5, z: -2 }, { x: 3.5, z: 6.8 }]); },
   tick(g, dt) { if (g.rng.chance(dt * 9)) { const f = g.rig.target, x = f.x + g.rng.range(-15, 15), z = f.z + g.rng.range(-26, 20), y = g.stage.yAt(x, z); g.fx.p.emit({ pos: [x, Math.max(y, WL) + g.rng.range(0.4, 2.2), z], count: 1, frame: N.SPR.glow, life: [2.5, 4.5], speed: [0.2, 0.6], size: [0.16, 0.32], color: g.rng.pick([0xc8ff70, 0x9affd8, 0xa8c8ff]), fadeIn: 0.4, fadeOut: 0.4 }); if (y < WL && g.rng.chance(0.5)) g.fx.ring(x, WL, z, 0.5, 0xbfe8ff, 0.5); } },
   spawns: [{ x: -8, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },

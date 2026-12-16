@@ -42,6 +42,7 @@ export function gusts(game, { period = 16, dur = 5, strength = 10, dirs = [[1, 0
 export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
   const st = { t: first, wet: 0, pending: null }, post = game.app.post;
   const strikeAt = () => {
+    if (st.lure && st.lure.t > 0) return { x: st.lure.x, z: st.lure.z, y: st.lure.top, ward: st.lure };
     let best = null, bh = 2.6;
     for (const p of game.pieces) { if (!p.alive || p.temp) continue; const h = p.elevation() + (p.kind === 'pylon' ? 5 : p.D.turret ? 2.4 : p.D.half ? p.D.half[1] * 2 : 0); if (h > bh) { bh = h; best = p; } }
     if (best && game.rng.chance(0.8)) return { x: best.pos.x, z: best.pos.z, y: best.body.topY() + (best.D.turret ? 1.6 : 0), rod: best };
@@ -58,7 +59,8 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
       const top = [p.x + game.rng.range(-5, 5), p.y + 46, p.z - 10]; game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.9, color: 0xe8dcff, life: 0.34, jag: 2.2, forks: 3 }); game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.4, color: 0xffffff, life: 0.3, jag: 1.4, forks: 0 });
       game.fx.flare(p.x, p.y + 0.5, p.z, 9, 0xd8c8ff, 0.35); game.fx.ring(p.x, p.y, p.z, 6, 0xe0d0ff, 0.6); game.fx.sparks(p.x, p.y + 0.5, p.z, 26, 0xf0e8ff, 12, 10); game.audio.play('thunder'); game.shake(0.7);
       post.tint.setRGB(1.5, 1.45, 1.7); game.eng.uiTweens.to(post.tint, { r: 1, g: 1, b: 1 }, 0.6);
-      game.area(p.x, p.y - (p.rod ? p.rod.elevation() + 1.5 : 0), p.z, 5, 'volt', game.reactBase * 1.8, { gauge: 2, air: true, src: st });
+      game.area(p.x, p.y - (p.rod ? p.rod.elevation() + 1.5 : p.ward ? 2.2 : 0), p.z, p.ward ? 7.5 : 5, 'volt', game.reactBase * (p.ward ? 2.2 : 1.8), { gauge: 2, air: true, src: st });
+      if (p.ward) { p.ward.hit(); return; }
       if (p.rod) { for (const q of game.pieces) if (q.alive && q.D.turret && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 3.2) { q.boost = 8; game.fx.rune(q.pos.x, q.pos.y - 0.5, q.pos.z, 1.4, EL[q.el].hi, 0.9); } }
       else for (const q of game.pieces) if (q.alive && !q.temp && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 2.4) q.damage(70, st);
       game.stage.physics.explode(p.x, p.y - 0.3, p.z, 3.5, p.rod ? 0.6 : 3.5, 0.6);
@@ -129,7 +131,7 @@ export function resonators(game, list) {
   const prevImp = stg.physics.onImpact;
   stg.physics.onImpact = (a, b, jn, p, n, vn) => { if (prevImp) prevImp(a, b, jn, p, n, vn); const u = (a.user && a.user.crystal) || (b && b.user && b.user.crystal); if (u && jn > 6) fire(u, 'hit'); };
   game.tickers.push((dt) => { const t = game.time; for (const r of out) { if (r.cd > 0) r.cd -= dt; r.pulse = Math.max(0, r.pulse - dt * 2.5); const s = 1 + r.pulse * 0.25; r.mesh.scale.set(s, 1 + r.pulse * 0.12, s); game.particles.sprite('add', r.x, r.y + 2, r.z, 5 + Math.sin(t * 2 + r.x) * 0.5, S.glow, r.col, (r.cd > 0 ? 0.08 : 0.2) + r.pulse * 0.4); game.particles.sprite('add', r.x, r.y + 0.15, r.z, 4.5, S.rune, r.col, r.cd > 0 ? 0.12 : 0.45, t * 0.4, 1); } });
-  return out;
+  game.resonators = out; return out;
 }
 
 /** 11 · the warden: a colossus whose elemental ward keeps changing; it stomps your stonework and calls kin */

@@ -165,6 +165,8 @@ export class Enemy {
     else { P.x = nx; P.z = nz; P.y = N.damp(P.y, hNew, 22, dt); if (Math.abs(P.y - hNew) > 0.6) P.y = hNew; }
     if (this.vel.y > 2.5) this.airborne = true; else this.vel.y = 0;
     this.collideBodies(dt);
+    // wedged: the field says the way is open but a piece's body is in it — after two seconds without progress, break the piece
+    if (active && !this.attacking && (wx || wz) && T.atk > 0) { this.jamT = (this.jamT || 0) + dt; if (this.jamT > 2) { if (this.jamX !== undefined && Math.hypot(P.x - this.jamX, P.z - this.jamZ) < 0.45) { const pc = g.nearestPiece(P.x, P.z, this.radius + 1.9); if (pc && !(pc.D && pc.D.fling)) { this.attacking = pc; this.attackT = 0; } } this.jamT = 0; this.jamX = P.x; this.jamZ = P.z; } }
     if (active && !this.attacking && (wx || wz)) this.yaw = N.dampAngle(this.yaw, Math.atan2(wx, wz), 7, dt);
     this.finish(dt, active && !this.attacking ? Math.hypot(mvx, mvz) : 0, 0);
   }

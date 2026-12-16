@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 import { ss, lerp, bump, mesa, vista, w, THEMES, boxMask, inPlay } from './common.js';
 import { spanBridge } from './mech.js';
+import { prisms } from './region.js';
 import * as P from '../props.js';
 import * as M from '../models.js';
 const T = THEMES.ruins, DY = 5.3;
@@ -54,6 +55,7 @@ export default {
     g.addBridge({ a: [8.4, 23.4], b: [8.4, 16.9], sa: 0, sb: 2, kind: 'stone', width: 2.4, burnable: false });       // south stair
     spanBridge(g, [0, -7], [8, -7], { kind: 'wood', width: 2.2, sa: 1, sb: 2 });                                     // scaffold (burns)
     for (const [x, z] of [[-7, -7], [8.4, 2]]) g.spawnPiece('boulder', x, z);
+    prisms(g, [{ a: [-4.8, -22], b: [-1.4, -10] }, { a: [-2.8, 0], b: [0.9, 12] }]);
   },
   spawns: [{ x: -2.4, z: -27, s: 0 }, { x: -10.8, z: -7, s: 1 }], goal: { x: 0, z: 21.6, s: 0 },
   cam: { x: 0, z: 1.5, dist: 82 },

@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 import { ss, lerp, bump, pdist, w, THEMES, inPlay, mesa } from './common.js';
 import { resonators } from './mech.js';
+import { darkMire } from './region.js';
 import * as P from '../props.js';
 import * as M from '../models.js';
 const T = THEMES.cavern, WL = -0.5;
@@ -40,7 +41,7 @@ export default {
     const sh = S._scatter(40, 2.4, (x, z, y, sl, lq) => { const d = inside(x, z); return !lq && d > -1.6 && d < -0.2 && sl < 0.6; }, inPlay(S, 0)), mm = N.toon(S.atm, { vertexColors: true, emissive: 0x6a4ab8, rim: 0.5, rimColor: 0xd0c0ff });
     for (let v = 0; v < 2; v++) { const it = sh.filter((p, i) => i % 2 === v).map((p) => ({ x: p.x, y: p.y, z: p.z, s: S.rng.range(0.4, 1), rot: S.rng.next() * 6.28 })); if (it.length) S.root.add(N.instanced(M.mushroomGeo(v + 5, 2.4, 1.4, v ? [0x2a6a9a, 0x7af0ff] : [0x5a3a9a, 0xff8ad8]), mm, it)); }
   },
-  init(g) { resonators(g, [{ x: -11, z: -14, el: 'fire' }, { x: 2.5, z: -9.5, el: 'water' }, { x: 4, z: 2.5, el: 'volt' }, { x: -9.5, z: 9, el: 'ice' }, { x: 4.5, z: 20.5, el: 'flora' }]); },
+  init(g) { resonators(g, [{ x: -11, z: -14, el: 'fire' }, { x: 2.5, z: -9.5, el: 'water' }, { x: 4, z: 2.5, el: 'volt' }, { x: -9.5, z: 9, el: 'ice' }, { x: 4.5, z: 20.5, el: 'flora' }]); darkMire(g, [{ x: -1, z: -10.5 }, { x: 2, z: 2 }, { x: -5.5, z: 10.5 }]); },
   spawns: [{ x: 0, z: -26 }, { x: 2, z: -24 }], goal: { x: 1.5, z: 21.8 },
   cam: { x: 0, z: 1, dist: 82 },
   mana: 300, loadout: ['bastion', 'stone', 'volt', 'flora', 'ice', 'pod', 'boulder', 'block'],

@@ -204,3 +204,94 @@ export function springCaps(game, list) {
   });
   game.caps = out; return out;
 }
+
+/** 04 · ward stones: old storm-wards standing in the marsh. Tap one and it calls the next bolt down on itself — a wider strike that spares your own works. */
+export function wardStones(game, list, { cd = 13 } = {}) {
+  const stg = game.stage, out = [], V = rgb(EL.volt.color), HI = rgb(EL.volt.hi);
+  const build = (seed) => {
+    const rng = new N.RNG(seed), parts = [], c = new THREE.Color();
+    const body = N.facet(N.lathe([[0, -0.6], [0.62, -0.6], [0.56, 0.3], [0.44, 1.5], [0.36, 2.5], [0.2, 3.0], [0, 3.15]], 5)); N.xform(body, { r: [rng.range(-0.08, 0.08), rng.next() * 6, rng.range(-0.08, 0.08)] });
+    N.paint(body, (x, y, z) => { const band = Math.abs(y - 1.7) < 0.09 || Math.abs(y - 2.1) < 0.05; return c.set(band ? 0xc8a0ff : 0x5c5878).lerp(new THREE.Color(0x9c98b8), N.sat(y / 3) * (band ? 0 : 1)); }); N.glow(body, (x, y) => (Math.abs(y - 1.7) < 0.09 || Math.abs(y - 2.1) < 0.05 ? 0.8 : 0)); parts.push(body);
+    const rope = N.tube(N.smoothPts([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [Math.cos((i / 8) * TAU) * 0.5, 1.15 + Math.sin(i * 1.7) * 0.05, Math.sin((i / 8) * TAU) * 0.5]), 2), 0.055, 5); N.paint(rope, () => 0xe8dcc0); N.glow(rope, 0); parts.push(rope);
+    return N.merge(parts);
+  };
+  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xb080ff, rim: 0.35, outline: 0.02, outlineColor: 0x1c1830 });
+  for (const w of list) {
+    const bed = stg.yAt(w.x, w.z), lq = stg.liquidAt(w.x, w.z, bed), y = lq ? lq.level : bed, mesh = new THREE.Mesh(build((w.x * 9 + w.z) | 0), mat); N.addOutline(mesh); mesh.position.set(w.x, y, w.z); mesh.castShadow = true; stg.root.add(mesh);
+    stg.blockers.push({ x: w.x, z: w.z, r: 0.8, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.5, 1.8, 0.5], mass: 0, pos: [w.x, y + 1.2, w.z], user: { kind: 'prop' } }));
+    const ws = { x: w.x, y, z: w.z, top: y + 3.1, mesh, cd: 0, t: 0, pulse: 0, hit() { this.t = 0; this.cd = cd; this.pulse = 1; game.fx.shock(this.x, this.y, this.z, 7.5, EL.volt.hi, 0.6); } }; out.push(ws);
+  }
+  stg.nav.rebuildBase();
+  game.tapHooks.push((ptr) => { const w = tapPick(game, ptr, out, 2, 48); if (!w) return false; const st = game.storm; if (w.cd > 0 || w.t > 0 || !st || game.phase !== 'wave') { game.audio.play('tap', 0.7); return true; } w.t = 6; st.lure = w; st.pending = null; st.t = Math.min(st.t, 1.5); game.audio.play('shot_volt', 0.8); game.fx.rune(w.x, w.y, w.z, 7.5, EL.volt.color, 1.4); return true; });
+  game.tickers.push((dt) => {
+    const t = game.time, K = N.clamp(game.rig.dist / 34, 1, 2.6);
+    for (const w of out) {
+      if (w.cd > 0) w.cd -= dt; if (w.t > 0) w.t -= dt; w.pulse = Math.max(0, w.pulse - dt * 2); const ready = w.cd <= 0 && w.t <= 0, k = 1 - N.sat(w.cd / cd);
+      game.particles.sprite('add', w.x, w.y + 3.7, w.z, (ready ? 1.2 + Math.sin(t * 5 + w.x) * 0.12 : w.t > 0 ? 2.2 + Math.sin(t * 30) * 0.4 : 0.4 + k * 0.5) * (0.7 + K * 0.3), S.glow, V, ready ? 0.9 : w.t > 0 ? 1 : 0.35);
+      game.particles.sprite('add', w.x, w.y + 3.7, w.z, (ready || w.t > 0 ? 0.6 : 0.3) * K, S.fork, HI, ready || w.t > 0 ? 1 : 0.45, 0);
+      game.particles.sprite('add', w.x, w.y + 0.3, w.z, 15, S.ring, V, w.t > 0 ? 0.5 : ready && game.phase === 'wave' ? 0.12 : 0.03, 0, 1);
+      if (w.t > 0 && game.rng.chance(dt * 12)) game.fx.arcs(w.x, w.y + 2.6, w.z, 1, 1, EL.volt.hi, 0.1, 0.14);
+      if (!ready && w.t <= 0) for (let i = 0; i < 8; i++) game.particles.sprite('alpha', w.x + Math.cos((i / 8) * TAU - Math.PI / 2) * 0.55 * K, w.y + 3.7 - Math.sin((i / 8) * TAU - Math.PI / 2) * 0.55 * K, w.z, 0.13 * K, S.dot, i / 8 < k ? HI : [0.2, 0.14, 0.3], 0.85);
+    }
+  });
+  game.wards = out; return out;
+}
+
+/** 09 · light prisms: the ruin's old beam-works. Tap one to pour a beam down the sunken road; the last element to strike a prism tints its light. */
+export function prisms(game, list, { cd = 16, dur = 2.6 } = {}) {
+  const stg = game.stage, out = [], WHITE = { color: 0xfff0c0, hi: 0xffffff };
+  const geo = (() => {
+    const base = N.facet(N.lathe([[0, 0], [0.55, 0], [0.5, 0.18], [0.3, 0.26], [0.24, 1.5], [0.36, 1.62], [0.4, 1.78], [0, 1.78]], 6)); N.paint(base, shade(0x8a6a58, 0xe8c8a0, 0, 1.8)); N.glow(base, 0);
+    const gem = N.facet(N.lathe([[0, 1.9], [0.34, 2.35], [0.3, 2.5], [0, 3.0]], 4)); N.paint(gem, shade(0xffd890, 0xffffff, 1.9, 3)); N.glow(gem, 0.75);
+    return N.merge([base, gem]);
+  })();
+  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xffd070, rim: 0.6, rimColor: 0xffffff, spec: 0.8, outline: 0.02, outlineColor: 0x3a2418 });
+  for (const p of list) {
+    const y = stg.yAt(p.a[0], p.a[1]), mesh = new THREE.Mesh(geo, mat); N.addOutline(mesh); mesh.position.set(p.a[0], y, p.a[1]); mesh.castShadow = true; stg.root.add(mesh);
+    stg.blockers.push({ x: p.a[0], z: p.a[1], r: 0.6, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.4, 1.4, 0.4], mass: 0, pos: [p.a[0], y + 1.4, p.a[1]], user: { kind: 'prop' } }));
+    const by = stg.yAt(p.b[0], p.b[1]), L = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+    out.push({ x: p.a[0], y, z: p.a[1], bx: p.b[0], by, bz: p.b[1], ux: (p.b[0] - p.a[0]) / L, uz: (p.b[1] - p.a[1]) / L, L, mesh, cd: 3, on: 0, tick: 0, el: null });
+  }
+  stg.nav.rebuildBase();
+  game.elementHooks.push((g, x, y, z, r, el) => { if (!EL[el] || el === 'phys') return; for (const p of out) if (p.on <= 0 && Math.hypot(x - p.x, z - p.z) < r + 0.8 && Math.abs(y - p.y - 1) < r + 3 && p.el !== el) { p.el = el; g.fx.hit(el, p.x, p.y + 2.5, p.z, 1.2); } });
+  game.tapHooks.push((ptr) => { const p = tapPick(game, ptr, out, 2.2, 48); if (!p) return false; if (p.cd > 0 || p.on > 0) { game.audio.play('tap', 0.7); return true; } p.on = dur; p.tick = 0.35; p.cd = cd; game.audio.play('whoosh', 1.6); game.audio.play('shot_' + (p.el || 'fire'), 0.8); return true; });
+  game.tickers.push((dt) => {
+    const t = game.time, K = N.clamp(game.rig.dist / 34, 1, 2.6);
+    for (const p of out) {
+      const E = p.el ? EL[p.el] : WHITE, col = rgb(E.color), hi = rgb(E.hi); if (p.cd > 0 && p.on <= 0) p.cd -= dt; const ready = p.cd <= 0 && p.on <= 0, k = 1 - N.sat(p.cd / cd);
+      game.particles.sprite('add', p.x, p.y + 2.45, p.z, ready ? 2.4 + Math.sin(t * 4 + p.x) * 0.2 : 1.2, S.glow, col, ready ? 0.7 : 0.3); game.particles.sprite('add', p.x, p.y + 2.45, p.z, (ready ? 0.7 : 0.35) * K, S.star, hi, ready ? 1 : 0.5, t);
+      for (let i = 1; i < 7; i++) { const u = (i / 7 + (ready ? t * 0.12 : 0)) % 1; game.particles.sprite('add', p.x + p.ux * p.L * u, N.lerp(p.y, p.by, u) + 0.6, p.z + p.uz * p.L * u, 0.5, S.dot, col, ready ? 0.3 * Math.sin(u * Math.PI) : 0.06, 0, 1); }
+      if (!ready && p.on <= 0) for (let i = 0; i < 8; i++) game.particles.sprite('alpha', p.x + Math.cos((i / 8) * TAU - Math.PI / 2) * 0.55 * K, p.y + 3.6 - Math.sin((i / 8) * TAU - Math.PI / 2) * 0.55 * K, p.z, 0.13 * K, S.dot, i / 8 < k ? hi : [0.25, 0.2, 0.15], 0.85);
+      if (p.on <= 0) continue; p.on -= dt; const a = [p.x, p.y + 2.45, p.z], b = [p.bx, p.by + 0.7, p.bz], w = 1 + Math.sin(t * 40) * 0.15;
+      p.rb = (p.rb || 0) - dt; if (p.rb <= 0) { p.rb = 0.07; game.ribbons.bolt(a, b, { width: 0.75 * w, color: E.color, life: 0.12, jag: 0.05, forks: 0 }); game.ribbons.bolt(a, b, { width: 0.28, color: 0xffffff, life: 0.12, jag: 0.03, forks: 0 }); }
+      game.particles.sprite('add', p.bx, p.by + 0.5, p.bz, 3.4 * w, S.flare, col, 0.8); if (game.rng.chance(dt * 30)) { const u = game.rng.next(); game.fx.p.emit({ pos: [p.x + p.ux * p.L * u, N.lerp(p.y + 2.4, p.by + 0.7, u), p.z + p.uz * p.L * u], count: 1, frame: S.spark, blend: 'add', life: [0.3, 0.6], speed: [1, 3], dir: [0, 1, 0], spread: 1, size: [0.1, 0.2], color: E.hi }); }
+      p.tick -= dt; if (p.tick > 0) continue; p.tick = 0.3;
+      for (const e of game.enemies) { if (e.dead) continue; const rx = e.pos.x - p.x, rz = e.pos.z - p.z, u = N.sat((rx * p.ux + rz * p.uz) / p.L), d = Math.hypot(p.x + p.ux * p.L * u - e.pos.x, p.z + p.uz * p.L * u - e.pos.z); if (d > 1.5 + e.radius || Math.abs(e.pos.y - N.lerp(p.y, p.by, u)) > 3) continue; e.damage(game.reactBase * 0.8, p.el || 'phys', { gauge: 1, src: p }); if (!p.el) game.fx.sparks(e.pos.x, e.pos.y + 1, e.pos.z, 4, 0xfff0c0, 5); }
+    }
+  });
+  game.prisms = out; return out;
+}
+
+/** 10 · dark mire: pools of the deep's black ooze smother every core that stands near them. A crystal's pulse burns the mire away for a while — so wake the crystals. */
+export function darkMire(game, list, { clear = 24, reach = 7 } = {}) {
+  const stg = game.stage, out = list.map((m) => ({ x: m.x, z: m.z, y: stg.yAt(m.x, m.z), r: m.r ?? 3, off: 0, k: 1 })), INK = [0.34, 0.08, 0.55], VIO = [0.85, 0.35, 1], GOLD = [1, 0.85, 0.5];
+  game.tickers.push((dt) => {
+    const t = game.time;
+    for (const c of game.resonators || []) if (c.pulse > 0.9) for (const m of out) if (Math.hypot(c.x - m.x, c.z - m.z) < reach && m.off < clear - 1) { if (m.off <= 0) { game.fx.shock(m.x, m.y, m.z, m.r * 1.4, 0xffe8a0, 0.6); game.fx.steam(m.x, m.y + 0.4, m.z, 8, 1.4, 0x6a4a9a); game.audio.play('shatter', 1.4); } m.off = clear; }
+    for (const m of out) {
+      if (m.off > 0 && game.phase === 'wave') m.off -= dt; m.k = N.damp(m.k, m.off > 0 ? 0 : 1, 3, dt); const k = m.k;
+      if (k > 0.02) {
+        for (let i = 0; i < 5; i++) { const a = i * 2.4 + m.x, rr = i ? m.r * 0.45 : 0; game.particles.sprite('alpha', m.x + Math.cos(a) * rr, m.y + 0.45, m.z + Math.sin(a) * rr, m.r * (i ? 1.25 : 2) * (1 + Math.sin(t * 0.8 + i) * 0.05), S.scorch, INK, 0.8 * k, a + t * 0.05, 1); }
+        game.particles.sprite('add', m.x, m.y + 0.5, m.z, m.r * 2.5, S.ring, VIO, 0.75 * k, 0, 1); game.particles.sprite('add', m.x, m.y + 0.52, m.z, m.r * 2.2, S.spiral, VIO, (0.22 + Math.sin(t * 2 + m.x) * 0.06) * k, t * 0.25, 1);
+        if (game.rng.chance(dt * 6 * k)) { const a = game.rng.next() * TAU, rr = game.rng.range(0, m.r * 0.8); game.fx.p.emit({ pos: [m.x + Math.cos(a) * rr, m.y + 0.4, m.z + Math.sin(a) * rr], count: 1, frame: game.rng.chance(0.5) ? S.bubble : S.wisp, blend: 'alpha', life: [0.8, 1.5], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.3, size: [0.2, 0.5], grow: 1.5, color: 0x5a2a9a, alpha: 0.7, fadeIn: 0.2, fadeOut: 0.5 }); }
+      } else if (m.off > 0 && m.off < 5 && Math.sin(t * 8) > 0) game.particles.sprite('add', m.x, m.y + 0.5, m.z, m.r * 2.5, S.ring, VIO, 0.3, 0, 1);
+      if (m.off > 0) game.particles.sprite('add', m.x, m.y + 0.5, m.z, m.r * 1.6, S.rune, GOLD, 0.25 * (1 - k), t * 0.3, 1);
+    }
+    for (const p of game.pieces) {
+      if (!p.alive || !(p.D.turret || p.D.dev)) continue; let s = 0; for (const m of out) if (m.k > 0.5 && Math.hypot(p.pos.x - m.x, p.pos.z - m.z) < m.r + 1.6) s = 1;
+      p.mire = N.damp(p.mire || 0, s, 4, dt); p.rateK = 1 - 0.55 * p.mire;
+      if (p.mire > 0.1) { const P = p.pos; game.particles.sprite('alpha', P.x, P.y + 0.5, P.z, 2.4, S.smoke, INK, 0.55 * p.mire, t * 0.4 + P.x); if (game.rng.chance(dt * 4 * p.mire)) game.fx.p.emit({ pos: [P.x, P.y + 0.2, P.z], count: 1, frame: S.wisp, blend: 'alpha', life: [0.7, 1.2], speed: [0.6, 1.4], dir: [0, 1, 0], spread: 0.4, radius: 0.5, size: [0.3, 0.6], grow: 1.4, color: 0x4a2080, alpha: 0.7, fadeOut: 0.5 }); }
+    }
+  });
+  game.mire = out; return out;
+}
