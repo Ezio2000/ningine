@@ -25,6 +25,19 @@ export function merge(geos) {
   }
   return mergeGeometries(geos, false);
 }
+/** several versions of one model packed into a single geometry (finest first); each is drawn by its index range */
+export function lodGeometry(geos) {
+  const g = merge(geos), lods = []; let start = 0;
+  for (const p of geos) { lods.push({ start, count: p.index.count }); start += p.index.count; }
+  g.userData.lods = lods; g.setDrawRange(0, lods[0].count); return g;
+}
+/** choose the version a mesh draws: level() for the view (and its outline), a fixed coarse one for the shadow pass */
+export function useLod(mesh, level, shadow = null) {
+  const L = mesh.geometry.userData.lods; if (!L) return;
+  const view = () => { const l = L[Math.min(L.length - 1, level())]; mesh.geometry.setDrawRange(l.start, l.count); };
+  mesh.onBeforeRender = view; if (mesh.outline) mesh.outline.onBeforeRender = view;
+  if (shadow !== null) { const s = L[Math.min(L.length - 1, shadow)]; mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(s.start, s.count); }
+}
 export function xform(geo, { t, r, s } = {}) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(...(t || [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(r || [0, 0, 0]))), typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...(s || [1, 1, 1])));
   geo.applyMatrix4(m); return geo;

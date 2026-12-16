@@ -146,7 +146,7 @@ export class Stage {
     const pts = this._scatter(count, 0, o.where ?? ((x, z, y, sl, lq) => sl < 0.55 && !lq), o.rect || [-this.W / 2 - 8, -this.D / 2 - 10, this.W + 16, this.D + 20]);
     const tmp = new THREE.Color();
     const items = pts.map((p) => { const t = N.sat(this.noise.n2(p.x * 0.055 + 9, p.z * 0.055) * 0.9 + 0.5 + rng.range(-0.18, 0.18)) * (cols.length - 1), i0 = Math.min(cols.length - 2, Math.floor(t)); tmp.copy(cols[i0]).lerp(cols[i0 + 1], t - i0); const v = 0.92 + rng.next() * 0.14; return { x: p.x, y: p.y - 0.03, z: p.z, s: rng.range(0.75, 1.3) * (o.size ?? 1) * (typeof p.extra === 'number' ? p.extra : 1), rot: rng.next() * N.TAU, color: [tmp.r * v, tmp.g * v, tmp.b * v] }; });
-    const m = N.buildGrass(this.atm, items, { tipColor: o.tip ?? 0xdaf58c, height: o.height ?? 0.5, width: o.width ?? 0.1 }); this.root.add(m); (this.grassMeshes = this.grassMeshes || []).push(m); return m;
+    const m = N.buildGrass(this.atm, items, { tipColor: o.tip ?? 0xdaf58c, height: o.height ?? 0.5, width: o.width ?? 0.1 }); this.root.add(m); (this.grassMeshes = this.grassMeshes || []).push(...m.children); return m;
   }
   addFlowers(count, o = {}) {
     const rng = this.rng, pts = this._scatter(count, 0.3, o.where ?? ((x, z, y, sl, lq) => sl < 0.45 && !lq), o.rect || [-this.W / 2 - 6, -this.D / 2 - 6, this.W + 12, this.D + 12]);

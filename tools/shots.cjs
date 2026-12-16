@@ -1,6 +1,6 @@
 // multi-shot harness: node tools/shots.cjs '<json steps>' ; steps: [{eval, wait, out, clip}]
 const { chromium } = require('playwright'); const { createServer } = require('node:http'); const { readFileSync, existsSync } = require('node:fs'); const { join } = require('node:path');
-const root = '/home/user/ningine/dist';
+const root = process.env.DIST || '/home/user/ningine/dist';
 const srv = createServer((q, r) => { const u = q.url.split('?')[0], p = join(root, u === '/' ? 'index.html' : u); if (!existsSync(p)) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(readFileSync(p)); }).listen(0);
 (async () => {
   const steps = JSON.parse(readFileSync(process.argv[2], 'utf8')); const scale = +(process.argv[3] || 1); const query = process.argv[4] || '';

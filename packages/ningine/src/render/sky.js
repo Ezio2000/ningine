@@ -30,7 +30,7 @@ void main(){
 }`,
     side: THREE.BackSide, depthWrite: false, depthTest: true,
   });
-  const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 14), mat); m.frustumCulled = false; m.renderOrder = -10; m.matrixAutoUpdate = false; return m;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 14), mat); m.frustumCulled = false; m.renderOrder = 100; m.matrixAutoUpdate = false; return m; // drawn after everything solid, so only the pixels nothing covers are shaded
 }
 
 /** a big horizontal sheet of stylised cloud (used below sky islands / around peaks) */

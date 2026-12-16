@@ -47,6 +47,7 @@ export class Engine {
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     r.autoClear = true; r.info.autoReset = false;
+    r.shadowMap.autoUpdate = false; this.shadowInterval = 1 / 34; this._shadowT = 1; // shadows refresh at most ~30 times a second
     this.maxPixelRatio = maxPixelRatio; this.pixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
@@ -108,10 +109,12 @@ export class Engine {
     for (const s of this.systems) if (s.update) s.update(dt, this, realDt);
     for (const s of this.systems) if (s.lateUpdate) s.lateUpdate(dt, this, realDt);
     this.stats.logicMs += (performance.now() - t0 - this.stats.logicMs) * 0.05;
-    if (!this.skipRender) this.render();
+    this._shadowT += wallDt;
+    if (!this.skipRender && !(this.paused && this.frame % 3)) this.render(); // a frozen scene behind a menu needs few frames
   }
   render() {
     const r = this.renderer; r.info.reset();
+    if (this._shadowT >= this.shadowInterval) { r.shadowMap.needsUpdate = true; this._shadowT = 0; }
     if (this.post && this.post.enabled) this.post.render(this.scene, this.camera);
     else { r.setRenderTarget(null); r.render(this.scene, this.camera); }
     this.stats.calls = r.info.render.calls; this.stats.tris = r.info.render.triangles;

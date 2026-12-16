@@ -17,6 +17,7 @@ export class Atmosphere {
       uWind: { value: new THREE.Vector4(1, 0, 0.6, 1) },           // dir.xz, strength, gust
       uCloudTex: { value: null },
       uCloudParams: { value: new THREE.Vector4(0.012, 0.35, 0.02, 0.0) }, // scale, strength, speed, _
+      uActorN: { value: 0 },
       uActors: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, // xyz + radius: grass benders
     };
     this.sunLight = new THREE.DirectionalLight(0xffffff, 1);
@@ -45,6 +46,15 @@ export class Atmosphere {
     L.target.updateMatrixWorld(); L.updateMatrixWorld();
   }
 }
+
+// three's stock filter reads the shadow map 17 times per pixel; under a hard toon ramp a rotated 5-tap kernel looks the same
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
+  /shadow = \(\s*texture2DCompare\( shadowMap, shadowCoord\.xy \+ vec2\( dx0, dy0 \)[\s\S]*?\* \( 1\.0 \/ 17\.0 \);/,
+  `shadow = ( texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z ) * 2.0 +
+    texture2DCompare( shadowMap, shadowCoord.xy + vec2( dx0 * 0.8, dy2 * 0.5 ), shadowCoord.z ) +
+    texture2DCompare( shadowMap, shadowCoord.xy + vec2( dx3 * 0.5, dy0 * 0.8 ), shadowCoord.z ) +
+    texture2DCompare( shadowMap, shadowCoord.xy + vec2( dx1 * 0.8, dy3 * 0.5 ), shadowCoord.z ) +
+    texture2DCompare( shadowMap, shadowCoord.xy + vec2( dx2 * 0.5, dy1 * 0.8 ), shadowCoord.z ) ) * ( 1.0 / 6.0 );`);
 
 /** GLSL shared by all ningine shaders (declared uniforms mirror Atmosphere.uniforms). */
 export const GLSL_ENV = /* glsl */ `

@@ -25,6 +25,8 @@ class App {
     this.progress = store.get('stars', {}); this.seen = store.get('seen', {}); this.game = null; this.attract = false; this.busy = false; this.levelId = 0;
     this.levels = LEVELS; this.thumbs = new Thumbs(this); this.opt = Object.assign({ sfx: true, music: true, shake: true, quality: 'auto', speed: false, all: false }, store.get('opt', {})); this.audio.muted = false;
     this.ui = new UI(this); this.applyOptions();
+    // start from the level this device settled on last time instead of rediscovering it
+    if (this.opt.quality === 'auto') { const q0 = store.get('q', 1); if (q0 >= 0.5 && q0 < 1) { eng.quality = q0; eng.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, eng.maxPixelRatio) * q0)); } }
     const inp = (this.input = new N.Input(canvas));
     inp.on('down', (p) => { this.audio.unlock(); this.startMusic(); if (this.playing) this.game.pointerDown(p); });
     inp.on('move', (p, dx, dy, h) => { if (this.playing) this.game.pointerMove(p, dx, dy, h); });
@@ -36,10 +38,10 @@ class App {
     eng.add({
       fixedUpdate: (h) => { if (this.game) this.game.fixedUpdate(h); },
       update: (dt, e, rdt) => { if (this.game) this.game.update(dt, e, rdt); if (this.attract) { this.rig.goalYaw = this.game.camHome.yaw + Math.sin(e.realTime * 0.09) * 0.5; } this.ui.update(rdt); },
-      lateUpdate: (dt, e, rdt) => { this.rig.update(rdt); this.atm.update(e.time, this.rig.target); this.particles.update(dt); this.iconSprites.update(dt); this.ribbons.update(dt, e.camera.position); },
+      lateUpdate: (dt, e, rdt) => { this.rig.update(rdt); if (this.game) this.game.cull(); this.atm.update(e.time, this.rig.target); this.particles.update(dt); this.iconSprites.update(dt); this.ribbons.update(dt, e.camera.position); },
     });
     for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, () => { this.audio.unlock(); this.startMusic(); }, { passive: true });
-    eng.events.on('quality', (q) => { if (this.game) this.game.stage.setQuality(q); });
+    eng.events.on('quality', (q) => { if (this.game) this.game.stage.setQuality(q); store.set('q', q); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && !this.game.ended) this.pause(true); });
     window.__g = this; this.q = q;
     eng.start();

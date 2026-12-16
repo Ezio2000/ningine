@@ -180,7 +180,7 @@ export function buildTerrainMesh(material, xs, zs, heightFn, splatFn, tintFn) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('aSplat', new THREE.BufferAttribute(spl, 4)); g.setAttribute('aTint', new THREE.BufferAttribute(tint, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); g.computeBoundingBox();
-  const m = new THREE.Mesh(g, material); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; return m;
+  const m = new THREE.Mesh(g, material); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; m.renderOrder = 50; return m; // the ground has the costliest pixels: draw it after what stands on it
 }
 
 /**
@@ -227,5 +227,5 @@ export function buildIslandMesh(material, surf, { depth = 14, skirt = 5, splatFn
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aSplat', new THREE.BufferAttribute(spl, 4)); g.setAttribute('aTint', new THREE.BufferAttribute(tint, 3));
   g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox();
-  const m = new THREE.Mesh(g, material); m.receiveShadow = true; m.castShadow = true; m.matrixAutoUpdate = false; return m;
+  const m = new THREE.Mesh(g, material); m.receiveShadow = true; m.castShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 49; return m;
 }

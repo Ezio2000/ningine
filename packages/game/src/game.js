@@ -2,6 +2,7 @@
 import * as N from 'ningine';
 import { Stage } from './stage.js';
 import { Enemy } from './enemies.js';
+import { creatureLod } from './creatures.js';
 import { Piece, PIECES, Seed } from './pieces.js';
 import { FX } from './fx.js';
 import { EL, ICON, heightReach } from './elements.js';
@@ -431,7 +432,19 @@ export class Game {
     const A = this.atm.uniforms.uActors.value; let n = 0; const tx = rig.target.x, tz = rig.target.z;
     for (const e of this.enemies) { if (n >= 6) break; if (e.dead || e.fly || Math.abs(e.pos.x - tx) > 16 || Math.abs(e.pos.z - tz) > 30) continue; A[n++].set(e.pos.x, e.pos.y, e.pos.z, e.radius * 2.2 + 0.4); }
     for (const p of this.pieces) { if (n >= 8) break; if (p.D.radius && p.body.speed > 0.5) A[n++].set(p.pos.x, p.pos.y - p.D.radius, p.pos.z, 1.6); }
-    for (; n < 8; n++) A[n].set(0, -999, 0, 0);
+    this.atm.uniforms.uActorN.value = n; for (; n < 8; n++) A[n].set(0, -999, 0, 0);
+    // creatures: coarser meshes from afar (with slack so that a pinch does not flicker), nothing at all when out of view
+    const far = creatureLod.level ? rig.dist > 54 : rig.dist > 60; creatureLod.level = far ? 1 : 0;
+  }
+  /** after the camera has moved: skip what it cannot see (grass cells, scattered copies, creatures) */
+  cull() {
+    if (this.disposed) return; const cam = this.eng.camera, fr = (this._fr = this._fr || new N.THREE.Frustum()), sph = (this._sph = this._sph || new N.THREE.Sphere()), pm = (this._pm = this._pm || new N.THREE.Matrix4());
+    cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const m of this.stage.grassMeshes || []) m.visible = fr.intersectsBox(m.userData.box);
+    if (!this._inst) { const L = (this._inst = []); this.stage.root.traverse((o) => { if (o.userData.inst) L.push(o); }); }
+    N.cullInstances(this._inst, fr);
+    // the margin keeps the shadows that fall into view
+    for (const e of this.enemies) { sph.center.set(e.pos.x, e.pos.y + 0.6, e.pos.z); sph.radius = 1.6 * e.scale + 3; e.group.visible = fr.intersectsSphere(sph); }
   }
   updateShrine(dt) {
     const s = this.shrine, k = this.lamp / this.lampMax, t = this.time; if (this.phase !== 'lost') { s.flame.position.y = 2.85 + Math.sin(t * 1.8) * 0.12; s.flame.rotation.y += dt * 0.9; const sc = 0.55 + 0.55 * k + Math.sin(t * 5) * 0.03; s.flame.scale.set(sc, sc, sc); }
@@ -520,6 +533,6 @@ export class Game {
   }
   dispose() {
     this.disposed = true; this.cancelInput(); this.eng.timeScale = 1; for (const e of this.enemies) e.remove(); this.stage.physics.clear(); this.stage.dispose(); this.particles.clear(); this.iconSprites.clear(); this.ribbons.clear(); this.rig.heightFn = null; this.rig.bounds = null;
-    const A = this.atm.uniforms.uActors.value; for (const a of A) a.set(0, -999, 0, 0);
+    const A = this.atm.uniforms.uActors.value; for (const a of A) a.set(0, -999, 0, 0); this.atm.uniforms.uActorN.value = 0;
   }
 }

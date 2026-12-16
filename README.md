@@ -24,3 +24,6 @@ npx serve dist                # 或任意静态服务器
 ```bash
 node tools/shots.cjs steps.json 1 "?level=4&fast"
 ```
+
+`tools/sim.js` 里还有一组性能探针：`perf()`（各子系统每帧毫秒数）、`gpu()`（同步等待光栅化的整帧耗时）、
+`heavy()`（按三角面排序的网格清单）、`ablate()`（逐项关闭功能测耗时）。

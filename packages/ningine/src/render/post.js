@@ -35,7 +35,6 @@ export class PostFX {
   render(scene, camera) {
     const r = this.r; if (!this.rtScene) return;
     r.setRenderTarget(this.rtScene); r.render(scene, camera);
-    const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
     this.mBright.uniforms.t.value = this.rtScene.texture; this.mBright.uniforms.px.value.set(1 / this.W, 1 / this.H); this._draw(this.mBright, this.a1);
     const bu = this.mBlur.uniforms;
     bu.t.value = this.a1.texture; bu.dir.value.set(1 / this.a1.width, 0); this._draw(this.mBlur, this.a2);
@@ -46,6 +45,5 @@ export class PostFX {
     bu.t.value = this.b1.texture; bu.dir.value.set(0, 1.6 / this.b1.height); this._draw(this.mBlur, this.b2);
     const fu = this.mFinal.uniforms; fu.t.value = this.rtScene.texture; fu.b1.value = this.a1.texture; fu.b2.value = this.b2.texture;
     this._draw(this.mFinal, null);
-    r.shadowMap.autoUpdate = sh;
   }
 }

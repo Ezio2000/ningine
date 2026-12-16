@@ -223,8 +223,11 @@ for (const k in SPEC) SPEC[k].clips.rest = { base: true, fn() {} };   // neutral
 const cache = new Map();
 function getProto(kind) {
   let p = cache.get(kind); if (p) return p; const s = SPEC[kind], model = s.model();
-  const geo = model.build({ cell: s.cell, skinFalloff: s.cell * 1.6 }); p = { model, geo, spec: s }; cache.set(kind, p); return p;
+  // three densities in one buffer: close-up, the usual far view, and a coarse one that only casts the shadow
+  const geo = N.lodGeometry([1, 1.6, 2.6].map((k) => model.build({ cell: s.cell * k, skinFalloff: s.cell * 1.6 }))); p = { model, geo, spec: s }; cache.set(kind, p); return p;
 }
+/** which density creatures draw at; the game sets it from the camera distance */
+export const creatureLod = { level: 0 };
 export function warmCreatures(kinds) { for (const k of kinds) getProto(k); }
 
 /**
@@ -235,7 +238,7 @@ export function makeCreature(atm, kind, opts = {}) {
   const mat = N.toon(atm, { vertexColors: true, outline: spec.outline, dissolve: true, emissive: new THREE.Color(opts.glow ?? PAL[kind]?.[3] ?? 0xffffff).multiplyScalar(0.55), rim: 0.45, rimColor: opts.rim ?? 0xcfe8ff, outlineColor: opts.outlineColor ?? 0x241c38, dissolveColor: opts.glow ?? 0x9af0ff });
   if (opts.tint !== undefined) { mat.uniforms.uTint.value.set(opts.tint); mat.uniforms.uTintAmt.value = opts.tintAmt ?? 0.45; }
   const mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(sk.root); mesh.bind(sk.skeleton); mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false;
-  N.addOutline(mesh);
+  N.addOutline(mesh); N.useLod(mesh, () => creatureLod.level, 2);
   const group = new THREE.Group(); group.add(mesh); const sc = opts.scale ?? 1; mesh.scale.setScalar(sc);
   const anim = new N.Animator(sk, spec.clips, spec.springs); anim.play(spec.baseClip || 'idle', 0.01);
   return { group, mesh, anim, mat, spec, scale: sc, bones: sk.byName };

@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { RNG, TAU, lerp } from '../core/math.js';
 
-export function canvasTexture(canvas, { repeat = true, mip = true } = {}) {
+export function canvasTexture(canvas, { repeat = true, mip = true, aniso = 2 } = {}) {
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.NoColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 4; t.needsUpdate = true; return t;
+  t.anisotropy = aniso; t.needsUpdate = true; return t; // a top-down camera sees the ground at a blunt angle: 2 is enough
 }
 export function makeCanvas(w, h = w) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const hex = (c) => (typeof c === 'number' ? '#' + c.toString(16).padStart(6, '0') : c);
@@ -132,7 +132,7 @@ export function noiseTexture(size = 256, seed = 3) {
     const u = x / size, v = y / size, i = (y * size + x) * 4;
     d[i] = R(u, v) * 255; d[i + 1] = G(u, v) * 255; d[i + 2] = B(u, v) * 255; d[i + 3] = 255 * rw.next();
   }
-  ctx.putImageData(img, 0, 0); return canvasTexture(c);
+  ctx.putImageData(img, 0, 0); return canvasTexture(c, { aniso: 1 }); // smooth noise, read by every lit pixel
 }
 
 /** leaf-cluster alpha card for fluffy foliage; style: 'round' | 'pine' | 'petal' | 'crystal' | 'frond' */
