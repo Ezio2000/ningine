@@ -79,7 +79,7 @@ export class Enemy {
     this.spawnT += dt; if (this.spawnT < 0.6) { this.mat.uniforms.uDissolve.value = 1 - N.Ease.cubicOut(this.spawnT / 0.6); } else if (!this.dead) this.mat.uniforms.uDissolve.value = 0;
     this.flash = Math.max(0, this.flash - dt * 5); this.mat.uniforms.uFlash.value = this.flash * 0.75; this.hitCd -= dt;
     if (this.dead) return this.updateDead(dt);
-    this.aura.update(dt);
+    this.aura.update(dt); if (this.dead) return; // burned to death by its own aura: no last step into the lamp
     const frozen = this.aura.frozen; if (frozen !== this.frozen) { this.frozen = frozen; this.anim.frozen = frozen; if (frozen) g.audio.play('freeze'); }
     this.mat.uniforms.uFrost.value = N.damp(this.mat.uniforms.uFrost.value, frozen ? 1 : this.aura.g.ice > 0 ? 0.3 : 0, 10, dt);
     if (this.stunT > 0) this.stunT -= dt; if (this.freezeResist < this.freezeBase) this.freezeResist = Math.min(this.freezeBase, this.freezeResist + dt * 0.04);
@@ -146,7 +146,7 @@ export class Enemy {
         // blocked by a player structure → attack it
         if (this.attacking) { /* busy with the blossom */ }
         else if (_flow.occ && _flow.occ.alive && T.atk > 0 && !(_flow.occ.D && _flow.occ.D.fling)) { const pc = _flow.occ, d = Math.hypot(pc.body.pos.x - P.x, pc.body.pos.z - P.z) - pc.footR - this.radius; if (d < 0.55) { this.attacking = pc; this.attackT = 0; } }
-        else if (T.smasher) { const pc = g.nearestPiece(P.x, P.z, this.radius + 1.6); if (pc) { this.attacking = pc; this.attackT = 0; } }
+        else if (T.smasher) { const pc = g.nearestPiece(P, this.radius + 1.6, this.height); if (pc) { this.attacking = pc; this.attackT = 0; } }
         // separation
         let sx = 0, sz = 0; const E = g.enemies;
         for (let i = 0; i < E.length; i++) { const o = E[i]; if (o === this || o.dead || o.fly || o.airborne) continue; const dx = P.x - o.pos.x, dz = P.z - o.pos.z, rr = this.radius + o.radius + 0.15, d2 = dx * dx + dz * dz; if (d2 < rr * rr && d2 > 1e-5) { const d = Math.sqrt(d2), k = (rr - d) / rr * (o.mass / (o.mass + this.mass)) * 2.2; sx += (dx / d) * k; sz += (dz / d) * k; } }
@@ -173,7 +173,7 @@ export class Enemy {
     if (this.vel.y > 2.5) this.airborne = true; else this.vel.y = 0;
     this.collideBodies(dt);
     // wedged: the field says the way is open but a piece's body is in it — after two seconds without progress, break the piece
-    if (active && !this.attacking && (wx || wz) && T.atk > 0) { this.jamT = (this.jamT || 0) + dt; if (this.jamT > 2) { if (this.jamX !== undefined && Math.hypot(P.x - this.jamX, P.z - this.jamZ) < 0.45) { const pc = g.nearestPiece(P.x, P.z, this.radius + 1.9); if (pc && !(pc.D && pc.D.fling)) { this.attacking = pc; this.attackT = 0; } } this.jamT = 0; this.jamX = P.x; this.jamZ = P.z; } }
+    if (active && !this.attacking && (wx || wz) && T.atk > 0) { this.jamT = (this.jamT || 0) + dt; if (this.jamT > 2) { if (this.jamX !== undefined && Math.hypot(P.x - this.jamX, P.z - this.jamZ) < 0.45) { const pc = g.nearestPiece(P, this.radius + 1.9, this.height); if (pc && !(pc.D && pc.D.fling)) { this.attacking = pc; this.attackT = 0; } } this.jamT = 0; this.jamX = P.x; this.jamZ = P.z; } }
     if (active && !this.attacking && (wx || wz)) this.yaw = N.dampAngle(this.yaw, Math.atan2(wx, wz), 7, dt);
     this.finish(dt, active && !this.attacking ? Math.hypot(mvx, mvz) : 0, 0);
   }

@@ -152,24 +152,25 @@ export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora']
   return st;
 }
 
-/** 08 · gates: tap a doorway's portcullis to drop or raise it. At most `max` may be shut at once; enemies will batter a gate that bars the only way. */
+/** 08 · gates: tap a doorway's portcullis to drop or raise it. At most `max` may be shut at once; enemies will batter a gate that bars the only way.
+ *  `alive` = shut: an open gate is no target, and a broken one leaves the list. */
 export function gates(game, list, { max = 3, hp = 520 } = {}) {
   const stg = game.stage, out = [], order = [], o2 = {};
   for (const d of list) {
     const y = stg.yAt(d.x, d.z), mesh = M.gateMesh(game, d.w ?? 3.3, 2.9); mesh.position.set(d.x, y + 2.75, d.z); mesh.rotation.y = d.rot || 0; stg.root.add(mesh);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), d.rot || 0);
-    const gt = { x: d.x, z: d.z, y, mesh, closed: false, alive: true, hp, maxHp: hp, footR: 1.5, id: 'gate' + out.length, cd: 0, D: {}, body: new N.Body({ shape: 'box', half: [(d.w ?? 3.3) / 2, 1.45, 0.3], mass: 0, pos: [d.x, y + 1.45, d.z], quat: q, user: { kind: 'gate' } }),
-      damage(n) { if (!this.alive || !this.closed) return; this.hp -= n; game.fx.sparks(this.x, this.y + 1.2, this.z, 6, 0xffe0a0, 5); if (this.hp <= 0) { this.alive = false; set(this, false, true); game.audio.play('break'); game.shake(0.4); game.fx.dust(this.x, this.y, this.z, 10, 0xc8c0b0, 1); game.eng.tweens.to(this.mesh.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.3, { ease: N.Ease.backIn, onDone: () => this.mesh.removeFromParent() }); } } };
+    const gt = { x: d.x, z: d.z, y, mesh, alive: false, hp, maxHp: hp, footR: 1.5, id: 'gate' + out.length, cd: 0, D: {}, body: new N.Body({ shape: 'box', half: [(d.w ?? 3.3) / 2, 1.45, 0.3], mass: 0, pos: [d.x, y + 1.45, d.z], quat: q, user: { kind: 'gate' } }),
+      damage(n) { if (!this.alive) return; this.hp -= n; game.fx.sparks(this.x, this.y + 1.2, this.z, 6, 0xffe0a0, 5); if (this.hp <= 0) { out.splice(out.indexOf(this), 1); set(this, false, true); game.audio.play('break'); game.shake(0.4); game.fx.dust(this.x, this.y, this.z, 10, 0xc8c0b0, 1); game.eng.tweens.to(this.mesh.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.3, { ease: N.Ease.backIn, onDone: () => this.mesh.removeFromParent() }); } } };
     out.push(gt);
   }
   const set = (gt, closed, silent) => {
-    if (gt.closed === closed) return; gt.closed = closed; gt.cd = 0.5; const i = order.indexOf(gt); if (i >= 0) order.splice(i, 1);
+    if (gt.alive === closed) return; gt.alive = closed; gt.cd = 0.5; const i = order.indexOf(gt); if (i >= 0) order.splice(i, 1);
     if (closed) { order.push(gt); stg.physics.add(gt.body); game.eng.tweens.to(gt.mesh.position, { y: gt.y }, 0.42, { ease: N.Ease.bounceOut }); if (!silent) { game.audio.play('thud', 0.7); game.eng.tweens.delay(0.2, () => game.fx.dust(gt.x, gt.y, gt.z, 6, 0xd8d0c0, 0.7)); } for (const e of game.enemies) if (!e.dead && !e.fly && Math.hypot(e.pos.x - gt.x, e.pos.z - gt.z) < 1.3) e.knock(0, 2, e.pos.z < gt.z ? -4 : 4); }
-    else { stg.physics.remove(gt.body); gt.body.removed = false; if (gt.alive) game.eng.tweens.to(gt.mesh.position, { y: gt.y + 2.75 }, 0.5, { ease: N.Ease.cubicOut }); if (!silent) game.audio.play('whoosh', 1.3); }
+    else { stg.physics.remove(gt.body); gt.body.removed = false; if (gt.hp > 0) game.eng.tweens.to(gt.mesh.position, { y: gt.y + 2.75 }, 0.5, { ease: N.Ease.cubicOut }); if (!silent) game.audio.play('whoosh', 1.3); }
     game.navDirty = true;
   };
-  game.navStampers.push((g, nav) => { for (const gt of out) if (gt.closed) nav.stamp(stg.groundSurf, gt.x, gt.z, 1.5, 55, gt); });
-  game.tapHooks.push((ptr) => { let best = null, bd = 44; for (const gt of out) { if (!gt.alive) continue; const s = game.project({ x: gt.x, y: gt.y + 1.6, z: gt.z }, o2), d = Math.hypot(s.x - ptr.x, s.y - ptr.y); if (d < bd) { bd = d; best = gt; } } if (!best || best.cd > 0) return !!best; if (!best.closed && order.length >= max) set(order[0], false, true); set(best, !best.closed); game.audio.play('tap'); return true; });
-  game.tickers.push((dt) => { const t = game.time; for (const gt of out) { if (gt.cd > 0) gt.cd -= dt; if (!gt.alive) continue; const col = gt.closed ? [1, 0.55, 0.3] : [0.5, 1, 0.75]; game.particles.sprite('add', gt.x, gt.y + 3.9, gt.z, 0.9 + Math.sin(t * 3 + gt.x) * 0.08, S.ring, col, 0.9); game.particles.sprite('add', gt.x, gt.y + 3.9, gt.z, 0.42, gt.closed ? S.dot : S.star, col, 0.95, t); if (gt.closed && gt.hp < gt.maxHp) { const k = gt.hp / gt.maxHp; for (let i = 0; i < 5; i++) game.particles.sprite('alpha', gt.x + (i - 2) * 0.24, gt.y + 3.3, gt.z, 0.18, S.dot, i < Math.ceil(k * 5) ? [1, 0.8, 0.3] : [0.15, 0.12, 0.2], 0.9); } } });
+  game.navStampers.push((g, nav) => { for (const gt of out) if (gt.alive) nav.stamp(stg.groundSurf, gt.x, gt.z, 1.5, 55, gt); });
+  game.tapHooks.push((ptr) => { let best = null, bd = 44; for (const gt of out) { const s = game.project({ x: gt.x, y: gt.y + 1.6, z: gt.z }, o2), d = Math.hypot(s.x - ptr.x, s.y - ptr.y); if (d < bd) { bd = d; best = gt; } } if (!best || best.cd > 0) return !!best; if (!best.alive && order.length >= max) set(order[0], false, true); set(best, !best.alive); game.audio.play('tap'); return true; });
+  game.tickers.push((dt) => { const t = game.time; for (const gt of out) { if (gt.cd > 0) gt.cd -= dt; const col = gt.alive ? [1, 0.55, 0.3] : [0.5, 1, 0.75]; game.particles.sprite('add', gt.x, gt.y + 3.9, gt.z, 0.9 + Math.sin(t * 3 + gt.x) * 0.08, S.ring, col, 0.9); game.particles.sprite('add', gt.x, gt.y + 3.9, gt.z, 0.42, gt.alive ? S.dot : S.star, col, 0.95, t); if (gt.alive && gt.hp < gt.maxHp) { const k = gt.hp / gt.maxHp; for (let i = 0; i < 5; i++) game.particles.sprite('alpha', gt.x + (i - 2) * 0.24, gt.y + 3.3, gt.z, 0.18, S.dot, i < Math.ceil(k * 5) ? [1, 0.8, 0.3] : [0.15, 0.12, 0.2], 0.9); } } });
   game.gates = out; return out;
 }

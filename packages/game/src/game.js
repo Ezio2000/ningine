@@ -250,7 +250,8 @@ export class Game {
     for (const e of this.enemies) { if (e.dead || e.spawnT < 0.3) continue; const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d > R + e.radius + (y === undefined ? 0 : heightReach(y - e.pos.y))) continue; let s = Math.hypot(e.pos.x - g.x, e.pos.z - g.z); if (el && e.innate === el) s += 500; if (el && e.shield > 0 && e.shieldEl === el) s += 300; if (s < bs) { bs = s; best = e; } }
     return best;
   }
-  nearestPiece(x, z, r) { let best = null, bd = r; for (const p of this.pieces) { if (!p.alive || p.temp || p.kind === 'boulder' || p.link || p.flat) continue; const d = Math.hypot(p.body.pos.x - x, p.body.pos.z - z) - p.footR; if (d < bd) { bd = d; best = p; } } return best; }
+  /** nearest piece within `r` of an attacker standing at `pos`, level with some part of its body (not a deck above or below) */
+  nearestPiece(pos, r, height) { let best = null, bd = r; for (const p of this.pieces) { if (!p.alive || p.temp || p.kind === 'boulder' || p.link || p.flat) continue; const b = p.body, top = b.topY(); if (top < pos.y || 2 * b.pos.y - top > pos.y + height) continue; const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) - p.footR; if (d < bd) { bd = d; best = p; } } return best; }
 
   // ── navigation upkeep ──
   refreshNav(force) {
