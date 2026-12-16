@@ -32,7 +32,7 @@ export class Thumbs {
   _get(key, make, size, dir, pad) { let src = this.cache.get(key); if (!src) { try { src = this._snap(make(), size, dir, pad); } catch (e) { src = N.makeCanvas(size); } this.cache.set(key, src); } const c = N.makeCanvas(src.width); c.getContext('2d').drawImage(src, 0, 0); return c; }
   piece(kind, size = 192) {
     const g = { atm: this.app.atm };
-    return this._get('p' + kind + size, () => { const o = new THREE.Group(); let m; const D = PIECES[kind]; if (D && D.turret) m = M.coreMesh(g, D.el, D.dev).group; else if (kind === 'bastion') m = M.bastionMesh(g); else if (kind === 'block') m = M.blockMesh(g); else if (kind === 'plank') { m = M.plankMesh(g, 4.6); m.rotation.y = 0.5; } else m = M.boulderMesh(g, 0.8, 1); o.add(m); return o; }, size, kind === 'plank' ? [0.2, 0.75, 1] : [0.5, 0.42, 1], PIECES[kind] && PIECES[kind].turret ? 1.02 : 1.2);
+    return this._get('p' + kind + size, () => { const o = new THREE.Group(); let m; const D = PIECES[kind]; if (D && D.plant) { m = M.plantMesh(g, kind); m.scale.setScalar(kind === 'thorn' ? 1.9 : 1.75); m.position.y = kind === 'thorn' ? 0.55 : 0.1; } else if (D && D.turret) m = M.coreMesh(g, D.el, D.dev).group; else if (kind === 'bastion') m = M.bastionMesh(g); else if (kind === 'block') m = M.blockMesh(g); else if (kind === 'plank') { m = M.plankMesh(g, 4.6); m.rotation.y = 0.5; } else m = M.boulderMesh(g, 0.8, 1); o.add(m); return o; }, size, kind === 'plank' ? [0.2, 0.75, 1] : [0.5, 0.42, 1], PIECES[kind] && PIECES[kind].turret ? 1.02 : 1.2);
   }
   enemy(kind, size = 192, el = null) {
     const T = ETYPES[kind];

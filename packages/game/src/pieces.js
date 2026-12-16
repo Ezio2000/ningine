@@ -6,7 +6,7 @@ const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 
 /** the level at which each piece first enters the hand (cleared levels unlock the next level's pieces) */
-export const UNLOCK = { fire: 1, water: 1, block: 1, boulder: 1, flora: 2, plank: 2, wind: 3, bellows: 3, volt: 4, pylon: 4, ice: 5, lantern: 5, stone: 6, fountain: 6, jet: 7, pod: 8, bastion: 9 };
+export const UNLOCK = { fire: 1, water: 1, block: 1, boulder: 1, flora: 2, plank: 2, honey: 2, thorn: 3, puff: 4, ember: 5, rime: 6, wind: 3, bellows: 3, volt: 4, pylon: 4, ice: 5, lantern: 5, stone: 6, fountain: 6, jet: 7, pod: 8, bastion: 9 };
 export const PIECES = {
   block: { cost: 14, hp: 440, mass: 5, half: [0.78, 0.78, 0.78], footR: 0.95, icon: 'block', struct: true },
   plank: { cost: 5, hp: 220, mass: 2.2, half: [2.3, 0.17, 0.55], footR: 0.75, icon: 'plank', struct: true, flammable: true, buoyancy: 1.25 },
@@ -26,9 +26,15 @@ export const PIECES = {
   bellows: { cost: 50, hp: 260, el: 'wind', dev: 'bellows', range: 6.5, cd: 3.4, dmg: 8 },
   pod: { cost: 55, hp: 260, el: 'flora', dev: 'pod', range: 6.5, cd: 4.2, dmg: 0 },
   bastion: { cost: 30, hp: 720, mass: 7, half: [0.7, 1.05, 0.7], footR: 1.0, icon: 'stone', struct: true, wall: true, el: 'stone' },
+  // plants: rooted helpers that are not towers — an economy bloom, contact blooms, a bramble mat, a one-shot puffball
+  honey: { cost: 35, hp: 120, plant: 'honey', every: 8, give: 10 },
+  thorn: { cost: 20, hp: 200, plant: 'thorn', el: 'flora', reach: 1.5, every: 0.6, dmg: 7, flat: true },
+  puff: { cost: 20, hp: 80, plant: 'puff', el: 'wind', reach: 2.1, dmg: 12 },
+  ember: { cost: 25, hp: 140, plant: 'ember', el: 'fire', reach: 1.8, every: 0.7, dmg: 6 },
+  rime: { cost: 25, hp: 140, plant: 'rime', el: 'ice', reach: 2.0, every: 0.9, dmg: 4 },
 };
 export const K = 1.15; // world scale of every piece (bodies and meshes together)
-for (const k in PIECES) { const p = PIECES[k]; p.kind = k; if (p.el && !p.wall) { p.mass = 3.2; p.half = [0.56, 0.62, 0.56]; p.footR = 0.85; p.icon = p.el; p.turret = true; } if (p.half) p.half = p.half.map((v) => v * K); if (p.radius) p.radius *= K; p.footR *= K; }
+for (const k in PIECES) { const p = PIECES[k]; p.kind = k; if (p.plant) { p.mass = 1.6; p.half = p.flat ? [0.6, 0.16, 0.6] : [0.36, 0.5, 0.36]; p.footR = p.flat ? 0.2 : 0.55; p.icon = p.el || 'seed'; } else if (p.el && !p.wall) { p.mass = 3.2; p.half = [0.56, 0.62, 0.56]; p.footR = 0.85; p.icon = p.el; p.turret = true; } if (p.half) p.half = p.half.map((v) => v * K); if (p.radius) p.radius *= K; p.footR *= K; }
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion(), _ID = new THREE.Quaternion();
 
 export class Piece {
@@ -39,6 +45,7 @@ export class Piece {
     this.body = new N.Body({ shape: D.radius ? 'sphere' : 'box', radius: D.radius, half: o.len ? [o.len / 2, D.half[1], D.half[2]] : D.half, mass: D.mass, pos: [pos.x, pos.y, pos.z], quat: q, friction: D.radius ? 0.9 : 0.85, restitution: D.radius ? 0.25 : 0.05, buoyancy: D.buoyancy ?? (D.radius ? 0.25 : 0.3), angDamp: D.radius ? 0.25 : 0.6, rollDamp: D.radius ? 0.5 : 0, user: this });
     game.stage.physics.add(this.body);
     if (D.turret) { const c = M.coreMesh(game, D.el, D.dev); this.mesh = c.group; this.core = c; this.yOff = -D.half[1]; this.kineticMul = 0.4; this.body.invI = this.body.invI.map((v) => v * 0.22); this.body.angDamp = 1.6; } // cores are bottom-heavy: hard to tip, so uneven ground or a nudge won't topple them, a real blow still can
+    else if (D.plant) { this.mesh = M.plantMesh(game, kind); this.yOff = -D.half[1]; this.kineticMul = 0.3; this.body.invI = this.body.invI.map((v) => v * 0.1); this.body.angDamp = 3; this.body.user = this; if (D.flat || kind === 'puff') this.ghost = true; this.pt = D.every || 0; }
     else if (kind === 'block') { this.mesh = M.blockMesh(game); this.yOff = 0; }
     else if (kind === 'bastion') { this.mesh = M.bastionMesh(game); this.yOff = 0; }
     else if (kind === 'plank') { const ml = o.len ? Math.max(1.5, Math.round((o.len / K) * 2) / 2) : 4.6; this.mesh = M.plankMesh(game, ml); this.lenK = o.len ? o.len / K / ml : 1; this.yOff = 0; }
@@ -82,6 +89,7 @@ export class Piece {
     if (still !== this._still) { this._still = still; g.navDirty = true; if (!still && this.link && !this.anchored) { g.nav.setLinkEnabled(this.link, false); this.link = null; } }
     if (still && this.kind === 'plank' && !this.link && !this._triedLink) { this._triedLink = true; g.tryBridge(this); } if (!still) this._triedLink = false;
     if (this.burning) this.updateBurn(dt);
+    if (D.plant) return this.updatePlant(dt);
     if (D.turret) this.updateTurret(dt);
   }
   ignite() { if (!this.D.flammable || this.burning || !this.alive) return; this.burning = true; this.burnT = 0; this.game.audio.play('ignite'); }
@@ -102,6 +110,7 @@ export class Piece {
     c.rings[0].rotation.y += dt * 1.6; c.rings[0].rotation.x = 0.5 + Math.sin(this.t) * 0.3; c.rings[1].rotation.y -= dt * 1.1; c.rings[1].rotation.z = 0.6 + Math.cos(this.t * 0.8) * 0.3; c.rings[0].position.y = c.rings[1].position.y = c.crystal.position.y;
     c.head.scale.y = 1 - this.recoil * 0.12; if (this.el === 'wind' && !this.D.dev) c.head.rotation.y += dt * (2 + charge * 6);
     if (g.rng.chance(dt * 2.5)) g.fx.p.emit({ pos: [b.pos.x, b.pos.y + 1.5, b.pos.z], count: 1, frame: S.dot, life: [0.6, 1.2], speed: [0.3, 0.9], dir: [0, 1, 0], spread: 0.6, radius: 0.5, size: [0.06, 0.12], color: e.hi });
+    if (b.inFluid > 0.35) { this.hp -= dt * this.maxHp / 10; this.hpT = g.time; if (g.rng.chance(dt * 5)) g.fx.sparks(b.pos.x, b.pos.y + 0.8, b.pos.z, 2, 0xc8e8ff, 3, 4); if (this.hp <= 0) { this.destroy(true); return; } }
     if (this.boost > 0) { this.boost -= dt; if (g.rng.chance(dt * 14)) g.fx.sparks(b.pos.x, b.pos.y + 1.4, b.pos.z, 2, 0xe8d8ff, 4, 2); }
     this.cd -= dt * (this.boost > 0 ? 2.2 : 1) * (1 + 0.12 * (this.reso || 0)) * (this.rateK ?? 1); if (this.D.dev) return this.updateDevice(dt);
     if (this.cd > 0 || g.phase !== 'wave') return;
@@ -133,6 +142,33 @@ export class Piece {
 }
 const _l = [0, 0, 0];
 // ── element devices ──
+Piece.prototype.updatePlant = function (dt) {
+  const g = this.game, b = this.body, D = this.D, P = b.pos, gy = this.baseY, t = this.t, wave = g.phase === 'wave', fx = g.fx, ps = g.particles, k = D.plant;
+  if (!D.flat && b.R[4] < 0.5) { this.destroy(true); return; }
+  this.inner.rotation.z = Math.sin(t * 1.7 + this.id) * 0.06 + this.recoil * 0.2; this.inner.rotation.x = Math.cos(t * 1.3 + this.id) * 0.04; this.pulse = Math.max(0, (this.pulse || 0) - dt * 3);
+  const s = K * (1 + this.pulse * 0.22); if (this.inner.scale.x > 0.5 * K) this.inner.scale.set(s, K * (1 - this.pulse * 0.12), s);
+  const near = (r) => { const out = []; for (const e of g.enemies) if (!e.dead && !e.fly && e.spawnT > 0.3 && Math.hypot(e.pos.x - P.x, e.pos.z - P.z) < r + e.radius && Math.abs(e.pos.y - gy) < 2.6) out.push(e); return out; };
+  if (k === 'honey') {
+    ps.sprite('add', P.x, P.y + 0.75, P.z, 1.5 + Math.sin(t * 3) * 0.12, S.glow, [1, 0.8, 0.3], 0.3 + (wave ? 0.25 * N.sat(1 - this.pt / D.every) : 0));
+    if (!wave) return; this.pt -= dt; if (this.pt > 0) return; this.pt = D.every; this.pulse = 1; g.addMana(D.give, P.x, P.y + 1.4, P.z); g.audio.play('coin', 1.2);
+    fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 6, frame: S.star, blend: 'add', life: [0.5, 0.9], speed: [1, 3], dir: [0, 1, 0], spread: 0.7, gravity: 3, size: [0.12, 0.22], color: 0xffe080, spin: 5 }); return;
+  }
+  if (k === 'puff') {
+    if (g.rng.chance(dt * 1.5)) fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 1, frame: S.dot, blend: 'add', life: [1, 1.8], speed: [0.2, 0.6], dir: [0.4, 1, 0], spread: 0.6, size: [0.06, 0.1], color: 0xffffff });
+    if (!wave || !near(D.reach).length) return; const R = 4.4;
+    fx.shock(P.x, gy, P.z, R, EL.wind.hi, 0.5); fx.whirl(P.x, gy, P.z, R * 0.8, 16, EL.wind.color, { speed: 12, h: 2.4, rise: 4 }); fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 26, frame: S.dot, blend: 'add', life: [0.8, 1.6], speed: [3, 9], dir: [0, 0.5, 0], spread: 1, drag: 2, size: [0.08, 0.16], color: 0xffffff }); g.audio.play('gust'); g.audio.play('whoosh', 1.4);
+    g.area(P.x, gy + 0.5, P.z, R, 'wind', D.dmg * g.dmgScale, { gauge: 1, src: this, air: true }); g.stage.physics.explode(P.x, gy - 0.3, P.z, R, 5, 0.7);
+    for (const e of g.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - P.x, dz = e.pos.z - P.z, d = Math.hypot(dx, dz); if (d < R + e.radius && Math.abs(e.pos.y - gy) < 4) e.knock((dx / (d || 1)) * 10, 6, (dz / (d || 1)) * 10); }
+    this.destroy(false); return;
+  }
+  const e = EL[this.el], col = COLS(e.color);
+  if (k === 'thorn') ps.sprite('add', P.x, gy + 0.45, P.z, D.reach * 2.1, S.ring, col, 0.22, 0, 1);
+  else { ps.sprite('add', P.x, P.y + 0.7, P.z, 1.6 + Math.sin(t * 4 + this.id) * 0.15, S.glow, col, 0.35); ps.sprite('add', P.x, gy + 0.45, P.z, D.reach * 2, S.ring, col, 0.2, 0, 1);
+    if (g.rng.chance(dt * 5)) fx.p.emit(k === 'ember' ? { pos: [P.x, P.y + 0.9, P.z], count: 1, frame: S.flame, life: [0.4, 0.7], speed: [0.5, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.25, 0.45], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -2 } : { pos: [P.x, P.y + 0.5, P.z], count: 1, frame: S.wisp, blend: 'alpha', life: [0.8, 1.4], speed: [0.2, 0.6], dir: [0, 0.3, 0], spread: 1, radius: 0.8, size: [0.4, 0.8], grow: 1.2, color: 0xd8f4ff, alpha: 0.45, fadeIn: 0.2, fadeOut: 0.5 }); }
+  if (!wave) return; this.pt -= dt; if (this.pt > 0) return; this.pt = D.every; const hit = near(D.reach); if (!hit.length) return; this.pulse = 0.6;
+  for (const o of hit) { o.damage(D.dmg * g.dmgScale, k === 'thorn' ? 'phys' : this.el, { gauge: 1, src: this, silent: k === 'thorn' }); if (k === 'thorn') { o.aura.apply('flora', 0.5); o.dsK = Math.min(o.dsK ?? 1, 0.7); o.dsT = 0.8; if (g.rng.chance(0.5)) fx.sparks(o.pos.x, o.pos.y + 0.3, o.pos.z, 2, 0xc8a0ff, 3, 6); } else if (k === 'rime') { o.dsK = Math.min(o.dsK ?? 1, 0.6); o.dsT = 1.1; } }
+  if (k !== 'thorn') fx.hit(this.el, P.x, P.y + 0.6, P.z, 0.7);
+};
 Piece.prototype.updateDevice = function (dt) {
   const g = this.game, b = this.body, D = this.D, e = EL[this.el], R = this.range, P = b.pos, gy = this.baseY, fx = g.fx, ps = g.particles, rng = g.rng, wave = g.phase === 'wave', c = this.core, lvK = 1 + (this.level - 1) * 0.15;
   const inField = (o, r) => !o.dead && o.spawnT > 0.3 && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < r + o.radius && Math.abs(o.pos.y - gy) < 4.5;

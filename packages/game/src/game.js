@@ -50,6 +50,7 @@ class Bridge {
   }
 }
 
+const RISKY = { slope: 1, tilt: 1, liquid: 1, edge: 1 };
 export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
@@ -219,7 +220,7 @@ export class Game {
       if (!p.alive || p.temp || p.link) continue; const b = p.body; if (!(b.sleeping || b.speed < 0.5)) continue;
       const s = st.ground.below(b.pos.x, b.pos.y, b.pos.z, 1); if (!s || st.walkSurfaces.indexOf(s) < 0) continue; const gy = st.ground.y, ext = b.shape === 'sphere' ? b.radius : b.topY() - b.pos.y; if (b.pos.y - ext > gy + 1.3) continue;
       if (p.kind === 'plank') { const hx = b.half[0] * 0.72; for (const t of [-hx, 0, hx]) nav.stamp(s, b.pos.x + b.R[0] * t, b.pos.z + b.R[6] * t, 0.7, 7, p); }
-      else nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' || p.D.wall ? 16 : p.D.turret ? 12 : 5, p);
+      else if (!p.ghost) nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' || p.D.wall ? 16 : p.D.turret ? 12 : 5, p);
     }
     for (const f of this.navStampers) f(this, nav);
     // pieces standing on a bridge (level-built or a player's timber) block that crossing the same way they block ground
@@ -282,7 +283,10 @@ export class Game {
     const hy = D.radius || D.half[1];
     const hb = ph.raycast(_o, _d, 600, (b) => b.user instanceof Piece && b.user.alive && b.user.D.struct && (b.sleeping || b.speed < 1)), hg = st.ground.raycast(_o, _d, 600, _hit);
     const hd = ph.raycast(_o, _d, 600, (b) => b.user && b.user.deck);
-    if (hd && (!hg || hd.t < hg.t) && (!hb || hd.t < hb.t)) { // on a bridge deck
+    const hs = kind === 'plank' || kind === 'boulder' ? null : ph.raycast(_o, _d, 600, (b) => b.user && b.user.stand);
+    if (hs && (!hg || hs.t < hg.t + 0.6) && (!hb || hs.t < hb.t) && (!hd || hs.t < hd.t)) { // on top of a standing pillar: a ready-made perch
+      const b = hs.body; res.x = b.pos.x; res.z = b.pos.z; res.y = b.user.stand + hy + 0.03; res.perch = b; res.surf = st.ground.below(res.x, res.y, res.z, 1); res.yaw = 0;
+    } else if (hd && (!hg || hd.t < hg.t) && (!hb || hd.t < hb.t)) { // on a bridge deck
       const B = hd.body.user.bridge, fr = D.footR || 0.7, q = B.locate(hd.point.x, hd.point.z, _loc), m = Math.min(0.45, (fr + 0.15) / B.len), t = N.clamp(q.t, m, 1 - m), lim = Math.max(0, B.width / 2 - fr * 0.85 - 0.12), off = kind === 'plank' ? 0 : N.clamp(q.off, -lim, lim);
       res.x = B.a.x + B.ux * B.len * t + B.uz * off; res.z = B.a.z + B.uz * B.len * t - B.ux * off; res.y = B.topAt(t) + hy + 0.04; res.deck = B; res.surf = B.a.surf; const by = Math.atan2(-B.uz, B.ux); res.yaw = kind === 'plank' ? by : D.turret ? 0 : by;
       if (B.pitch > 0.6) res.why = 'slope'; else if (B.pitch > 0.12 && kind !== 'boulder') res.quat = hd.body.quat;
@@ -302,18 +306,19 @@ export class Game {
       if (D.turret) { const nd = this.nodeAt(res.x, res.z, hg.point.y); if (nd) { res.x = nd.x; res.z = nd.z; res.y = nd.y + hy + 0.04; res.node = nd; } }
       if (hg.surface.maskFn && hg.surface.maskFn(res.x, res.z) > -0.4) res.why = 'edge';
     } else { res.why = 'void'; return res; }
+    if (RISKY[res.why] && !(res.why === 'liquid' && !D.turret && !D.plant)) { res.risk = res.why; res.why = ''; }   // a bad spot is a warning, not a wall: you may build there and live with it
     if (!st.inPlay(res.x, res.z, 0.8) && !(this.def.walkOutside && this.def.walkOutside(res.x, res.z))) res.why = res.why || 'bounds';
     if (Math.hypot(res.x - this.goal.x, res.z - this.goal.z) < 2.7 && Math.abs(res.y - this.goal.y) < 5) res.why = res.why || 'goal';
     for (const sp of this.spawns) if (Math.hypot(res.x - sp.x, res.z - sp.z) < 3.4 && Math.abs(res.y - sp.y) < 5) res.why = res.why || 'spawn';
-    if (!res.why) { const rr = D.radius || Math.min(D.half[0], D.half[2]) * 0.8; for (const b of ph.bodies) { if (b === (res.on && res.on.body) || (b.user && (b.user.ghost || (b.user.deck && res.deck)))) continue; const dx = b.pos.x - res.x, dy = b.pos.y - res.y, dz = b.pos.z - res.z, R2 = b.radius + rr; if (dx * dx + dy * dy + dz * dz > R2 * R2) continue; if (ph.pointDist(b, res.x, res.y, res.z, _nrm) < rr * (kind === 'plank' ? 0.2 : 0.75)) { res.why = 'overlap'; break; } } }
+    if (!res.why) { const rr = D.radius || Math.min(D.half[0], D.half[2]) * 0.8; for (const b of ph.bodies) { if (b === (res.on && res.on.body) || b === res.perch || (b.user && (b.user.ghost || (b.user.deck && res.deck)))) continue; const dx = b.pos.x - res.x, dy = b.pos.y - res.y, dz = b.pos.z - res.z, R2 = b.radius + rr; if (dx * dx + dy * dy + dz * dz > R2 * R2) continue; if (ph.pointDist(b, res.x, res.y, res.z, _nrm) < rr * (kind === 'plank' ? 0.2 : 0.75)) { res.why = 'overlap'; break; } } }
     if (!res.why && kind !== 'boulder') for (const e of this.enemies) if (!e.dead && Math.hypot(e.pos.x - res.x, e.pos.z - res.z) < e.radius + 0.7 && Math.abs(e.pos.y - res.y) < 2.5) { res.why = 'enemy'; break; }
     if (!res.why && this.mana < D.cost) res.why = 'mana';
     res.ok = !res.why; return res;
   }
   ghostFor(kind) {
     let g = this.ghosts[kind]; if (g) return g; const D = PIECES[kind];
-    const inner = D.turret ? M.coreMesh(this, D.el, D.dev).group : kind === 'bastion' ? M.bastionMesh(this) : kind === 'block' ? M.blockMesh(this) : kind === 'plank' ? M.plankMesh(this, 4.6) : M.boulderMesh(this, 0.8, 1); inner.scale.setScalar(1.15);
-    g = new THREE.Group(); if (D.turret) inner.position.y = -D.half[1]; g.add(inner); g.visible = false; g.traverse((o) => { o.castShadow = false; }); this.stage.root.add(g); this.ghosts[kind] = g; return g;
+    const inner = D.plant ? M.plantMesh(this, kind) : D.turret ? M.coreMesh(this, D.el, D.dev).group : kind === 'bastion' ? M.bastionMesh(this) : kind === 'block' ? M.blockMesh(this) : kind === 'plank' ? M.plankMesh(this, 4.6) : M.boulderMesh(this, 0.8, 1); inner.scale.setScalar(1.15);
+    g = new THREE.Group(); if (D.turret || D.plant) inner.position.y = -D.half[1]; g.add(inner); g.visible = false; g.traverse((o) => { o.castShadow = false; }); this.stage.root.add(g); this.ghosts[kind] = g; return g;
   }
   beginPlace(kind, px, py, drag = true) {
     if (this.ended || this.phase === 'intro') return; this.setSelected(null); this.fling = null;
@@ -475,12 +480,12 @@ export class Game {
       const r = pl.res, D = PIECES[pl.kind], g = this.ghostFor(pl.kind), hy = D.radius || D.half[1]; pl.t += realDt;
       if (!pl.shown) { pl.shown = true; this.ghostPos.set(r.x, r.y, r.z); this.ghostYaw = r.yaw; } else { const k = 1 - Math.exp(-22 * realDt); this.ghostPos.x += (r.x - this.ghostPos.x) * k; this.ghostPos.y += (r.y - this.ghostPos.y) * k; this.ghostPos.z += (r.z - this.ghostPos.z) * k; this.ghostYaw = N.dampAngle(this.ghostYaw, r.yaw, 14, realDt); }
       g.visible = true; g.position.copy(this.ghostPos); g.position.y += 0.45 + Math.sin(t * 5) * 0.08; g.rotation.y = this.ghostYaw; const s = N.Ease.backOut(Math.min(1, pl.t / 0.22)) * (r.ok ? 1 : 0.86); g.scale.setScalar(s);
-      const col = r.ok ? (D.el ? ELRGB[D.el].hi : WHITE) : RED, gy = this.ghostPos.y - hy + 0.12;
-      ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, (D.footR || 1) * 3.3, S.shock, r.ok ? RING_INK : RED, r.ok ? 0.45 : 0.9, 0, 1); ps.sprite('add', this.ghostPos.x, gy + 0.32, this.ghostPos.z, (D.footR || 1) * 3.2, S.ring, col, 1, t * 1.5, 1);
+      const bad = !r.ok || !!r.risk, col = bad ? RED : D.el ? ELRGB[D.el].hi : WHITE, gy = this.ghostPos.y - hy + 0.12;
+      ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, (D.footR || 1) * 3.3, S.shock, bad ? RED : RING_INK, bad ? 0.9 : 0.45, 0, 1); if (r.ok && r.risk) for (let k = 0; k < 2; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.6 + k * 0.42 + Math.sin(t * 9) * 0.06, this.ghostPos.z, 0.9, S.chev, RED, 0.95 * Math.abs(Math.sin(t * 6)), 0); ps.sprite('add', this.ghostPos.x, gy + 0.32, this.ghostPos.z, (D.footR || 1) * 3.2, S.ring, col, 1, t * 1.5, 1);
       if (D.turret && !r.node) for (const n of this.nodes) { const dd = Math.hypot(n.x - this.ghostPos.x, n.z - this.ghostPos.z); if (dd > 7 || dd < 1.7 || this.pieces.some((p) => p.node === n)) continue; const m = Math.ceil(dd / 0.7); for (let k = 1; k < m; k++) { const u = (k + (t * 2) % 1) / m; ps.sprite('add', N.lerp(this.ghostPos.x, n.x, u), N.lerp(gy, n.y, u) + 0.7, N.lerp(this.ghostPos.z, n.z, u), 0.26, S.star, LEY, 0.9 * (1 - dd / 7) * Math.sin(u * Math.PI), t * 3); } } // a trail of sparks toward a free ley node within reach
       if (r.node && r.ok) { ps.sprite('add', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 3.2, S.star, LEY, 1, t * 2); ps.sprite('add', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 5, S.flare, LEY, 0.7); }
       if (r.bridge && r.ok) ps.sprite('add', this.ghostPos.x, gy + 0.2, this.ghostPos.z, 2.2, S.star, GOLD, 0.9, t * 2);
-      if (D.turret && r.ok) { // high-ground read-out: gold chevrons when this spot looks down on the route, red when it looks up at it
+      if (D.turret && r.ok && !r.risk) { // high-ground read-out: gold chevrons when this spot looks down on the route, red when it looks up at it
         let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 2) { const q = sp.path[i], d = Math.hypot(q[0] - this.ghostPos.x, q[2] - this.ghostPos.z); if (d < bd) { bd = d; py = q[1] - 0.62; } }
         if (py !== null && bd < D.range + 4) { const dh = gy - py, n = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); for (let k = 0; k < n; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.5 + k * 0.42 + Math.sin(t * 6 - k) * 0.05, this.ghostPos.z, 1.0, S.chev, dh > 0 ? GOLD : RED, 0.95, dh > 0 ? Math.PI : 0); } }
       if (D.dev === 'pylon' && r.ok) for (const p of this.pieces) { if (!p.alive || p.D.dev !== 'pylon') continue; const dd = Math.hypot(p.pos.x - this.ghostPos.x, p.pos.z - this.ghostPos.z); if (dd < Math.max(D.range, p.range) && dd > 0.6) this.ribbons.beam([this.ghostPos.x, this.ghostPos.y + 1.4, this.ghostPos.z], [p.pos.x, p.pos.y + 1.4, p.pos.z], { width: 0.12, color: 0xb884ff, life: 0.05 }); }
@@ -497,8 +502,8 @@ export class Game {
     // selection
     const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = P.y - sel.D.half[1] + 0.12; ps.sprite('add', P.x, gy, P.z, sel.footR * 3.4, S.ring, WHITE, 0.8, t * 1.5, 1); if (sel.D.turret) this.rangeRing(P.x, gy, P.z, sel.range, ELRGB[sel.el].hi, t); }
     // tactical view: everyone's reach at once, and who holds high ground over the route
-    if (tac) for (const p of this.pieces) { if (!p.alive || !p.D.turret || p === sel) continue; const P = p.pos, by = p.baseY; this.rangeRing(P.x, by + 0.12, P.z, p.range, ELRGB[p.el].c, t, false); ps.sprite('alpha', P.x, by + 0.1, P.z, p.range * 2, S.dot, ELRGB[p.el].c, 0.05, 0, 1);
-      let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 3) { const q = sp.path[i], d = Math.hypot(q[0] - P.x, q[2] - P.z); if (d < bd) { bd = d; py = q[1] - 0.62; } } if (py !== null && bd < p.range + 4) { const dh = by - py, m = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); for (let k = 0; k < m; k++) ps.sprite('add', P.x, P.y + 2.6 + k * 0.4, P.z, 0.85, S.chev, dh > 0 ? GOLD : RED, 0.9, dh > 0 ? Math.PI : 0); } }
+    if (tac) for (const p of this.pieces) { if (!p.alive || !p.D.turret || p === sel) continue; const P = p.pos, by = p.baseY; ps.sprite('add', P.x, by + 0.55, P.z, p.range * 2, S.ring, ELRGB[p.el].c, 0.3, 0, 1);
+      let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 3) { const q = sp.path[i], d = Math.hypot(q[0] - P.x, q[2] - P.z); if (d < bd) { bd = d; py = q[1] - 0.62; } } if (py !== null && bd < p.range + 4) { const dh = by - py, m = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); if (m) ps.sprite('add', P.x, P.y + 2.7, P.z, 0.8, S.chev, dh > 0 ? GOLD : RED, 0.9, dh > 0 ? Math.PI : 0); } }
     // flingable boulders glint; slingshot arc
     for (const p of this.pieces) if (p.D.fling && !p.temp && p.alive && (p.flingCd || 0) <= 0 && (!this.fling || this.fling.p !== p)) ps.sprite('add', p.pos.x, p.pos.y - p.D.radius + 0.1, p.pos.z, 2.6 + Math.sin(t * 4 + p.id) * 0.2, S.ring, GOLD, 0.35, 0, 1);
     const f = this.fling;

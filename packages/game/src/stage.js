@@ -158,7 +158,7 @@ export class Stage {
   addProp(mesh, { x, z, y, rot = 0, collider = null, block = 0, surf = null } = {}) {
     const yy = y ?? this.yAt(x, z); mesh.position.set(x, yy, z); mesh.rotation.y = rot; mesh.updateMatrixWorld(true); this.root.add(mesh);
     mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    if (collider) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot); for (const c of Array.isArray(collider[0]) ? collider : [collider]) { const off = new THREE.Vector3(c[3] || 0, c[4] ?? c[1], c[5] || 0).applyQuaternion(q); this.staticBodies.push(new N.Body({ shape: 'box', half: [c[0], c[1], c[2]], mass: 0, pos: [x + off.x, yy + off.y, z + off.z], quat: q, user: { kind: 'prop' } })); } }
+    if (collider) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot); for (const c of Array.isArray(collider[0]) ? collider : [collider]) { const off = new THREE.Vector3(c[3] || 0, c[4] ?? c[1], c[5] || 0).applyQuaternion(q); this.staticBodies.push(new N.Body({ shape: 'box', half: [c[0], c[1], c[2]], mass: 0, pos: [x + off.x, yy + off.y, z + off.z], quat: q, user: { kind: 'prop', stand: !Array.isArray(collider[0]) && mesh.userData.stand ? yy + mesh.userData.stand : 0 } })); } }
     if (block) this.blockers.push({ x, z, r: block, s: surf });
     return mesh;
   }

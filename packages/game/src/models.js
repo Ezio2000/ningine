@@ -220,7 +220,7 @@ export function pillarMesh(game, h = 3.2, broken = 0.3) {
   if (broken < 0.15) { const ab = N.softBox(1.36, 0.26, 1.36, { bevel: 0.06, seg: 3, noise, amp: 0.03 }); N.xform(ab, { t: [0, h + 0.06, 0] }); N.paint(ab, () => new THREE.Color(0xf0ecf6)); parts.push(ab); }
   else for (let i = 0; i < 3; i++) { const rb = N.blob(0.26 + i * 0.05, 1, noise, 0.3, 1.5, [1, 0.7, 1], i * 5 + h); N.xform(rb, { t: [Math.cos(i * 2.2 + h) * (0.9 + i * 0.25), 0.12, Math.sin(i * 2.2 + h) * (0.9 + i * 0.25)] }); N.paint(rb, () => new THREE.Color(0xc4c0d0)); parts.push(N.facet(rb)); }   // fallen rubble
   for (let i = 0; i < 5; i++) { const a = i * 1.9 + h, y0 = 0.3 + (i / 5) * h * 0.55, iv = N.blob(0.2, 1, noise, 0.3, 2, [1.2, 0.6, 0.5], i * 3); N.xform(iv, { t: [Math.cos(a) * 0.46, y0, Math.sin(a) * 0.46] }); N.paint(iv, () => new THREE.Color(i % 2 ? 0x5a9a4a : 0x7cba58)); parts.push(iv); }   // creeping ivy
-  const m = withOutline(new THREE.Mesh(N.merge(parts), stoneMat(game))); m.castShadow = true; m.receiveShadow = true; return m;
+  const m = withOutline(new THREE.Mesh(N.merge(parts), stoneMat(game))); m.castShadow = true; m.receiveShadow = true; m.userData.stand = h * (1 - broken * 0.25); return m;
 }
 export function mushroomGeo(seed = 1, h = 2.4, capR = 1.4, colors = [0x5a3a9a, 0xff8ad8]) {
   const rng = new N.RNG(seed), bend = rng.range(-0.4, 0.4);
@@ -228,4 +228,36 @@ export function mushroomGeo(seed = 1, h = 2.4, capR = 1.4, colors = [0x5a3a9a, 0
   const cap = N.lathe(N.smoothPts([[0, 0.55], [capR * 0.5, 0.48], [capR * 0.92, 0.2], [capR, -0.02], [capR * 0.86, -0.1], [capR * 0.4, 0.02], [0, 0.05]], 3), 12); N.xform(cap, { r: [0, 0, -bend * 0.4] }); N.xform(cap, { t: [bend, h, 0] });
   const cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), c = new THREE.Color(); N.paint(cap, (x, y, z, nx, ny) => c.copy(ny < -0.2 ? cB : cA).lerp(cB, ny < -0.2 ? 0 : N.sat(noise.n3(x * 2, y * 2, z * 2) * 1.5 - 0.3))); N.glow(cap, (x, y, z) => (y < h + 0.05 ? 0.85 : 0.12));
   return N.merge([stem, cap]);
+}
+
+/** rooted helpers that are not towers: a honey bloom, a flame bloom, a frost bloom, a bramble mat, a puffball */
+export function plantMesh(game, kind) {
+  const geo = G('plant_' + kind, () => {
+    const parts = [], rng = new N.RNG(kind.length * 31 + kind.charCodeAt(0)), c = new THREE.Color();
+    const stem = (h, lean = 0.12, r = 0.07, col = [0x3c8a3a, 0x9ad860]) => { const t = N.tube(N.smoothPts([[0, -0.1, 0], [lean * 0.4, h * 0.5, lean * 0.2], [lean, h, 0]], 3), (u) => r * (1.2 - u * 0.5), 6); N.paint(t, shadeY(col[0], col[1], 0, h)); N.glow(t, 0); parts.push(t); };
+    const leaf = (a, len, y, col = 0x58b048) => { const l = N.blob(len, 1, null, 0, 1, [1, 0.12, 0.42]); N.xform(l, { r: [0, 0, 0.45] }); N.xform(l, { t: [len * 0.8, y, 0] }); N.xform(l, { r: [0, a, 0] }); N.paint(l, shadeY(col, 0xb8ec78, y - 0.2, y + 0.4)); N.glow(l, 0); parts.push(l); };
+    const petals = (n, r, y, len, cols, tilt = 0.5, glow = 0.1, w = 0.5, cx = 0) => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + y, p = N.blob(len, 1, null, 0, 1, [1, 0.16, w]); N.xform(p, { r: [0, 0, tilt] }); N.xform(p, { t: [r + len * 0.7, y, 0] }); N.xform(p, { r: [0, a, 0] }); N.xform(p, { t: [cx, 0, 0] }); const A = new THREE.Color(cols[0]), B = new THREE.Color(cols[1]); N.paint(p, (x, yy, z) => c.copy(A).lerp(B, N.sat((Math.hypot(x - cx, z) - r) / (len * 1.6)))); N.glow(p, glow); parts.push(p); } };
+    if (kind === 'honey') {
+      stem(0.95, 0.1); leaf(0.4, 0.3, 0.3); leaf(3.4, 0.28, 0.45); petals(8, 0.14, 1.0, 0.27, [0xffd24a, 0xfff4b0], 0.28, 0.18, 0.55, 0.1); petals(6, 0.05, 1.08, 0.17, [0xffa030, 0xffe070], 0.7, 0.3, 0.6, 0.1);
+      const heart = N.blob(0.2, 2, null, 0, 1, [1, 0.8, 1]); N.xform(heart, { t: [0.1, 1.1, 0] }); N.paint(heart, shadeY(0xffb028, 0xfffbe0, 0.95, 1.25)); N.glow(heart, 0.9); parts.push(heart);
+    } else if (kind === 'ember') {
+      stem(0.7, 0.08, 0.08, [0x6a3a2a, 0xc86a38]); leaf(1.2, 0.26, 0.22, 0x9a4a30); leaf(4.3, 0.26, 0.3, 0x9a4a30); petals(6, 0.1, 0.74, 0.26, [0xd83a1c, 0xff9a3a], 0.75, 0.25, 0.6, 0.08);
+      const bud = N.lathe(N.smoothPts([[0, 0.72], [0.2, 0.84], [0.24, 1.02], [0.15, 1.26], [0.05, 1.46], [0, 1.56]], 3), 8); N.xform(bud, { t: [0.08, 0, 0] }); N.paint(bud, shadeY(0xff5a1c, 0xfff0a0, 0.74, 1.5)); N.glow(bud, (x, y) => 0.5 + 0.5 * N.sat((y - 0.8) * 1.4)); parts.push(bud);
+    } else if (kind === 'rime') {
+      stem(0.6, 0.06, 0.07, [0x5a8ab8, 0xc8ecff]); leaf(0.6, 0.26, 0.2, 0x7ab8d8); leaf(3.6, 0.26, 0.26, 0x7ab8d8);
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU, tl = i % 2 ? 0.95 : 0.55, sp = N.facet(N.lathe([[0, 0], [0.09, 0.12], [0.06, 0.4], [0, 0.62 + (i % 2) * 0.14]], 4)); N.xform(sp, { r: [0, 0, -tl] }); N.xform(sp, { t: [0.06, 0.66, 0] }); N.xform(sp, { r: [0, a, 0] }); N.paint(sp, shadeY(0x7ac8f0, 0xffffff, 0.6, 1.2)); N.glow(sp, (x, y) => 0.25 + 0.5 * N.sat(y - 0.7)); parts.push(sp); }
+      const core = N.facet(N.lathe([[0, 0.62], [0.13, 0.8], [0.1, 1.05], [0, 1.3]], 5)); N.paint(core, shadeY(0xa8e4ff, 0xffffff, 0.6, 1.3)); N.glow(core, 0.8); parts.push(core);
+    } else if (kind === 'thorn') {
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + rng.range(-0.3, 0.3), L = rng.range(0.62, 0.92), v = N.tube(N.smoothPts([[0, 0.02, 0], [L * 0.4, 0.24, 0.1], [L * 0.8, 0.12, -0.08], [L, 0.02, 0]], 3), (u) => 0.075 * (1.15 - u * 0.6), 5); N.xform(v, { r: [0, a, 0] }); N.paint(v, shadeY(0x3a6a34, 0x8ac858, 0, 0.3)); N.glow(v, 0); parts.push(v);
+        for (let k = 0; k < 3; k++) { const u = 0.3 + k * 0.28, th = N.lathe([[0, 0], [0.05, 0.02], [0, 0.26]], 4); N.xform(th, { r: [rng.range(-0.5, 0.5), 0, rng.range(-0.5, 0.5)] }); N.xform(th, { t: [L * u, 0.16 + Math.sin(u * 3) * 0.06, 0] }); N.xform(th, { r: [0, a, 0] }); N.paint(th, shadeY(0x8a4ab8, 0xf0c8ff, 0.1, 0.45)); N.glow(th, 0.3); parts.push(th); } }
+      const knot = N.blob(0.2, 1, noise, 0.2, 2, [1, 0.6, 1], 3); N.xform(knot, { t: [0, 0.1, 0] }); N.paint(knot, () => 0x4a7a3c); N.glow(knot, 0); parts.push(knot);
+    } else {
+      stem(0.85, 0.16, 0.055); leaf(2.2, 0.26, 0.18); leaf(5.2, 0.24, 0.24);
+      const ball = N.blob(0.36, 2, noise, 0.1, 3.2, [1, 1, 1], 9); N.xform(ball, { t: [0.16, 1.12, 0] }); N.paint(ball, (x, y, z) => c.set(0xcfeee0).lerp(new THREE.Color(0xffffff), N.sat((y - 0.9) * 2))); N.glow(ball, 0.22); parts.push(ball);
+      for (let i = 0; i < 12; i++) { const a = rng.next() * TAU, e = rng.range(-0.7, 1.2), d = 0.42, s = N.blob(0.055, 1); N.xform(s, { t: [0.16 + Math.cos(a) * Math.cos(e) * d, 1.12 + Math.sin(e) * d, Math.sin(a) * Math.cos(e) * d] }); N.paint(s, () => 0xffffff); N.glow(s, 0.6); parts.push(s); }
+    }
+    return N.merge(parts);
+  });
+  const EM = { honey: 0xffc040, ember: 0xff6a20, rime: 0x9adcff, thorn: 0xb070e0, puff: 0xc8ffe8 };
+  return withOutline(new THREE.Mesh(geo, mat(game, 'plant_' + kind, () => N.toon(game.atm, { vertexColors: true, emissive: EM[kind], rim: 0.4, rimColor: 0xffffff, outline: 0.016, outlineColor: 0x24301c }))));
 }

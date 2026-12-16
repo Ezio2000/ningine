@@ -123,6 +123,10 @@ const CSS = `
 .card .tag canvas{width:21px;height:21px}
 .card .cost{margin-top:-7px;padding:2px 7px 2px 5px;border-radius:9px;background:linear-gradient(180deg,#2a3158,#141830);border:1px solid rgba(255,255,255,.35);font-size:12px;position:relative;z-index:1}
 .card.off{filter:saturate(.2) brightness(.62)}
+.card{transition:transform .34s cubic-bezier(.34,1.9,.5,1),filter .25s,box-shadow .25s,opacity .25s}
+.card:active{transform:scale(.92,.86) translateY(4px);transition-duration:.08s}
+.card.ok{animation:jelly .55s ease-out}
+@keyframes jelly{0%{transform:none}28%{transform:scale(1.13,.86) translateY(3px)}52%{transform:scale(.93,1.1) translateY(-5px)}76%{transform:scale(1.04,.97)}100%{transform:none}}
 .card.armed{transform:translateY(-14px) scale(1.08);box-shadow:0 0 0 2px #fff,0 0 18px var(--c,#fff),0 12px 24px rgba(8,10,30,.5)}
 .panel{width:min(300px,84%);padding:18px 16px 16px;border-radius:22px;background:linear-gradient(180deg,rgba(38,44,82,.96),rgba(18,20,42,.97));border:1px solid rgba(255,255,255,.22);box-shadow:0 20px 50px rgba(0,0,20,.55),inset 0 1px 0 rgba(255,255,255,.2);display:flex;flex-direction:column;gap:9px;transform:translateY(24px) scale(.94);transition:transform .4s cubic-bezier(.2,1.3,.4,1);pointer-events:auto}
 .veil.on .panel{transform:none}
@@ -157,6 +161,19 @@ const CSS = `
 .de .tx em{font-style:normal;display:inline-block;margin-right:8px;color:#ffd978;font-weight:700;font-size:12px}
 .de.unk .pic canvas{filter:brightness(0) opacity(.55)}
 .de.unk .tx{color:#7a84b0}
+.pick{z-index:7;justify-content:flex-start;gap:10px;padding:calc(54px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(10,14,36,.9),rgba(8,10,26,.94));box-sizing:border-box}
+.pick .hd{display:flex;gap:12px;align-items:center;width:100%;max-width:380px}.pick .hd canvas{width:58px;height:58px;flex:0 0 auto}
+.pick .hd b{display:block;font:600 19px/1.2 system-ui,sans-serif;color:#fff;letter-spacing:.12em}.pick .hd span{display:block;margin-top:4px;font:400 12px/1.45 system-ui,sans-serif;color:#b8c2ea;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pick .slots{display:flex;gap:6px;justify-content:center;padding:10px 8px 12px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);width:100%;max-width:380px;box-sizing:border-box}
+.pick .slot{width:46px;height:60px;border-radius:10px;border:1.5px dashed rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;position:relative}
+.pick .pc{position:relative;width:46px;height:60px;border-radius:10px;background:linear-gradient(180deg,var(--t,#565c86),#1c2038 62%,#12142a);border:1.5px solid var(--c,#c8cce6);box-shadow:0 4px 10px rgba(8,10,30,.45),inset 0 10px 12px rgba(255,255,255,.14);display:flex;flex-direction:column;align-items:center;overflow:hidden;cursor:pointer;transition:transform .3s cubic-bezier(.34,1.9,.5,1),filter .2s,opacity .2s;animation:pcin .34s cubic-bezier(.34,1.8,.5,1) backwards}
+.pick .pc:active{transform:scale(.9,.84)}.pick .pc canvas{width:50px;height:50px;margin-top:-3px}.pick .pc i{position:absolute;bottom:2px;left:0;right:0;text-align:center;font:600 10.5px/1 system-ui,sans-serif;font-style:normal;color:#dfe8ff;text-shadow:0 1px 3px #000}
+.pick .pc.in{filter:saturate(.3) brightness(.5)}.pick .pc.cur{box-shadow:0 0 0 2px #fff,0 0 14px var(--c,#fff)}
+@keyframes pcin{from{transform:scale(.4);opacity:0}}
+.pick .info{width:100%;max-width:380px;min-height:52px;font:400 12.5px/1.5 system-ui,sans-serif;color:#cfd6f4}.pick .info b{color:#ffe9a8;margin-right:8px;font-weight:600}
+.pick .pool{display:grid;grid-template-columns:repeat(6,46px);gap:9px 10px;justify-content:center;width:100%;max-width:380px;flex:1 1 auto;overflow-y:auto;align-content:start;padding:6px 0;scrollbar-width:none}
+.pick .cnt{font:600 12px/1 system-ui,sans-serif;color:#9aa6d8;letter-spacing:.2em}
+.pick .row{flex:0 0 auto}
 .veil{z-index:5}.dex{z-index:6}.fader{z-index:9}.hand{z-index:4}
 .veil:not(.on) *,.dex:not(.on) *,.title:not(.on) *,.hud:not(.on) *{pointer-events:none!important}
 .next-w{position:absolute;right:10px;bottom:calc(196px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none;transition:opacity .4s,transform .4s cubic-bezier(.2,.9,.3,1)}
@@ -196,6 +213,7 @@ export class UI {
     this.menuBtn(sp, 'close', '关闭', () => this.settings(false));
     const rv = (this.resultV = el('veil', root)); this.stars = el('stars', rv); this.emblem = el('emblem', rv); this.resRow = el('row', rv);
     // title / level map
+    this.pickV = el('veil pick', root);
     const tv = (this.titleV = el('title', root)); el('logo', tv).textContent = '霁野'; el('sub', tv).textContent = 'NINGINE'; this.map = el('map', tv);
     const tb = el('tbar', tv); this.menuBtn(tb, 'book', '图鉴', () => this.codex(true)); this.menuBtn(tb, 'gear', '设置', () => this.settings(true));
     const dx = (this.dexV = el('dex', root)), hd = el('hd', dx); el('', hd, 'b').textContent = '图鉴'; this.button(hd, 'close', () => this.codex(false)); this.tabs = el('tabs', dx); this.dlist = el('dlist', dx); this.dexTab = 0;
@@ -255,7 +273,7 @@ export class UI {
     this.hud.classList.add('on'); this.onHud(game);
   }
   unbind() { this.nextW.classList.add('off'); this._nw = -2; this.game = null; this.hud.classList.remove('on'); this.radial.classList.remove('on'); this.hideHint(); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); }
-  refreshCards() { const g = this.game; if (!g) return; for (const c of this.cardEls) { c.el.classList.toggle('off', g.mana < c.D.cost); c.el.classList.toggle('armed', g.armed === c.kind); } }
+  refreshCards() { const g = this.game; if (!g) return; for (const c of this.cardEls) { const off = g.mana < c.D.cost; if (c.off === true && !off) { c.el.classList.remove('pop', 'ok'); void c.el.offsetWidth; c.el.classList.add('ok'); } c.off = off; c.el.classList.toggle('off', off); c.el.classList.toggle('armed', g.armed === c.kind); } }
   onHud(g) {
     if (g !== this.game) return; const L = this.lamp, v = Math.ceil(g.lamp);
     if (L.last !== v) { if (L.last !== null && v < L.last) { L.el.classList.remove('hurt'); void L.el.offsetWidth; L.el.classList.add('hurt'); } L.last = v; L.v.textContent = v; }
@@ -276,7 +294,7 @@ export class UI {
   /** per-frame: counters, radial tracking, wave ring */
   update(dt) {
     const g = this.game; if (!g) return;
-    { const pl = g.place, sp = g.span && g.span.d > 0.6 ? g.span : null, show = !!(sp || (pl && pl.res && pl.res.ok && pl.res.node)); if (show) { const key = sp ? (sp.ok ? (sp.gap ? 'b' : 'p') : 'x') + sp.cost : 'ley'; if (key !== this.tipKey) { this.tipKey = key; this.tip.innerHTML = sp ? `<b>◆ ${sp.cost}</b>${sp.gap && sp.ok ? '成桥' : sp.why === 'mana' ? '灵力不足' : sp.why === 'slope' ? '太陡' : sp.why === 'short' ? '太短' : '木梁'}` : '<b>地脉花</b> 伤害 +35% · 射程 +1.5'; this.tip.classList.toggle('bad', !!(sp && !sp.ok)); this.tip.classList.toggle('ley', !sp); } if (sp) { this._tv = this._tv || new N.THREE.Vector3(); this._tv.set((sp.a.x + sp.b.x) / 2, (sp.a.y + sp.b.y) / 2 + 1, (sp.a.z + sp.b.z) / 2); } const s = g.project(sp ? this._tv : g.ghostPos, this._tp || (this._tp = {})); this.tip.style.transform = `translate(${Math.round(Math.max(96, Math.min(this.root.clientWidth - 96, s.x)))}px,${Math.round(s.y - 118)}px) translate(-50%,0)`; } if (show !== this._tipOn) { this._tipOn = show; this.tip.classList.toggle('on', show); } }
+    { const pl = g.place, sp = g.span && g.span.d > 0.6 ? g.span : null, risk = !sp && pl && pl.res && pl.res.ok ? pl.res.risk : null, show = !!(sp || risk || (pl && pl.res && pl.res.ok && pl.res.node)); if (show) { const key = sp ? (sp.ok ? (sp.gap ? 'b' : 'p') : 'x') + sp.cost : risk ? 'r' + risk : 'ley'; if (key !== this.tipKey) { this.tipKey = key; this.tip.innerHTML = sp ? `<b>◆ ${sp.cost}</b>${sp.gap && sp.ok ? '成桥' : sp.why === 'mana' ? '灵力不足' : sp.why === 'slope' ? '太陡' : sp.why === 'short' ? '太短' : '木梁'}` : risk ? { slope: '<b>坡太陡</b> 可能倾倒摔碎', tilt: '<b>底座歪了</b> 可能倾倒摔碎', liquid: '<b>泡在里面</b> 会慢慢损坏', edge: '<b>太靠边</b> 可能坠落' }[risk] : '<b>地脉花</b> 伤害 +35% · 射程 +1.5'; this.tip.classList.toggle('bad', !!((sp && !sp.ok) || risk)); this.tip.classList.toggle('ley', !sp && !risk); } if (sp) { this._tv = this._tv || new N.THREE.Vector3(); this._tv.set((sp.a.x + sp.b.x) / 2, (sp.a.y + sp.b.y) / 2 + 1, (sp.a.z + sp.b.z) / 2); } const s = g.project(sp ? this._tv : g.ghostPos, this._tp || (this._tp = {})); this.tip.style.transform = `translate(${Math.round(Math.max(96, Math.min(this.root.clientWidth - 96, s.x)))}px,${Math.round(s.y - 118)}px) translate(-50%,0)`; } if (show !== this._tipOn) { this._tipOn = show; this.tip.classList.toggle('on', show); } }
     const cy = Math.round((g.rig.yaw - g.camHome.yaw) * 200) / 200; if (cy !== this._cy) { this._cy = cy; this.bComp.firstChild.style.transform = `rotate(${cy}rad)`; }
     if (this.manaShown !== g.mana) { const d = g.mana - this.manaShown; this.manaShown = Math.abs(d) < 1 ? g.mana : this.manaShown + d * Math.min(1, dt * 12); }
     const mv = Math.round(this.manaShown); if (this.mana.last !== mv) { if (this.mana.last !== null && mv > this.mana.last) { this.mana.el.classList.add('bump'); clearTimeout(this._bt); this._bt = setTimeout(() => this.mana.el.classList.remove('bump'), 140); } this.mana.last = mv; this.mana.v.textContent = mv; if (this.sel) this.bUp.classList.toggle('no', g.mana < (this.sel.D.turret ? this.sel.upgradeCost() : 0)); }
@@ -287,6 +305,25 @@ export class UI {
   pause(on) { this.pauseV.classList.toggle('on', on); if (on) this.hideHint(); }
   settings(on) { this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }
   syncOptions() { const o = this.app.opt, T = { quality: { auto: '自动', high: '高', low: '低' }[o.quality] }; for (const k in this.sw) { const v = k === 'quality' ? true : !!o[k]; this.sw[k].textContent = T[k] || (v ? '开' : '关'); this.sw[k].classList.toggle('on', v); } }
+  /** choose the hand before a level: `slots` cards out of everything unlocked so far */
+  picker(def, pool, slots, sel, rec, onGo) {
+    const v = this.pickV, th = this.app.thumbs, I = LEVEL_INFO[def.id] || ['', '']; v.innerHTML = ''; sel = sel.slice();
+    const hd = el('hd', v), mc = N.makeCanvas(132); badge(mc.getContext('2d'), 'fire', 66, 66, 62, def.medal || ['#7fb0ff', '#2a3c80'], def.glyph || 'lamp'); hd.appendChild(mc); const ht = el('', hd); el('', ht, 'b').textContent = def.id + ' · ' + I[0]; el('', ht, 'span').textContent = I[1];
+    const cnt = el('cnt', v), sl = el('slots', v), info = el('info', v), pl = el('pool', v), row = el('row', v);
+    const card = (k, parent) => { const D = PIECES[k], c = el('pc', parent); if (D.el) { c.style.setProperty('--c', EL[D.el].css); c.style.setProperty('--t', EL[D.el].css); } c.appendChild(th.piece(k, 192)); el('', c, 'i').textContent = k === 'plank' ? '2/m' : D.cost; return c; };
+    const say = (k) => { info.innerHTML = ''; if (!k) { info.textContent = '点下方的牌放入卡槽；点卡槽里的牌取回。带星的是本关新解锁的。'; return; } el('', info, 'b').textContent = PIECE_INFO[k].name; info.appendChild(document.createTextNode(PIECE_INFO[k].desc)); };
+    const draw = () => {
+      cnt.textContent = '卡槽 ' + sel.length + ' / ' + slots; sl.innerHTML = ''; pl.innerHTML = '';
+      for (let i = 0; i < slots; i++) { const k = sel[i]; if (!k) { el('slot', sl); continue; } const c = card(k, sl); c.style.animationDelay = '0s'; this.tapBind(c, () => { this.app.audio.play('tap', 0.8); sel.splice(sel.indexOf(k), 1); say(k); draw(); }); }
+      pool.forEach((k, i) => { const c = card(k, pl), inn = sel.includes(k); c.style.animationDelay = Math.min(i, 14) * 0.02 + 's'; c.classList.toggle('in', inn); if (UNLOCK[k] === def.id && def.id > 1) { const n = el('nw', c); n.style.cssText = 'position:absolute;right:1px;top:1px;width:15px;height:15px'; const g = glyphCanvas('star', 32, '#ffe9a8'); g.style.cssText = 'width:15px;height:15px;margin:0'; n.appendChild(g); }
+        this.tapBind(c, () => { say(k); if (inn) sel.splice(sel.indexOf(k), 1); else if (sel.length < slots) sel.push(k); else { this.app.audio.play('deny'); sl.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 220 }); return; } this.app.audio.play('tap', inn ? 0.8 : 1.2); draw(); }); });
+      go.classList.toggle('no', !sel.length);
+    };
+    this.button(row, 'home', () => { this.app.audio.play('tap'); v.classList.remove('on'); }).classList.add('big');
+    this.menuBtn(row, 'star', '推荐', () => { sel = rec.filter((k) => pool.includes(k)).slice(0, slots); draw(); });
+    const go = this.button(row, 'next', () => { if (!sel.length) return; this.app.audio.play('tap', 1.3); v.classList.remove('on'); onGo(sel.slice()); }); go.classList.add('big', 'gold');
+    say(null); draw(); void v.offsetWidth; v.classList.add('on');
+  }
   codex(on) { this.dexV.classList.toggle('on', on); if (on) this.fillCodex(); }
   fillCodex() {
     const L = this.dlist, app = this.app, seen = app.seen, th = app.thumbs; L.innerHTML = ''; L.scrollTop = 0; [...this.tabs.children].forEach((d, i) => d.classList.toggle('on', i === this.dexTab));
@@ -306,7 +343,7 @@ export class UI {
     if (res.win && hasNext) this.button(this.resRow, 'next', () => this.app.next()).classList.add('big', 'gold');
     void v.offsetWidth; v.classList.add('on');
   }
-  hideOverlays() { this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); }
+  hideOverlays() { this.pickV.classList.remove('on'); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); }
   /** wordless tutorial: a hand that drags from a to b, looping */
   hint(a, b, { dur = 1500, hold = 350 } = {}) {
     this.hideHint(); const h = this.hand; h.style.opacity = 1;

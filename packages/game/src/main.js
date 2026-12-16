@@ -54,7 +54,7 @@ class App {
     if (this.busy) return; this.busy = true; this.ui.fade(true, true); this.ui.hideOverlays();
     setTimeout(() => {
       if (this.game) this.game.dispose(); this.ui.unbind(); this.eng.paused = false; this.eng.timeScale = 1; this.eng.tweens.clear(); this.eng.uiTweens.clear();
-      const def = this.def(id); this.levelId = def.id; this.attract = attract; this.applyTheme(def.theme);
+      const def0 = this.def(id), def = !attract && this.deck && this.deck.id === def0.id ? { ...def0, loadout: this.deck.cards } : def0; this.levelId = def.id; this.attract = attract; this.applyTheme(def.theme);
       const g = (this.game = new Game(this, def, {
         hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
         built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), flung: () => this.ui.hideHint(), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },
@@ -70,10 +70,19 @@ class App {
   levelOpen(id) { const i = LEVELS.findIndex((l) => l.id === id); return i <= 0 || this.opt.all || this.progress[LEVELS[i - 1].id] > 0 || this.progress[id] > 0; }
   /** a piece joins the collection once the level that introduces it has been reached */
   unlocked(kind) { const at = UNLOCK[kind] || 1; return at <= 1 || this.levelOpen(at); }
-  startLevel(id) { if (!this.levelOpen(id)) { this.audio.play('tap', 0.6); return; } this.load(id, false); }
+  /** hand size grows with the journey: 4, then 5, 6 and finally 7 slots */
+  slotsFor(id) { const i = LEVELS.findIndex((l) => l.id === id) + 1; return i <= 1 ? 4 : i <= 3 ? 5 : i <= 6 ? 6 : 7; }
+  poolFor(id) { return Object.keys(UNLOCK).filter((k) => UNLOCK[k] <= id).sort((a, b) => UNLOCK[a] - UNLOCK[b]); }
+  startLevel(id) {
+    if (!this.levelOpen(id)) { this.audio.play('tap', 0.6); return; } if (this.busy) return;
+    const def = this.def(id), pool = this.poolFor(id), n = this.slotsFor(id), decks = store.get('decks', {});
+    if (pool.length <= n) { this.deck = { id, cards: [...def.loadout.filter((k) => pool.includes(k)), ...pool.filter((k) => !def.loadout.includes(k))] }; this.load(id, false); return; }
+    const sel = (decks[id] || def.loadout).filter((k) => pool.includes(k)).slice(0, n);
+    this.ui.picker(def, pool, n, sel, def.loadout, (cards) => { decks[id] = cards; store.set('decks', decks); this.deck = { id, cards }; this.load(id, false); });
+  }
   home(first) { const next = LEVELS.find((l) => !this.progress[l.id]) || LEVELS[0]; this.load(first ? next.id : this.levelId || next.id, true); }
   retry() { this.load(this.levelId, false); }
-  next() { const i = LEVELS.findIndex((l) => l.id === this.levelId); this.load(LEVELS[Math.min(LEVELS.length - 1, i + 1)].id, false); }
+  next() { const i = LEVELS.findIndex((l) => l.id === this.levelId); this.startLevel(LEVELS[Math.min(LEVELS.length - 1, i + 1)].id); }
   pause(on) { if (!this.game || this.attract || this.game.ended) return; if (!on) { this.ui.settings(false); this.ui.codex(false); } this.eng.paused = on; this.game.cancelInput(); this.ui.pause(on); this.ui.refreshCards(); }
   toggleTactical() { const o = this.opt; o.tac = !o.tac; store.set('opt', o); this.audio.play('tap', o.tac ? 1.3 : 1); if (this.game) this.ui.onHud(this.game); }
   toggleSpeed() { const g = this.game; if (!g) return; g.speed = g.speed > 1 ? 1 : 2; this.audio.play('tap', g.speed > 1 ? 1.3 : 1); this.ui.onHud(g); }
