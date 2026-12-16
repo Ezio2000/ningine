@@ -77,7 +77,7 @@ export class Enemy {
   update(dt) {
     const g = this.game, st = g.stage, P = this.pos, T = this.T;
     this.spawnT += dt; if (this.spawnT < 0.6) { this.mat.uniforms.uDissolve.value = 1 - N.Ease.cubicOut(this.spawnT / 0.6); } else if (!this.dead) this.mat.uniforms.uDissolve.value = 0;
-    this.flash = Math.max(0, this.flash - dt * 5); this.mat.uniforms.uFlash.value = this.flash * 0.75; this.hitCd -= dt;
+    this.flash = Math.max(0, this.flash - dt * 5); this.mat.uniforms.uFlash.value = this.flash * 0.4; this.hitCd -= dt;
     if (this.dead) return this.updateDead(dt);
     this.aura.update(dt); if (this.dead) return; // burned to death by its own aura: no last step into the lamp
     const frozen = this.aura.frozen; if (frozen !== this.frozen) { this.frozen = frozen; this.anim.frozen = frozen; if (frozen) g.audio.play('freeze'); }
@@ -109,10 +109,12 @@ export class Enemy {
       if (active && L.blockers && L.blockers.length && T.atk > 0) for (const q of L.blockers) { if (!q.p.alive) continue; const gap = ((a === L.a ? q.t : 1 - q.t) - this.linkT) * len - q.p.footR - this.radius; if (gap > -1 && gap < 0.4) { this.attacking = q.p; this.attackT = 0; this.finish(dt, 0, 0); return; } }
       if (active) this.linkT += (this.speed * this.slow * dt) / len;
       const t = Math.min(1, this.linkT), ya = a.surf.heightAt(a.x, a.z), yb = b.surf.heightAt(b.x, b.z);
-      P.x = N.lerp(a.x, b.x, t) + this.linkOff * (b.z - a.z) / len; P.z = N.lerp(a.z, b.z, t) - this.linkOff * (b.x - a.x) / len; P.y = L.user && L.user.yAt ? L.user.yAt(t, ya, yb) : N.lerp(ya, yb, t);
+      const off = this.linkOff * Math.min(1, t * len, (1 - t) * len);   // spread out on the deck, back on the line at both ends: only the end points themselves are sure to be walkable
+      P.x = N.lerp(a.x, b.x, t) + off * (b.z - a.z) / len; P.z = N.lerp(a.z, b.z, t) - off * (b.x - a.x) / len; P.y = L.user && L.user.yAt ? L.user.yAt(t, ya, yb) : N.lerp(ya, yb, t);
       this.yaw = N.dampAngle(this.yaw, Math.atan2(b.x - a.x, b.z - a.z), 8, dt);
       if (t >= 1) { this.surf = b.surf; this.link = null; }
       if (Math.hypot(this.vel.x, this.vel.z) > 3.5) { this.link = null; this.airborne = true; } // knocked off the bridge
+      const dr = Math.exp(-5.5 * dt); this.vel.x *= dr; this.vel.z *= dr;   // a deck grips like the ground does: light shoves fade instead of adding up to a fall
       this.finish(dt, active ? this.speed * this.slow : 0, 0); return;
     }
 
@@ -157,13 +159,15 @@ export class Enemy {
     // ── integrate on the surface ──
     let sf = this.surf.frictionAt ? this.surf.frictionAt(P.x, P.z) : (this.surf.friction ?? 1); if (this.slickT > 0) { this.slickT -= dt; sf = Math.min(sf, 0.22); }   // on an ice sheet
     const fr = (frozen ? 0.5 : 5.5) * sf, s = this.surf; s.normalAt(P.x, P.z, _n);
-    const kv = Math.hypot(this.vel.x, this.vel.z); if (frozen || sf < 0.6 || kv > 1.2) { const sl = frozen || sf < 0.6 ? 1 : 0.25; this.vel.x += _n.x * G * 0.8 * sl * dt; this.vel.z += _n.z * G * 0.8 * sl * dt; }
+    const kv = Math.hypot(this.vel.x, this.vel.z); if (frozen || sf < 0.6 || kv > 1.2) { const sl = frozen || sf < 0.6 ? 1 : 0.25; let px = _n.x, pz = _n.z;
+      const back = px * wx + pz * wz; if (back < 0) { const k = back / (wx * wx + wz * wz); px -= wx * k; pz -= wz * k; }   // a slope carries a walker aside or along, never back against its own steps: on ice that pull can equal a chilled walker's pace and hold it for good
+      this.vel.x += px * G * 0.8 * sl * dt; this.vel.z += pz * G * 0.8 * sl * dt; }
     const dr = Math.exp(-fr * dt); this.vel.x *= dr; this.vel.z *= dr;
     let mvx = wx * wantSpeed, mvz = wz * wantSpeed;
     if (sf < 0.6) { this.slipX = N.damp(this.slipX ?? mvx, mvx, 1.6, dt); this.slipZ = N.damp(this.slipZ ?? mvz, mvz, 1.6, dt); mvx = this.slipX; mvz = this.slipZ; } else { this.slipX = mvx; this.slipZ = mvz; }
-    // walking is constrained to walkable cells (slide along obstacles)
+    // walking is constrained to walkable cells (slide along obstacles); whoever was thrown onto a bad one may step off it
     let nx = P.x + mvx * dt, nz = P.z + mvz * dt;
-    if (!g.nav.walkable(s, nx, nz)) { if (g.nav.walkable(s, nx, P.z)) nz = P.z; else if (g.nav.walkable(s, P.x, nz)) nx = P.x; else { nx = P.x; nz = P.z; } }
+    if (!g.nav.walkable(s, nx, nz) && g.nav.walkable(s, P.x, P.z)) { if (g.nav.walkable(s, nx, P.z)) nz = P.z; else if (g.nav.walkable(s, P.x, nz)) nx = P.x; else { nx = P.x; nz = P.z; } }
     // knockback is not: it can shove them into water, off cliffs, off islands
     nx += this.vel.x * dt; nz += this.vel.z * dt;
     const hNew = s.heightAt(nx, nz);
@@ -273,7 +277,7 @@ export class Enemy {
       const px = P.x + camRight.x * off, pz = P.z + camRight.z * off; g.particles.sprite('add', px, y + 0.5 + bob, pz, s * 1.5 * pop, N.SPR.glow, GLOWC(ex.color), 0.14 * al); ic.sprite('alpha', px, y + 0.5 + bob, pz, s * pop, ICON[k], WHITE, al); }
     if (this.shield > 0) { const k = this.shield / this.shieldMax; g.particles.sprite('add', P.x, P.y + this.height * 0.5, P.z, this.radius * 3.2, N.SPR.bubble, SH[this.shieldEl] || SH.stone, 0.35 + 0.4 * k); ic.sprite('alpha', P.x, y + 0.5 + (n ? s * 1.1 : 0), P.z, s * 0.8, ICON[this.shieldEl], WHITE, 0.95); }
     if (this.hp < this.maxHp) { const pips = this.T.boss ? 12 : 5, k = this.hp / this.maxHp, col = k > 0.5 ? PIP_G : k > 0.25 ? PIP_Y : PIP_R, w = 0.2;
-      for (let i = 0; i < pips; i++) { const off = (i - (pips - 1) / 2) * w, on = i < Math.ceil(k * pips - 1e-6); g.particles.sprite('alpha', P.x + camRight.x * off, y, P.z + camRight.z * off, on ? 0.19 : 0.12, N.SPR.dot, on ? col : PIP_OFF, on ? 0.95 : 0.6); } }
+      for (let i = 0; i < pips; i++) { const off = (i - (pips - 1) / 2) * w, on = i < Math.ceil(k * pips - 1e-6); const px = P.x + camRight.x * off, pz = P.z + camRight.z * off; g.markers.sprite('alpha', px, y, pz, 0.28, N.SPR.dot, PIP_OFF, 0.8); if (on) g.markers.sprite('alpha', px, y, pz, 0.2, N.SPR.dot, col, 1); } }
   }
 }
 const _list3 = [0, 0, 0], WHITE = [1, 1, 1], PIP_G = [0.55, 0.95, 0.5], PIP_Y = [1, 0.85, 0.3], PIP_R = [1, 0.35, 0.3], PIP_OFF = [0.12, 0.1, 0.18];

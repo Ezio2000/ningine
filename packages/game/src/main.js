@@ -18,8 +18,9 @@ class App {
     const canvas = document.getElementById('gl'), q = new URLSearchParams(location.search);
     const eng = (this.eng = new N.Engine({ canvas, maxPixelRatio: 2 })); this.atm = new N.Atmosphere(); this.atm.attach(eng.scene); this.atm.uniforms.uCloudTex.value = Assets.noise();
     this.post = eng.post = new N.PostFX(eng.renderer, {}); eng.resize();
-    this.particles = new N.Particles(this.atm, Assets.atlas()); this.iconSprites = new N.Particles(this.atm, iconAtlas(), { maxAdd: 16, maxAlpha: 420, texMix: 1 }); this.ribbons = new N.Ribbons();
-    eng.scene.add(this.particles.group, this.iconSprites.group, this.ribbons.mesh);
+    this.particles = new N.Particles(this.atm, Assets.atlas()); this.iconSprites = new N.Particles(this.atm, iconAtlas(), { maxAdd: 16, maxAlpha: 420, texMix: 1, order: 9 }); this.markers = new N.Particles(this.atm, Assets.atlas(), { maxAdd: 16, maxAlpha: 1600, order: 8 });   // health and element marks, drawn over every effect
+    this.ribbons = new N.Ribbons();
+    eng.scene.add(this.particles.group, this.iconSprites.group, this.markers.group, this.ribbons.mesh);
     this.audio = new N.Audio(); defineSfx(this.audio); this.audio.muted = store.get('mute', false);
     this.rig = new N.TopDownRig(eng.camera, { dist: 78, pitch: 52, fov: 34, minDist: 40, maxDist: 104 });
     this.progress = store.get('stars', {}); this.seen = store.get('seen', {}); this.game = null; this.attract = false; this.busy = false; this.levelId = 0;
@@ -38,7 +39,7 @@ class App {
     eng.add({
       fixedUpdate: (h) => { if (this.game) this.game.fixedUpdate(h); },
       update: (dt, e, rdt) => { if (this.game) this.game.update(dt, e, rdt); if (this.attract) { this.rig.goalYaw = this.game.camHome.yaw + Math.sin(e.realTime * 0.09) * 0.5; } this.ui.update(rdt); },
-      lateUpdate: (dt, e, rdt) => { this.rig.update(rdt); if (this.game) this.game.cull(); this.atm.update(e.time, this.rig.target); this.particles.update(dt); this.iconSprites.update(dt); this.ribbons.update(dt, e.camera.position); },
+      lateUpdate: (dt, e, rdt) => { this.rig.update(rdt); if (this.game) this.game.cull(); this.atm.update(e.time, this.rig.target); this.particles.update(dt); this.iconSprites.update(dt); this.markers.update(dt); this.ribbons.update(dt, e.camera.position); },
     });
     for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, () => { this.audio.unlock(); this.startMusic(); }, { passive: true });
     eng.events.on('quality', (q) => { if (this.game) this.game.stage.setQuality(q); store.set('q', q); });

@@ -3,6 +3,13 @@ import * as THREE from 'three';
 import { GLSL_ENV } from './env.js';
 import { TAU, RNG } from '../core/math.js';
 
+// ── the light budget ──
+// Additive light has no ceiling of its own: a dozen overlapping bursts are plain white. So every pixel of the scene target starts with a
+// budget of 1 in its alpha channel (opaque and alpha-blended surfaces leave it there); each additive layer is scaled by what is left and
+// uses some of it up. One effect alone looks as authored, any number of them together stay bounded, and what lies beneath keeps its contrast.
+const GLSL_BUDGET = /* glsl */ `vec4 ninLight(vec3 c){ c *= 0.8; return vec4(c, min(1.0, max(c.r, max(c.g, c.b)) * 2.4)); }`;
+const LIGHT_BLEND = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
+
 const P_VERT = /* glsl */ `
 attribute vec4 aPosSize; attribute vec4 aCol; attribute vec4 aMisc; attribute vec3 aVel; uniform float uRows;
 varying vec2 vUv; varying vec4 vCol; varying vec3 vW;
@@ -23,17 +30,18 @@ void main(){
 }`;
 const P_FRAG = /* glsl */ `
 ${GLSL_ENV}
+${GLSL_BUDGET}
 uniform sampler2D uAtlas; uniform float uAdd; uniform float uTexMix;
 varying vec2 vUv; varying vec4 vCol; varying vec3 vW;
 void main(){
   vec4 t = texture2D(uAtlas, vUv); float a = t.a * vCol.a; if (a < 0.004) discard;
   vec3 col = vCol.rgb * mix(vec3(1.0), t.rgb, uTexMix);
-  if (uAdd > 0.5) { float f = 1.0 - smoothstep(uFogParams.x, uFogParams.y * 1.4, length(vW - cameraPosition)); gl_FragColor = vec4(col * a * f, 1.0); }
+  if (uAdd > 0.5) { float f = 1.0 - smoothstep(uFogParams.x, uFogParams.y * 1.4, length(vW - cameraPosition)); gl_FragColor = ninLight(col * a * f); }
   else { col = ninFog(col, vW, cameraPosition); gl_FragColor = vec4(col, a); }
 }`;
 
 class Pool {
-  constructor(atm, atlas, max, additive, texMix = 0.5) {
+  constructor(atm, atlas, max, additive, texMix, order) {
     this.max = max; this.n = 0;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -41,8 +49,8 @@ class Pool {
     this.aPos = mk(4); this.aCol = mk(4); this.aMisc = mk(4); this.aVel = mk(3);
     g.setAttribute('aPosSize', this.aPos); g.setAttribute('aCol', this.aCol); g.setAttribute('aMisc', this.aMisc); g.setAttribute('aVel', this.aVel);
     g.instanceCount = 0; this.geo = g;
-    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 }, uRows: { value: (atlas.userData && atlas.userData.rows) || 4 }, uTexMix: { value: texMix } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, side: THREE.DoubleSide });   // flat (ground-hugging) sprites face either way
-    this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5; this.mesh.matrixAutoUpdate = false;
+    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 }, uRows: { value: (atlas.userData && atlas.userData.rows) || 4 }, uTexMix: { value: texMix } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...(additive ? LIGHT_BLEND : { blending: THREE.NormalBlending }) });   // flat (ground-hugging) sprites face either way
+    this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order + (additive ? 1 : 0); this.mesh.matrixAutoUpdate = false;
     this.imm = []; this.immA = []; this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
   }
   spawn() { if (this.n >= this.max) return this.P[(Math.random() * this.max) | 0]; return this.P[this.n++]; }
@@ -76,9 +84,10 @@ export const SPR = { glow: 0, dot: 1, star: 2, smoke: 3, ring: 4, shard: 5, leaf
   chev: 16, shock: 17, hex: 18, crystal: 19, spiral: 20, arc: 21, fork: 22, wisp: 23, crown: 24, spark: 25, vine: 26, flower: 27, crack: 28, ripple: 29, chunk: 30, scorch: 31 };
 
 export class Particles {
-  /** texMix: how much of the atlas's own colour shows through (0.5 for white shape sheets tinted per particle, 1 for full-colour icon sheets) */
-  constructor(atm, atlas, { maxAdd = 2600, maxAlpha = 1800, texMix = 0.5 } = {}) {
-    this.add = new Pool(atm, atlas, maxAdd, true, texMix); this.alpha = new Pool(atm, atlas, maxAlpha, false, texMix);
+  /** texMix: how much of the atlas's own colour shows through (0.5 for white shape sheets tinted per particle, 1 for full-colour icon sheets).
+   *  order: draw order of the translucent pool, the additive one follows it. Effects use 5–6 and ribbons 7; markers that must stay readable go above */
+  constructor(atm, atlas, { maxAdd = 2600, maxAlpha = 1800, texMix = 0.5, order = 5 } = {}) {
+    this.add = new Pool(atm, atlas, maxAdd, true, texMix, order); this.alpha = new Pool(atm, atlas, maxAlpha, false, texMix, order);
     this.group = new THREE.Group(); this.group.add(this.alpha.mesh, this.add.mesh); this.rng = new RNG(77);
   }
   /**
@@ -115,9 +124,10 @@ export class Particles {
 
 // ───────────────────────── ribbons (trails, lightning, beams) ─────────────────────────
 const R_FRAG = /* glsl */ `
+${GLSL_BUDGET}
 varying vec2 vUv; varying vec4 vCol;
 void main(){ float e = 1.0 - abs(vUv.y * 2.0 - 1.0); float core = smoothstep(0.55, 0.95, e); float a = (smoothstep(0.0, 0.7, e) * 0.55 + core) * vCol.a;
-  gl_FragColor = vec4((vCol.rgb + core * 0.6) * a, 1.0); }`;
+  gl_FragColor = ninLight((vCol.rgb + core * 0.6) * a); }`;
 const R_VERT = /* glsl */ `attribute vec4 aCol; varying vec2 vUv; varying vec4 vCol; void main(){ vUv = uv; vCol = aCol; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 
 /** Many camera-facing ribbons in a single dynamic mesh. */
@@ -129,7 +139,7 @@ export class Ribbons {
     for (const a of [this.pos, this.uv, this.col]) a.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.pos); g.setAttribute('uv', this.uv); g.setAttribute('aCol', this.col);
     this.idx = new THREE.BufferAttribute(new Uint16Array(maxVerts * 3), 1); this.idx.setUsage(THREE.DynamicDrawUsage); g.setIndex(this.idx); g.setDrawRange(0, 0);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: R_VERT, fragmentShader: R_FRAG, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: R_VERT, fragmentShader: R_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...LIGHT_BLEND }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; this.mesh.matrixAutoUpdate = false; this.rng = new RNG(5);
   }
   /** a trail that follows a moving point: call trail.push(x,y,z) each frame; fades when .dead = true */

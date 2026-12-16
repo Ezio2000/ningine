@@ -56,11 +56,13 @@ export class Piece {
   popIn() { this.inner.scale.setScalar(0.01); this.game.eng.tweens.to(this.inner.scale, { x: K * (this.lenK || 1), y: K, z: K }, 0.42, { ease: N.Ease.backOut }); }
   sync() { this.mesh.position.copy(this.body.pos); this.mesh.quaternion.copy(this.body.quat); }
   get pos() { return this.body.pos; }
+  /** half the standing height: a boulder has a radius, everything else a box */
+  get halfH() { return this.D.radius || this.D.half[1]; }
   /** height of the base above terrain → range bonus for elevated cores */
-  elevation() { const st = this.game.stage, P = this.body.pos; let low = 1e9; for (const s of st.surfaces) { const h = s.heightAt(P.x, P.z); if (h > -1e8 && h < low) low = h; } return low < 1e8 ? Math.max(0, P.y - this.D.half[1] - low) : 0; }
+  elevation() { const st = this.game.stage, P = this.body.pos; let low = 1e9; for (const s of st.surfaces) { const h = s.heightAt(P.x, P.z); if (h > -1e8 && h < low) low = h; } return low < 1e8 ? Math.max(0, P.y - this.halfH - low) : 0; }
   get range() { return this.D.range + (this.level - 1) * 1.1 + (this.node ? 1.5 : 0); }
   /** height of the base — what the high-ground rule measures from */
-  get baseY() { return this.body.pos.y - this.D.half[1]; }
+  get baseY() { return this.body.pos.y - this.halfH; }
   get dmg() { return this.D.dmg * (1 + (this.level - 1) * 0.6) * this.game.dmgScale * (this.node ? 1.35 : 1); }
   upgradeCost() { return this.level >= 3 ? 0 : Math.round(this.D.cost * (0.7 + 0.5 * this.level)); }
   upgrade() { this.level++; this.maxHp *= 1.3; this.hp = this.maxHp; this.spent += 0; const g = this.game; g.fx.rune(this.pos.x, this.pos.y - this.D.half[1], this.pos.z, 1.6, EL[this.el].hi, 0.9); g.fx.flare(this.pos.x, this.pos.y + 1.6, this.pos.z, 3, EL[this.el].hi, 0.4); this.inner.scale.setScalar(0.8); const us = K * (1 + (this.level - 1) * 0.1); g.eng.tweens.to(this.inner.scale, { x: us, y: us, z: us }, 0.5, { ease: N.Ease.elasticOut }); }
@@ -130,8 +132,8 @@ export class Piece {
           let best = null, bd = 1e9; for (const o of g.enemies) { if (o.dead || hit.has(o)) continue; const d = Math.hypot(o.pos.x - cur.pos.x, o.pos.z - cur.pos.z), reach = o.aura.g.water > 0 || cur.aura.g.water > 0 || o.aura.g.quicken > 0 ? 6.5 : 3.8; if (d < reach && d < bd) { bd = d; best = o; } } cur = best; }
         break; }
       case 'ice': { // frost nova around the core
-        const gy = b.pos.y - this.D.half[1], fx = g.fx; fx.shock(b.pos.x, gy, b.pos.z, R, e.hi, 0.55); fx.ring(b.pos.x, gy, b.pos.z, R * 0.6, e.color, 0.4); fx.spikes(b.pos.x, gy, b.pos.z, R * 0.42, 7, e.hi, { h: 1.2, colorEnd: e.color, life: 0.7 }); fx.spikes(b.pos.x, gy, b.pos.z, R * 0.8, 12, e.hi, { h: 0.9, colorEnd: e.color, delay: 0.1, life: 0.7 });
-        fx.decal(S.flake, b.pos.x, gy, b.pos.z, R * 1.5, 0xc8f2ff, 1.3, { alpha: 0.4 }); g.fx.p.emit({ pos: [b.pos.x, gy + 0.4, b.pos.z], count: 20, frame: [S.flake, S.star], life: [0.5, 0.9], speed: [R * 0.9, R * 1.7], ringOut: 0.1, drag: 2.2, size: [0.18, 0.4], color: e.hi, spin: 4 }); g.fx.p.emit({ pos: [b.pos.x, gy + 0.3, b.pos.z], count: 6, frame: S.smoke, life: [0.7, 1.1], speed: [R * 0.4, R * 0.9], ringOut: 0.05, drag: 2, size: [0.9, 1.4], grow: 1.7, color: 0x9fd8f0, alpha: 0.16 });
+        const gy = b.pos.y - this.D.half[1], fx = g.fx; fx.shock(b.pos.x, gy, b.pos.z, R, 0x58b8f0, 0.5, 0.5); fx.spikes(b.pos.x, gy, b.pos.z, R * 0.42, 7, e.color, { h: 1.2, colorEnd: 0x58b8f0, life: 0.7 }); fx.spikes(b.pos.x, gy, b.pos.z, R * 0.8, 12, e.color, { h: 0.9, colorEnd: 0x58b8f0, delay: 0.1, life: 0.7 });
+        fx.decal(S.flake, b.pos.x, gy, b.pos.z, R * 1.5, 0x70c4f0, 1.3, { alpha: 0.3 }); g.fx.p.emit({ pos: [b.pos.x, gy + 0.4, b.pos.z], count: 20, frame: [S.flake, S.star], life: [0.5, 0.9], speed: [R * 0.9, R * 1.7], ringOut: 0.1, drag: 2.2, size: [0.18, 0.4], color: e.hi, spin: 4 }); g.fx.p.emit({ pos: [b.pos.x, gy + 0.3, b.pos.z], count: 6, frame: S.smoke, life: [0.7, 1.1], speed: [R * 0.4, R * 0.9], ringOut: 0.05, drag: 2, size: [0.9, 1.4], grow: 1.7, color: 0x9fd8f0, alpha: 0.16 });
         g.area(b.pos.x, gy, b.pos.z, R, 'ice', dmg, { gauge: 1, src: this, flat: true }); break; }
       case 'wind': g.projectiles.push(new Vortex(g, P.x, P.y, P.z, { dmg, src: this, radius: 4.2 + this.level * 0.4 })); g.ribbons.beam([muzzle.x, muzzle.y, muzzle.z], [P.x, P.y + 1, P.z], { width: 0.5, color: e.color, life: 0.25 }); break;
       case 'stone': { // hurls a real rigid boulder
