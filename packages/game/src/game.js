@@ -450,6 +450,7 @@ export class Game {
     if (ptr.moved > 8) this.rig.panScreen(dx, dy, h);
   }
   pointerUp(ptr) {
+    if (ptr.cancelled) { if (this.span && this.span.id === ptr.id) { this.span = null; this.hideSpanGhost(); } if (this.fling && this.fling.id === ptr.id) this.fling = null; this.panning = false; return; }
     const sp = this.span; if (sp && sp.id === ptr.id) { this.updateSpan(); if (sp.ok) this.buildSpan(); else if (sp.d > 1) this.audio.play('deny'); this.span = null; this.hideSpanGhost(); if (this.mana < PIECES.plank.cost) this.armed = null; this.hud(); return; }
     const f = this.fling; if (f && f.id === ptr.id) { this.fling = null; if (f.pow > 0.12 && f.p.alive) this.launch(f); }
   }
