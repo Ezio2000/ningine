@@ -18,7 +18,7 @@ const GH = 1.9, GX = 10.4, GZ0 = -10.6, GZ1 = -2.2, STAIR = 4.2;
 const gallery = (x, z) => { const ax = Math.abs(x); if (ax < GX - 2.6) return 0; const side = ss(GX - 2.2, GX - 1.9, ax), top = ss(GZ0 - 0.3, GZ0, z) * ss(GZ1 + 0.3, GZ1, z), stair = z > GZ1 ? Math.max(0, 1 - (z - GZ1) / STAIR) * ss(GX - 0.6, GX - 0.3, ax) * ss(GZ1 + STAIR + 0.2, GZ1 + STAIR, z) : 0; return GH * Math.max(side * top, stair * ss(GX - 2.2, GX - 1.9, ax) ? stair : 0); };
 
 export default {
-  id: 8, tier: 11, key: 'hall', hpScale: 1.7, glyph: 'lock', medal: ['#ffd9a0', '#7a4a6a'], seed: 113, size: [30, 62], theme: T, maxSlope: 0.8, meshRes: 0.5,
+  id: 8, tier: 11, key: 'hall', hpScale: 2.1, glyph: 'lock', medal: ['#ffd9a0', '#7a4a6a'], seed: 113, size: [30, 62], theme: T, maxSlope: 0.8, meshRes: 0.5,
   height(x, z, c) { const d = wallD(x, z), n = c.noise; return Math.max(ss(0.22, -0.22, d) * (WH + n.n2(x * 0.3, z * 0.3) * 0.12), gallery(x, z)) + n.n2(x * 0.5, z * 0.5) * 0.03 + bump(x, z, 0, 21.6, 5) * 0.25; },
   splat(x, z, y, ny, o, c) {
     const gt = gallery(x, z) > 0.25 && ny > 0.8 && y < GH + 0.4 ? 1 : 0, wall = ss(0.3, 1.2, y) * (1 - gt), aisle = ss(1.9, 1.5, Math.abs(x)) * ss(-16, -14, z) + ss(1.9, 1.5, Math.abs(z + 4.5)) * ss(12.5, 11, Math.abs(x)) * ss(-14, -12, z) * ss(5, 3.5, z), ring = ss(0.5, 0.2, Math.abs(Math.hypot(x, z - 21.6) - 4.2)) + ss(0.4, 0.15, Math.abs(Math.hypot(x, z + 4.5) - 3.3));

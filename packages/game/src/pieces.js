@@ -245,7 +245,7 @@ class Bolt { // fast homing orb
     const g = this.g, o = this.o, t = this.tgt; this.life -= dt; t.center(_v); const d = _v2.subVectors(_v, this.p), l = d.length(), st = o.speed * dt;
     if (l <= st + 0.3 || this.life <= 0) { this.dead = true; this.trail.dead = true; if (!t.dead) t.damage(o.dmg, o.el, { gauge: 1, src: o.src, dx: d.x, dz: d.z }); g.fx.hit(o.el, _v.x, _v.y, _v.z, 0.8); g.audio.play('plip', 0.9 + g.rng.next() * 0.4);
       if (o.splash) for (const e of g.enemies) if (e !== t && !e.dead && Math.hypot(e.pos.x - t.pos.x, e.pos.z - t.pos.z) < o.splash) e.applyElement(o.el, 1, o.src); g.areaObjects(_v.x, _v.y, _v.z, 1.5, o.el);
-      if (o.puddle && !t.fly && !t.airborne && o.src && g.time > (o.src.puddleT || 0)) { o.src.puddleT = g.time + 1.5; g.fields.add('puddle', t.pos.x, t.pos.y, t.pos.z, 1.6, { life: 8, max: 2.3 }); }
+      if (o.puddle && !t.fly && !t.airborne && o.src && g.time > (o.src.puddleT || 0)) { o.src.puddleT = g.time + 2.8; g.fields.add('puddle', t.pos.x, t.pos.y, t.pos.z, 1.5, { life: 6, max: 2.0 }); }
       return; }
     this.p.addScaledVector(d, st / l); this.trail.push(this.p.x, this.p.y, this.p.z); if (o.el === 'water' && g.rng.chance(dt * 45)) g.fx.p.emit({ pos: [this.p.x, this.p.y, this.p.z], count: 1, frame: S.drop, life: [0.3, 0.55], speed: [0.2, 1], gravity: 9, size: [0.08, 0.16], color: o.hi, stretch: 0.05 }); g.particles.sprite('add', this.p.x, this.p.y, this.p.z, 0.75, S.bubble, COLS(o.hi), 0.95); g.particles.sprite('add', this.p.x, this.p.y, this.p.z, 1.2, S.glow, COLS(o.color), 0.5);
   }

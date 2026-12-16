@@ -11,7 +11,7 @@ const rim = [[3.5, -22], [8.5, -15], [10.5, -6], [10.5, 4], [8.5, 12], [3.5, 20]
 const VOL = [34, -118];
 
 export default {
-  id: 6, key: 'ember', hpScale: 1.6, glyph: 'fire', medal: ['#ffb050', '#a02818'], seed: 61, size: [30, 62], theme: T, vista: 300,
+  id: 6, key: 'ember', hpScale: 1.3, glyph: 'fire', medal: ['#ffb050', '#a02818'], seed: 61, size: [30, 62], theme: T, vista: 300,
   height(x, z, c) {
     const n = c.noise;
     let h = 3 + n.fbm2(x * 0.06, z * 0.06, 4) * 0.8 + bump(x, z, 0, 24, 9) * 1.2;

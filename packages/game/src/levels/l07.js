@@ -11,7 +11,7 @@ const A = [[-1, -24, 6.4], [5.5, -22, 4.6]], B = [[-7.5, -9, 6.2], [-3, -5.5, 4.
 const sp = (x, z, y, ny, o, c) => { const rock = ss(0.86, 0.66, ny), tile = ss(0.25, 0.6, c.noise.n2(x * 0.1 + 3, z * 0.1)) * 0.8; o[0] = 1 - rock; o[1] = rock * 1.5; o[2] = 0; o[3] = tile * (1 - rock); };
 
 export default {
-  id: 7, key: 'sky', hpScale: 3, glyph: 'vortex', medal: ['#a8dcff', '#3a64d0'], seed: 71, size: [32, 64], theme: T, ground: false, groundMesh: false, killY: -30,
+  id: 7, key: 'sky', hpScale: 3.5, glyph: 'vortex', medal: ['#a8dcff', '#3a64d0'], seed: 71, size: [32, 64], theme: T, ground: false, groundMesh: false, killY: -30,
   height: () => -300, splat: sp,
   islands: [isle(A, 6), isle(B, 4.2), isle(C, 5.4, { depth: 9 }), isle(D, 2.4, { depth: 15 }), isle(E, 3.8, { depth: 13 })],
   decorate(S, c) {

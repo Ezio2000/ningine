@@ -15,7 +15,7 @@ const roomD = (x, z) => { let d = 1e9; for (const [cx, cz, r] of rooms) d = Math
 const sd = (x, z, n) => { let d = 1e9; for (const [cx, cz, r] of rooms) d = Math.min(d, Math.hypot(x - cx, z - cz) - r); tunnels.forEach((t, i) => { d = Math.min(d, pdist(t, x, z).d - tw[i]); }); return d + n * 1.1; };
 
 export default {
-  id: 10, tier: 9, key: 'cavern', hpScale: 2.0, glyph: 'gem', medal: ['#b89cff', '#2a1c6c'], seed: 97, size: [32, 62], theme: T, maxWade: 0.95,
+  id: 10, tier: 9, key: 'cavern', hpScale: 1.85, glyph: 'gem', medal: ['#b89cff', '#2a1c6c'], seed: 97, size: [32, 62], theme: T, maxWade: 0.95,
   height(x, z, c) {
     const n = c.noise, d = sd(x, z, n.n2(x * 0.16, z * 0.16)), wall = ss(-0.4, 2.2, d);
     let h = n.fbm2(x * 0.08, z * 0.08, 3) * 0.45 + 0.3 + bump(x, z, 1.5, 24, 6) * 0.9;

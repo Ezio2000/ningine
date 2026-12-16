@@ -7,7 +7,7 @@
 import * as N from 'ningine';
 import { Seed } from './pieces.js';
 const S = N.SPR, TAU = Math.PI * 2;
-export const FIELD_LIFE = { puddle: 9, ice: 9, fire: 3.2, shock: 3.6, steam: 2.8 };
+export const FIELD_LIFE = { puddle: 7, ice: 6, fire: 3, shock: 2.6, steam: 2.4 };
 const COL = { shockDeep: [0.36, 0.3, 0.95], iceDeep: [0.35, 0.7, 0.95], puddle: [0.16, 0.5, 1], puddleHi: [0.7, 0.9, 1], ice: [0.72, 0.94, 1], iceHi: [1, 1, 1], fire: [1, 0.5, 0.16], shock: [0.72, 0.5, 1], shockHi: [0.95, 0.88, 1], steam: [0.95, 0.97, 1] };
 let NEXT = 1;
 
@@ -72,8 +72,8 @@ export class Fields {
           switch (f.type) {
             case 'puddle': if (f.wetT <= 0) e.applyElement('water', 1, f); break;
             case 'ice': e.slickT = 0.35; if (f.wetT <= 0) e.applyElement('ice', 1, f); break;
-            case 'fire': if (hit) e.damage(B * 0.28, 'fire', { gauge: 1, src: f, silent: true }); break;
-            case 'shock': if (hit) { e.damage(B * 0.3, 'volt', { gauge: 1, src: f }); if (f.wetT <= 0) e.applyElement('water', 1, f); e.stunT = Math.max(e.stunT, 0.18); e.center(_c); g.ribbons.bolt([f.x, f.y + 0.2, f.z], [_c.x, _c.y, _c.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); } break;
+            case 'fire': if (hit) e.damage(B * 0.22, 'fire', { gauge: 1, src: f, silent: true }); break;
+            case 'shock': if (hit) { e.damage(B * 0.2, 'volt', { gauge: 1, src: f }); if (f.wetT <= 0) e.applyElement('water', 1, f); e.stunT = Math.max(e.stunT, 0.18); e.center(_c); g.ribbons.bolt([f.x, f.y + 0.2, f.z], [_c.x, _c.y, _c.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); } break;
             case 'steam': if (hit) { e.damage(B * 0.22, 'phys', { silent: true }); e.dsK = Math.min(e.dsK ?? 1, 0.6); e.dsT = 0.7; } break;
           } }
         if (f.wetT <= 0) f.wetT = 0.9;

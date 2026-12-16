@@ -56,11 +56,13 @@ const RISKY = { slope: 1, tilt: 1, liquid: 1, edge: 1 };
 const DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22], LOWC = [0.62, 0.74, 1], MINT = [0.6, 1, 0.82];
 /** how far out of its way (in path cost) an enemy will go to trample a ley blossom before the lamp */
 const LURE = 12;
+/** overall toughness of enemies, and how much each wave adds */
+const HARD = 1.3, WAVE_GROW = 0.15;
 export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
     this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false;
-    this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * 0.22; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + ((def.tier ?? def.id) - 1) * 0.16);
+    this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * 0.22; this.hpScale *= HARD; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + ((def.tier ?? def.id) - 1) * 0.16);
     this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.elementHooks = []; this.tapHooks = []; this.nodes = []; this.tacT = 0;
     this.stats = { kills: 0, reactions: 0, built: 0 };
     const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.fx = new FX(this); this.fields = new Fields(this);
@@ -137,7 +139,7 @@ export class Game {
   startWave() {
     if (this.phase !== 'build' || this.ended) return false; this.wave++; this.phase = 'wave'; this.waveT = 0; this.queue.length = 0;
     for (const g of this.def.waves[this.wave]) for (let i = 0; i < g.n; i++) this.queue.push({ t: (g.delay || 0) + i * g.gap + 0.6, g });
-    this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * 0.11); this.audio.play('wave');
+    this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * WAVE_GROW); this.audio.play('wave');
     for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) { this.fx.rune(sp.x, sp.y, sp.z, 3, 0xa880ff, 1.4); this.fx.flare(sp.x, sp.y + 1.5, sp.z, 5, 0x9070ff, 0.5); }
     for (const p of this.pieces) p.fresh = false;
     this.setSelected(null); this.hud(); return true;
@@ -175,7 +177,7 @@ export class Game {
 
   // ── elemental reactions → world ──
   react(e, type, d) {
-    if (type === 'thaw') return; const P = e.pos, B = this.reactBase, fx = this.fx, src = d && d.src; this.stats.reactions++;
+    if (type === 'thaw') { e.thawT = this.time + 3; return; } const P = e.pos, B = this.reactBase, fx = this.fx, src = d && d.src; this.stats.reactions++;
     fx.reaction(type, P.x, P.y, P.z, d && d.el);
     if (type !== 'chargedTick' && type !== 'burnTick') { // 岩嶂 nearby crystallises a little of every reaction into mana
       let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }

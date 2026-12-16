@@ -79,7 +79,8 @@ export class Aura {
     }
     return mult;
   }
-  _freeze(amt) { const g = this.g, f = 2 * amt; if (f > g.frozen) { g.frozen = f; const dur = Math.max(1.2, 2 * Math.sqrt(5 * f + 4) - 4) * (this.host.freezeResist ?? 1); this.rate.frozen = f / dur; } }
+  _freeze(amt) { const g = this.g, f = 2 * amt, hh = this.host; if (hh.thawT && hh.game && hh.game.time < hh.thawT) return;   // just thawed: it cannot be frozen again straight away
+    if (f > g.frozen) { g.frozen = f; const dur = Math.max(1.2, 2 * Math.sqrt(5 * f + 4) - 4) * (this.host.freezeResist ?? 1); this.rate.frozen = f / dur; } }
   /** kinetic hit on a frozen target */
   shatter() { if (this.g.frozen > 0) { this._use('frozen', 99); this.host.onReaction('shatter', {}); return true; } return false; }
   update(dt) {

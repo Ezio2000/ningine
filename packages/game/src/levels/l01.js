@@ -10,7 +10,7 @@ const fords = [[-8, -1.8], [9.5, -1.4]];
 const WL = -0.5, T = THEMES.meadow;
 
 export default {
-  id: 1, key: 'meadow', hpScale: 1.15, glyph: 'flora', medal: ['#9be36a', '#2e8a4a'], seed: 11, size: [30, 62], theme: T,
+  id: 1, key: 'meadow', hpScale: 1.7, glyph: 'flora', medal: ['#9be36a', '#2e8a4a'], seed: 11, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.045, z * 0.045, 4) * 1.5 + n.n2(x * 0.016 + 3, z * 0.016) * 1.6 + 0.6;
@@ -46,12 +46,12 @@ export default {
   init(g) { kegs(g, [[-3.4, -15.8], [8.3, -15.6], [2.8, 10.2], [-2.8, 4.5]].map(([x, z]) => ({ x, z }))); },   // camp powder kegs beside both roads
   spawns: [{ x: -2.5, z: -27 }, { x: 7.5, z: -26.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 220, loadout: ['fire', 'water', 'block', 'boulder'],
+  mana: 180, loadout: ['fire', 'water', 'block', 'boulder'],
   waves: [
-    [w('nib', 5, 1.2, 0)],
-    [w('nib', 6, 0.9, 0), w('dash', 3, 1.4, 0, 5)],
-    [w('nib', 8, 0.8, 1), w('dash', 3, 1.2, 1, 6)],                                        // the other ford: the route moves
-    [w('nib', 13, 0.45, 0)],                                                               // a tight pack — made for a keg
-    [w('brute', 1, 1, 0), w('nib', 8, 0.6, 1, 3), w('dash', 5, 0.8, 0, 9)],
+    [w('nib', 7, 1.1, 0)],
+    [w('nib', 8, 0.8, 0), w('dash', 5, 1.1, 0, 5)],
+    [w('nib', 11, 0.7, 1), w('dash', 5, 1.0, 1, 6)],                                        // the other ford: the route moves
+    [w('nib', 18, 0.42, 0)],                                                               // a tight pack — made for a keg
+    [w('brute', 2, 6, 0), w('nib', 12, 0.55, 1, 3), w('dash', 8, 0.7, 0, 9)],
   ],
 };

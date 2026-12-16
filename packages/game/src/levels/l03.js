@@ -10,7 +10,7 @@ const ramp = (x, xr, wd) => { const d = Math.abs(x - xr) / wd; return d >= 1 ? 0
 const step = (x, z, zc, H, ramps, n) => { let r = 0; for (const xr of ramps) r = Math.max(r, ramp(x, xr, 5.5)); const e = lerp(0.8, 5.5, r); return ss(zc - e, zc + e, z + n * (1 - r) * 1.2) * H; };
 
 export default {
-  id: 3, key: 'highland', hpScale: 1.35, glyph: 'wind', medal: ['#d8e868', '#5c9a3a'], seed: 37, size: [30, 62], theme: T,
+  id: 3, key: 'highland', hpScale: 1.5, glyph: 'wind', medal: ['#d8e868', '#5c9a3a'], seed: 37, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise, nz = n.n2(x * 0.14, z * 0.05);
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 0.9 + 0.6 + ss(-30, 26, z) * 2.2;

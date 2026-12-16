@@ -36,7 +36,7 @@ function toss(game, x, y, z, r, up, out, dir = null) {
   return n;
 }
 
-/** 01 · powder kegs: the camp stores of the plains. A tap lights the fuse; so does fire, a burning enemy brushing past, or a hard knock — a blast that burns and throws. They are restocked between waves. */
+/** 01 · powder kegs: the camp stores of the plains. A tap lights the fuse; so does fire, an enemy fully ablaze brushing against it, or a hard knock — a blast that burns and throws. They are restocked between waves. */
 export function kegs(game, list) {
   const stg = game.stage, out = [];
   const geo = (() => {
@@ -54,7 +54,7 @@ export function kegs(game, list) {
     if (kg.gone) return; kg.gone = true; kg.fuse = 0; kg.mesh.visible = false; stg.physics.remove(kg.body); kg.body.removed = false;
     game.fx.explosion(kg.x, kg.y + 0.6, kg.z, 4.2, 0xff8038, 0xfff0b0); game.fx.shock(kg.x, kg.y, kg.z, 5, 0xffc880, 0.5); game.fx.embers(kg.x, kg.y + 0.8, kg.z, 18, 0xffc060, 7); game.fx.decal(S.scorch, kg.x, kg.y, kg.z, 4.4, 0x201410, 6); game.fields.add('fire', kg.x, kg.y, kg.z, 2.3, { life: 4 });
     game.audio.play('boom'); game.shake(0.6);
-    game.area(kg.x, kg.y + 0.5, kg.z, 4.2, 'fire', game.reactBase * 2.4, { gauge: 2, src: kg, air: true }); stg.physics.explode(kg.x, kg.y - 0.2, kg.z, 4.6, 6.5, 0.8);
+    game.area(kg.x, kg.y + 0.5, kg.z, 4.2, 'fire', game.reactBase * 1.8, { gauge: 2, src: kg, air: true }); stg.physics.explode(kg.x, kg.y - 0.2, kg.z, 4.6, 6.5, 0.8);
     for (const e of game.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - kg.x, dz = e.pos.z - kg.z, d = Math.hypot(dx, dz); if (d < 4.2) e.knock((dx / (d || 1)) * 5, 6.5, (dz / (d || 1)) * 5); }
     for (const o of out) if (!o.gone && Math.hypot(o.x - kg.x, o.z - kg.z) < 4.4) o.fuse = 0.22;   // chain
   };
@@ -69,7 +69,7 @@ export function kegs(game, list) {
     for (const kg of out) {
       if (kg.gone) continue; if (kg.fuse > 0) { kg.fuse -= dt; kg.mesh.scale.setScalar(1 + Math.sin(game.time * 60) * 0.06); game.particles.sprite('add', kg.x, kg.y + 1.2, kg.z, 1.6, S.flare, [1, 0.7, 0.3], 0.9); groundRing(game, kg.x, kg.z, 4.2, [1, 0.45, 0.2], 1, game.time * 2); if (kg.fuse <= 0) blow(kg); continue; }
       // who is standing in the blast? a burning one sets it off by itself; otherwise the keg beckons: the more there are, the harder it throbs
-      let near = 0, lit = false; if (game.phase === 'wave') for (const e of game.enemies) { if (e.dead || e.spawnT < 0.5) continue; const d = Math.hypot(e.pos.x - kg.x, e.pos.z - kg.z); if (d < 3.9 && Math.abs(e.pos.y - kg.y) < 3) { near++; if (d < 2.6 && e.aura.g.fire > 0) lit = true; } }
+      let near = 0, lit = false; if (game.phase === 'wave') for (const e of game.enemies) { if (e.dead || e.spawnT < 0.5) continue; const d = Math.hypot(e.pos.x - kg.x, e.pos.z - kg.z); if (d < 3.9 && Math.abs(e.pos.y - kg.y) < 3) { near++; if (d < 1.5 && e.aura.burning) lit = true; } }
       if (lit) { kg.fuse = 0.45; game.audio.play('ignite'); continue; }
       kg.near = N.damp(kg.near || 0, Math.min(1, near / 3), 6, dt); if (kg.near > 0.02 || game.app.opt.tac) { const tt = game.eng.realTime, k = kg.near, u = (tt * (1.1 + k)) % 1, s = 1 + Math.sin(tt * (7 + k * 6)) * 0.05 * k; kg.mesh.scale.set(s, 2 - s, s);
         groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.4 + 0.6 * k, tt * 0.25); if (k > 0.02) { game.particles.sprite('add', kg.x, kg.y + 0.52, kg.z, 2 + u * 6.4, S.shock, [1, 0.55, 0.2], 0.7 * k * (1 - u), 0, 1); game.particles.sprite('add', kg.x, kg.y + 1.9 + Math.sin(tt * 6) * 0.12, kg.z, 0.9 + 0.3 * k, S.flame, [1, 0.72, 0.3], 0.5 + 0.5 * k); game.particles.sprite('add', kg.x, kg.y + 1.9, kg.z, 2, S.glow, [1, 0.5, 0.2], 0.35 * k); } }
