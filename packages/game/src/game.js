@@ -7,6 +7,7 @@ import { Piece, PIECES, Seed } from './pieces.js';
 import { FX } from './fx.js';
 import { EL, ICON, heightReach, pairReaction } from './elements.js';
 import { Fields } from './fields.js';
+import { MECH_INFO } from './codex.js';
 import * as M from './models.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
@@ -458,11 +459,16 @@ export class Game {
     if (this.ended || this.phase === 'intro') return;
     // a piece squarely under the finger wins over scenery that can be tapped (kegs, boughs, braziers…)
     const direct = this.armed ? null : this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.02);
+    if (!direct && this.app.opt.tac && !this.armed) { const sp = this.infoSpot(ptr); if (sp && this.infoShown !== sp.o) { this.infoShown = sp.o; this.app.ui.showInfo(MECH_INFO[sp.k][0], MECH_INFO[sp.k][1], sp.c); this.audio.play('tap'); return; } }
+    this.infoShown = null; this.app.ui.hideInfo();
     if (!direct) for (const h of this.tapHooks) if (h(ptr)) return;
     if (this.armed === 'plank') return;
     if (this.armed) { this.beginPlace(this.armed, ptr.x, ptr.y, false); const p = this.endPlace(ptr.x, ptr.y); if (!p && this.mana < PIECES[this.armed].cost) { this.armed = null; this.hud(); } return; }
     const p = this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.3); this.setSelected(p && p !== this.selected ? p : null); if (p) this.audio.play('tap');
   }
+  /** scenery that explains itself when tapped in tactical view: [key, list, lift, colour] */
+  infoLists() { const c = this.cold; return [['ley', this.nodes, 0.8, '#8fd8ff'], ['keg', this.kegs && this.kegs.filter((k) => !k.gone), 0.8, '#ff9a5a'], ['bough', this.boughs, 2.6, '#c9a0ff'], ['updraft', this.updrafts, 1.2, '#9ff0d8'], ['brazier', c && c.braziers, 1.4, '#ffb060'], ['vent', this.vents, 0.8, '#ff8a4a'], ['cap', this.caps, 0.8, '#9ae66a'], ['ward', this.wards, 2, '#c9a0ff'], ['prism', this.prisms, 2.2, '#ffe6a0'], ['mire', this.mire, 0.4, '#b48cff'], ['crystal', this.resonators, 1.4, '#a0e8ff'], ['gate', this.gates && this.gates.filter((g) => g.alive), 1.6, '#ffd890']]; }
+  infoSpot(ptr) { let best = null, bd = 46; const v = { x: 0, y: 0, z: 0 }, o2 = {}; for (const [k, list, lift, c] of this.infoLists()) { if (!list) continue; for (const o of list) { const x = o.x ?? (o.pos && o.pos.x), z = o.z ?? (o.pos && o.pos.z); if (x === undefined) continue; v.x = x; v.z = z; v.y = (o.y ?? this.stage.yAt(x, z)) + lift; const s = this.project(v, o2), d = Math.hypot(s.x - ptr.x, s.y - ptr.y); if (d < bd) { bd = d; best = { k, o, c }; } } } return best; }
   pinch(f, dx, dy, h, da = 0) {
     if (this.phase === 'intro' || this.fling) return; this.rig.zoom(f); if (dx || dy) this.rig.panScreen(dx, dy, h);
     if (da) { this.twist = (this.twist || 0) + da; if (Math.abs(this.twist) > 0.13) this.rig.rotate(da); } // a small dead zone keeps plain pinches from turning the view
@@ -532,6 +538,8 @@ export class Game {
     const cam = this.eng.camera, ps = this.particles, ic = this.iconSprites, t = this.eng.realTime; _right.setFromMatrixColumn(cam.matrixWorld, 0);
     for (const e of this.enemies) e.markers(_right);
     const tac = !!this.app.opt.tac, holding = !!(this.place && PIECES[this.place.kind].turret);
+    // tactical view: scenery that can explain itself wears a small marker; the one being read is lit
+    if (tac && !this.place) { const Kc = N.clamp(this.rig.dist / 40, 1, 2.4), bob = Math.sin(this.eng.realTime * 3) * 0.08; for (const [k, list, lift] of this.infoLists()) { if (!list || k === 'ley') continue; for (const o of list) { const x = o.x ?? (o.pos && o.pos.x), z = o.z ?? (o.pos && o.pos.z); if (x === undefined) continue; const y = (o.y ?? this.stage.yAt(x, z)) + lift + 1.5 + bob, on = this.infoShown === o; this.particles.sprite('alpha', x, y, z, (on ? 0.62 : 0.46) * Kc, S.ring, on ? [1, 0.95, 0.7] : [1, 1, 1], on ? 1 : 0.75); this.particles.sprite('alpha', x, y, z, (on ? 0.22 : 0.15) * Kc, S.dot, on ? [1, 0.95, 0.7] : [1, 1, 1], on ? 1 : 0.8); } } }
     for (const n of this.nodes) { const used = this.pieces.some((p) => p.node === n), near = holding && Math.hypot(this.ghostPos.x - n.x, this.ghostPos.z - n.z) < 6, fl = n.fl;
       // trampled: it lies flat and dark until the wave is over
       n.wilt = N.damp(n.wilt, n.alive ? 0 : 1, n.alive ? 3 : 7, realDt); { const w = n.wilt, sy = 1.1 * (1 - w * 0.72) * (1 + (n.alive && w > 0.02 ? Math.sin(w * Math.PI) * 0.25 : 0)); fl.group.scale.set(1.1 * (1 - w * 0.12), sy, 1.1 * (1 - w * 0.12)); }
