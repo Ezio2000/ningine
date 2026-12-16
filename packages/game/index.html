@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>霁野 · Ningine</title>
+<meta name="claude:search" content="霁野 is an original 3D tower-defence game built on the self-made ningine engine. You drag elemental cores, stone, timber and boulders into a living anime-style landscape, stack and fling rigid bodies, and chain fire, water, lightning, ice, wind, stone and plant reactions across ten very different levels. Portrait touch game with cel-shaded hills, rivers, floating islands and animated creatures.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#0b0e16;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+#app{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;height:100%;width:100%;max-width:calc(100vh * 0.62);overflow:hidden;background:#0b0e16}
+canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ui{position:absolute;inset:0;pointer-events:none}
+</style>
+</head>
+<body><div id="app"><div id="stage"><canvas id="gl"></canvas><div id="ui"></div></div></div>
+<script src="game.js"></script>
+</body>
+</html>
