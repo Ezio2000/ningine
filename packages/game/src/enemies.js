@@ -42,18 +42,20 @@ export class Enemy {
   // ── reactions come back through the game ──
   onReaction(type, data) { if (type === 'frozen') this.freezeResist = Math.max(0.2, this.freezeResist * 0.62); this.game.react(this, type, data); }
   applyElement(el, u = 1, src = null) { if (this.dead || !el || el === 'phys') return 1; if (src) { const k = src.id + el, t = this.icd.get(k); if (t !== undefined && this.game.time - t < 0.8) return 1; this.icd.set(k, this.game.time); } return this.aura.apply(el, u, src); }
+  /** wear the elemental shield down by `n`; when it goes, the wearer reels */
+  hitShield(n) { if (this.shield <= 0) return; const g = this.game; this.shield -= n; g.fx.ring(this.pos.x, this.pos.y + 0.3, this.pos.z, this.radius * 1.6, EL[this.shieldEl].hi, 0.3); if (this.shield <= 0) { this.shield = 0; this.stunT = 2.2; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2); } }
   /** amount, element, opts {gauge, src, dx, dz, kinetic, silent} */
   damage(amount, el = 'phys', o = {}) {
     if (this.dead) return 0; const g = this.game; let mult = 1;
     let hm = 1; if (o.src && o.src.D && o.src.D.turret && !o.kinetic && o.src.alive) { hm = heightDamage(o.src.baseY - this.pos.y); if (hm > 1.12 && !o.silent && g.rng.chance(0.5)) g.fx.highGround(this.pos.x, this.pos.y + this.height, this.pos.z); }
     if (this.shield > 0) {
       const eff = o.kinetic ? (this.shieldEl === 'ice' || this.shieldEl === 'stone' ? 1.6 : 0.5) * Math.min(2, amount / 40) : (SHIELD_EFF[this.shieldEl]?.[el] ?? 0.3) * (o.gauge ?? 1);
-      this.shield -= eff; amount *= 0.12; g.fx.ring(this.pos.x, this.pos.y + 0.3, this.pos.z, this.radius * 1.6, EL[this.shieldEl].hi, 0.3);
-      if (this.shield <= 0) { this.shield = 0; this.stunT = 2.2; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2); }
+      amount *= 0.12; this.hitShield(eff);
     } else if (el !== 'phys' && (o.gauge ?? 1) > 0) mult = this.applyElement(el, o.gauge ?? 1, o.src);
     if (this.dead) return 0;
     if (el === this.innate) amount *= 0.15;
-    if (o.kinetic && this.aura.superT > 0) amount *= 1.6;
+    if ((o.kinetic || el === 'phys' || el === 'stone') && this.aura.superT > 0) amount *= 1.8;   // superconduct: brittle — anything that strikes rather than burns hits far harder
+    if (el === this.vulnEl && g.time < this.vulnT) amount *= 1.35;                                    // swirl: scattered element, thinned resistance
     if (o.kinetic && this.aura.frozen) { this.aura.shatter(); }
     const dmg = amount * mult * hm; this.hp -= dmg; this.flash = Math.min(1, this.flash + 0.75);
     if (!o.silent && this.hitCd <= 0 && (dmg > this.maxHp * 0.04 || o.kinetic)) {
@@ -153,7 +155,8 @@ export class Enemy {
       }
     }
     // ── integrate on the surface ──
-    const sf = this.surf.frictionAt ? this.surf.frictionAt(P.x, P.z) : (this.surf.friction ?? 1), fr = (frozen ? 0.5 : 5.5) * sf, s = this.surf; s.normalAt(P.x, P.z, _n);
+    let sf = this.surf.frictionAt ? this.surf.frictionAt(P.x, P.z) : (this.surf.friction ?? 1); if (this.slickT > 0) { this.slickT -= dt; sf = Math.min(sf, 0.22); }   // on an ice sheet
+    const fr = (frozen ? 0.5 : 5.5) * sf, s = this.surf; s.normalAt(P.x, P.z, _n);
     const kv = Math.hypot(this.vel.x, this.vel.z); if (frozen || sf < 0.6 || kv > 1.2) { const sl = frozen || sf < 0.6 ? 1 : 0.25; this.vel.x += _n.x * G * 0.8 * sl * dt; this.vel.z += _n.z * G * 0.8 * sl * dt; }
     const dr = Math.exp(-fr * dt); this.vel.x *= dr; this.vel.z *= dr;
     let mvx = wx * wantSpeed, mvz = wz * wantSpeed;
@@ -265,7 +268,7 @@ export class Enemy {
   markers(camRight) {
     if (this.dead || this.spawnT < 0.5) return; const g = this.game, P = this.pos, y = P.y + this.height + 0.55, ic = g.iconSprites;
     this.aura.list(_list); const n = _list.length, s = 0.78, now = g.time, seen = this._seen || (this._seen = {}), ag = this.aura.g;
-    for (const k in seen) if (!(ag[k] > 0) && k !== this.innate) delete seen[k];
+    for (const k in seen) if (!(ag[k] > 0) && k !== this.innate && !(k === 'superconduct' && this.aura.superT > 0)) delete seen[k];
     for (let i = 0; i < n; i++) { const k = _list[i], off = (i - (n - 1) / 2) * s * 0.98, t0 = seen[k] ?? (seen[k] = now), pop = 1 + 0.7 * Math.max(0, 1 - (now - t0) / 0.2), low = ag[k] !== undefined && ag[k] < 0.32 && k !== this.innate, al = low ? 0.4 + 0.6 * Math.abs(Math.sin(now * 9)) : 1, bob = Math.sin(now * 2.4 + i * 1.3 + this.id) * 0.05, ex = EL[k === 'frozen' ? 'ice' : k === 'quicken' ? 'flora' : k] || EL.phys;
       const px = P.x + camRight.x * off, pz = P.z + camRight.z * off; g.particles.sprite('add', px, y + 0.5 + bob, pz, s * 1.5 * pop, N.SPR.glow, GLOWC(ex.color), 0.14 * al); ic.sprite('alpha', px, y + 0.5 + bob, pz, s * pop, ICON[k], WHITE, al); }
     if (this.shield > 0) { const k = this.shield / this.shieldMax; g.particles.sprite('add', P.x, P.y + this.height * 0.5, P.z, this.radius * 3.2, N.SPR.bubble, SH[this.shieldEl] || SH.stone, 0.35 + 0.4 * k); ic.sprite('alpha', P.x, y + 0.5 + (n ? s * 1.1 : 0), P.z, s * 0.8, ICON[this.shieldEl], WHITE, 0.95); }

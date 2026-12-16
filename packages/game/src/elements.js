@@ -24,7 +24,7 @@ export class Aura {
   has(el) { return this.g[el] > 0; }
   get frozen() { return this.g.frozen > 0; }
   /** strongest visible aura elements, for markers */
-  list(out) { out.length = 0; const g = this.g; if (g.frozen > 0) out.push('ice'); for (const e of ['fire', 'water', 'volt', 'ice', 'flora']) if (g[e] > 0 && !(e === 'ice' && g.frozen > 0)) out.push(e); if (g.quicken > 0) out.push('quicken'); return out; }
+  list(out) { out.length = 0; const g = this.g; if (this.superT > 0) out.push('superconduct'); if (g.frozen > 0) out.push('ice'); for (const e of ['fire', 'water', 'volt', 'ice', 'flora']) if (g[e] > 0 && !(e === 'ice' && g.frozen > 0)) out.push(e); if (g.quicken > 0) out.push('quicken'); return out; }
   _add(el, u) { const g = this.g, v = TAX * u; if (g[el] <= 0) this.rate[el] = decayRate(u); if (v > g[el]) g[el] = v; }
   _use(el, amt) { const g = this.g; g[el] -= amt; if (g[el] <= 0.001) { g[el] = 0; if (el === this.innate) this.innateCd = 2.5; if (el === 'frozen') this.host.onReaction('thaw', {}); } }
   /**
@@ -35,8 +35,9 @@ export class Aura {
     const fr = g.frozen > 0;
     switch (el) {
       case 'fire':
-        if (fr) { mult = 2; this._use('frozen', 2 * u); g.ice = Math.max(0, g.ice - u); h.onReaction('melt', { src }); }
-        else if (g.ice > 0) { mult = 2; this._use('ice', 2 * u); h.onReaction('melt', { src }); }
+        // melt: the ice does not vanish, it runs — what is left of the target is wet
+        if (fr) { mult = 2; this._use('frozen', 2 * u); g.ice = Math.max(0, g.ice - u); h.onReaction('melt', { src, thaw: true }); if (g.frozen <= 0 && g.ice <= 0) this._add('water', 0.8); }
+        else if (g.ice > 0) { mult = 2; this._use('ice', 2 * u); h.onReaction('melt', { src }); if (g.ice <= 0) this._add('water', 0.6); }
         else if (g.water > 0) { mult = 1.5; this._use('water', 0.5 * u); h.onReaction('vaporize', { src }); }
         else if (g.volt > 0) { this._use('volt', u); h.onReaction('overload', { src }); }
         else if (g.flora > 0 || g.quicken > 0) { this._add('fire', u); if (!this.burning) { this.burning = true; this.burnT = 0; h.onReaction('burning', { src }); } }
@@ -92,6 +93,10 @@ export class Aura {
   }
   clear() { for (const e in this.g) this.g[e] = 0; this.burning = false; }
 }
+
+/** what two elements side by side will do to whatever walks between them (for the hint drawn on a link between two cores) */
+const PAIRS = { 'fire+water': 'vaporize', 'fire+ice': 'melt', 'fire+volt': 'overload', 'fire+flora': 'burning', 'volt+water': 'charged', 'ice+water': 'frozen', 'flora+water': 'bloom', 'ice+volt': 'superconduct', 'flora+volt': 'quicken', 'ice+stone': 'shatter' };
+export function pairReaction(a, b) { if (!a || !b || a === b) return null; if (a === 'wind' || b === 'wind') { const o = a === 'wind' ? b : a; return o === 'stone' || o === 'flora' ? null : 'swirl'; } if (a === 'stone' || b === 'stone') { const o = a === 'stone' ? b : a; return o === 'ice' ? 'shatter' : o === 'flora' ? null : 'crystal'; } return PAIRS[[a, b].sort().join('+')] || null; }
 
 /** high ground: every metre a core stands above its target adds reach and damage; shooting uphill costs both */
 export const heightReach = (dh) => Math.max(-3, Math.min(5, dh * (dh > 0 ? 0.6 : 0.5)));

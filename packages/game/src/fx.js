@@ -135,7 +135,7 @@ export class FX {
         p.emit({ pos: [x, my, z], count: 14, frame: S.leaf, blend: 'alpha', life: [0.3, 0.55], speed: [6, 11], ringOut: 0.25, drag: 2.6, size: [0.22, 0.38], stretch: 0.1, color: 0xb8f030, colorEnd: 0x4a9a18 });
         p.emit({ pos: [x, my, z], count: 1, frame: S.flower, blend: 'alpha', life: [0.42, 0.42], size: [0.4, 0.4], grow: 4.4, color: 0xd8ff60, sEase: 1, spin: 4, fadeOut: 0.6 }); this.shock(x, y, z, 2.2, 0x6ac020, 0.36); this.forks(x, my, z, 2, 0xa8f020, 0.9, 0.6); break;
       case 'burgeon': // fire sets a seed off: a burning green blast
-        this.explosion(x, y, z, 2.8, 0xff8020, 0xd0ff60); this.shock(x, y, z, 3.8, 0x6ac020, 0.5, 0.9);
+        this.explosion(x, y, z, 2.0, 0xff8020, 0xd0ff60); this.shock(x, y, z, 3.8, 0x6ac020, 0.5, 0.9);
         p.emit({ pos: [x, y + 0.6, z], count: 14, frame: [S.leaf, S.petal], blend: 'alpha', life: [0.8, 1.4], speed: [3, 8], dir: [0, 0.7, 0], spread: 1, gravity: 6, drag: 1, size: [0.2, 0.36], color: 0xb8f050, colorEnd: 0x301808, spin: 9 }); g.shake(0.6); break;
       case 'hyperbloom': // lightning sets a seed off: it becomes a homing bolt
         this.flare(x, my, z, 2.8, 0xb8ff80, 0.22); this.forks(x, my, z, 4, 0xa870ff, 1.2, 0.8); this.arcs(x, my, z, 1.6, 3, 0x8ad020, 0.14, 0.16); this.shock(x, y, z, 1.8, 0x9a60ff, 0.32, 0.9);
