@@ -44,7 +44,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
   const strikeAt = () => {
     if (st.lure && st.lure.t > 0) return { x: st.lure.x, z: st.lure.z, y: st.lure.top, ward: st.lure };
     let best = null, bh = 2.6;
-    for (const p of game.pieces) { if (!p.alive || p.temp) continue; const h = p.elevation() + (p.kind === 'pylon' ? 5 : p.D.turret ? 2.4 : p.D.half ? p.D.half[1] * 2 : 0); if (h > bh) { bh = h; best = p; } }
+    for (const p of game.pieces) { if (!p.alive || p.temp) continue; const h = p.elevation() + (p.kind === 'pylon' ? 5 : p.D.turret ? 2.4 : p.halfH * 2); if (h > bh) { bh = h; best = p; } }
     if (best && game.rng.chance(0.8)) return { x: best.pos.x, z: best.pos.z, y: best.body.topY() + (best.D.turret ? 1.6 : 0), rod: best };
     const live = game.enemies.filter((e) => !e.dead); if (live.length && game.rng.chance(0.6)) { const e = game.rng.pick(live); return { x: e.pos.x + game.rng.range(-2, 2), z: e.pos.z + game.rng.range(-2, 2) }; }
     return { x: game.rng.range(-game.stage.W / 2 + 3, game.stage.W / 2 - 3), z: game.rng.range(-game.stage.D / 2 + 6, game.stage.D / 2 - 8) };
@@ -106,7 +106,7 @@ export function tide(game, { low = 0, high = 1.6, lowT = 24, highT = 15, moveT =
     if (Math.abs(target - st.off) > 1e-4) { st.off = target; apply(); st.navT -= dt; if (st.navT <= 0) { st.navT = 0.4; stg.nav.rebuildBase(); game.navDirty = true; } st.moved = true; }
     else if (st.moved) { st.moved = false; stg.nav.rebuildBase(); game.navDirty = true; }
     // lava claims what stands in it
-    st.burnT = (st.burnT || 0) - dt; if (st.burnT <= 0) { st.burnT = 0.5; for (const p of game.pieces) { if (!p.alive) continue; const lq = stg.liquidAt(p.pos.x, p.pos.z, p.body.pos.y - (p.D.radius || p.D.half[1])); if (lq && lq.kind === 'lava' && lq.depth > 0.25) { if (p.D.flammable) p.ignite(); else if (p.D.turret) p.damage(22, st); if (game.rng.chance(0.5)) game.fx.hit('fire', p.pos.x, lq.level + 0.2, p.pos.z, 0.8); } } }
+    st.burnT = (st.burnT || 0) - dt; if (st.burnT <= 0) { st.burnT = 0.5; for (const p of game.pieces) { if (!p.alive) continue; const lq = stg.liquidAt(p.pos.x, p.pos.z, p.baseY); if (lq && lq.kind === 'lava' && lq.depth > 0.25) { if (p.D.flammable) p.ignite(); else if (p.D.turret) p.damage(22, st); if (game.rng.chance(0.5)) game.fx.hit('fire', p.pos.x, lq.level + 0.2, p.pos.z, 0.8); } } }
   });
   return st;
 }

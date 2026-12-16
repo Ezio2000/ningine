@@ -109,10 +109,12 @@ export class Enemy {
       if (active && L.blockers && L.blockers.length && T.atk > 0) for (const q of L.blockers) { if (!q.p.alive) continue; const gap = ((a === L.a ? q.t : 1 - q.t) - this.linkT) * len - q.p.footR - this.radius; if (gap > -1 && gap < 0.4) { this.attacking = q.p; this.attackT = 0; this.finish(dt, 0, 0); return; } }
       if (active) this.linkT += (this.speed * this.slow * dt) / len;
       const t = Math.min(1, this.linkT), ya = a.surf.heightAt(a.x, a.z), yb = b.surf.heightAt(b.x, b.z);
-      P.x = N.lerp(a.x, b.x, t) + this.linkOff * (b.z - a.z) / len; P.z = N.lerp(a.z, b.z, t) - this.linkOff * (b.x - a.x) / len; P.y = L.user && L.user.yAt ? L.user.yAt(t, ya, yb) : N.lerp(ya, yb, t);
+      const off = this.linkOff * Math.min(1, t * len, (1 - t) * len);   // spread out on the deck, back on the line at both ends: only the end points themselves are sure to be walkable
+      P.x = N.lerp(a.x, b.x, t) + off * (b.z - a.z) / len; P.z = N.lerp(a.z, b.z, t) - off * (b.x - a.x) / len; P.y = L.user && L.user.yAt ? L.user.yAt(t, ya, yb) : N.lerp(ya, yb, t);
       this.yaw = N.dampAngle(this.yaw, Math.atan2(b.x - a.x, b.z - a.z), 8, dt);
       if (t >= 1) { this.surf = b.surf; this.link = null; }
       if (Math.hypot(this.vel.x, this.vel.z) > 3.5) { this.link = null; this.airborne = true; } // knocked off the bridge
+      const dr = Math.exp(-5.5 * dt); this.vel.x *= dr; this.vel.z *= dr;   // a deck grips like the ground does: light shoves fade instead of adding up to a fall
       this.finish(dt, active ? this.speed * this.slow : 0, 0); return;
     }
 
@@ -157,13 +159,15 @@ export class Enemy {
     // ── integrate on the surface ──
     let sf = this.surf.frictionAt ? this.surf.frictionAt(P.x, P.z) : (this.surf.friction ?? 1); if (this.slickT > 0) { this.slickT -= dt; sf = Math.min(sf, 0.22); }   // on an ice sheet
     const fr = (frozen ? 0.5 : 5.5) * sf, s = this.surf; s.normalAt(P.x, P.z, _n);
-    const kv = Math.hypot(this.vel.x, this.vel.z); if (frozen || sf < 0.6 || kv > 1.2) { const sl = frozen || sf < 0.6 ? 1 : 0.25; this.vel.x += _n.x * G * 0.8 * sl * dt; this.vel.z += _n.z * G * 0.8 * sl * dt; }
+    const kv = Math.hypot(this.vel.x, this.vel.z); if (frozen || sf < 0.6 || kv > 1.2) { const sl = frozen || sf < 0.6 ? 1 : 0.25; let px = _n.x, pz = _n.z;
+      const back = px * wx + pz * wz; if (back < 0) { const k = back / (wx * wx + wz * wz); px -= wx * k; pz -= wz * k; }   // a slope carries a walker aside or along, never back against its own steps: on ice that pull can equal a chilled walker's pace and hold it for good
+      this.vel.x += px * G * 0.8 * sl * dt; this.vel.z += pz * G * 0.8 * sl * dt; }
     const dr = Math.exp(-fr * dt); this.vel.x *= dr; this.vel.z *= dr;
     let mvx = wx * wantSpeed, mvz = wz * wantSpeed;
     if (sf < 0.6) { this.slipX = N.damp(this.slipX ?? mvx, mvx, 1.6, dt); this.slipZ = N.damp(this.slipZ ?? mvz, mvz, 1.6, dt); mvx = this.slipX; mvz = this.slipZ; } else { this.slipX = mvx; this.slipZ = mvz; }
-    // walking is constrained to walkable cells (slide along obstacles)
+    // walking is constrained to walkable cells (slide along obstacles); whoever was thrown onto a bad one may step off it
     let nx = P.x + mvx * dt, nz = P.z + mvz * dt;
-    if (!g.nav.walkable(s, nx, nz)) { if (g.nav.walkable(s, nx, P.z)) nz = P.z; else if (g.nav.walkable(s, P.x, nz)) nx = P.x; else { nx = P.x; nz = P.z; } }
+    if (!g.nav.walkable(s, nx, nz) && g.nav.walkable(s, P.x, P.z)) { if (g.nav.walkable(s, nx, P.z)) nz = P.z; else if (g.nav.walkable(s, P.x, nz)) nx = P.x; else { nx = P.x; nz = P.z; } }
     // knockback is not: it can shove them into water, off cliffs, off islands
     nx += this.vel.x * dt; nz += this.vel.z * dt;
     const hNew = s.heightAt(nx, nz);
