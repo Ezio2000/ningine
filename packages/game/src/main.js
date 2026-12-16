@@ -60,7 +60,7 @@ class App {
       }));
       this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; g.stage.setQuality(this.eng.quality);
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
-      else { this.ui.hideTitle(); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); if (def.id === 1 && !this.progress[1]) this.eng.uiTweens.delay(3.6, () => this.hintBuild()); }
+      else { this.ui.hideTitle(); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); }
       this.startMusic(true);
       requestAnimationFrame(() => requestAnimationFrame(() => { this.ui.fade(false); this.busy = false; }));
     }, this.game ? 480 : 60);
