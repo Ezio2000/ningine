@@ -143,6 +143,7 @@ const CSS = `
 .de.unk .pic canvas{filter:brightness(0) opacity(.55)}
 .de.unk .tx{color:#7a84b0}
 .veil{z-index:5}.dex{z-index:6}.fader{z-index:9}.hand{z-index:4}
+.veil:not(.on) *,.dex:not(.on) *,.title:not(.on) *,.hud:not(.on) *{pointer-events:none!important}
 .next-w{position:absolute;right:10px;bottom:calc(196px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none;transition:opacity .4s,transform .4s cubic-bezier(.2,.9,.3,1)}
 .next-w.off{opacity:0;transform:translateX(30px)}
 .nw{display:flex;align-items:center;gap:3px;height:30px;padding:0 8px 0 2px;border-radius:15px;background:rgba(18,20,42,.72);border:1px solid rgba(255,255,255,.18);font-size:12px}
