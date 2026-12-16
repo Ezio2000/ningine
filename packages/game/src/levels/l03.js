@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 import { ss, lerp, bump, mesa, vista, w, THEMES, inPlay } from './common.js';
 import { gusts } from './mech.js';
+import { updrafts } from './region.js';
 import * as P from '../props.js';
 const T = { ...THEMES.highland, atm: { ...THEMES.highland.atm, sunDir: [0.55, 0.6, -0.5] } }, WL = -0.55;   // viewed uphill: the camera stands at the foot of the terraces
 const ramp = (x, xr, wd) => { const d = Math.abs(x - xr) / wd; return d >= 1 ? 0 : (1 - d * d) * (1 - d * d); };
@@ -40,17 +41,18 @@ export default {
   },
   init(g) {
     gusts(g, { period: 17, dur: 5.5, strength: 11 });
+    updrafts(g, [{ x: 1, z: -2.6 }, { x: 7.5, z: 8 }, { x: 0.6, z: 11 }]);   // one current on the road, two beside it for whoever gets pushed
     for (const [x, z] of [[-8, -6.4], [8.5, 6.6], [-6, 16.6], [7, 16.8]]) g.spawnPiece('boulder', x, z);
   },
   spawns: [{ x: -5, z: -27 }, { x: 4, z: -27.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: -1.5, dist: 80, yaw: 180 },
-  mana: 260, loadout: ['wind', 'fire', 'ice', 'bellows', 'lantern', 'boulder', 'block'],
+  mana: 260, loadout: ['wind', 'bellows', 'fire', 'water', 'boulder', 'block'],
   waves: [
-    [w('dash', 6, 0.9, 0), w('nib', 5, 1, 1, 3)],
-    [w('nib', 8, 0.7, 0, 0, { el: 'water' }), w('ray', 4, 1.6, 1, 4)],
-    [w('shell', 2, 3, 0), w('dash', 8, 0.6, 1, 2), w('ray', 5, 1.2, 0, 9)],
-    [w('nib', 12, 0.5, 0), w('nib', 8, 0.6, 1, 2, { el: 'fire' }), w('brute', 1, 1, 0, 9)],
-    [w('ray', 9, 0.8, 0), w('shell', 3, 2.4, 1, 2), w('dash', 10, 0.5, 0, 8)],
-    [w('brute', 2, 4, 0), w('nib', 14, 0.45, 1, 1, { el: 'water' }), w('ray', 8, 0.8, 1, 8), w('dash', 10, 0.5, 0, 12)],
+    [w('ray', 3, 1.8, 1), w('nib', 5, 1, 0, 4)],                                           // first flyers, few and slow to come
+    [w('dash', 8, 0.7, 0), w('ray', 4, 1.5, 1, 4)],
+    [w('nib', 8, 0.7, 0, 0, { el: 'fire' }), w('shell', 2, 3, 1, 3)],
+    [w('nib', 15, 0.4, 0)],                                                                // a column marching straight through the currents
+    [w('ray', 8, 0.9, 1), w('shell', 2, 2.6, 0, 2), w('dash', 8, 0.5, 0, 8)],
+    [w('brute', 2, 4, 0), w('nib', 12, 0.5, 1, 1, { el: 'water' }), w('ray', 8, 0.8, 1, 8), w('dash', 8, 0.5, 0, 12)],
   ],
 };

@@ -6,6 +6,7 @@ import { UI } from './ui.js';
 import { iconAtlas } from './icons.js';
 import { defineSfx } from './sfx.js';
 import { warmCreatures } from './creatures.js';
+import { UNLOCK } from './pieces.js';
 import { LEVELS } from './levels/index.js';
 import { Thumbs } from './thumbs.js';
 
@@ -22,7 +23,7 @@ class App {
     this.audio = new N.Audio(); defineSfx(this.audio); this.audio.muted = store.get('mute', false);
     this.rig = new N.TopDownRig(eng.camera, { dist: 78, pitch: 52, fov: 34, minDist: 40, maxDist: 104 });
     this.progress = store.get('stars', {}); this.seen = store.get('seen', {}); this.game = null; this.attract = false; this.busy = false; this.levelId = 0;
-    this.levels = LEVELS; this.thumbs = new Thumbs(this); this.opt = Object.assign({ sfx: true, music: true, shake: true, quality: 'auto', speed: false }, store.get('opt', {})); this.audio.muted = false;
+    this.levels = LEVELS; this.thumbs = new Thumbs(this); this.opt = Object.assign({ sfx: true, music: true, shake: true, quality: 'auto', speed: false, all: false }, store.get('opt', {})); this.audio.muted = false;
     this.ui = new UI(this); this.applyOptions();
     const inp = (this.input = new N.Input(canvas));
     inp.on('down', (p) => { this.audio.unlock(); this.startMusic(); if (this.playing) this.game.pointerDown(p); });
@@ -60,19 +61,23 @@ class App {
       }));
       this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; g.stage.setQuality(this.eng.quality);
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
-      else { this.ui.hideTitle(); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); }
+      else { this.ui.hideTitle(); g.fresh = !(this.progress[def.id] > 0); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); }
       this.startMusic(true);
       requestAnimationFrame(() => requestAnimationFrame(() => { this.ui.fade(false); this.busy = false; }));
     }, this.game ? 480 : 60);
   }
-  startLevel(id) { this.load(id, false); }
+  /** levels open one after another; `opt.all` (settings) opens everything */
+  levelOpen(id) { const i = LEVELS.findIndex((l) => l.id === id); return i <= 0 || this.opt.all || this.progress[LEVELS[i - 1].id] > 0 || this.progress[id] > 0; }
+  /** a piece joins the collection once the level that introduces it has been reached */
+  unlocked(kind) { const at = UNLOCK[kind] || 1; return at <= 1 || this.levelOpen(at); }
+  startLevel(id) { if (!this.levelOpen(id)) { this.audio.play('tap', 0.6); return; } this.load(id, false); }
   home(first) { const next = LEVELS.find((l) => !this.progress[l.id]) || LEVELS[0]; this.load(first ? next.id : this.levelId || next.id, true); }
   retry() { this.load(this.levelId, false); }
   next() { const i = LEVELS.findIndex((l) => l.id === this.levelId); this.load(LEVELS[Math.min(LEVELS.length - 1, i + 1)].id, false); }
   pause(on) { if (!this.game || this.attract || this.game.ended) return; if (!on) { this.ui.settings(false); this.ui.codex(false); } this.eng.paused = on; this.game.cancelInput(); this.ui.pause(on); this.ui.refreshCards(); }
   toggleTactical() { const o = this.opt; o.tac = !o.tac; store.set('opt', o); this.audio.play('tap', o.tac ? 1.3 : 1); if (this.game) this.ui.onHud(this.game); }
   toggleSpeed() { const g = this.game; if (!g) return; g.speed = g.speed > 1 ? 1 : 2; this.audio.play('tap', g.speed > 1 ? 1.3 : 1); this.ui.onHud(g); }
-  setOption(k) { const o = this.opt; if (k === 'quality') o.quality = { auto: 'high', high: 'low', low: 'auto' }[o.quality]; else o[k] = !o[k]; store.set('opt', o); this.applyOptions(); this.ui.syncOptions(); }
+  setOption(k) { const o = this.opt; if (k === 'quality') o.quality = { auto: 'high', high: 'low', low: 'auto' }[o.quality]; else o[k] = !o[k]; store.set('opt', o); this.applyOptions(); this.ui.syncOptions(); if (k === 'all' && this.attract) this.ui.showTitle(LEVELS, this.progress); }
   applyOptions() {
     const o = this.opt, e = this.eng, dpr = Math.min(window.devicePixelRatio || 1, e.maxPixelRatio); this.audio.sfxOff = !o.sfx;
     if (!o.music) { this.audio.stopMusic(); this._music = null; } else this.startMusic(true);
@@ -82,7 +87,8 @@ class App {
   resetProgress() { this.progress = {}; this.seen = {}; store.set('stars', {}); store.set('seen', {}); if (this.attract) this.ui.showTitle(LEVELS, this.progress); }
   startMusic(force) { const a = this.audio; if (!a.ctx || !this.opt.music) return; const key = this.levelId; if (!force && this._music === key && a.music) return; if (this._music === key && a.music) return; this._music = key; a.startMusic(this.def(key).theme.music || {}); }
   onEnd(res) {
-    if (res.win) { const prev = this.progress[this.levelId] || 0; if (res.stars > prev) { this.progress[this.levelId] = res.stars; store.set('stars', this.progress); } }
+    res.unlocks = [];
+    if (res.win) { const prev = this.progress[this.levelId] || 0, nx = LEVELS[LEVELS.findIndex((l) => l.id === this.levelId) + 1]; if (!prev && nx) res.unlocks = Object.keys(UNLOCK).filter((k) => UNLOCK[k] === nx.id); if (res.stars > prev) { this.progress[this.levelId] = res.stars; store.set('stars', this.progress); } }
     this.ui.hud.classList.remove('on'); this.ui.select(null); const i = LEVELS.findIndex((l) => l.id === this.levelId); this.ui.result(res, i < LEVELS.length - 1);
   }
   hintBuild() { const g = this.game; if (!g || g.ended || g.stats.built > 0 || this.attract) return; const a = this.ui.cardPos(g.def.loadout[0]); if (!a) return; const sp = g.spawns[0], s = g.project({ x: N.lerp(sp.x, g.goal.x, 0.45), y: 0, z: N.lerp(sp.z, g.goal.z, 0.45) }); this.ui.hint(a, { x: N.clamp(s.x, 60, this.eng.width - 60), y: N.clamp(s.y, 200, this.eng.height - 260) }); }

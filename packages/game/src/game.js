@@ -54,7 +54,7 @@ export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
     this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false;
-    this.hpScale = def.hpScale ?? 1 + (def.id - 1) * 0.22; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + (def.id - 1) * 0.16);
+    this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * 0.22; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + ((def.tier ?? def.id) - 1) * 0.16);
     this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.elementHooks = []; this.tapHooks = []; this.nodes = []; this.tacT = 0;
     this.stats = { kills: 0, reactions: 0, built: 0 };
     const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.fx = new FX(this);

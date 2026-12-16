@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 import { ss, lerp, bump, mesa, pdist, channel, vista, w, THEMES, inPlay } from './common.js';
 import { tide } from './mech.js';
+import { fuelVents } from './region.js';
 import { Piece } from '../pieces.js';
 const T = THEMES.ember;
 const causeway = [[-3, -22], [-4.5, -10], [-2, -1], [-4, 8], [-2.5, 20]];
@@ -49,17 +50,17 @@ export default {
       p.trail = g.ribbons.trail({ width: 1.1, color: 0xff8a30, length: 16 }); const tick = (dt) => { if (!p.alive) { p.trail.dead = true; const i2 = g.tickers.indexOf(tick); if (i2 >= 0) g.tickers.splice(i2, 1); return; } p.trail.push(p.pos.x, p.pos.y, p.pos.z); g.particles.sprite('add', p.pos.x, p.pos.y, p.pos.z, 3, N.SPR.glow, [1, 0.5, 0.15], 0.8); if (p.body.grounded && !p.hit) { p.hit = true; g.fx.explosion(p.pos.x, p.pos.y - 0.5, p.pos.z, 2.6, 0xff6020, 0xffe090); g.area(p.pos.x, p.pos.y, p.pos.z, 3.4, 'fire', g.reactBase * 2.4, { gauge: 2, src: p, air: true }); g.stage.physics.explode(p.pos.x, p.pos.y - 0.6, p.pos.z, 4.5, 5, 0.7); g.audio.play('boom'); g.shake(0.6); p.life = Math.min(p.life, 2.5); } }; g.tickers.push(tick);
     });
   },
-  init(g) { tide(g, { low: 0, high: 1.65, lowT: 26, highT: 15, moveT: 5, first: 16 }); },
+  init(g) { tide(g, { low: 0, high: 1.65, lowT: 26, highT: 15, moveT: 5, first: 16 }); fuelVents(g, [{ x: 11.5, z: -12 }, { x: 11.5, z: 0 }, { x: -6.5, z: -18 }]); },
   tick(g, dt) { if (g.rng.chance(dt * 5)) { const x = g.rng.range(-13, 13), z = g.rng.range(-20, 16), lq = g.stage.liquidAt(x, z); if (lq && lq.depth > 0.2) { g.fx.p.emit({ pos: [x, lq.level + 0.1, z], count: 3, frame: N.SPR.flame, life: [0.5, 1], speed: [1, 3.5], dir: [0, 1, 0], spread: 0.3, size: [0.4, 0.9], grow: 0.3, color: 0xffe080, colorEnd: 0xe03000, gravity: 4 }); g.fx.ring(x, lq.level, z, 0.8, 0xffd070, 0.5); } } },
   spawns: [{ x: -3, z: -27 }, { x: 5, z: -26.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 280, loadout: ['water', 'ice', 'stone', 'wind', 'fountain', 'bastion', 'block', 'plank', 'boulder'],
+  mana: 280, loadout: ['stone', 'fountain', 'water', 'ice', 'wind', 'lantern', 'block', 'plank', 'boulder'],
   waves: [
     [w('nib', 8, 0.8, 0, 0, { el: 'fire' }), w('dash', 4, 1, 1, 4)],
-    [w('dash', 8, 0.6, 1, 0, { el: 'fire' }), w('nib', 8, 0.7, 0, 3)],
-    [w('shell', 3, 2.6, 0, 0, { shield: 'fire' }), w('nib', 12, 0.55, 1, 2, { el: 'fire' }), w('ray', 5, 1.2, 0, 8)],
-    [w('brute', 2, 5, 0, 0, { el: 'fire' }), w('dash', 12, 0.45, 1, 1), w('hex', 2, 4, 0, 4), w('nib', 10, 0.5, 1, 8)],
-    [w('ray', 10, 0.7, 0, 0, { el: 'fire' }), w('shell', 4, 2, 1, 2, { shield: 'fire' }), w('nib', 14, 0.45, 0, 6), w('dash', 8, 0.5, 1, 10, { el: 'fire' })],
-    [w('brute', 3, 3.5, 1, 0, { el: 'fire' }), w('nib', 18, 0.4, 0, 1, { el: 'fire' }), w('shell', 3, 2.5, 0, 6, { shield: 'stone' }), w('ray', 8, 0.8, 1, 9), w('hex', 3, 3, 1, 11)],
+    [w('shell', 2, 3, 0, 0, { shield: 'fire' }), w('nib', 8, 0.7, 1, 3)],
+    [w('dash', 10, 0.5, 1, 0, { el: 'fire' }), w('hex', 1, 1, 0, 3), w('nib', 8, 0.6, 0, 4)],
+    [w('ray', 9, 0.8, 0, 0, { el: 'fire' })],                                              // over the lava, no matter the tide
+    [w('brute', 2, 5, 0, 0, { el: 'fire' }), w('shell', 3, 2.4, 1, 2, { shield: 'fire' }), w('nib', 12, 0.5, 0, 6), w('hex', 2, 4, 1, 8)],
+    [w('brute', 3, 3.5, 1, 0, { el: 'fire' }), w('nib', 16, 0.4, 0, 1, { el: 'fire' }), w('shell', 3, 2.5, 0, 6, { shield: 'stone' }), w('ray', 8, 0.8, 1, 9), w('hex', 2, 3, 1, 11)],
   ],
 };

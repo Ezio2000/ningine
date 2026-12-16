@@ -180,13 +180,16 @@ export class Enemy {
     const dx = g.goal.x - P.x, dz = g.goal.z - P.z, d = Math.hypot(dx, dz) || 1; this.wob += dt;
     if (d < 1.8) { this.reachGoal(); return; }
     const px = -dz / d, pz = dx / d, wv = Math.sin(this.wob * 0.9) * 0.55 * Math.min(1, d / 10), sp = this.speed * (this.aura.g.ice > 0 ? 0.7 : 1);
-    let vx = (dx / d + px * wv) * sp, vz = (dz / d + pz * wv) * sp; const dr = Math.exp(-3 * dt); this.vel.x *= dr; this.vel.z *= dr; this.vel.y *= dr;
+    let vx = (dx / d + px * wv) * sp, vz = (dz / d + pz * wv) * sp; const dr = Math.exp(-3 * dt), x0 = P.x, z0 = P.z;
+    if (this.dodgeT > 0) { this.dodgeT -= dt; vx = (dx / d * 0.25 + px * this.dodge) * sp; vz = (dz / d * 0.25 + pz * this.dodge) * sp; }
+    this.vel.x *= dr; this.vel.z *= dr; this.vel.y *= dr;
     P.x += (vx + this.vel.x) * dt; P.z += (vz + this.vel.z) * dt;
     let gy = st.yAt(P.x, P.z); if (gy < -1e8) gy = g.goal.y - 2; const lq = st.liquidAt(P.x, P.z, gy); if (lq) gy = lq.level;
     const ty = Math.max(gy + this.flyH, d < 8 ? g.goal.y + 1 + this.flyH * (d / 8) : -1e9) + this.vel.y * 0.2; P.y = N.damp(P.y, ty, 3, dt); P.y += this.vel.y * dt;
     if (this.vel.y > 6 || Math.hypot(this.vel.x, this.vel.z) > 9) { this.stunT = 1.2; }
     this.yaw = N.dampAngle(this.yaw, Math.atan2(vx, vz), 5, dt); this.anim.play('walk', 0.2);
     this.collideBodies(dt);
+    if (Math.hypot(P.x - x0, P.z - z0) < sp * dt * 0.35 && Math.hypot(this.vel.x, this.vel.z) < 1) { this.blockT = (this.blockT || 0) + dt; if (this.blockT > 0.5 && !(this.dodgeT > 0)) { this.blockT = 0; this.dodgeT = 1.6; this.dodge = this.dodge ? -this.dodge : (px * P.x + pz * P.z > 0 ? -1 : 1); } } else this.blockT = 0;   // a flyer pinned against a prop picks a side and goes round
     this.finish(dt, sp, 0);
   }
   updateAttack(dt) {

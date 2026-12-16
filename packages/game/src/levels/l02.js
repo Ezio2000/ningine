@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 import { ss, lerp, bump, mesa, pdist, channel, vista, w, THEMES } from './common.js';
 import { spanBridge } from './mech.js';
+import { stormBoughs } from './region.js';
 import * as P from '../props.js';
 
 const gorge = [[-60, -3], [-16, -5.5], [-6, -3.5], [3, -6.5], [12, -4], [60, -7]];
@@ -41,16 +42,17 @@ export default {
   init(g) {
     spanBridge(g, [-10, -12], [-10, 3.5], { kind: 'wood', width: 2.4 });
     spanBridge(g, [8.5, -13.5], [8.5, 2.5], { kind: 'wood', width: 2.4 });
+    stormBoughs(g, [{ x: -7, z: 6.5 }, { x: 6, z: 5.5 }, { x: -4.5, z: -15 }]);   // charged blossom boughs at both bridge-foots and on the approach
   },
   spawns: [{ x: -2, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 250, loadout: ['fire', 'water', 'flora', 'pod', 'jet', 'plank', 'block', 'boulder'],
+  mana: 250, loadout: ['flora', 'plank', 'fire', 'water', 'block', 'boulder'],
   waves: [
     [w('nib', 7, 1, 0)],
-    [w('nib', 6, 0.9, 1), w('dash', 4, 1.1, 0, 3)],
-    [w('nib', 8, 0.7, 0, 0, { el: 'water' }), w('dash', 5, 0.9, 1, 4)],
-    [w('shell', 2, 3, 0), w('nib', 10, 0.6, 1, 2), w('dash', 5, 0.7, 0, 9)],
-    [w('nib', 10, 0.5, 0, 0, { el: 'flora' }), w('brute', 1, 1, 1, 5), w('dash', 8, 0.6, 1, 8)],
-    [w('brute', 2, 4, 0), w('nib', 14, 0.45, 1, 1), w('shell', 3, 2.5, 0, 6), w('dash', 8, 0.5, 1, 12)],
+    [w('shell', 1, 1, 0), w('nib', 6, 0.9, 1, 3)],                                         // first armour, alone
+    [w('nib', 8, 0.7, 0, 0, { el: 'water' }), w('dash', 4, 1, 1, 4)],                      // water does nothing to them: think in pairs
+    [w('dash', 11, 0.5, 1)],                                                               // a sprint over one bridge
+    [w('shell', 2, 3, 0), w('nib', 10, 0.6, 1, 2, { el: 'flora' }), w('brute', 1, 1, 1, 8)],
+    [w('brute', 1, 1, 0), w('nib', 12, 0.5, 1, 1), w('shell', 2, 2.5, 0, 6), w('dash', 8, 0.5, 1, 12)],
   ],
 };

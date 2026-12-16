@@ -43,7 +43,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
   const st = { t: first, wet: 0, pending: null }, post = game.app.post;
   const strikeAt = () => {
     let best = null, bh = 2.6;
-    for (const p of game.pieces) { if (!p.alive || p.temp) continue; const h = p.elevation() + (p.D.turret ? 2.4 : p.D.half ? p.D.half[1] * 2 : 0); if (h > bh) { bh = h; best = p; } }
+    for (const p of game.pieces) { if (!p.alive || p.temp) continue; const h = p.elevation() + (p.kind === 'pylon' ? 5 : p.D.turret ? 2.4 : p.D.half ? p.D.half[1] * 2 : 0); if (h > bh) { bh = h; best = p; } }
     if (best && game.rng.chance(0.8)) return { x: best.pos.x, z: best.pos.z, y: best.body.topY() + (best.D.turret ? 1.6 : 0), rod: best };
     const live = game.enemies.filter((e) => !e.dead); if (live.length && game.rng.chance(0.6)) { const e = game.rng.pick(live); return { x: e.pos.x + game.rng.range(-2, 2), z: e.pos.z + game.rng.range(-2, 2) }; }
     return { x: game.rng.range(-game.stage.W / 2 + 3, game.stage.W / 2 - 3), z: game.rng.range(-game.stage.D / 2 + 6, game.stage.D / 2 - 8) };
@@ -70,7 +70,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
 /** 05 · thin ice: a frozen lake that is slick to walk on; fire melts holes that swallow whatever slides in */
 export function thinIce(game, { onIce, level, holeLife = 7 }) {
   const stg = game.stage, wo = stg.waters[0], holes = [], U = wo.mesh.material.uniforms.uHoles.value; wo.solid = true; stg.physics.fluid = null;
-  stg.groundSurf.frictionAt = (x, z) => (onIce(x, z) && !holes.some((h) => Math.hypot(x - h.x, z - h.z) < h.r) ? 0.1 : 1);
+  stg.groundSurf.frictionAt = (x, z) => (onIce(x, z) && stg.slopeAt(x, z) < 0.12 && !holes.some((h) => Math.hypot(x - h.x, z - h.z) < h.r) ? 0.1 : 1);
   game.navStampers.push((g, nav) => { for (const h of holes) nav.stamp(stg.groundSurf, h.x, h.z, h.r + 0.4, 40, null); });
   game.elementHooks.push((g, x, y, z, r, el) => { if (el === 'fire') g.meltAt(x, z, Math.min(2.6, r * 0.85)); });
   game.meltAt = (x, z, r) => {
@@ -109,7 +109,7 @@ export function tide(game, { low = 0, high = 1.6, lowT = 24, highT = 15, moveT =
   return st;
 }
 
-/** 09 · resonant crystals: struck by a body or a foreign element, they answer with a pulse of their own */
+/** 10 · resonant crystals: struck by a body or a foreign element, they answer with a pulse of their own */
 export function resonators(game, list) {
   const stg = game.stage, out = [];
   for (const c of list) {
@@ -132,7 +132,7 @@ export function resonators(game, list) {
   return out;
 }
 
-/** 10 · the warden: a colossus whose elemental ward keeps changing; it stomps your stonework and calls kin */
+/** 11 · the warden: a colossus whose elemental ward keeps changing; it stomps your stonework and calls kin */
 export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora'], wardEvery = 11, stompEvery = 8 } = {}) {
   const st = { i: 0, ward: 4, stomp: 5 };
   game.tickers.push((dt) => {
@@ -150,7 +150,7 @@ export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora']
   return st;
 }
 
-/** 11 · gates: tap a doorway's portcullis to drop or raise it. At most `max` may be shut at once; enemies will batter a gate that bars the only way. */
+/** 08 · gates: tap a doorway's portcullis to drop or raise it. At most `max` may be shut at once; enemies will batter a gate that bars the only way. */
 export function gates(game, list, { max = 3, hp = 520 } = {}) {
   const stg = game.stage, out = [], order = [], o2 = {};
   for (const d of list) {

@@ -5,6 +5,8 @@ import * as M from './models.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 
+/** the level at which each piece first enters the hand (cleared levels unlock the next level's pieces) */
+export const UNLOCK = { fire: 1, water: 1, block: 1, boulder: 1, flora: 2, plank: 2, wind: 3, bellows: 3, volt: 4, pylon: 4, ice: 5, lantern: 5, stone: 6, fountain: 6, jet: 7, pod: 8, bastion: 9 };
 export const PIECES = {
   block: { cost: 14, hp: 440, mass: 5, half: [0.78, 0.78, 0.78], footR: 0.95, icon: 'block', struct: true },
   plank: { cost: 5, hp: 220, mass: 2.2, half: [2.3, 0.17, 0.55], footR: 0.75, icon: 'plank', struct: true, flammable: true, buoyancy: 1.25 },
@@ -101,7 +103,7 @@ export class Piece {
     c.head.scale.y = 1 - this.recoil * 0.12; if (this.el === 'wind' && !this.D.dev) c.head.rotation.y += dt * (2 + charge * 6);
     if (g.rng.chance(dt * 2.5)) g.fx.p.emit({ pos: [b.pos.x, b.pos.y + 1.5, b.pos.z], count: 1, frame: S.dot, life: [0.6, 1.2], speed: [0.3, 0.9], dir: [0, 1, 0], spread: 0.6, radius: 0.5, size: [0.06, 0.12], color: e.hi });
     if (this.boost > 0) { this.boost -= dt; if (g.rng.chance(dt * 14)) g.fx.sparks(b.pos.x, b.pos.y + 1.4, b.pos.z, 2, 0xe8d8ff, 4, 2); }
-    this.cd -= dt * (this.boost > 0 ? 2.2 : 1) * (1 + 0.12 * (this.reso || 0)); if (this.D.dev) return this.updateDevice(dt);
+    this.cd -= dt * (this.boost > 0 ? 2.2 : 1) * (1 + 0.12 * (this.reso || 0)) * (this.rateK ?? 1); if (this.D.dev) return this.updateDevice(dt);
     if (this.cd > 0 || g.phase !== 'wave') return;
     const R = this.range, muzzle = _c.set(b.pos.x, b.pos.y + 1.6 * K, b.pos.z);
     const tgt = g.pickTarget(b.pos.x, b.pos.z, R, this.el, this.baseY); if (!tgt) return;

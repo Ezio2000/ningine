@@ -1,4 +1,4 @@
-// 09 · 晶窟 — a lightless hollow threaded with tunnels. Great crystals answer a blow, or a foreign element, with a pulse of their own.
+// 10 · 晶窟 — a lightless hollow threaded with tunnels. Great crystals answer a blow, or a foreign element, with a pulse of their own.
 // Teaches: environmental reaction chains — strike the right crystal at the right moment; shield-breaking by element.
 import * as N from 'ningine';
 import { ss, lerp, bump, pdist, w, THEMES, inPlay, mesa } from './common.js';
@@ -14,7 +14,7 @@ const roomD = (x, z) => { let d = 1e9; for (const [cx, cz, r] of rooms) d = Math
 const sd = (x, z, n) => { let d = 1e9; for (const [cx, cz, r] of rooms) d = Math.min(d, Math.hypot(x - cx, z - cz) - r); tunnels.forEach((t, i) => { d = Math.min(d, pdist(t, x, z).d - tw[i]); }); return d + n * 1.1; };
 
 export default {
-  id: 9, key: 'cavern', hpScale: 2.0, glyph: 'gem', medal: ['#b89cff', '#2a1c6c'], seed: 97, size: [32, 62], theme: T, maxWade: 0.95,
+  id: 10, tier: 9, key: 'cavern', hpScale: 2.0, glyph: 'gem', medal: ['#b89cff', '#2a1c6c'], seed: 97, size: [32, 62], theme: T, maxWade: 0.95,
   height(x, z, c) {
     const n = c.noise, d = sd(x, z, n.n2(x * 0.16, z * 0.16)), wall = ss(-0.4, 2.2, d);
     let h = n.fbm2(x * 0.08, z * 0.08, 3) * 0.45 + 0.3 + bump(x, z, 1.5, 24, 6) * 0.9;
@@ -43,13 +43,13 @@ export default {
   init(g) { resonators(g, [{ x: -11, z: -14, el: 'fire' }, { x: 2.5, z: -9.5, el: 'water' }, { x: 4, z: 2.5, el: 'volt' }, { x: -9.5, z: 9, el: 'ice' }, { x: 4.5, z: 20.5, el: 'flora' }]); },
   spawns: [{ x: 0, z: -26 }, { x: 2, z: -24 }], goal: { x: 1.5, z: 21.8 },
   cam: { x: 0, z: 1, dist: 82 },
-  mana: 300, loadout: ['stone', 'volt', 'flora', 'ice', 'bastion', 'pod', 'boulder', 'block'],
+  mana: 300, loadout: ['bastion', 'stone', 'volt', 'flora', 'ice', 'pod', 'boulder', 'block'],
   waves: [
     [w('nib', 9, 0.8, 0), w('dash', 5, 0.9, 1, 3)],
     [w('shell', 3, 2.6, 0, 0, { shield: 'fire' }), w('nib', 10, 0.6, 1, 2)],
     [w('dash', 10, 0.5, 0, 0, { el: 'volt' }), w('shell', 2, 3, 1, 2, { shield: 'water' }), w('hex', 2, 4, 0, 6)],
-    [w('brute', 2, 5, 0), w('shell', 3, 2.4, 1, 1, { shield: 'ice' }), w('nib', 14, 0.45, 0, 4)],
-    [w('shell', 4, 2, 0, 0, { shield: 'volt' }), w('ray', 8, 0.8, 1, 2), w('hex', 3, 3, 0, 4), w('dash', 12, 0.45, 1, 8, { el: 'volt' })],
+    [w('nib', 17, 0.4, 0), w('dash', 6, 0.6, 1, 4)],                                       // a crowd between the crystals
+    [w('brute', 2, 5, 0), w('shell', 4, 2, 1, 1, { shield: 'volt' }), w('ray', 8, 0.8, 1, 3), w('hex', 3, 3, 0, 5), w('dash', 10, 0.45, 1, 8, { el: 'volt' })],
     [w('brute', 3, 3.5, 0), w('shell', 3, 2.4, 1, 2, { shield: 'flora' }), w('shell', 3, 2.4, 0, 5, { shield: 'fire' }), w('nib', 18, 0.4, 1, 6), w('hex', 3, 3, 0, 10), w('ray', 8, 0.8, 1, 12)],
   ],
 };

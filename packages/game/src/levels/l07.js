@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 import { ss, w, THEMES, isle } from './common.js';
 import { spanBridge } from './mech.js';
+import { updrafts } from './region.js';
 import * as P from '../props.js';
 import * as M from '../models.js';
 const T = THEMES.sky;
@@ -33,16 +34,17 @@ export default {
     spanBridge(g, [-4, -6], [-2, 8], { kind: 'wood', width: 2.3 });
     spanBridge(g, [9, -8], [7, 5], { kind: 'wood', width: 2.3 });
     spanBridge(g, [0.5, 11], [0, 23], { kind: 'stone', width: 2.6 });
+    updrafts(g, [{ x: -2.8, z: -8.6 }, { x: 2.6, z: 12.8 }]);   // rim currents beside two bridge-heads
   },
   spawns: [{ x: -1, z: -25 }, { x: 5.5, z: -23, fly: true }], goal: { x: 0, z: 22.6 },
   cam: { x: 0, z: 2, dist: 84, voidY: 2, bounds: { x0: -6, x1: 6, z0: -18, z1: 16 } },
-  mana: 300, loadout: ['wind', 'volt', 'stone', 'fire', 'bellows', 'pylon', 'plank', 'boulder', 'block'],
+  mana: 300, loadout: ['jet', 'wind', 'bellows', 'volt', 'pylon', 'stone', 'plank', 'boulder', 'block'],
   waves: [
     [w('nib', 8, 0.8, 0), w('ray', 4, 1.4, 1, 3)],
-    [w('ray', 8, 0.9, 1), w('dash', 7, 0.7, 0, 2)],
-    [w('shell', 2, 3, 0), w('nib', 12, 0.55, 0, 2), w('ray', 6, 1, 1, 6, { el: 'volt' })],
-    [w('brute', 2, 5, 0), w('ray', 10, 0.7, 1, 1), w('dash', 10, 0.5, 0, 6)],
-    [w('ray', 12, 0.55, 1, 0, { el: 'ice' }), w('hex', 2, 4, 0, 2), w('nib', 14, 0.45, 0, 3), w('shell', 3, 2.4, 0, 9)],
-    [w('brute', 3, 3.5, 0), w('ray', 14, 0.55, 1, 2), w('ray', 8, 0.7, 1, 6, { el: 'fire' }), w('dash', 14, 0.4, 0, 6), w('hex', 2, 3, 0, 10)],
+    [w('dash', 8, 0.7, 0), w('ray', 6, 1, 1, 3)],
+    [w('shell', 2, 3, 0), w('nib', 10, 0.6, 0, 3), w('ray', 5, 1, 1, 6, { el: 'volt' })],
+    [w('ray', 13, 0.6, 1)],                                                                // nothing but wings
+    [w('brute', 2, 5, 0), w('hex', 2, 4, 0, 3), w('nib', 12, 0.5, 0, 4), w('ray', 8, 0.8, 1, 6, { el: 'ice' })],
+    [w('brute', 2, 4, 0), w('ray', 12, 0.55, 1, 2), w('dash', 12, 0.45, 0, 6), w('ray', 8, 0.7, 1, 8, { el: 'fire' }), w('hex', 2, 3, 0, 10), w('shell', 3, 2.4, 0, 12)],
   ],
 };

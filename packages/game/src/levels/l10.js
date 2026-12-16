@@ -1,8 +1,9 @@
-// 10 · 天穹神木 — the crown of the world-tree: bough-borne gardens around the lamp, three rifts, and the Warden.
+// 11 · 天穹神木 (the finale) — the crown of the world-tree: bough-borne gardens around the lamp, three rifts, and the Warden.
 // Everything at once: all seven elements, aerial swarms, ring-outs, and a colossus whose ward keeps changing.
 import * as N from 'ningine';
 import { ss, w, THEMES, isle } from './common.js';
 import { spanBridge, warden } from './mech.js';
+import { springCaps } from './region.js';
 import * as P from '../props.js';
 import * as M from '../models.js';
 const T = THEMES.crown;
@@ -11,7 +12,7 @@ const sp = (x, z, y, ny, o, c) => { const rock = ss(0.86, 0.64, ny), gold = ss(0
 const R = [-17, -32, 34, 64];
 
 export default {
-  id: 10, key: 'crown', hpScale: 2.05, glyph: 'lamp', medal: ['#ffe9a0', '#c8782a'], seed: 101, size: [32, 64], theme: T, ground: false, groundMesh: false, killY: -30, lamp: 25,
+  id: 11, tier: 10, key: 'crown', hpScale: 2.05, glyph: 'lamp', medal: ['#ffe9a0', '#c8782a'], seed: 101, size: [32, 64], theme: T, ground: false, groundMesh: false, killY: -30, lamp: 25,
   height: () => -300, splat: sp,
   islands: [isle(A, 2.2, { depth: 10 }), isle(B, 3.6, { depth: 11 }), isle(C, 3.3, { depth: 11 }), isle(D, 4.7, { depth: 12 }), isle(E, 4.5, { depth: 12 }), isle(G, 6, { depth: 16, dome: 1 })],
   decorate(S, c) {
@@ -46,6 +47,7 @@ export default {
     spanBridge(g, [-6, 6.5], [-2, 18.5], { kind: 'wood', width: 2.4 });
     spanBridge(g, [6.5, 6], [2, 18.5], { kind: 'wood', width: 2.4 });
     spanBridge(g, [-8, -9.5], [8, -10], { kind: 'wood', width: 2.2 });
+    springCaps(g, [{ x: -7.4, z: -8, out: [1, 0.15] }, { x: 6.8, z: -9.6, out: [-1, 0.1] }, { x: -5, z: 5.5, out: [1, 0] }, { x: 5, z: 5.5, out: [-1, 0] }]);
     warden(g);
   },
   spawns: [{ x: 0, z: -25.5 }, { x: -11, z: -10.5 }, { x: 11, z: -11 }], goal: { x: 0, z: 19.6 },

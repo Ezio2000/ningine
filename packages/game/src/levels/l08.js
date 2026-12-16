@@ -1,4 +1,4 @@
-// 08 · 叠城遗迹 — a sunken road beneath a ruined viaduct. Two layers of battle, one over the other.
+// 09 · 叠城遗迹 — a sunken road beneath a ruined viaduct. Two layers of battle, one over the other.
 // Teaches: height (range, towers, dropping bodies on the road below), burning the scaffold to merge the columns.
 import * as N from 'ningine';
 import { ss, lerp, bump, mesa, vista, w, THEMES, boxMask, inPlay } from './common.js';
@@ -11,7 +11,7 @@ const deckSplat = (x, z, y, ny, o, c) => { const rock = ss(0.9, 0.7, ny), moss =
 const deck = (cx, cz, hx, hz) => ({ mask: boxMask(cx, cz, hx, hz, 0.3, 0.9), rect: [Math.floor(cx - hx - 3), Math.floor(cz - hz - 3), Math.ceil(hx * 2 + 6), Math.ceil(hz * 2 + 6)], thickness: 1.4, depth: 1.5, skirt: 1.3, flatBottom: 1.25, splat: deckSplat, tint: [1.2, 1.13, 1.02], height: (x, z, c) => DY + c.noise.n2(x * 0.4, z * 0.4) * 0.07 });
 
 export default {
-  id: 8, key: 'ruins', hpScale: 1.9, glyph: 'block', medal: ['#ffc890', '#9a5a48'], seed: 83, size: [30, 62], theme: T,
+  id: 9, tier: 8, key: 'ruins', hpScale: 1.9, glyph: 'block', medal: ['#ffc890', '#9a5a48'], seed: 83, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 0.9 + 0.9 + n.n2(x * 0.02, z * 0.02 + 6) * 0.8;
@@ -57,13 +57,13 @@ export default {
   },
   spawns: [{ x: -2.4, z: -27, s: 0 }, { x: -10.8, z: -7, s: 1 }], goal: { x: 0, z: 21.6, s: 0 },
   cam: { x: 0, z: 1.5, dist: 82 },
-  mana: 300, loadout: ['stone', 'fire', 'volt', 'flora', 'jet', 'bastion', 'block', 'boulder', 'plank'],
+  mana: 300, loadout: ['bastion', 'pod', 'flora', 'jet', 'volt', 'stone', 'block', 'boulder', 'plank'],
   waves: [
     [w('nib', 8, 0.8, 0), w('nib', 5, 1, 1, 4)],
     [w('dash', 8, 0.6, 0), w('nib', 8, 0.7, 1, 2, { el: 'flora' })],
-    [w('shell', 3, 2.6, 0), w('dash', 8, 0.6, 1, 2), w('ray', 5, 1.2, 0, 8)],
-    [w('brute', 2, 5, 0), w('nib', 12, 0.5, 1, 1, { el: 'volt' }), w('hex', 2, 4, 0, 5)],
-    [w('shell', 3, 2.4, 1, 0, { shield: 'flora' }), w('nib', 14, 0.45, 0, 2), w('ray', 8, 0.8, 1, 6), w('dash', 10, 0.5, 0, 10)],
+    [w('shell', 3, 2.6, 0), w('ray', 5, 1.2, 1, 5)],
+    [w('dash', 13, 0.45, 1)],                                                              // all of them on the upper deck
+    [w('brute', 2, 5, 0), w('nib', 12, 0.5, 1, 1, { el: 'volt' }), w('hex', 2, 4, 0, 5), w('shell', 2, 2.6, 1, 8, { shield: 'flora' })],
     [w('brute', 2, 4, 1), w('brute', 2, 4, 0, 2), w('nib', 16, 0.4, 0, 4, { el: 'water' }), w('dash', 12, 0.45, 1, 6), w('hex', 3, 3, 0, 10), w('ray', 8, 0.8, 1, 12)],
   ],
 };

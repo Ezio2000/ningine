@@ -1,4 +1,4 @@
-// 11 · 藏灯殿 — indoors: three halls divided by walls with portcullis doorways. Tap a gate to drop or raise it.
+// 08 · 藏灯殿 — indoors: three halls divided by walls with portcullis doorways. Tap a gate to drop or raise it.
 // Teaches: routing by hand — funnel the column through the door you have prepared, and switch when a brute starts breaking it down.
 import * as N from 'ningine';
 import { ss, bump, w, THEMES } from './common.js';
@@ -18,7 +18,7 @@ const GH = 1.9, GX = 10.4, GZ0 = -10.6, GZ1 = -2.2, STAIR = 4.2;
 const gallery = (x, z) => { const ax = Math.abs(x); if (ax < GX - 2.6) return 0; const side = ss(GX - 2.2, GX - 1.9, ax), top = ss(GZ0 - 0.3, GZ0, z) * ss(GZ1 + 0.3, GZ1, z), stair = z > GZ1 ? Math.max(0, 1 - (z - GZ1) / STAIR) * ss(GX - 0.6, GX - 0.3, ax) * ss(GZ1 + STAIR + 0.2, GZ1 + STAIR, z) : 0; return GH * Math.max(side * top, stair * ss(GX - 2.2, GX - 1.9, ax) ? stair : 0); };
 
 export default {
-  id: 11, key: 'hall', hpScale: 1.7, glyph: 'lock', medal: ['#ffd9a0', '#7a4a6a'], seed: 113, size: [30, 62], theme: T, maxSlope: 0.8, meshRes: 0.5,
+  id: 8, tier: 11, key: 'hall', hpScale: 1.7, glyph: 'lock', medal: ['#ffd9a0', '#7a4a6a'], seed: 113, size: [30, 62], theme: T, maxSlope: 0.8, meshRes: 0.5,
   height(x, z, c) { const d = wallD(x, z), n = c.noise; return Math.max(ss(0.22, -0.22, d) * (WH + n.n2(x * 0.3, z * 0.3) * 0.12), gallery(x, z)) + n.n2(x * 0.5, z * 0.5) * 0.03 + bump(x, z, 0, 21.6, 5) * 0.25; },
   splat(x, z, y, ny, o, c) {
     const gt = gallery(x, z) > 0.25 && ny > 0.8 && y < GH + 0.4 ? 1 : 0, wall = ss(0.3, 1.2, y) * (1 - gt), aisle = ss(1.9, 1.5, Math.abs(x)) * ss(-16, -14, z) + ss(1.9, 1.5, Math.abs(z + 4.5)) * ss(12.5, 11, Math.abs(x)) * ss(-14, -12, z) * ss(5, 3.5, z), ring = ss(0.5, 0.2, Math.abs(Math.hypot(x, z - 21.6) - 4.2)) + ss(0.4, 0.15, Math.abs(Math.hypot(x, z + 4.5) - 3.3));
@@ -39,13 +39,13 @@ export default {
   init(g) { gates(g, [...DA.map((x) => ({ x, z: ZA })), ...DB.map((x) => ({ x, z: ZB }))], { max: 3 }); },
   spawns: [{ x: -6, z: -26 }, { x: 6, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 82 },
-  mana: 300, loadout: ['fire', 'ice', 'volt', 'stone', 'flora', 'pylon', 'jet', 'bastion', 'block', 'boulder'],
+  mana: 300, loadout: ['pod', 'fire', 'ice', 'volt', 'stone', 'flora', 'pylon', 'jet', 'block', 'boulder'],
   waves: [
     [w('nib', 8, 0.8, 0), w('nib', 6, 0.9, 1, 3)],
     [w('dash', 8, 0.6, 1), w('nib', 8, 0.7, 0, 2, { el: 'water' })],
     [w('shell', 3, 2.6, 0, 0, { shield: 'fire' }), w('nib', 12, 0.5, 1, 2), w('hex', 2, 4, 0, 6)],
-    [w('brute', 2, 5, 1), w('dash', 12, 0.45, 0, 1), w('nib', 10, 0.5, 1, 6, { el: 'ice' })],
-    [w('shell', 3, 2.2, 1, 0, { shield: 'volt' }), w('brute', 2, 4, 0, 2), w('hex', 3, 3, 1, 4), w('nib', 16, 0.4, 0, 6)],
+    [w('dash', 14, 0.4, 0), w('dash', 6, 0.5, 1, 5)],                                      // a race for the doors
+    [w('brute', 2, 5, 1), w('shell', 3, 2.2, 0, 1, { shield: 'volt' }), w('hex', 3, 3, 1, 4), w('nib', 16, 0.4, 0, 6, { el: 'ice' })],
     [w('brute', 3, 3.5, 0), w('brute', 2, 4, 1, 3), w('dash', 14, 0.4, 1, 4), w('nib', 16, 0.4, 0, 6, { el: 'flora' }), w('shell', 3, 2.4, 1, 10, { shield: 'ice' }), w('hex', 3, 3, 0, 12)],
   ],
 };

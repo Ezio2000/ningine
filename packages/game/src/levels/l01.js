@@ -3,6 +3,7 @@ import * as N from 'ningine';
 import { ss, lerp, bump, mesa, pdist, channel, vista, w, THEMES, inPlay } from './common.js';
 import * as P from '../props.js';
 import * as M from '../models.js';
+import { kegs } from './region.js';
 
 const river = [[-60, -9], [-20, -5], [-8, -1.5], [1.5, -4], [10, -1], [22, -6], [60, -12]];
 const fords = [[-8, -1.8], [9.5, -1.4]];
@@ -42,14 +43,15 @@ export default {
     S.addProp(P.arch(g, 4.4, 3.6, true), { x: -1, z: -20.5, rot: 0.15, collider: [[0.5, 1.8, 0.5, -2.2, 1.8, 0], [0.5, 1.8, 0.5, 2.2, 1.8, 0]] }); S.blockers.push({ x: -3.2, z: -20.8, r: 0.7, s: null }, { x: 1.2, z: -20.2, r: 0.7, s: null });
     for (const [x, z, h, b] of [[11.5, -14, 2.6, 0.5], [-12.5, 12, 3, 0.35], [6, 16.5, 2.2, 0.6]]) S.addProp(M.pillarMesh(g, h, b), { x, z, rot: x, collider: [0.45, h / 2, 0.45], block: 0.75 });
   },
+  init(g) { kegs(g, [[-3.4, -15.8], [8.3, -15.6], [2.8, 10.2], [-2.8, 4.5]].map(([x, z]) => ({ x, z }))); },   // camp powder kegs beside both roads
   spawns: [{ x: -2.5, z: -27 }, { x: 7.5, z: -26.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 220, loadout: ['fire', 'water', 'volt', 'pylon', 'block', 'boulder'],
+  mana: 220, loadout: ['fire', 'water', 'block', 'boulder'],
   waves: [
-    [w('nib', 6, 1.1, 0)],
-    [w('nib', 6, 0.9, 1), w('dash', 3, 1.4, 0, 4)],
-    [w('nib', 8, 0.7, 0), w('nib', 6, 0.8, 1, 2), w('dash', 4, 1, 1, 8)],
-    [w('dash', 8, 0.6, 0), w('nib', 10, 0.5, 1, 3), w('brute', 1, 1, 0, 10)],
-    [w('nib', 14, 0.45, 0), w('dash', 8, 0.6, 1, 2), w('brute', 2, 3, 1, 8)],
+    [w('nib', 5, 1.2, 0)],
+    [w('nib', 6, 0.9, 0), w('dash', 3, 1.4, 0, 5)],
+    [w('nib', 8, 0.8, 1), w('dash', 3, 1.2, 1, 6)],                                        // the other ford: the route moves
+    [w('nib', 13, 0.45, 0)],                                                               // a tight pack — made for a keg
+    [w('brute', 1, 1, 0), w('nib', 8, 0.6, 1, 3), w('dash', 5, 0.8, 0, 9)],
   ],
 };

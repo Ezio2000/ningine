@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 import { ss, lerp, bump, vista, w, THEMES, inPlay } from './common.js';
 import { thinIce } from './mech.js';
+import { sheerCold } from './region.js';
 const T = { ...THEMES.frost, cloudLayers: [{ y: -24, cover: 1.7, opacity: 1, color: 0xc8daf6, shade: 0x7c9cde, scale: 0.016, speed: 0.004, seedOff: 0.3 }, { y: -13, cover: 0.6, opacity: 0.9, color: 0xdce8fa, shade: 0x94b2ea, scale: 0.024, speed: 0.008 }] };
 const LV = 5.5, lake = (x, z, n) => ss(8.6, 7.2, Math.hypot((x - 1) * 0.92, (z - 1) * 1.05) + n * 1.2);
 const half = (z) => 7.5 + bump(0, z, 0, 1, 16) * 6.5 + bump(0, z, 0, -26, 8) * 3 + bump(0, z, 0, 25, 9) * 3.5;
@@ -33,16 +34,16 @@ export default {
     S.addCrystals(16, { rect: inPlay(S, 1), colors: [0x6ac0f0, 0xf0fcff], emissive: 0x4aa0e0, where: (x, z, y, sl) => y > 5 && sl < 0.7 && !onLake(x, z) && Math.abs(x - cx(z)) > 5, scale: [0.6, 1.3] });
     S.addRocks(46, { rect: [-130, -150, 260, 300], where: (x, z, y) => !S.inPlay(x, z, -10) && y > -5, scale: [2, 6], minDist: 10, colors: [0x7a88a8, 0xf0f6ff] });
   },
-  init(g) { thinIce(g, { onIce: (x, z) => lake(x, z, g.stage.noise.n2(x * 0.12, z * 0.12)) > 0.5, level: LV }); },
+  init(g) { thinIce(g, { onIce: (x, z) => lake(x, z, g.stage.noise.n2(x * 0.12, z * 0.12)) > 0.5, level: LV }); sheerCold(g, { braziers: [{ x: -3, z: -16 }, { x: -3.5, z: -8 }, { x: 3, z: 16 }] }); },
   spawns: [{ x: -1.5, z: -27 }, { x: 3, z: -26 }], goal: { x: 0, z: 22 },
   cam: { x: 0, z: 1.5, dist: 80, minY: 3 },
-  mana: 270, loadout: ['ice', 'fire', 'wind', 'stone', 'lantern', 'bellows', 'boulder', 'block'],
+  mana: 270, loadout: ['ice', 'lantern', 'fire', 'water', 'wind', 'bellows', 'boulder', 'block'],
   waves: [
-    [w('nib', 8, 0.8, 0), w('dash', 5, 0.9, 1, 3)],
-    [w('nib', 10, 0.6, 0, 0, { el: 'ice' }), w('dash', 6, 0.8, 1, 4)],
-    [w('shell', 3, 2.6, 0, 0, { shield: 'ice' }), w('nib', 10, 0.6, 1, 2), w('ray', 5, 1.2, 0, 8)],
-    [w('brute', 2, 5, 0), w('dash', 12, 0.45, 1, 1), w('nib', 10, 0.5, 0, 6, { el: 'ice' })],
-    [w('ray', 10, 0.7, 1), w('shell', 3, 2.2, 0, 2, { shield: 'ice' }), w('hex', 2, 4, 1, 4), w('nib', 14, 0.45, 0, 7)],
-    [w('brute', 3, 3.5, 0), w('nib', 16, 0.4, 1, 1, { el: 'ice' }), w('dash', 12, 0.45, 0, 6), w('ray', 8, 0.8, 1, 10), w('shell', 2, 3, 0, 12, { shield: 'water' })],
+    [w('nib', 8, 0.8, 0, 0, { el: 'ice' }), w('dash', 4, 1, 1, 4)],
+    [w('shell', 2, 3, 0, 0, { shield: 'ice' }), w('nib', 8, 0.7, 1, 2)],                   // ice wards want fire — and fire is what keeps you warm
+    [w('ray', 6, 1.1, 0), w('dash', 8, 0.6, 1, 3)],
+    [w('nib', 15, 0.4, 0)],                                                                // straight across the tarn
+    [w('brute', 2, 5, 0), w('hex', 2, 4, 1, 3), w('nib', 12, 0.5, 0, 6, { el: 'ice' }), w('ray', 6, 1, 1, 9)],
+    [w('brute', 2, 4, 0), w('shell', 3, 2.4, 1, 2, { shield: 'ice' }), w('dash', 12, 0.45, 0, 6), w('ray', 8, 0.8, 1, 10), w('nib', 14, 0.45, 1, 12, { el: 'ice' })],
   ],
 };
