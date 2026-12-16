@@ -11,6 +11,8 @@ export const Assets = {
   atlas: () => cached('atlas', () => N.particleAtlas(128)),
 };
 
+/** what a level's height, splat and mask functions are given */
+export const levelCtx = (def, noise) => { const [W, D] = def.size; return { noise, W, D, def, border: (x, z) => Math.hypot(Math.max(Math.abs(x) - W / 2, 0), Math.max(Math.abs(z) - D / 2, 0)) }; };
 export class Stage {
   constructor(game, def) {
     this.game = game; this.def = def; this.eng = game.eng; this.atm = game.atm; this.root = new THREE.Group(); this.root.name = 'stage';
@@ -21,7 +23,7 @@ export class Stage {
   build() {
     const def = this.def, th = def.theme, atm = this.atm, W = this.W, D = this.D, self = this;
     atm.apply(th.atm);
-    const ctx = (this.ctx = { noise: this.noise, W, D, def, border: (x, z) => Math.hypot(Math.max(Math.abs(x) - W / 2, 0), Math.max(Math.abs(z) - D / 2, 0)) });
+    const ctx = (this.ctx = levelCtx(def, this.noise));
     this.heightFn = (x, z) => def.height(x, z, ctx);
     // ── surfaces ──
     this.surfaces = []; this.walkSurfaces = [];

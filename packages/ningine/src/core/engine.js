@@ -40,6 +40,11 @@ export class Tweens {
   }
 }
 
+/**
+ * A frame is `advance` (the world moves on: fixedUpdate, tweens, update) followed by lateUpdate and drawing.
+ * Normally the wall clock decides how far the world moves. A `clock` set on the engine takes that over: its frame(realDt, engine) calls `advance` as often as it
+ * likes (not at all holds the world still) and returns the simulated seconds that went by.
+ */
 export class Engine {
   constructor({ canvas, maxPixelRatio = 2, fixedStep = 1 / 60 } = {}) {
     this.canvas = canvas;
@@ -53,7 +58,7 @@ export class Engine {
     this.camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
     this.events = new Emitter(); this.tweens = new Tweens(); this.uiTweens = new Tweens();
     this.systems = []; this.post = null;
-    this.time = 0; this.realTime = 0; this.timeScale = 1; this.fixedStep = fixedStep; this._acc = 0; this.frame = 0;
+    this.time = 0; this.realTime = 0; this.timeScale = 1; this.fixedStep = fixedStep; this._acc = 0; this.frame = 0; this.clock = null;
     this.running = false; this.paused = false;
     this.stats = { fps: 60, ms: 16, calls: 0, tris: 0, logicMs: 0 };
     this.quality = 1; this._slow = 0; this._fast = 0; this.autoQuality = true;
@@ -71,6 +76,8 @@ export class Engine {
     this.events.emit('resize', w, h);
   }
   setPixelRatio(pr) { if (Math.abs(pr - this.pixelRatio) > 0.01) { this.pixelRatio = pr; this.resize(); } }
+  /** a new world begins: everything that carries over from one frame to the next is forgotten, so the same world stepped the same way always unfolds the same */
+  reset() { this.tweens.clear(); this.uiTweens.clear(); this.paused = false; this.timeScale = 1; this._acc = 0; }
   start() { if (!this.running) { this.running = true; this._last = performance.now(); requestAnimationFrame(this._loop); } }
   stop() { this.running = false; }
   _loop(now) {
@@ -98,7 +105,14 @@ export class Engine {
     const t0 = performance.now();
     this.realTime += realDt; this.frame++;
     this.uiTweens.update(wallDt); // interface motion follows the wall clock even when frames are long
-    const dt = this.paused ? 0 : realDt * this.timeScale;
+    const dt = this.clock ? this.clock.frame(realDt, this) : this.advance(this.paused ? 0 : realDt * this.timeScale, realDt);
+    for (const s of this.systems) if (s.lateUpdate) s.lateUpdate(dt, this, realDt);
+    this.stats.logicMs += (performance.now() - t0 - this.stats.logicMs) * 0.05;
+    this._shadowT += wallDt;
+    if (!this.skipRender && !(this.paused && this.frame % 3)) this.render(); // a frozen scene behind a menu needs few frames
+  }
+  /** move the world on by `dt` seconds; 0 updates it in place */
+  advance(dt, realDt) {
     if (dt > 0) {
       this.time += dt; this._acc += dt;
       let n = 0;
@@ -107,10 +121,7 @@ export class Engine {
       this.tweens.update(dt);
     }
     for (const s of this.systems) if (s.update) s.update(dt, this, realDt);
-    for (const s of this.systems) if (s.lateUpdate) s.lateUpdate(dt, this, realDt);
-    this.stats.logicMs += (performance.now() - t0 - this.stats.logicMs) * 0.05;
-    this._shadowT += wallDt;
-    if (!this.skipRender && !(this.paused && this.frame % 3)) this.render(); // a frozen scene behind a menu needs few frames
+    return dt;
   }
   render() {
     const r = this.renderer; r.info.reset();

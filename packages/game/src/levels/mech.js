@@ -50,7 +50,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
     return { x: game.rng.range(-game.stage.W / 2 + 3, game.stage.W / 2 - 3), z: game.rng.range(-game.stage.D / 2 + 6, game.stage.D / 2 - 8) };
   };
   game.tickers.push((dt) => {
-    st.wet -= dt; if (st.wet <= 0) { st.wet = wetEvery; for (const e of game.enemies) if (!e.dead && e.spawnT > 0.6) e.aura.apply('water', 0.5); }
+    st.wet -= dt; if (st.wet <= 0) { st.wet = wetEvery; for (const e of game.enemies) if (!e.dead && e.spawnT > 0.6) game.log.as(st, undefined, () => e.aura.apply('water', 0.5)); }
     if (game.phase !== 'wave') return; st.t -= dt;
     if (!st.pending && st.t <= 1.3) { const p = strikeAt(); if (p.y === undefined) { const y = game.stage.yAt(p.x, p.z), lq = game.stage.liquidAt(p.x, p.z, y); p.y = lq ? lq.level : y; } st.pending = p; game.fx.rune(p.x, p.rod ? game.stage.yAt(p.x, p.z) : p.y, p.z, 3.2, 0xc8b0ff, 1.3); }
     if (st.pending) { const p = st.pending; game.particles.sprite('add', p.x, p.y + 0.4, p.z, 2.2 + Math.sin(game.time * 30) * 0.4, S.flare, [0.8, 0.7, 1], 0.5); }
@@ -66,7 +66,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
       game.stage.physics.explode(p.x, p.y - 0.3, p.z, 3.5, p.rod ? 0.6 : 3.5, 0.6);
     }
   });
-  st.id = 'storm'; game.storm = st; return st;
+  st.id = st.env = 'storm'; game.storm = st; return st;
 }
 
 /** 05 · thin ice: a frozen lake that is slick to walk on; fire melts holes that swallow whatever slides in */
@@ -118,7 +118,7 @@ export function resonators(game, list) {
     const e = EL[c.el], y = stg.yAt(c.x, c.z), g = N.crystalGeometry(c.seed ?? (c.x * 7 + c.z) | 0, { n: 6, h: 3.4, colors: [e.dark, e.hi] });
     N.glow(g, (x, yy) => 0.25 + 0.5 * N.sat(yy / 3));
     const mesh = new THREE.Mesh(g, N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.9, rimColor: 0xffffff, spec: 0.9, outline: 0.02, outlineColor: e.dark })); N.addOutline(mesh); mesh.position.set(c.x, y - 0.15, c.z); mesh.rotation.y = c.x; mesh.castShadow = true; stg.root.add(mesh);
-    const r = { ...c, y, mesh, cd: 0, id: 'reso' + out.length, pulse: 0, col: rgb(e.color) };
+    const r = { ...c, y, mesh, cd: 0, id: 'reso' + out.length, env: 'crystal', pulse: 0, col: rgb(e.color) };
     r.body = stg.physics.add(new N.Body({ shape: 'box', half: [0.7, 1.5, 0.7], mass: 0, pos: [c.x, y + 1.4, c.z], user: { kind: 'reso', crystal: r } })); stg.blockers.push({ x: c.x, z: c.z, r: 1.1, s: null }); out.push(r);
   }
   stg.nav.rebuildBase();
@@ -155,7 +155,7 @@ export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora']
 /** 08 · gates: tap a doorway's portcullis to drop or raise it. At most `max` may be shut at once; enemies will batter a gate that bars the only way.
  *  `alive` = shut: an open gate is no target, and a broken one leaves the list. */
 export function gates(game, list, { max = 3, hp = 520 } = {}) {
-  const stg = game.stage, out = [], order = [], o2 = {};
+  const stg = game.stage, out = [], order = [];
   for (const d of list) {
     const y = stg.yAt(d.x, d.z), mesh = M.gateMesh(game, d.w ?? 3.3, 2.9); mesh.position.set(d.x, y + 2.75, d.z); mesh.rotation.y = d.rot || 0; stg.root.add(mesh);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), d.rot || 0);
@@ -170,7 +170,7 @@ export function gates(game, list, { max = 3, hp = 520 } = {}) {
     game.navDirty = true;
   };
   game.navStampers.push((g, nav) => { for (const gt of out) if (gt.alive) nav.stamp(stg.groundSurf, gt.x, gt.z, 1.5, 55, gt); });
-  game.tapHooks.push((ptr) => { let best = null, bd = 44; for (const gt of out) { const s = game.project({ x: gt.x, y: gt.y + 1.6, z: gt.z }, o2), d = Math.hypot(s.x - ptr.x, s.y - ptr.y); if (d < bd) { bd = d; best = gt; } } if (!best || best.cd > 0) return !!best; if (!best.alive && order.length >= max) set(order[0], false, true); set(best, !best.alive); game.audio.play('tap'); return true; });
+  game.touchables.push({ list: out, lift: 1.6, reach: 44, act: (gt) => { if (gt.cd > 0) return; if (!gt.alive && order.length >= max) set(order[0], false, true); set(gt, !gt.alive); game.audio.play('tap'); } });
   game.tickers.push((dt) => { const t = game.time; for (const gt of out) { if (gt.cd > 0) gt.cd -= dt; const col = gt.alive ? [1, 0.55, 0.3] : [0.5, 1, 0.75]; game.particles.sprite('add', gt.x, gt.y + 3.9, gt.z, 0.9 + Math.sin(t * 3 + gt.x) * 0.08, S.ring, col, 0.9); game.particles.sprite('add', gt.x, gt.y + 3.9, gt.z, 0.42, gt.alive ? S.dot : S.star, col, 0.95, t); if (gt.alive && gt.hp < gt.maxHp) { const k = gt.hp / gt.maxHp; for (let i = 0; i < 5; i++) game.particles.sprite('alpha', gt.x + (i - 2) * 0.24, gt.y + 3.3, gt.z, 0.18, S.dot, i < Math.ceil(k * 5) ? [1, 0.8, 0.3] : [0.15, 0.12, 0.2], 0.9); } } });
   game.gates = out; return out;
 }

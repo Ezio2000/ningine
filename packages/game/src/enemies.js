@@ -41,12 +41,14 @@ export class Enemy {
 
   // ── reactions come back through the game ──
   onReaction(type, data) { if (type === 'frozen') this.freezeResist = Math.max(0.2, this.freezeResist * 0.62); this.game.react(this, type, data); }
-  applyElement(el, u = 1, src = null) { if (this.dead || !el || el === 'phys') return 1; if (src) { const k = src.id + el, t = this.icd.get(k); if (t !== undefined && this.game.time - t < 0.8) return 1; this.icd.set(k, this.game.time); } return this.aura.apply(el, u, src); }
+  applyElement(el, u = 1, src = null) { if (this.dead || !el || el === 'phys') return 1; return this.game.log.as(src, undefined, () => this.takeElement(el, u, src)); }
+  takeElement(el, u, src) { if (src) { const k = src.id + el, t = this.icd.get(k); if (t !== undefined && this.game.time - t < 0.8) return 1; this.icd.set(k, this.game.time); } return this.aura.apply(el, u, src); }
   /** wear the elemental shield down by `n`; when it goes, the wearer reels */
-  hitShield(n) { if (this.shield <= 0) return; const g = this.game; this.shield -= n; g.fx.ring(this.pos.x, this.pos.y + 0.3, this.pos.z, this.radius * 1.6, EL[this.shieldEl].hi, 0.3); if (this.shield <= 0) { this.shield = 0; this.stunT = 2.2; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2); } }
+  hitShield(n) { if (this.shield <= 0) return; const g = this.game; this.shield -= n; g.fx.ring(this.pos.x, this.pos.y + 0.3, this.pos.z, this.radius * 1.6, EL[this.shieldEl].hi, 0.3); if (this.shield <= 0) { this.shield = 0; this.stunT = 2.2; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2); } }
   /** amount, element, opts {gauge, src, dx, dz, kinetic, silent} */
-  damage(amount, el = 'phys', o = {}) {
-    if (this.dead) return 0; const g = this.game; let mult = 1;
+  damage(amount, el = 'phys', o = {}) { return this.dead ? 0 : this.game.log.as(o.src, undefined, () => this.takeDamage(amount, el, o)); }
+  takeDamage(amount, el, o) {
+    const g = this.game; let mult = 1, brittle = 1, thin = 1; this.amp = null;
     let hm = 1; if (o.src && o.src.D && o.src.D.turret && !o.kinetic && o.src.alive) { hm = heightDamage(o.src.baseY - this.pos.y); if (hm > 1.12 && !o.silent && g.rng.chance(0.5)) g.fx.highGround(this.pos.x, this.pos.y + this.height, this.pos.z); }
     if (this.shield > 0) {
       const eff = o.kinetic ? (this.shieldEl === 'ice' || this.shieldEl === 'stone' ? 1.6 : 0.5) * Math.min(2, amount / 40) : (SHIELD_EFF[this.shieldEl]?.[el] ?? 0.3) * (o.gauge ?? 1);
@@ -54,10 +56,10 @@ export class Enemy {
     } else if (el !== 'phys' && (o.gauge ?? 1) > 0) mult = this.applyElement(el, o.gauge ?? 1, o.src);
     if (this.dead) return 0;
     if (el === this.innate) amount *= 0.15;
-    if ((o.kinetic || el === 'phys' || el === 'stone') && this.aura.superT > 0) amount *= 1.8;   // superconduct: brittle — anything that strikes rather than burns hits far harder
-    if (el === this.vulnEl && g.time < this.vulnT) amount *= 1.35;                                    // swirl: scattered element, thinned resistance
-    if (o.kinetic && this.aura.frozen) { this.aura.shatter(); }
-    const dmg = amount * mult * hm; this.hp -= dmg; this.flash = Math.min(1, this.flash + 0.75);
+    if ((o.kinetic || el === 'phys' || el === 'stone') && this.aura.superT > 0) amount *= brittle = 1.8;   // superconduct: brittle — anything that strikes rather than burns hits far harder
+    if (el === this.vulnEl && g.time < this.vulnT) amount *= thin = 1.35;                                    // swirl: scattered element, thinned resistance
+    const amp = this.amp; if (o.kinetic && this.aura.frozen) { this.aura.shatter(); }
+    const dmg = amount * mult * hm; g.log.hurt(this, Math.min(dmg, Math.max(0, this.hp)), [[amp, mult], ['swirl', thin], ['superconduct', brittle]]); this.hp -= dmg; this.flash = Math.min(1, this.flash + 0.75);
     if (!o.silent && this.hitCd <= 0 && (dmg > this.maxHp * 0.04 || o.kinetic)) {
       this.hitCd = 0.3; const dx = o.dx ?? 0, dz = o.dz ?? 0, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), lx = dx * cy - dz * sy, lz = dx * sy + dz * cy;
       this.anim.fire('hit', { ctx: { hx: lx, hz: lz || -1 }, weight: Math.min(1, 0.5 + dmg / this.maxHp * 2) }); this.anim.kick(lx, lz, 1.2);
@@ -65,11 +67,15 @@ export class Enemy {
     if (this.hp <= 0) this.die(o);
     return dmg;
   }
-  knock(vx, vy, vz) { const k = 1 / Math.max(0.6, Math.sqrt(this.mass)); this.vel.x += vx * k; this.vel.z += vz * k; if (vy > 0) { this.vel.y = Math.max(this.vel.y, vy * k); if (vy * k > 2.5) { this.airborne = true; this.link = null; } } }
+  /** it cannot act for `t` seconds; a longer hold is not cut short */
+  stun(t) { if (t > this.stunT) { this.stunT = t; this.stunBy = this.game.log.who; } }
+  /** its pace drops to `k` for `t` seconds. A stronger drag already on it stays, unless this one takes over */
+  hinder(k, t, takeOver = false) { this.dsK = takeOver ? k : Math.min(this.dsK ?? 1, k); this.dsT = t; this.hinderBy = this.game.log.who; }
+  knock(vx, vy, vz) { this.game.log.shove(this); const k = 1 / Math.max(0.6, Math.sqrt(this.mass)); this.vel.x += vx * k; this.vel.z += vz * k; if (vy > 0) { this.vel.y = Math.max(this.vel.y, vy * k); if (vy * k > 2.5) { this.airborne = true; this.link = null; } } }
   die(o = {}) {
     if (this.dead) return; this.dead = true; this.dying = 0; const g = this.game; this.attacking = null;
     this.anim.frozen = false; this.mat.uniforms.uFrost.value = 0; if (!this.airborne && !this.fly) this.anim.play('rest', 0.2); this.anim.fire('die', { hold: true, ctx: { side: this.side, hip: this.c.spec.hip }, dur: this.T.boss ? 1.8 : this.c.spec.clips.die.dur });
-    if (!this.leak) { g.onKill(this); const k = o.swept ? 'swept' : o.fell ? 'fell' : 'slain'; g.stats[k] = (g.stats[k] || 0) + 1; }
+    if (!this.leak) g.onKill(this, o.swept ? 'swept' : o.fell ? 'fell' : 'slain');
     g.audio.play('die', 0.8 + g.rng.next() * 0.5);
   }
   remove() { if (this.removed) return; this.removed = true; this.group.removeFromParent(); this.mat.dispose(); this.mat.outlineMaterial?.dispose(); this.c.mesh.skeleton.dispose(); }
@@ -94,7 +100,7 @@ export class Enemy {
       if (s && P.y <= gy) { // land
         const vy = -this.vel.y; P.y = gy; this.airborne = false; this.surf = s; this.vel.y = 0; this.vel.x *= 0.5; this.vel.z *= 0.5;
         g.fx.dust(P.x, gy, P.z, 5); this.anim.kick(0, 0, 0); this.anim.fire('hit', { ctx: { hx: 0, hz: 0.01 }, weight: 0.8 });
-        if (vy > 7.5) { this.damage((vy - 7.5) * 9 * (1 + this.mass * 0.15) * g.hpScale, 'phys', { kinetic: true, silent: true }); g.fx.ring(P.x, gy, P.z, 1.2 + this.radius, 0xfff0d0, 0.35); this.stunT = Math.max(this.stunT, 0.5); } // knocked off high ground
+        if (vy > 7.5) { g.log.as(this.shoveBy || 'terrain', undefined, () => { this.damage((vy - 7.5) * 9 * (1 + this.mass * 0.15) * g.hpScale, 'phys', { kinetic: true, silent: true, fell: true }); g.fx.ring(P.x, gy, P.z, 1.2 + this.radius, 0xfff0d0, 0.35); this.stun(0.5); }); } // knocked off high ground
         const lq = s === st.groundSurf ? st.liquidAt(P.x, P.z, gy) : null; if (lq && lq.depth > 0.2) { g.fx.splash(P.x, lq.level, P.z, 1.3); g.audio.play('splash'); }
       } else if (P.y < st.physics.killY + 4) { this.hp = 0; this.die({ fell: true }); g.audio.play('fall'); }
       if (!frozen) this.anim.play('flail', 0.12);
@@ -122,7 +128,7 @@ export class Enemy {
     this.slow = 1; const gy0 = this.groundY();
     const lq = this.surf === st.groundSurf ? st.liquidAt(P.x, P.z, gy0) : null;
     if (lq && lq.depth > (st.def.drownDepth ?? 1.15) && lq.kind !== 'lava' && !T.boss && !(st.waterFrozen > 0.5)) { g.fx.splash(P.x, lq.level, P.z, 1.6); g.audio.play('splash'); this.vel.set(0, 0, 0); this.hp = 0; this.die({ swept: true }); this.sunk = lq.level; return; }
-    if (lq && lq.depth > 0.12) { if (lq.kind === 'lava') { this.wetT -= dt; if (this.wetT <= 0) { this.wetT = 0.5; this.damage(12 * g.hpScale, 'fire', { gauge: 1, silent: true }); } } else { this.slow *= 0.72; this.wetT -= dt; if (this.wetT <= 0) { this.wetT = 0.9; this.applyElement('water', 1); if (g.rng.chance(0.6)) g.fx.splash(P.x, lq.level, P.z, 0.5); } } }
+    if (lq && lq.depth > 0.12) { if (lq.kind === 'lava') { this.wetT -= dt; if (this.wetT <= 0) { this.wetT = 0.5; g.log.as('lava', undefined, () => this.damage(12 * g.hpScale, 'fire', { gauge: 1, silent: true })); } } else { this.slow *= 0.72; this.wetT -= dt; if (this.wetT <= 0) { this.wetT = 0.9; g.log.as('terrain', undefined, () => this.applyElement('water', 1)); if (g.rng.chance(0.6)) g.fx.splash(P.x, lq.level, P.z, 0.5); } } }
     if (this.aura.g.ice > 0) this.slow *= 0.75;
     if (g.envSlow) this.slow *= g.envSlow(this);
     if (this.dsT > 0) { this.dsT -= dt; this.slow *= this.dsK; } // standing in a device's field (泉眼 / 霜灯)
@@ -185,7 +191,7 @@ export class Enemy {
     const g = this.game, st = g.stage, P = this.pos;
     if (!active || this.airborne) { // falling out of the sky
       this.vel.y -= G * dt; P.addScaledVector(this.vel, dt); this.anim.play('flail', 0.1); const gy = st.yAt(P.x, P.z);
-      if (P.y <= gy + 0.2 && gy > -1e8) { const vy = -this.vel.y; P.y = gy + 0.2; this.vel.set(0, 0, 0); g.fx.dust(P.x, gy, P.z, 6); if (vy > 6) this.damage(vy * 12, 'phys', { kinetic: true, silent: true }); this.airborne = false; this.flyH = 0.3; }
+      if (P.y <= gy + 0.2 && gy > -1e8) { const vy = -this.vel.y; P.y = gy + 0.2; this.vel.set(0, 0, 0); g.fx.dust(P.x, gy, P.z, 6); if (vy > 6) g.log.as(this.shoveBy || 'terrain', undefined, () => this.damage(vy * 12, 'phys', { kinetic: true, silent: true, fell: true })); this.airborne = false; this.flyH = 0.3; }
       else if (P.y < st.physics.killY + 4) { this.hp = 0; this.die({ fell: true }); }
       this.finish(dt, 0, 0); return;
     }
@@ -199,7 +205,7 @@ export class Enemy {
     P.x += (vx + this.vel.x) * dt; P.z += (vz + this.vel.z) * dt;
     let gy = st.yAt(P.x, P.z); if (gy < -1e8) gy = g.goal.y - 2; const lq = st.liquidAt(P.x, P.z, gy); if (lq) gy = lq.level;
     const ty = Math.max(gy + this.flyH, d < 8 ? g.goal.y + 1 + this.flyH * (d / 8) : -1e9) + this.vel.y * 0.2; P.y = N.damp(P.y, ty, 3, dt); P.y += this.vel.y * dt;
-    if (this.vel.y > 6 || Math.hypot(this.vel.x, this.vel.z) > 9) { this.stunT = 1.2; }
+    if (this.vel.y > 6 || Math.hypot(this.vel.x, this.vel.z) > 9) { this.stunT = 1.2; this.stunBy = this.shoveBy; }
     this.yaw = N.dampAngle(this.yaw, Math.atan2(vx, vz), 5, dt); this.anim.play('walk', 0.2);
     this.collideBodies(dt);
     if (Math.hypot(P.x - x0, P.z - z0) < sp * dt * 0.35 && Math.hypot(this.vel.x, this.vel.z) < 1) { this.blockT = (this.blockT || 0) + dt; if (this.blockT > 0.5 && !(this.dodgeT > 0)) { this.blockT = 0; this.dodgeT = 1.6; this.dodge = this.dodge ? -this.dodge : (px * P.x + pz * P.z > 0 ? -1 : 1); } } else this.blockT = 0;   // a flyer pinned against a prop picks a side and goes round
@@ -230,14 +236,14 @@ export class Enemy {
         const rvx = _list3[0] - this.vel.x, rvy = _list3[1] - this.vel.y, rvz = _list3[2] - this.vel.z, closing = rvx * _nrm[0] + rvy * _nrm[1] + rvz * _nrm[2];
         if (closing > 2.2) {
           const user = b.user, m = Math.min(b.mass, 12), e = closing * m, key = b.id; const last = this.icd.get(key);
-          if (last === undefined || g.time - last > 0.35) { this.icd.set(key, g.time);
+          if (last === undefined || g.time - last > 0.35) { this.icd.set(key, g.time); g.log.as(user, undefined, () => {
             const base = e * 3.2 * (user && user.kineticMul ? user.kineticMul : 1); this.damage(base, 'phys', { kinetic: true, dx: _nrm[0], dz: _nrm[2], src: user });
             if (user && user.el && !this.dead) this.damage(base * 0.3, user.el, { gauge: 1, src: user });
             g.fx.hit('phys', P.x - _nrm[0] * r * 0.6, cy, P.z - _nrm[2] * r * 0.6, 1.2); g.audio.play('thud', 0.7 + 3 / (m + 2)); if (e > 14) g.shake(Math.min(0.5, e * 0.012));
             const push = Math.min(14, e / this.mass * 0.6); this.knock(_nrm[0] * push, Math.max(0, _nrm[1]) * push + (e > 9 ? 2.5 : 0), _nrm[2] * push);
             const im = Math.min(e * 0.35, b.mass * closing * 0.5) * (this.mass > 3 ? 1.6 : 1); b.applyImpulse(-_nrm[0] * im, 0, -_nrm[2] * im);
             if (user && user.onHitEnemy) user.onHitEnemy(this, e);
-          }
+          }); }
         }
       }
       if (nl > 0.05 && _nrm[1] < 0.75) { nx /= nl; nz /= nl; const heavy = this.mass >= 4 && b.invMass > 0;
@@ -247,7 +253,7 @@ export class Enemy {
     }
   }
   recall() { const g = this.game, sp = g.spawns[(this.id + g.wave) % g.spawns.length], P = this.pos; g.fx.glow(P.x, P.y + 0.8, P.z, 3, 0x9070ff, 0.4); g.fx.ring(P.x, P.y, P.z, 1.6, 0xb090ff, 0.5); P.set(sp.x + g.rng.range(-1, 1), sp.y, sp.z + g.rng.range(-1, 1)); this.surf = sp.surf; P.y = this.groundY(); this.vel.set(0, 0, 0); this.airborne = false; this.link = null; this.spawnT = 0; g.fx.ring(P.x, P.y, P.z, 1.8, 0xb090ff, 0.6); }
-  reachGoal() { const g = this.game; this.leak = true; g.lampHit(this); this.hp = 0; this.dead = true; this.dying = 0.75; this.attacking = null; g.fx.glow(this.pos.x, this.pos.y + 0.8, this.pos.z, 3, 0xff6080, 0.4); }
+  reachGoal() { const g = this.game; this.leak = true; g.log.leak(this); g.lampHit(this); this.hp = 0; this.dead = true; this.dying = 0.75; this.attacking = null; g.fx.glow(this.pos.x, this.pos.y + 0.8, this.pos.z, 3, 0xff6080, 0.4); }
   updateDead(dt) {
     this.dying += dt; const P = this.pos, st = this.game.stage; this.mat.uniforms.uFrost.value = 0;
     if (this.sunk !== undefined) { P.y = N.damp(P.y, this.sunk - this.height * 0.8, 1.5, dt); this.mat.uniforms.uDissolve.value = Math.min(1, this.dying / 0.9); if (this.dying > 0.9) this.remove(); this.anim.update(dt, null); this.group.position.copy(P); return; }

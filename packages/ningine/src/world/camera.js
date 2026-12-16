@@ -22,6 +22,11 @@ export class TopDownRig {
   zoom(f) { this.goalDist = clamp(this.goalDist * f, this.minDist, this.maxDist); }
   _clamp() { const b = this.bounds; if (b) { this.goal.x = clamp(this.goal.x, b.x0, b.x1); this.goal.z = clamp(this.goal.z, b.z0, b.z1); } }
   shake(a) { this.shakeAmt = Math.min(1.6, Math.max(this.shakeAmt, a)); }
+  /** where the view is and where it is heading, as plain numbers; given such a pose, take it up at once */
+  pose(p) {
+    const K = ['pitch', 'goalPitch', 'yaw', 'goalYaw', 'dist', 'goalDist', 'minDist', 'maxDist']; if (!p) { const o = { target: this.target.toArray(), goal: this.goal.toArray() }; for (const k of K) o[k] = this[k]; return o; }
+    for (const k of K) this[k] = p[k]; this.target.fromArray(p.target); this.goal.fromArray(p.goal); this.apply(0); return p;
+  }
   snap() { this.target.copy(this.goal); this.pitch = this.goalPitch; this.yaw = this.goalYaw; this.dist = this.goalDist; this.apply(0); }
   update(dt) {
     const k = this.stiff;

@@ -31,6 +31,11 @@ const atm = new N.Atmosphere(); atm.attach(eng.scene);
 | `nav/nav` | 自由寻路：每层一张代价栅格、跨层链接、Dijkstra 距离场、双线性任意角度流向；建筑只是「更贵」而非不可通行；可设多个目标，各带起步代价（`d0`），用来做“宁可绕路也要先去”的诱饵 |
 | `audio/audio` | 无资源合成器：音色配方、共享延迟混响、生成式环境音乐 |
 
+## 重演
+
+一帧 = `advance(dt)`（`fixedUpdate` → 补间 → `update`）+ `lateUpdate` + 绘制。给 `eng.clock` 挂一个带 `frame(realDt, eng)` 的对象，就由它决定每帧推进多少；不推进时世界静止，镜头照常。
+`eng.reset()` 清掉跨帧的残留：之后同一个世界按同样的 `dt` 序列推进，在同一浏览器里结果逐位相同。
+
 ## 约定
 
 - 颜色全程在显示空间：`ColorManagement` 关闭、输出 `LinearSRGB`，贴图 `NoColorSpace`。

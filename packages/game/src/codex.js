@@ -53,6 +53,10 @@ export const MECH_INFO = {
   crystal: ['共鸣水晶', '被异种元素或重击打中时，回以自身元素的脉冲，波及周围的敌人，也能净化黑泥。'],
   gate: ['闸门', '点一下落下或升起，最多同时关三道。敌人被堵死时会砸门，砸坏后永久敞开。'],
 };
+/** everything in the world that can deal a blow without being yours, as the battle log names it */
+export const ENV_NAMES = { ...Object.fromEntries(Object.entries(MECH_INFO).map(([k, v]) => [k, v[0]])), storm: '落雷', bridge: '着火的桥', lava: '熔岩', terrain: '地形', other: '其他' };
+/** short names of all reactions, with the ones only a seed or a quickened target can give */
+export const RX_NAMES = { ...Object.fromEntries(REACTIONS.map((r) => [r.id, r.name.split(' · ')[0]])), burgeon: '烈绽放', hyperbloom: '超绽放', aggravate: '超激化', spread: '蔓激化' };
 export const ENEMY_INFO = {
   nib: { name: '影仔', desc: '成群结队的小鬼，数量最多。' },
   dash: { name: '疾兽', desc: '速度很快，血量低。优先被它们突破。' },
