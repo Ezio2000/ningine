@@ -62,7 +62,7 @@ export class Fields {
     fx.p.emit({ pos: [f.x, f.y + 0.3, f.z], count: 12, frame: S.smoke, radius: f.r * 0.7, flatSpawn: true, life: [0.7, 1.3], speed: [1, 3], dir: [0, 1, 0], spread: 0.5, size: [0.9, 1.6], grow: 1.6, color: 0xffffff, alpha: 0.4 });
     g.log.as(undefined, 'vaporize', () => { for (const e of g.enemies) if (this.inside(f, e)) e.damage(g.reactBase * 0.8, 'phys', { silent: true }); });
   }
-  inside(f, e) { return !e.dead && !e.fly && !e.airborne && e.spawnT > 0.3 && Math.abs(e.pos.y - f.y) < 1.5 && Math.hypot(e.pos.x - f.x, e.pos.z - f.z) < f.r + e.radius * 0.4; }
+  inside(f, e) { return !e.dead && !e.fly && !e.airborne && !e.under && e.spawnT > 0.3 && Math.abs(e.pos.y - f.y) < 1.5 && Math.hypot(e.pos.x - f.x, e.pos.z - f.z) < f.r + e.radius * 0.4; }
   update(dt, realDt) {
     const g = this.g, L = this.list, ps = g.particles, fx = g.fx, rng = g.rng, B = g.reactBase, t = g.eng.realTime;
     for (let i = L.length - 1; i >= 0; i--) {

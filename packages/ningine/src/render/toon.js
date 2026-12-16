@@ -84,7 +84,7 @@ void main(){
   #if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)
     base *= vColor.rgb;
   #endif
-  base = mix(base, uTint, uTintAmt);
+  base = mix(base, uTint * (0.1 + 1.5 * dot(base, vec3(0.3, 0.5, 0.2))), uTintAmt);   // a tint keeps the light and dark of what it colours: eyes stay eyes
   float shadow = ninCloudShadow(vWorldPos);
   #ifdef USE_SHADOWMAP
     shadow *= getShadowMask();

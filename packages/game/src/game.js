@@ -273,16 +273,17 @@ export class Game {
       for (const p of this.pieces) { if (!p.alive || !p.D.flammable) continue; if (this.stage.physics.pointDist(p.body, x, y, z, _nrm) < r * 0.8) el === 'fire' ? p.ignite() : p.douse(); }
       for (const b of this.bridges) if (b.near(x, y, z, r * 0.7)) el === 'fire' ? b.ignite() : b.douse();
     }
+    for (const p of this.pieces) if (p.alive && (p.D.gadget || p.D.dev === 'jar') && Math.hypot(p.pos.x - x, p.pos.z - z) < r + p.footR && Math.abs(p.pos.y - y) < r + 2) p.onElement(el);
     for (const f of this.elementHooks) f(this, x, y, z, r, el);
   }
   /** nearest-to-the-lamp enemy in reach. With `y` (the shooter's base height) reach follows the high-ground rule */
   pickTarget(x, z, R, el, y) {
     let best = null, bs = 1e9; const g = this.goal;
-    for (const e of this.enemies) { if (e.dead || e.spawnT < 0.3) continue; const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d > R + e.radius + (y === undefined ? 0 : heightReach(y - e.pos.y))) continue; let s = Math.hypot(e.pos.x - g.x, e.pos.z - g.z); if (el && e.innate === el) s += 500; if (el && e.shield > 0 && e.shieldEl === el) s += 300; if (s < bs) { bs = s; best = e; } }
+    for (const e of this.enemies) { if (e.dead || e.spawnT < 0.3 || e.under) continue; const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d > R + e.radius + (y === undefined ? 0 : heightReach(y - e.pos.y))) continue; let s = Math.hypot(e.pos.x - g.x, e.pos.z - g.z); if (el && e.innate === el) s += 500; if (el && e.shield > 0 && e.shieldEl === el) s += 300; if (s < bs) { bs = s; best = e; } }
     return best;
   }
   /** nearest piece within `r` of an attacker standing at `pos`, level with some part of its body (not a deck above or below) */
-  nearestPiece(pos, r, height) { let best = null, bd = r; for (const p of this.pieces) { if (!p.alive || p.temp || p.kind === 'boulder' || p.link || p.flat) continue; const b = p.body, top = b.topY(); if (top < pos.y || 2 * b.pos.y - top > pos.y + height) continue; const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) - p.footR; if (d < bd) { bd = d; best = p; } } return best; }
+  nearestPiece(pos, r, height) { let best = null, bd = r; for (const p of this.pieces) { if (!p.alive || p.temp || p.kind === 'boulder' || p.D.loose || p.link || p.flat) continue; const b = p.body, top = b.topY(); if (top < pos.y || 2 * b.pos.y - top > pos.y + height) continue; const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) - p.footR; if (d < bd) { bd = d; best = p; } } return best; }
 
   // ── navigation upkeep ──
   refreshNav(force) {
@@ -292,7 +293,8 @@ export class Game {
       const s = st.ground.below(b.pos.x, b.pos.y, b.pos.z, 1); if (!s || st.walkSurfaces.indexOf(s) < 0) continue; const gy = st.ground.y, ext = b.shape === 'sphere' ? b.radius : b.topY() - b.pos.y; if (b.pos.y - ext > gy + 1.3) continue;
       if (p.kind === 'plank') { p.flat = Math.abs(b.R[4]) > 0.9 && b.pos.y - b.half[1] < gy + 0.45; // a timber lying flat on the ground is stepped over, not a barricade
         if (p.flat) continue; const hx = b.half[0] * 0.72; for (const t of [-hx, 0, hx]) nav.stamp(s, b.pos.x + b.R[0] * t, b.pos.z + b.R[6] * t, 0.7, 7, p); }
-      else if (!p.ghost) nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' || p.D.wall ? 16 : p.D.turret ? 12 : 5, p);
+      else if (p.D.gadget === 'stele' && Math.abs(b.R[4]) < 0.6) { const hy = b.half[1] * 0.75; for (const t of [-hy, 0, hy]) nav.stamp(s, b.pos.x + b.R[1] * t, b.pos.z + b.R[7] * t, 0.7, 12, p); }   // a fallen stele is a wall as long as it is tall
+      else if (!p.ghost && !p.D.loose) nav.stamp(s, b.pos.x, b.pos.z, p.footR, p.kind === 'block' || p.D.wall || p.D.gadget ? 16 : p.D.turret ? 12 : 5, p);
     }
     for (const f of this.navStampers) f(this, nav);
     // pieces standing on a bridge (level-built or a player's timber) block that crossing the same way they block ground
@@ -416,7 +418,7 @@ export class Game {
   }
   ghostFor(kind) {
     let g = this.ghosts[kind]; if (g) return g; const D = PIECES[kind];
-    const inner = D.plant ? M.plantMesh(this, kind) : D.turret ? M.coreMesh(this, D.el, D.dev).group : kind === 'bastion' ? M.bastionMesh(this) : kind === 'block' ? M.blockMesh(this) : kind === 'plank' ? M.plankMesh(this, 4.6) : M.boulderMesh(this, 0.8, 1); inner.scale.setScalar(1.15);
+    const inner = D.gadget ? M.gadgetMesh(this, kind) : D.plant ? M.plantMesh(this, kind) : D.turret ? M.coreMesh(this, D.el, D.dev).group : kind === 'bastion' ? M.bastionMesh(this) : kind === 'block' ? M.blockMesh(this) : kind === 'plank' ? M.plankMesh(this, 4.6) : M.boulderMesh(this, 0.8, 1); inner.scale.setScalar(1.15);
     g = new THREE.Group(); if (D.turret || D.plant) inner.position.y = -D.half[1]; g.add(inner); g.visible = false; g.traverse((o) => { o.castShadow = false; }); this.stage.root.add(g); this.ghosts[kind] = g; return g;
   }
   beginPlace(kind, px, py, drag = true) {
@@ -646,12 +648,12 @@ export class Game {
       if (spn.gap && spn.ok) ps.sprite('add', (a.x + b.x) / 2, (a.y + b.y) / 2 + 1.3, (a.z + b.z) / 2, 2.2, S.star, GOLD, 0.95, t * 2); }
     // structure health: shown for a few seconds after it changes, while selected, and always once it is nearly gone
     { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4), now = this.time; for (const p of this.pieces) { if (!p.alive || p.temp || p.D.fling || p.hp >= p.maxHp && p !== this.selected) continue; const k = N.sat(p.hp / p.maxHp), low = k < 0.35; if (!(now - (p.hpT ?? -99) < 4 || p === this.selected || low)) continue;
-        const n = 6, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R, P = p.pos, y = P.y + (p.D.turret ? 2.9 : p.D.half[1] + 0.9), bl = low ? 0.55 + 0.45 * Math.abs(Math.sin(t * 7)) : 1;
+        const n = 6, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R, P = p.pos, y = P.y + (p.D.turret ? 2.9 : p.halfH + 0.9), bl = low ? 0.55 + 0.45 * Math.abs(Math.sin(t * 7)) : 1;
         for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * w, on = i < Math.ceil(k * n - 1e-6); this.markers.sprite('alpha', P.x + _right.x * off, y, P.z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7 * bl); this.markers.sprite('alpha', P.x + _right.x * off, y, P.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, bl); } } }
     // crystal shields worn by what you built
     for (const p of this.pieces) if (p.alive && p.shield > 0) { const P = p.pos, k = N.sat(p.shieldT / 2), c = ELRGB[p.shieldEl] ? ELRGB[p.shieldEl].hi : GOLD, r = Math.max(1.1, p.footR * 1.5) * 2.2; ps.sprite('add', P.x, P.y + 0.5, P.z, r, S.bubble, c, 0.5 * k); ps.sprite('add', P.x, P.y + 0.5, P.z, r * 0.8, S.hex, c, (0.45 + 0.2 * Math.sin(t * 4 + p.id)) * k, t * 0.6); }
     // selection
-    const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = P.y - sel.D.half[1] + 0.12; ps.sprite('add', P.x, gy, P.z, sel.footR * 3.4, S.ring, WHITE, 0.8, t * 1.5, 1); if (sel.D.turret) this.rangeRing(P.x, gy, P.z, sel.range, ELRGB[sel.el].hi, t); }
+    const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = P.y - sel.halfH + 0.12; ps.sprite('add', P.x, gy, P.z, sel.footR * 3.4, S.ring, WHITE, 0.8, t * 1.5, 1); if (sel.D.turret) this.rangeRing(P.x, gy, P.z, sel.range, ELRGB[sel.el].hi, t); }
     // tactical view: everyone's reach at once, and who holds high ground over the route
     if (tac) for (const p of this.pieces) { if (!p.alive || !p.D.turret || p === sel) continue; const P = p.pos, by = p.baseY; ps.sprite('add', P.x, by + 0.55, P.z, p.range * 2, S.ring, ELRGB[p.el].c, 0.3, 0, 1);
       let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 3) { const q = sp.path[i], d = Math.hypot(q[0] - P.x, q[2] - P.z); if (d < bd) { bd = d; py = q[1] - 0.62; } } if (py !== null && bd < p.range + 4) { const dh = by - py, m = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); if (m) ps.sprite('add', P.x, P.y + 2.7, P.z, 0.8, S.chev, dh > 0 ? GOLD : LOWC, 0.9, dh > 0 ? Math.PI : 0); } }

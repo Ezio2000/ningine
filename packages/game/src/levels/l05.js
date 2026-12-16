@@ -37,13 +37,13 @@ export default {
   init(g) { thinIce(g, { onIce: (x, z) => lake(x, z, g.stage.noise.n2(x * 0.12, z * 0.12)) > 0.5, level: LV }); sheerCold(g, { braziers: [{ x: -3, z: -16 }, { x: -3.5, z: -8 }, { x: 3, z: 16 }] }); },
   spawns: [{ x: -1.5, z: -27 }, { x: 3, z: -26 }], goal: { x: 0, z: 22 },
   cam: { x: 0, z: 1.5, dist: 80, minY: 3 },
-  mana: 270, loadout: ['ice', 'lantern', 'ember', 'fire', 'water', 'wind', 'bellows', 'boulder', 'block'],
+  mana: 270, loadout: ['ice', 'lantern', 'jar', 'ember', 'fire', 'water', 'wind', 'bellows', 'boulder', 'block'],
   waves: [
-    [w('nib', 8, 0.8, 0, 0, { el: 'ice' }), w('dash', 4, 1, 1, 4)],
-    [w('shell', 2, 3, 0, 0, { shield: 'ice' }), w('nib', 8, 0.7, 1, 2)],                   // ice wards want fire — and fire is what keeps you warm
-    [w('ray', 6, 1.1, 0), w('dash', 8, 0.6, 1, 3)],
+    [w('jelly', 9, 0.75, 0, 0, { el: 'ice' }), w('nib', 4, 1, 1, 4)],
+    [w('jellyBig', 2, 3, 0, 0, { el: 'ice', shield: 'ice' }), w('nib', 8, 0.7, 1, 2, { el: 'ice' })],   // ice wards want fire — and fire is what keeps you warm
+    [w('wing', 5, 1.2, 0, 0, { el: 'ice' }), w('ridge', 2, 3, 1, 3)],
     [w('nib', 15, 0.4, 0)],                                                                // straight across the tarn
-    [w('brute', 2, 5, 0), w('hex', 2, 4, 1, 3), w('nib', 12, 0.5, 0, 6, { el: 'ice' }), w('ray', 6, 1, 1, 9)],
-    [w('brute', 2, 4, 0), w('shell', 3, 2.4, 1, 2, { shield: 'ice' }), w('dash', 12, 0.45, 0, 6), w('ray', 8, 0.8, 1, 10), w('nib', 14, 0.45, 1, 12, { el: 'ice' })],
+    [w('brute', 1, 1, 0, 0, { el: 'ice' }), w('brute', 1, 1, 0, 5), w('hex', 2, 4, 1, 3), w('nib', 12, 0.5, 0, 6, { el: 'ice' }), w('wing', 6, 1, 1, 9, { el: 'ice' })],
+    [w('brute', 2, 4, 0), w('jellyBig', 3, 2.4, 1, 2, { el: 'ice', shield: 'ice' }), w('jelly', 12, 0.45, 0, 6, { el: 'ice' }), w('wing', 8, 0.8, 1, 10, { el: 'ice' }), w('nib', 14, 0.45, 1, 12, { el: 'ice' })],
   ],
 };

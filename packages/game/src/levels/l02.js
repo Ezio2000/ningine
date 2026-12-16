@@ -10,7 +10,7 @@ const gorge = [[-60, -3], [-16, -5.5], [-6, -3.5], [3, -6.5], [12, -4], [60, -7]
 const WL = -3.7, T = THEMES.blossom;
 
 export default {
-  id: 2, key: 'blossom', hpScale: 2.45, glyph: 'seed', medal: ['#ffb0cc', '#b0447a'], seed: 23, size: [30, 62], theme: T, drownDepth: 0.8,
+  id: 2, key: 'blossom', hpScale: 2.0, glyph: 'seed', medal: ['#ffb0cc', '#b0447a'], seed: 23, size: [30, 62], theme: T, drownDepth: 0.8,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 1.2 + 1.2 + n.n2(x * 0.018, z * 0.018 + 4) * 1.4;
@@ -46,13 +46,13 @@ export default {
   },
   spawns: [{ x: -2, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 170, loadout: ['flora', 'honey', 'plank', 'fire', 'water', 'block', 'boulder'],
+  mana: 170, loadout: ['flora', 'keg', 'honey', 'plank', 'fire', 'water', 'block', 'boulder'],
   waves: [
     [w('nib', 9, 0.9, 0)],
-    [w('shell', 2, 4, 0), w('nib', 8, 0.8, 1, 3)],                                         // first armour, alone
-    [w('nib', 11, 0.6, 0, 0, { el: 'water' }), w('dash', 6, 0.9, 1, 4)],                      // water does nothing to them: think in pairs
-    [w('dash', 15, 0.42, 1)],                                                               // a sprint over one bridge
-    [w('shell', 3, 3, 0), w('nib', 13, 0.55, 1, 2, { el: 'flora' }), w('brute', 1, 1, 1, 8)],
-    [w('brute', 2, 5, 0), w('nib', 15, 0.45, 1, 1), w('shell', 3, 2.5, 0, 6), w('dash', 11, 0.45, 1, 12)],
+    [w('horn', 1, 1, 0), w('nib', 8, 0.8, 1, 3)],                                           // the first ram, alone: watch what it does to a core, and to a wall
+    [w('jelly', 13, 0.55, 0, 0, { el: 'water' }), w('fin', 5, 1.0, 1, 4)],                    // water does nothing to them: think in pairs
+    [w('fin', 9, 0.55, 1)],                                                                 // a sprint over one bridge — or through the stream under it
+    [w('horn', 2, 4, 0), w('nib', 13, 0.55, 1, 2, { el: 'flora' }), w('brute', 1, 1, 1, 8)],
+    [w('brute', 2, 5, 0), w('nib', 15, 0.45, 1, 1), w('horn', 1, 1, 0, 6), w('fin', 6, 0.6, 1, 12), w('jellyBig', 1, 1, 0, 14, { el: 'water' })],
   ],
 };

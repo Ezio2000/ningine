@@ -11,7 +11,7 @@ const A = [[-1, -24, 6.4], [5.5, -22, 4.6]], B = [[-7.5, -9, 6.2], [-3, -5.5, 4.
 const sp = (x, z, y, ny, o, c) => { const rock = ss(0.86, 0.66, ny), tile = ss(0.25, 0.6, c.noise.n2(x * 0.1 + 3, z * 0.1)) * 0.8; o[0] = 1 - rock; o[1] = rock * 1.5; o[2] = 0; o[3] = tile * (1 - rock); };
 
 export default {
-  id: 7, key: 'sky', hpScale: 3.5, glyph: 'vortex', medal: ['#a8dcff', '#3a64d0'], seed: 71, size: [32, 64], theme: T, ground: false, groundMesh: false, killY: -30,
+  id: 7, key: 'sky', hpScale: 2.9, glyph: 'vortex', medal: ['#a8dcff', '#3a64d0'], seed: 71, size: [32, 64], theme: T, ground: false, groundMesh: false, killY: -30,
   height: () => -300, splat: sp,
   islands: [isle(A, 6), isle(B, 4.2), isle(C, 5.4, { depth: 9 }), isle(D, 2.4, { depth: 15 }), isle(E, 3.8, { depth: 13 })],
   decorate(S, c) {
@@ -38,13 +38,13 @@ export default {
   },
   spawns: [{ x: -1, z: -25 }, { x: 5.5, z: -23, fly: true }], goal: { x: 0, z: 22.6 },
   cam: { x: 0, z: 2, dist: 84, voidY: 2, bounds: { x0: -6, x1: 6, z0: -18, z1: 16 } },
-  mana: 300, loadout: ['jet', 'wind', 'bellows', 'volt', 'pylon', 'stone', 'plank', 'boulder', 'block'],
+  mana: 300, loadout: ['jet', 'stele', 'wind', 'bellows', 'volt', 'pylon', 'stone', 'plank', 'boulder', 'block'],
   waves: [
-    [w('nib', 8, 0.8, 0), w('ray', 4, 1.4, 1, 3)],
-    [w('dash', 8, 0.7, 0), w('ray', 6, 1, 1, 3)],
-    [w('shell', 2, 3, 0), w('nib', 10, 0.6, 0, 3), w('ray', 5, 1, 1, 6, { el: 'volt' })],
-    [w('ray', 13, 0.6, 1)],                                                                // nothing but wings
-    [w('brute', 2, 5, 0), w('hex', 2, 4, 0, 3), w('nib', 12, 0.5, 0, 4), w('ray', 8, 0.8, 1, 6, { el: 'ice' })],
-    [w('brute', 2, 4, 0), w('ray', 12, 0.55, 1, 2), w('dash', 12, 0.45, 0, 6), w('ray', 8, 0.7, 1, 8, { el: 'fire' }), w('hex', 2, 3, 0, 10), w('shell', 3, 2.4, 0, 12)],
+    [w('nib', 8, 0.8, 0), w('jelly', 5, 1.3, 1, 3, { el: 'wind' })],
+    [w('jelly', 8, 0.7, 0, 0, { el: 'water' }), w('wing', 5, 1.1, 1, 3)],
+    [w('horn', 1, 1, 0), w('nib', 10, 0.6, 0, 3), w('wing', 5, 1, 1, 6, { el: 'volt' })],     // a ram on an island: give it something to run at, near an edge
+    [w('wing', 9, 0.7, 1), w('jelly', 4, 0.9, 1, 3, { el: 'wind' })],                         // nothing but wings
+    [w('brute', 2, 5, 0), w('hex', 2, 4, 0, 3), w('nib', 12, 0.5, 0, 4), w('wing', 8, 0.8, 1, 6, { el: 'ice' })],
+    [w('brute', 2, 4, 0), w('wing', 10, 0.65, 1, 2), w('jelly', 12, 0.45, 0, 6, { el: 'water' }), w('wing', 6, 0.8, 1, 8, { el: 'volt' }), w('hex', 2, 3, 0, 10)],
   ],
 };

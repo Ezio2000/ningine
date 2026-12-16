@@ -113,6 +113,15 @@ function devHeadGeo(dev) {
       const horn = N.lathe(N.smoothPts([[0.1, 0], [0.16, 0.25], [0.34, 0.6], [0.6, 0.86], [0.66, 0.9], [0.54, 0.86], [0.28, 0.56], [0.08, 0.1]], 3), 14); N.xform(horn, { r: [Math.PI / 2, 0, 0] }); N.xform(horn, { t: [0, 1.66, -0.3] }); col(horn, (x, y, z) => new THREE.Color(0x1a8a70).lerp(new THREE.Color(0xd8fff0), N.sat((z + 0.3) / 0.9)), 0.3);
       col(N.lathe(N.smoothPts([[0, 1.16], [0.34, 1.18], [0.3, 1.4], [0.16, 1.5], [0, 1.52]], 3), 10), shadeY(0x2a9a80, 0x9af0d0, 1.15, 1.52));
       for (const sd of [-1, 1]) { const v = N.blob(0.36, 1, null, 0, 1, [0.1, 1, 0.75]); N.xform(v, { r: [0.5, 0, -sd * 0.25] }); N.xform(v, { t: [sd * 0.5, 1.9, -0.36] }); col(v, shadeY(0x2aa888, 0xe8fff8, 1.6, 2.3), 0.3); }
+    } else if (dev === 'bubble') { // 浮沫釜: a round-bellied cauldron on three feet, froth piled over the rim
+      col(N.lathe(N.smoothPts([[0, 1.2], [0.34, 1.22], [0.64, 1.42], [0.7, 1.66], [0.58, 1.84], [0.64, 1.9], [0.54, 1.93], [0.46, 1.78], [0, 1.7]], 3), 16), shadeY(0x1f5ab8, 0x9ad8ff, 1.2, 1.95));
+      for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + 0.5; col(N.tube(N.smoothPts([[Math.cos(a) * 0.3, 1.3, Math.sin(a) * 0.3], [Math.cos(a) * 0.56, 1.26, Math.sin(a) * 0.56], [Math.cos(a) * 0.6, 1.12, Math.sin(a) * 0.6]], 3), (t) => 0.07 * (1 - t * 0.3), 5), 0x2a68c0); }
+      for (const [x, y, z, r] of [[0, 1.86, 0, 0.3], [0.26, 1.9, 0.12, 0.2], [-0.24, 1.88, 0.16, 0.22], [0.05, 1.92, -0.28, 0.19], [-0.1, 2.08, 0.02, 0.17], [0.2, 2.06, -0.1, 0.13], [0.42, 1.8, -0.2, 0.12], [-0.4, 1.78, -0.16, 0.13]]) { const b = N.blob(r, 2); N.xform(b, { t: [x, y, z] }); col(b, shadeY(0x8ad0ff, 0xffffff, y - r, y + r), 0.55); }
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, d = N.blob(0.055, 1); N.xform(d, { t: [Math.cos(a) * 0.7, 1.6, Math.sin(a) * 0.7] }); col(d, 0xeafaff, 0.6); }
+    } else if (dev === 'jar') { // 蓄雷瓮: a tall urn bound in coils, three prongs reaching over its mouth
+      col(N.lathe(N.smoothPts([[0, 1.16], [0.3, 1.18], [0.52, 1.42], [0.54, 1.74], [0.36, 2.0], [0.3, 2.1], [0.4, 2.2], [0.32, 2.24], [0.24, 2.12], [0, 2.1]], 3), 14), shadeY(0x3a2488, 0xb898ff, 1.15, 2.25));
+      for (const [y, r] of [[1.46, 0.56], [1.62, 0.58], [1.78, 0.54]]) { const pts = []; for (let i = 0; i <= 18; i++) { const a = (i / 18) * TAU; pts.push([Math.cos(a) * r, y, Math.sin(a) * r]); } col(N.tube(pts, 0.035, 5, { capStart: false, capEnd: false }), 0xf0dcff, 0.7); }
+      for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + 0.3, cx = Math.cos(a), cz = Math.sin(a); col(N.tube(N.smoothPts([[cx * 0.5, 1.6, cz * 0.5], [cx * 0.74, 1.95, cz * 0.74], [cx * 0.62, 2.4, cz * 0.62], [cx * 0.3, 2.62, cz * 0.3]], 4), (t) => 0.055 * (1 - t * 0.5), 5), shadeY(0x7a5ad0, 0xffffff, 1.6, 2.65), 0.5); const tip = N.blob(0.07, 1); N.xform(tip, { t: [cx * 0.28, 2.64, cz * 0.28] }); col(tip, 0xffffff, 1); }
     } else { // pod: a fat bulb with a split crown and curling tendrils
       col(N.blob(0.52, 2, noise, 0.06, 1.4, [1, 0.92, 1]), shadeY(0x3a8a20, 0xc8f060, -0.5, 0.5)); N.xform(parts[0], { t: [0, 1.62, 0] });
       for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4, b = N.blob(0.36, 1, null, 0, 1, [0.6, 1, 0.16]); N.xform(b, { r: [0.5, 0, 0] }); N.xform(b, { t: [0, 2.06, 0.3] }); N.xform(b, { r: [0, a, 0] }); col(b, shadeY(0x5aaa30, 0xf0ffa0, 1.9, 2.4), 0.2); }
@@ -249,6 +258,12 @@ export function plantMesh(game, kind) {
       stem(0.6, 0.06, 0.07, [0x5a8ab8, 0xc8ecff]); leaf(0.6, 0.26, 0.2, 0x7ab8d8); leaf(3.6, 0.26, 0.26, 0x7ab8d8);
       for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU, tl = i % 2 ? 0.95 : 0.55, sp = N.facet(N.lathe([[0, 0], [0.09, 0.12], [0.06, 0.4], [0, 0.62 + (i % 2) * 0.14]], 4)); N.xform(sp, { r: [0, 0, -tl] }); N.xform(sp, { t: [0.06, 0.66, 0] }); N.xform(sp, { r: [0, a, 0] }); N.paint(sp, shadeY(0x7ac8f0, 0xffffff, 0.6, 1.2)); N.glow(sp, (x, y) => 0.25 + 0.5 * N.sat(y - 0.7)); parts.push(sp); }
       const core = N.facet(N.lathe([[0, 0.62], [0.13, 0.8], [0.1, 1.05], [0, 1.3]], 5)); N.paint(core, shadeY(0xa8e4ff, 0xffffff, 0.6, 1.3)); N.glow(core, 0.8); parts.push(core);
+    } else if (kind === 'vine') { // 钩藤: a coiled stalk as thick as a wrist, ending in a hooked claw
+      const pts = []; for (let i = 0; i <= 12; i++) { const u = i / 12, a = u * 5.2, r = 0.26 * (1 - u * 0.75); pts.push([Math.cos(a) * r, u * 1.05, Math.sin(a) * r]); } const coil = N.tube(N.smoothPts(pts, 2), (u) => 0.1 * (1.15 - u * 0.5), 6); N.paint(coil, shadeY(0x2f6a2c, 0x8ad058, 0, 1.1)); N.glow(coil, 0); parts.push(coil);
+      const hook = N.tube(N.smoothPts([[0.05, 1.03, 0.02], [0.12, 1.3, 0.05], [0.34, 1.44, 0.04], [0.54, 1.32, 0.02], [0.56, 1.1, 0]], 4), (u) => 0.08 * (1.1 - u * 0.95), 6); N.paint(hook, shadeY(0x6ab838, 0xe8ff9a, 1.0, 1.45)); N.glow(hook, (x, y) => 0.25 + 0.5 * N.sat((x - 0.2) * 2)); parts.push(hook);
+      for (const [a, y] of [[0.6, 0.22], [2.6, 0.42], [4.5, 0.62], [5.9, 0.82]]) leaf(a, 0.24, y, 0x3f9a3a);
+      for (let i = 0; i < 4; i++) { const u = 0.25 + i * 0.2, a = u * 5.2 + 1.2, r = 0.26 * (1 - u * 0.75) + 0.08, th = N.lathe([[0, 0], [0.04, 0.02], [0, 0.2]], 4); N.xform(th, { r: [0, 0, -1.2] }); N.xform(th, { t: [r, u * 1.05, 0] }); N.xform(th, { r: [0, -a, 0] }); N.paint(th, shadeY(0xb8e060, 0xffffc8, 0, 1.1)); N.glow(th, 0.3); parts.push(th); }
+      const bud = N.blob(0.1, 1, null, 0, 1, [1, 1.3, 1]); N.xform(bud, { t: [0.1, 1.24, 0.04] }); N.paint(bud, () => 0xffe070); N.glow(bud, 0.9); parts.push(bud);
     } else if (kind === 'thorn') {
       for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + rng.range(-0.3, 0.3), L = rng.range(0.62, 0.92), v = N.tube(N.smoothPts([[0, 0.02, 0], [L * 0.4, 0.24, 0.1], [L * 0.8, 0.12, -0.08], [L, 0.02, 0]], 3), (u) => 0.075 * (1.15 - u * 0.6), 5); N.xform(v, { r: [0, a, 0] }); N.paint(v, shadeY(0x3a6a34, 0x8ac858, 0, 0.3)); N.glow(v, 0); parts.push(v);
         for (let k = 0; k < 3; k++) { const u = 0.3 + k * 0.28, th = N.lathe([[0, 0], [0.05, 0.02], [0, 0.26]], 4); N.xform(th, { r: [rng.range(-0.5, 0.5), 0, rng.range(-0.5, 0.5)] }); N.xform(th, { t: [L * u, 0.16 + Math.sin(u * 3) * 0.06, 0] }); N.xform(th, { r: [0, a, 0] }); N.paint(th, shadeY(0x8a4ab8, 0xf0c8ff, 0.1, 0.45)); N.glow(th, 0.3); parts.push(th); } }
@@ -260,6 +275,50 @@ export function plantMesh(game, kind) {
     }
     return N.merge(parts);
   });
-  const EM = { honey: 0xffc040, ember: 0xff6a20, rime: 0x9adcff, thorn: 0xb070e0, puff: 0xc8ffe8 };
+  const EM = { honey: 0xffc040, ember: 0xff6a20, rime: 0x9adcff, thorn: 0xb070e0, puff: 0xc8ffe8, vine: 0xb8e850 };
   return withOutline(new THREE.Mesh(geo, mat(game, 'plant_' + kind, () => N.toon(game.atm, { vertexColors: true, emissive: EM[kind], rim: 0.4, rimColor: 0xffffff, outline: 0.016, outlineColor: 0x24301c }))));
 }
+
+// ── gadgets: things that are neither walls nor towers ──
+const loop = (r, y, n = 18) => { const pts = []; for (let i = 0; i <= n; i++) { const a = (i / n) * TAU; pts.push([Math.cos(a) * r, y, Math.sin(a) * r]); } return pts; };
+/** 燃素罐: a fat clay jar bound with rope, flame glyphs fired into its belly, a fuse of light at the neck */
+export function kegMesh(game) {
+  const geo = G('keg', () => { const parts = [], col = (g, c, gl = 0) => { N.paint(g, typeof c === 'function' ? c : () => c); N.glow(g, gl); parts.push(g); return g; };
+    col(N.lathe(N.smoothPts([[0, -0.52], [0.34, -0.5], [0.54, -0.22], [0.56, 0.08], [0.42, 0.34], [0.25, 0.42], [0.28, 0.5], [0.2, 0.55], [0, 0.55]], 3), 16), (x, y, z) => new THREE.Color(0x7a3018).lerp(new THREE.Color(0xf08a48), N.sat(y + 0.55)).multiplyScalar(0.9 + 0.1 * Math.sin(y * 40)));
+    for (const [y, r] of [[-0.3, 0.52], [0.2, 0.52]]) col(N.tube(loop(r, y), 0.04, 5, { capStart: false, capEnd: false }), 0xead4a0);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4, f = N.lathe(N.smoothPts([[0, -0.16], [0.1, -0.08], [0.07, 0.06], [0, 0.2]], 3), 6); N.xform(f, { s: [1, 1, 0.35] }); N.xform(f, { t: [0, -0.05, 0.555] }); N.xform(f, { r: [0, a, 0] }); col(f, shadeY(0xff9a30, 0xfff0a0, -0.2, 0.15), 0.85); }
+    col(N.tube(N.smoothPts([[0, 0.52, 0], [0.04, 0.68, 0.02], [0.14, 0.78, 0.03], [0.2, 0.72, 0]], 4), (t) => 0.035 * (1 - t * 0.4), 5), 0xfff0b0, 1);
+    return N.merge(parts); });
+  const m = withOutline(new THREE.Mesh(geo, mat(game, 'keg', () => N.toon(game.atm, { vertexColors: true, emissive: 0xff8a30, rim: 0.4, rimColor: 0xffe0a0, outline: 0.016, outlineColor: 0x3a1a10 })))); m.castShadow = true; return m;
+}
+/** 霜砖: a block of clear ice cut in facets, frost flowers growing out of the top */
+export function frostMesh(game) {
+  const geo = G('frost', () => { const parts = [], c = new THREE.Color();
+    const body = N.facet(N.softBox(1.42, 1.4, 1.42, { bevel: 0.2, seg: 2, noise, amp: 0.05, freq: 1.1 })); N.paint(body, (x, y, z) => c.set(0x58b0e8).lerp(new THREE.Color(0xf0ffff), N.sat(y * 0.6 + 0.5) * 0.75 + (noise.n3(x * 3, y * 3, z * 3) > 0.2 ? 0.2 : 0))); N.glow(body, (x, y) => 0.12 + 0.2 * N.sat(y)); parts.push(body);
+    for (const [x, z, h, r] of [[0.2, 0.15, 0.5, 0.16], [-0.3, -0.1, 0.36, 0.13], [0.05, -0.38, 0.3, 0.11], [-0.2, 0.36, 0.26, 0.1], [0.42, -0.3, 0.22, 0.09]]) { const sp = N.facet(N.lathe([[0, 0], [r, h * 0.2], [r * 0.6, h * 0.7], [0, h]], 5)); N.xform(sp, { r: [x * 0.6, x * 9, -z * 0.6] }); N.xform(sp, { t: [x, 0.68, z] }); N.paint(sp, shadeY(0x9ad8ff, 0xffffff, 0.68, 0.68 + h)); N.glow(sp, 0.5); parts.push(sp); }
+    return N.merge(parts); });
+  const m = withOutline(new THREE.Mesh(geo, mat(game, 'frost', () => N.toon(game.atm, { vertexColors: true, emissive: 0x8fe6ff, rim: 0.9, rimColor: 0xffffff, outline: 0.016, outlineColor: 0x2a5078, spec: 0.9 })))); m.castShadow = true; return m;
+}
+/** 风陀螺: a wide-shouldered top with three swept vanes */
+export function topMesh(game) {
+  const geo = G('top', () => { const parts = [], col = (g, c, gl = 0) => { N.paint(g, typeof c === 'function' ? c : () => c); N.glow(g, gl); parts.push(g); return g; };
+    col(N.lathe(N.smoothPts([[0, -0.5], [0.07, -0.4], [0.3, -0.12], [0.5, 0.0], [0.52, 0.08], [0.44, 0.14], [0.2, 0.2], [0.1, 0.3], [0.09, 0.44], [0.15, 0.5], [0.1, 0.56], [0, 0.56]], 3), 18), shadeY(0x14806a, 0xb8ffe6, -0.5, 0.5));
+    col(N.tube(loop(0.51, 0.05, 24), 0.04, 5, { capStart: false, capEnd: false }), 0xf4fff8, 0.8);
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU, v = N.blob(0.3, 1, null, 0, 1, [1, 0.12, 0.42]); N.xform(v, { r: [0.35, 0.5, 0] }); N.xform(v, { t: [0.56, 0.1, 0] }); N.xform(v, { r: [0, a, 0] }); col(v, (x, y, z) => new THREE.Color(0x2aa888).lerp(new THREE.Color(0xf0fff8), N.sat((Math.hypot(x, z) - 0.4) * 2.2)), 0.35); }
+    col(N.blob(0.1, 1), 0xffffff, 1); N.xform(parts[parts.length - 1], { t: [0, 0.6, 0] });
+    return N.merge(parts); });
+  const m = withOutline(new THREE.Mesh(geo, mat(game, 'top', () => N.toon(game.atm, { vertexColors: true, emissive: 0x58e8b8, rim: 0.6, rimColor: 0xd0fff0, outline: 0.016, outlineColor: 0x103830, spec: 0.6 })))); m.castShadow = true; return m;
+}
+/** 镇岳碑: a tall stele of banded stone on a plinth, lines of gold script, a capstone of light */
+export function steleMesh(game) {
+  const geo = G('stele', () => { const parts = [], c = new THREE.Color();
+    const shaft = N.facet(new THREE.CylinderGeometry(0.4, 0.52, 3.2, 6, 16).deleteAttribute('uv')); N.xform(shaft, { t: [0, -0.05, 0] });
+    N.paint(shaft, (x, y, z) => { const t = N.sat((y + 1.65) / 3.2); c.set(0x4a4658).lerp(new THREE.Color(0xb0a8c0), t); if (Math.abs(((y * 1.25 + 0.3) % 1) - 0.5) < 0.09) c.set(0xffc24a); return c; }); N.glow(shaft, (x, y, z) => (Math.abs(((y * 1.25 + 0.3) % 1) - 0.5) < 0.09 ? 0.8 : 0)); parts.push(shaft);
+    const plinth = N.softBox(1.12, 0.3, 1.12, { bevel: 0.08, seg: 3, noise, amp: 0.02 }); N.xform(plinth, { t: [0, -1.74, 0] }); N.paint(plinth, () => 0x6a6478); N.glow(plinth, 0); parts.push(plinth);
+    const collar = N.softBox(0.98, 0.18, 0.98, { bevel: 0.06, seg: 3 }); N.xform(collar, { t: [0, 1.52, 0] }); N.paint(collar, () => 0xc8c0d8); N.glow(collar, 0); parts.push(collar);
+    const cap = N.facet(new THREE.ConeGeometry(0.44, 0.42, 6).deleteAttribute('uv')); N.xform(cap, { t: [0, 1.8, 0] }); N.paint(cap, shadeY(0xffc24a, 0xfff4c0, 1.6, 2.0)); N.glow(cap, 0.85); parts.push(cap);
+    return N.merge(parts); });
+  const m = withOutline(new THREE.Mesh(geo, mat(game, 'stele', () => N.toon(game.atm, { vertexColors: true, emissive: 0xffc24a, rim: 0.4, rimColor: 0xfff0b0, outline: 0.016, spec: 0.3 })))); m.castShadow = true; m.receiveShadow = true; return m;
+}
+/** the mesh of a piece that is neither a core, a plant, nor one of the first building blocks — or null */
+export function gadgetMesh(game, kind) { return kind === 'keg' ? kegMesh(game) : kind === 'frost' ? frostMesh(game) : kind === 'top' ? topMesh(game) : kind === 'stele' ? steleMesh(game) : null; }

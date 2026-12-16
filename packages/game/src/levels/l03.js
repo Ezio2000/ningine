@@ -10,7 +10,7 @@ const ramp = (x, xr, wd) => { const d = Math.abs(x - xr) / wd; return d >= 1 ? 0
 const step = (x, z, zc, H, ramps, n) => { let r = 0; for (const xr of ramps) r = Math.max(r, ramp(x, xr, 5.5)); const e = lerp(0.8, 5.5, r); return ss(zc - e, zc + e, z + n * (1 - r) * 1.2) * H; };
 
 export default {
-  id: 3, key: 'highland', hpScale: 1.5, glyph: 'wind', medal: ['#d8e868', '#5c9a3a'], seed: 37, size: [30, 62], theme: T,
+  id: 3, key: 'highland', hpScale: 1.35, glyph: 'wind', medal: ['#d8e868', '#5c9a3a'], seed: 37, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise, nz = n.n2(x * 0.14, z * 0.05);
     let h = n.fbm2(x * 0.05, z * 0.05, 4) * 0.9 + 0.6 + ss(-30, 26, z) * 2.2;
@@ -46,13 +46,13 @@ export default {
   },
   spawns: [{ x: -5, z: -27 }, { x: 4, z: -27.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: -1.5, dist: 80, yaw: 180 },
-  mana: 260, loadout: ['wind', 'bellows', 'thorn', 'fire', 'water', 'boulder', 'block'],
+  mana: 260, loadout: ['wind', 'bellows', 'vine', 'thorn', 'fire', 'water', 'boulder', 'block'],
   waves: [
-    [w('ray', 3, 1.8, 1), w('nib', 5, 1, 0, 4)],                                           // first flyers, few and slow to come
-    [w('dash', 8, 0.7, 0), w('ray', 4, 1.5, 1, 4)],
-    [w('nib', 8, 0.7, 0, 0, { el: 'fire' }), w('shell', 2, 3, 1, 3)],
+    [w('jelly', 4, 1.6, 1, 0, { el: 'wind' }), w('nib', 5, 1, 0, 4)],                        // the first things that fly, few and slow to come
+    [w('jelly', 9, 0.65, 0, 0, { el: 'fire' }), w('wing', 3, 1.8, 1, 4)],
+    [w('nib', 8, 0.7, 0, 0, { el: 'fire' }), w('ridge', 2, 3, 1, 3)],                         // the first burrowers
     [w('nib', 15, 0.4, 0)],                                                                // a column marching straight through the currents
-    [w('ray', 8, 0.9, 1), w('shell', 2, 2.6, 0, 2), w('dash', 8, 0.5, 0, 8)],
-    [w('brute', 2, 4, 0), w('nib', 12, 0.5, 1, 1, { el: 'water' }), w('ray', 8, 0.8, 1, 8), w('dash', 8, 0.5, 0, 12)],
+    [w('wing', 6, 1.0, 1), w('ridge', 2, 2.6, 0, 2), w('jelly', 9, 0.5, 0, 8, { el: 'wind' })],
+    [w('brute', 2, 4, 0), w('nib', 12, 0.5, 1, 1, { el: 'wind' }), w('wing', 7, 0.9, 1, 8), w('jellyBig', 3, 2, 0, 12, { el: 'wind' })],
   ],
 };

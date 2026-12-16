@@ -143,7 +143,7 @@ export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora']
     if (st.ward <= 0 && boss.shield <= 0) {
       st.ward = wardEvery; const el = cycle[st.i++ % cycle.length]; boss.shieldEl = el; boss.shieldMax = boss.shield = 7; boss.innate = null; const P = boss.pos, e = EL[el];
       game.fx.ring(P.x, P.y, P.z, 5, e.hi, 0.7); game.fx.rune(P.x, P.y, P.z, 4, e.color, 1.2); game.fx.flare(P.x, P.y + 3, P.z, 8, e.color, 0.4); game.audio.play('freeze', 0.5); boss.anim.fire('cast');
-      for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU + st.i; const m = new Enemy(game, k === 0 ? 'dash' : 'nib', { x: P.x + Math.cos(a) * 2.6, z: P.z + Math.sin(a) * 2.6, surf: boss.surf }, { el, hpMul: 1.3 }); game.enemies.push(m); }
+      for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU + st.i; const m = new Enemy(game, k === 0 ? 'nib' : 'jelly', { x: P.x + Math.cos(a) * 2.6, z: P.z + Math.sin(a) * 2.6, surf: boss.surf }, { el, hpMul: 1.3 }); game.enemies.push(m); }
     }
     if (st.stomp <= 0 && !boss.frozen && boss.stunT <= 0 && !boss.airborne) {
       st.stomp = stompEvery; const P = boss.pos; boss.anim.fire('attack', { at: { u: 0.5, fn: () => { if (boss.dead) return; game.fx.ring(P.x, P.y, P.z, 7, 0xffe0b0, 0.6); game.fx.ring(P.x, P.y, P.z, 4.5, 0xffffff, 0.4); game.fx.dust(P.x, P.y, P.z, 16, 0xd8c8a8, 1.4); game.shake(1); game.audio.play('boom', 0.6); game.stage.physics.explode(P.x, P.y - 0.5, P.z, 7, 7, 0.9); for (const p of game.pieces) if (p.alive && !p.temp && Math.hypot(p.pos.x - P.x, p.pos.z - P.z) < 5) p.damage(45, boss); } } });

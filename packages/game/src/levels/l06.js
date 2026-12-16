@@ -11,7 +11,7 @@ const rim = [[3.5, -22], [8.5, -15], [10.5, -6], [10.5, 4], [8.5, 12], [3.5, 20]
 const VOL = [34, -118];
 
 export default {
-  id: 6, key: 'ember', hpScale: 1.3, glyph: 'fire', medal: ['#ffb050', '#a02818'], seed: 61, size: [30, 62], theme: T, vista: 300,
+  id: 6, key: 'ember', hpScale: 1.2, glyph: 'fire', medal: ['#ffb050', '#a02818'], seed: 61, size: [30, 62], theme: T, vista: 300,
   height(x, z, c) {
     const n = c.noise;
     let h = 3 + n.fbm2(x * 0.06, z * 0.06, 4) * 0.8 + bump(x, z, 0, 24, 9) * 1.2;
@@ -54,13 +54,13 @@ export default {
   tick(g, dt) { if (g.rng.chance(dt * 5)) { const x = g.rng.range(-13, 13), z = g.rng.range(-20, 16), lq = g.stage.liquidAt(x, z); if (lq && lq.depth > 0.2) { g.fx.p.emit({ pos: [x, lq.level + 0.1, z], count: 3, frame: N.SPR.flame, life: [0.5, 1], speed: [1, 3.5], dir: [0, 1, 0], spread: 0.3, size: [0.4, 0.9], grow: 0.3, color: 0xffe080, colorEnd: 0xe03000, gravity: 4 }); g.fx.ring(x, lq.level, z, 0.8, 0xffd070, 0.5); } } },
   spawns: [{ x: -3, z: -27 }, { x: 5, z: -26.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 280, loadout: ['stone', 'fountain', 'rime', 'water', 'ice', 'wind', 'lantern', 'block', 'plank', 'boulder'],
+  mana: 280, loadout: ['stone', 'fountain', 'frost', 'rime', 'water', 'ice', 'wind', 'lantern', 'block', 'plank', 'boulder'],
   waves: [
-    [w('nib', 8, 0.8, 0, 0, { el: 'fire' }), w('dash', 4, 1, 1, 4)],
-    [w('shell', 2, 3, 0, 0, { shield: 'fire' }), w('nib', 8, 0.7, 1, 3)],
-    [w('dash', 10, 0.5, 1, 0, { el: 'fire' }), w('hex', 1, 1, 0, 3), w('nib', 8, 0.6, 0, 4)],
-    [w('ray', 9, 0.8, 0, 0, { el: 'fire' })],                                              // over the lava, no matter the tide
-    [w('brute', 2, 5, 0, 0, { el: 'fire' }), w('shell', 3, 2.4, 1, 2, { shield: 'fire' }), w('nib', 12, 0.5, 0, 6), w('hex', 2, 4, 1, 8)],
-    [w('brute', 3, 3.5, 1, 0, { el: 'fire' }), w('nib', 16, 0.4, 0, 1, { el: 'fire' }), w('shell', 3, 2.5, 0, 6, { shield: 'stone' }), w('ray', 8, 0.8, 1, 9), w('hex', 2, 3, 1, 11)],
+    [w('nib', 8, 0.8, 0, 0, { el: 'fire' }), w('jelly', 5, 1, 1, 4, { el: 'fire' })],
+    [w('ridge', 2, 3, 0), w('nib', 8, 0.7, 1, 3)],                                          // under the ash, past whatever you built
+    [w('jelly', 10, 0.5, 1, 0, { el: 'fire' }), w('hex', 1, 1, 0, 3), w('nib', 8, 0.6, 0, 4), w('horn', 1, 1, 0, 9)],
+    [w('wing', 9, 0.8, 0)],                                                                // over the lava, no matter the tide
+    [w('brute', 1, 1, 0, 0, { el: 'fire' }), w('ridge', 3, 2.4, 1, 2), w('nib', 12, 0.5, 0, 6), w('hex', 2, 4, 1, 8), w('horn', 1, 1, 0, 10)],
+    [w('brute', 2, 3.5, 1, 0, { el: 'fire' }), w('nib', 16, 0.4, 0, 1, { el: 'fire' }), w('horn', 2, 2.5, 0, 6), w('ridge', 2, 2.5, 1, 7), w('wing', 8, 0.8, 1, 9), w('hex', 2, 3, 1, 11)],
   ],
 };

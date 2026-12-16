@@ -10,7 +10,7 @@ const fords = [[-8, -1.8], [9.5, -1.4]];
 const WL = -0.5, T = THEMES.meadow;
 
 export default {
-  id: 1, key: 'meadow', hpScale: 2.0, glyph: 'flora', medal: ['#9be36a', '#2e8a4a'], seed: 11, size: [30, 62], theme: T,
+  id: 1, key: 'meadow', hpScale: 1.8, glyph: 'flora', medal: ['#9be36a', '#2e8a4a'], seed: 11, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.045, z * 0.045, 4) * 1.5 + n.n2(x * 0.016 + 3, z * 0.016) * 1.6 + 0.6;
@@ -49,9 +49,9 @@ export default {
   mana: 160, loadout: ['fire', 'water', 'block', 'boulder'],
   waves: [
     [w('nib', 7, 1.1, 0)],
-    [w('nib', 8, 0.8, 0), w('dash', 5, 1.1, 0, 5)],
-    [w('nib', 11, 0.7, 1), w('dash', 5, 1.0, 1, 6)],                                        // the other ford: the route moves
-    [w('nib', 18, 0.42, 0)],                                                               // a tight pack — made for a keg
-    [w('brute', 2, 6, 0), w('nib', 12, 0.55, 1, 3), w('dash', 8, 0.7, 0, 9)],
+    [w('nib', 8, 0.8, 0), w('jelly', 6, 0.9, 0, 5, { el: 'fire' })],                         // fire does nothing to a drop of fire: the water core's turn
+    [w('nib', 11, 0.7, 1), w('fin', 4, 1.2, 1, 6)],                                          // the other ford — and something that likes the water
+    [w('jelly', 20, 0.4, 0, 0, { el: 'water' })],                                           // a tight pack, soaking the road — made for a keg
+    [w('brute', 2, 6, 0), w('nib', 12, 0.55, 1, 3), w('jellyBig', 2, 3, 0, 8, { el: 'fire' }), w('fin', 5, 0.8, 0, 11)],
   ],
 };

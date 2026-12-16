@@ -59,13 +59,13 @@ export default {
   },
   spawns: [{ x: -2.4, z: -27, s: 0 }, { x: -10.8, z: -7, s: 1 }], goal: { x: 0, z: 21.6, s: 0 },
   cam: { x: 0, z: 1.5, dist: 82 },
-  mana: 300, loadout: ['bastion', 'pod', 'flora', 'jet', 'volt', 'stone', 'block', 'boulder', 'plank'],
+  mana: 300, loadout: ['bastion', 'pod', 'flora', 'jet', 'volt', 'stone', 'stele', 'block', 'boulder', 'plank'],
   waves: [
     [w('nib', 8, 0.8, 0), w('nib', 5, 1, 1, 4)],
-    [w('dash', 8, 0.6, 0), w('nib', 8, 0.7, 1, 2, { el: 'flora' })],
-    [w('shell', 3, 2.6, 0), w('ray', 5, 1.2, 1, 5)],
-    [w('dash', 13, 0.45, 1)],                                                              // all of them on the upper deck
-    [w('brute', 2, 5, 0), w('nib', 12, 0.5, 1, 1, { el: 'volt' }), w('hex', 2, 4, 0, 5), w('shell', 2, 2.6, 1, 8, { shield: 'flora' })],
-    [w('brute', 2, 4, 1), w('brute', 2, 4, 0, 2), w('nib', 16, 0.4, 0, 4, { el: 'water' }), w('dash', 12, 0.45, 1, 6), w('hex', 3, 3, 0, 10), w('ray', 8, 0.8, 1, 12)],
+    [w('jelly', 9, 0.55, 0, 0, { el: 'flora' }), w('nib', 8, 0.7, 1, 2, { el: 'flora' })],    // they knit themselves back together unless they burn
+    [w('ridge', 3, 2.6, 0), w('wing', 5, 1.2, 1, 5)],
+    [w('jelly', 13, 0.45, 1, 0, { el: 'volt' })],                                           // all of them on the upper deck
+    [w('brute', 2, 5, 0), w('nib', 12, 0.5, 1, 1, { el: 'volt' }), w('hex', 2, 4, 0, 5), w('jellyBig', 2, 2.6, 1, 8, { el: 'flora', shield: 'flora' })],
+    [w('brute', 2, 4, 1), w('brute', 2, 4, 0, 2), w('nib', 16, 0.4, 0, 4, { el: 'water' }), w('jelly', 12, 0.45, 1, 6, { el: 'flora' }), w('hex', 3, 3, 0, 10), w('wing', 8, 0.8, 1, 12), w('ridge', 2, 3, 0, 13)],
   ],
 };

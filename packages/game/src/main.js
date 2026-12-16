@@ -50,7 +50,7 @@ class App {
     window.__g = this; this.q = q;
     eng.start();
     const lv = +q.get('level');
-    setTimeout(() => { warmCreatures(['nib', 'dash']); if (lv) this.load(lv, false); else this.home(true); }, 30);
+    setTimeout(() => { warmCreatures(['nib', 'jelly']); if (lv) this.load(lv, false); else this.home(true); }, 30);
   }
   get playing() { return this.game && !this.attract && !this.eng.paused; }
   def(id) { return LEVELS.find((l) => l.id === id) || LEVELS[0]; }

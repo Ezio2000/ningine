@@ -39,13 +39,13 @@ export default {
   init(g) { gates(g, [...DA.map((x) => ({ x, z: ZA })), ...DB.map((x) => ({ x, z: ZB }))], { max: 3 }); },
   spawns: [{ x: -6, z: -26 }, { x: 6, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 82 },
-  mana: 300, loadout: ['pod', 'fire', 'ice', 'volt', 'stone', 'flora', 'pylon', 'jet', 'block', 'boulder'],
+  mana: 300, loadout: ['pod', 'bubble', 'fire', 'ice', 'volt', 'stone', 'flora', 'pylon', 'jet', 'block', 'boulder'],
   waves: [
     [w('nib', 8, 0.8, 0), w('nib', 6, 0.9, 1, 3)],
-    [w('dash', 8, 0.6, 1), w('nib', 8, 0.7, 0, 2, { el: 'water' })],
-    [w('shell', 3, 2.6, 0, 0, { shield: 'fire' }), w('nib', 12, 0.5, 1, 2), w('hex', 2, 4, 0, 6)],
-    [w('dash', 14, 0.4, 0), w('dash', 6, 0.5, 1, 5)],                                      // a race for the doors
-    [w('brute', 2, 5, 1), w('shell', 3, 2.2, 0, 1, { shield: 'volt' }), w('hex', 3, 3, 1, 4), w('nib', 16, 0.4, 0, 6, { el: 'ice' })],
-    [w('brute', 3, 3.5, 0), w('brute', 2, 4, 1, 3), w('dash', 14, 0.4, 1, 4), w('nib', 16, 0.4, 0, 6, { el: 'flora' }), w('shell', 3, 2.4, 1, 10, { shield: 'ice' }), w('hex', 3, 3, 0, 12)],
+    [w('jelly', 9, 0.55, 1, 0, { el: 'fire' }), w('nib', 8, 0.7, 0, 2, { el: 'water' })],
+    [w('horn', 2, 3, 0), w('nib', 12, 0.5, 1, 2), w('hex', 2, 4, 0, 6)],                      // a door is a wall heavy enough to stop a ram
+    [w('jelly', 14, 0.4, 0, 0, { el: 'volt' }), w('jelly', 6, 0.5, 1, 5, { el: 'volt' })],    // a race for the doors
+    [w('brute', 2, 5, 1), w('ridge', 3, 2.2, 0, 1), w('hex', 3, 3, 1, 4), w('nib', 16, 0.4, 0, 6, { el: 'ice' })],
+    [w('brute', 2, 3.5, 0), w('brute', 1, 1, 0, 8, { el: 'ice' }), w('brute', 2, 4, 1, 3), w('jelly', 14, 0.4, 1, 4, { el: 'fire' }), w('nib', 16, 0.4, 0, 6, { el: 'flora' }), w('horn', 3, 2.4, 1, 10), w('hex', 3, 3, 0, 12)],
   ],
 };

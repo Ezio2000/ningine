@@ -12,7 +12,7 @@ const tors = [[-11.8, -4.6], [11.6, 2.4]];
 const knolls = [[-9, -21, 5], [9, -18, 4.5], [-10, -6, 4.5], [8, -9, 3.6], [-3, 3, 4.6], [10, 5, 4.5], [-10, 15, 4.2], [6, 15, 4], [0, 24, 7]];
 
 export default {
-  id: 4, key: 'marsh', hpScale: 2.3, glyph: 'volt', medal: ['#8a7cf0', '#22306c'], seed: 41, size: [30, 62], theme: T, maxWade: 0.9, drownDepth: 1.2,
+  id: 4, key: 'marsh', hpScale: 2.0, glyph: 'volt', medal: ['#8a7cf0', '#22306c'], seed: 41, size: [30, 62], theme: T, maxWade: 0.9, drownDepth: 1.2,
   height(x, z, c) {
     const n = c.noise; let h = n.fbm2(x * 0.07, z * 0.07, 4) * 0.55 - 0.42;
     for (const [kx, kz, r] of knolls) h += bump(x, z, kx, kz, r) * 1.15;
@@ -47,13 +47,13 @@ export default {
   tick(g, dt) { const R = g.fx.rng; if (R.chance(dt * 9)) { const f = g.rig.target, x = f.x + R.range(-15, 15), z = f.z + R.range(-26, 20), y = g.stage.yAt(x, z); g.fx.p.emit({ pos: [x, Math.max(y, WL) + R.range(0.4, 2.2), z], count: 1, frame: N.SPR.glow, life: [2.5, 4.5], speed: [0.2, 0.6], size: [0.16, 0.32], color: R.pick([0xc8ff70, 0x9affd8, 0xa8c8ff]), fadeIn: 0.4, fadeOut: 0.4 }); if (y < WL && R.chance(0.5)) g.fx.ring(x, WL, z, 0.5, 0xbfe8ff, 0.5); } },   // fireflies follow the camera: not the battle's random numbers
   spawns: [{ x: -8, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 260, loadout: ['volt', 'pylon', 'puff', 'water', 'flora', 'wind', 'block', 'plank'],
+  mana: 260, loadout: ['volt', 'pylon', 'top', 'puff', 'water', 'flora', 'wind', 'block', 'plank'],
   waves: [
-    [w('nib', 8, 0.9, 0), w('nib', 5, 1, 1, 3)],
-    [w('hex', 1, 1, 0), w('nib', 8, 0.7, 0, 1), w('dash', 6, 0.8, 1, 5)],                  // first healer, in the middle of a pack
-    [w('shell', 2, 3, 1, 0, { shield: 'water' }), w('nib', 8, 0.6, 0, 3)],                 // first elemental wards
-    [w('dash', 13, 0.45, 1)],
-    [w('brute', 1, 1, 0), w('hex', 2, 4, 1, 2), w('nib', 12, 0.5, 0, 5), w('ray', 5, 1.2, 1, 9)],
-    [w('shell', 2, 2.6, 0, 0, { shield: 'volt' }), w('brute', 1, 1, 1, 2), w('ray', 6, 0.9, 0, 5), w('nib', 14, 0.45, 1, 6, { el: 'water' }), w('hex', 2, 3, 0, 10)],
+    [w('nib', 8, 0.9, 0), w('jelly', 6, 0.9, 1, 3, { el: 'water' })],
+    [w('hex', 1, 1, 0), w('nib', 8, 0.7, 0, 1), w('jelly', 6, 0.8, 1, 5, { el: 'volt' })],   // first healer, in the middle of a pack
+    [w('jellyBig', 2, 3, 1, 0, { el: 'water', shield: 'water' }), w('nib', 8, 0.6, 0, 3)],   // first elemental wards
+    [w('jelly', 12, 0.5, 1, 0, { el: 'volt' })],                                            // a swarm that chokes every core it passes
+    [w('brute', 1, 1, 0), w('hex', 2, 4, 1, 2), w('nib', 12, 0.5, 0, 5, { el: 'volt' }), w('wing', 5, 1.2, 1, 9, { el: 'volt' })],
+    [w('jellyBig', 2, 2.6, 0, 0, { el: 'volt', shield: 'volt' }), w('brute', 1, 1, 1, 2, { el: 'volt' }), w('wing', 6, 0.9, 0, 5, { el: 'volt' }), w('nib', 14, 0.45, 1, 6, { el: 'water' }), w('hex', 2, 3, 0, 10)],
   ],
 };
