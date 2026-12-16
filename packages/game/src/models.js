@@ -122,6 +122,24 @@ function devHeadGeo(dev) {
     return N.merge(parts);
   });
 }
+/** 地脉花: a blossom of light growing where a ley line surfaces. Half-closed around a floating seed of light until a core is set on it; then it opens flat around the core's base.
+ *  returns {group, outer[], inner[], orb, halo} — petals are pivots; tilt them with rotation.x */
+export function leyBlossom(game) {
+  const group = new THREE.Group(), gold = (lo, hi, y0, y1) => shadeY(lo, hi, y0, y1);
+  const petalGeo = (key, len, wid) => G('leyP' + key, () => { const g = N.blob(0.5, 2, null, 0, 1, [wid, len, 0.1]); N.xform(g, { t: [0, len * 0.5, 0] }); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / len, k = 1 - Math.pow(N.sat(y), 2.2) * 0.75; p.setX(i, p.getX(i) * k * (0.55 + 0.9 * Math.sin(N.sat(y) * 2.2))); p.setZ(i, p.getZ(i) + Math.sin(N.sat(y) * Math.PI) * 0.09 - Math.abs(p.getX(i)) * 0.25); } g.computeVertexNormals(); N.paint(g, (x, y) => { const t = N.sat(y / len), c = new THREE.Color(0xb8500a).lerp(new THREE.Color(0xffb428), N.sat(t * 1.6)).lerp(new THREE.Color(0xfff0a8), N.sat(t * 2.2 - 1.2)); if (Math.abs(x) < 0.035 * (1 - t)) c.multiplyScalar(0.72); return c; }); N.glow(g, (x, y) => 0.02 + 0.3 * Math.pow(N.sat(y / len), 2)); return g; });
+  const pm = mat(game, 'leyPetal', () => N.toon(game.atm, { vertexColors: true, emissive: 0xffa020, rim: 0.45, rimColor: 0xffe8a0, spec: 0.3, outline: 0.014, outlineColor: 0x7a3a08, side: THREE.DoubleSide }));
+  const ring = (n, len, wid, r, a0, list) => { for (let i = 0; i < n; i++) { const yaw = new THREE.Group(); yaw.rotation.y = a0 + (i / n) * TAU; const piv = new THREE.Group(); piv.position.set(0, 0.2, r); const m = withOutline(new THREE.Mesh(petalGeo(len + '_' + wid, len, wid), pm)); m.castShadow = true; piv.add(m); yaw.add(piv); group.add(yaw); list.push(piv); } };
+  const outer = [], inner = []; ring(6, 1.25, 0.62, 0.22, 0, outer); ring(5, 0.95, 0.5, 0.12, 0.5, inner);
+  // calyx and roots that crawl out over the ground
+  const base = G('leyBase', () => { const parts = [], cup = N.lathe(N.smoothPts([[0, 0], [0.36, 0.02], [0.44, 0.14], [0.34, 0.3], [0.2, 0.34], [0, 0.3]], 3), 10); N.paint(cup, gold(0x7a4a10, 0xf0b840, 0, 0.34)); N.glow(cup, 0.2); parts.push(cup);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + 0.3, pts = []; for (let k = 0; k <= 7; k++) { const t = k / 7, aa = a + t * 1.1 * (i % 2 ? 1 : -1), rr = 0.3 + t * 1.25; pts.push([Math.cos(aa) * rr, 0.1 * (1 - t) + 0.03 + Math.sin(t * 6) * 0.03, Math.sin(aa) * rr]); } const g = N.tube(pts, (t) => 0.085 * (1 - t * 0.85), 5); N.paint(g, (x, y, z) => new THREE.Color(0x5a3a10).lerp(new THREE.Color(0xffd060), N.sat((Math.hypot(x, z) - 0.3) / 1.25))); N.glow(g, (x, y, z) => 0.15 + 0.7 * N.sat((Math.hypot(x, z) - 0.5) / 1.0)); parts.push(g); }
+    return N.merge(parts); });
+  const bm = withOutline(new THREE.Mesh(base, mat(game, 'leyBase', () => N.toon(game.atm, { vertexColors: true, emissive: 0xffc040, rim: 0.4, outline: 0.012 })))); bm.receiveShadow = true; group.add(bm);
+  const orbGeo = G('leyOrb', () => { const g = N.facet(new THREE.OctahedronGeometry(0.24, 0).deleteAttribute('uv')); N.xform(g, { s: [0.8, 1.35, 0.8] }); N.paint(g, () => 0xfff4c0); N.glow(g, 1); return g; });
+  const orb = new THREE.Mesh(orbGeo, mat(game, 'leyOrb', () => N.toon(game.atm, { vertexColors: true, emissive: 0xffd870, glowAll: 0.9, rim: 0.8, rimColor: 0xffffff }))); orb.position.y = 1.45; group.add(orb);
+  const halo = new THREE.Mesh(ringGeo(0.4, 0.02), mat(game, 'leyHalo', () => N.toon(game.atm, { color: 0xffd870, emissive: 0xffd870, glowAll: 0.7, rim: 0 }))); halo.position.y = 1.45; group.add(halo);
+  return { group, outer, inner, orb, halo };
+}
 /** 岩嶂: a cluster of basalt columns veined with amber — a wall that drinks reactions */
 export function bastionMesh(game) {
   const geo = G('bastion', () => { const parts = []; for (const [x, z, r, h] of [[0, 0, 0.5, 2.1], [-0.36, 0.26, 0.36, 1.6], [0.38, 0.2, 0.34, 1.75], [0.05, -0.38, 0.36, 1.45], [0.36, -0.3, 0.26, 1.15], [-0.4, -0.24, 0.28, 1.2]]) {
