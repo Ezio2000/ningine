@@ -10,7 +10,7 @@ import { el } from './ui.js';
 const CSS = `
 .rv{--ink:#fff;--ink2:#b9c3ea;--line:rgba(255,255,255,.13);--s1:#338ced;--s2:#e76624;--s3:#00a888}
 .rbar{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));padding:10px 12px 8px;border-radius:20px;background:linear-gradient(180deg,rgba(34,38,72,.88),rgba(16,18,38,.92));border:1px solid rgba(255,255,255,.2);box-shadow:0 8px 24px rgba(0,0,20,.45);opacity:0;pointer-events:none;transform:translateY(30px);transition:opacity .3s,transform .35s cubic-bezier(.2,.9,.3,1);z-index:3}
-.rbar.on{opacity:1;transform:none;pointer-events:auto}
+.rbar.on{opacity:1;transform:none;pointer-events:auto}.rbar:not(.on) *{pointer-events:none!important}
 .track{position:relative;height:30px;cursor:pointer;touch-action:none}
 .track::before{content:'';position:absolute;left:0;right:0;top:14px;height:4px;border-radius:2px;background:rgba(255,255,255,.18)}
 .track .fill{position:absolute;left:0;top:14px;height:4px;border-radius:2px;background:#8fd8ff;pointer-events:none}

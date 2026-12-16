@@ -19,7 +19,7 @@ export class BattleLog {
     this.g = game; this.who = null; this.rx = null;
     this.kills = 0; this.built = 0; this.reactions = 0; this.ends = { slain: 0, fell: 0, swept: 0, env: 0 };
     this.units = new Map(); this.env = {}; this.react = {}; this.waves = []; this.leaks = []; this.falls = [];
-    this.mana = { start: 0, in: {}, build: 0, upgrade: 0, back: 0, lost: 0 }; this.moments = []; this._open = {};
+    this.mana = { start: 0, in: {}, build: 0, upgrade: 0, back: 0, lost: 0 }; this.moments = []; this._open = {}; this.final = null;
   }
   // ── credit ──
   /** who answers for `src`: a piece, the name of a piece of scenery, or undefined for things that only pass a blow on */
@@ -83,7 +83,9 @@ export class BattleLog {
     }
     return out.sort((a, b) => a.t - b.t).map((m) => ({ type: m.type, t: r2(m.t), n: m.n, x: r1(m.x), z: r1(m.z) }));
   }
-  /** plain data: everything the report screen shows, as it stands now (the world may run on behind the result) */
+  /** the battle is decided: what it came to is fixed here. The world runs on for a while behind the result, and that no longer counts */
+  close() { this.final = { report: this.report(), moments: this.highlights() }; }
+  /** plain data: everything the report screen shows, as it stands now */
   report() {
     this.endWave(); const g = this.g, round = (o) => ({ ...o, dmg: Math.round(o.dmg), ...(o.rx !== undefined ? { rx: Math.round(o.rx), ctrl: r1(o.ctrl) } : {}) });
     const map = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)]).filter(([, v]) => v.dmg || v.n || v.kills || v.ctrl));

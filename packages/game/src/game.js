@@ -184,7 +184,7 @@ export class Game {
     } // the next wave waits for the player to call it
   }
   finish(win) {
-    if (this.ended) return; this.ended = true; this.phase = win ? 'won' : 'lost'; const g = this.goal, rig = this.rig; this.cancelInput();
+    if (this.ended) return; this.ended = true; this.phase = win ? 'won' : 'lost'; this.log.close(); const g = this.goal, rig = this.rig; this.cancelInput();
     const k = this.lamp / this.lampMax, stars = win ? (k >= 0.85 ? 3 : k >= 0.45 ? 2 : 1) : 0;
     if (!this.spectate) rig.fly(this.eng.uiTweens, { x: g.x, z: g.z - 3, dist: this.camHome.dist * 0.6 }, 1.8);
     if (win) { this.audio.play('win'); for (let i = 0; i < 7; i++) this.eng.uiTweens.delay(i * 0.22, () => { const R = this.fx.rng, a = R.next() * TAU, r = R.range(1, 5), c = R.pick([0xffe080, 0x8ae8ff, 0xff9ac8, 0xb0ff90]); this.fx.flare(g.x + Math.cos(a) * r, g.y + R.range(3, 7), g.z + Math.sin(a) * r, 5, c, 0.5); this.fx.sparks(g.x + Math.cos(a) * r, g.y + 5, g.z + Math.sin(a) * r, 22, c, 9, 6); }); for (const e of this.enemies) if (!e.dead) e.die(); }

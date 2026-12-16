@@ -20,7 +20,7 @@ export class Recorder {
   deed(c) { this.deeds.push([this.frames.length, c]); }
   frame(dt) { this.frames.push(dt); if (this.frames.length % CHECK === 0) this.checks.push(fingerprint(this.g)); }
   /** the finished recording: frames (seconds each), deeds ([frame, deed] in order), checks, and what the battle came to */
-  finish(stars) { const { g, frames, deeds, checks } = this; return { def: g.def, stars, frames, deeds, checks, report: g.log.report(), moments: g.log.highlights() }; }
+  finish(stars) { const { g, frames, deeds, checks } = this; return { def: g.def, stars, frames, deeds, checks, ...g.log.final }; }
 }
 
 /**
