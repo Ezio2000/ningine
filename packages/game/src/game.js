@@ -7,6 +7,7 @@ import { Piece, PIECES, Seed } from './pieces.js';
 import { FX } from './fx.js';
 import { EL, ICON, heightReach, pairReaction } from './elements.js';
 import { Fields } from './fields.js';
+import { BattleLog } from './battlelog.js';
 import { MECH_INFO } from './codex.js';
 import * as M from './models.js';
 const { THREE } = N;
@@ -25,7 +26,7 @@ class Bridge {
     this.mesh = M.bridgeMesh(game, full + 0.6, this.width, this.kind); this.mesh.position.set((o.a[0] + o.b[0]) / 2, (ya + yb) / 2 + 0.08, (o.a[1] + o.b[1]) / 2); this.mesh.rotation.order = 'YZX'; this.mesh.rotation.y = Math.atan2(-dz, dx); this.mesh.rotation.z = Math.atan2(yb - ya, len); st.root.add(this.mesh);
     const sag = this.kind === 'wood' ? -full * 0.035 : full * 0.05; this.mid = new THREE.Vector3((o.a[0] + o.b[0]) / 2, (ya + yb) / 2, (o.a[1] + o.b[1]) / 2);
     this.link = game.nav.addLink(this.a, this.b, { cost: len * (o.costMul ?? 1.1), oneWay: !!o.oneWay, user: { width: this.width * 0.5, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * sag + 0.1 } });
-    this.burnable = o.burnable ?? this.kind === 'wood'; this.burning = false; this.burnT = 0; this.alive = true;
+    this.burnable = o.burnable ?? this.kind === 'wood'; this.burning = false; this.burnT = 0; this.alive = true; this.env = 'bridge';
     // the deck is solid: things can be built on it, boulders roll across it. a few boxes follow the sag / arch
     this.ya = ya; this.yb = yb; this.sag = sag; this.ux = dx / len; this.uz = dz / len; this.pitch = Math.abs(yb - ya) / len; this.decks = []; this.link.user.bridge = this;
     const n = Math.max(2, Math.ceil(full / 3.2)), e = new THREE.Euler(0, 0, 0, 'YZX');
@@ -53,6 +54,18 @@ class Bridge {
   }
 }
 
+/** Everything a player can do to a battle, as it is noted and as it is carried out. A deed finds what it is about by id, so it also runs against a replayed world (and does nothing there if that thing is gone). */
+const DEEDS = {
+  ready(g) { if (g.phase === 'intro') { g.phase = 'build'; g.hud(); } },
+  wave(g) { g.beginWave(); },
+  build(g, c) { return g.putDown(c); },
+  span(g, c) { return g.putSpan(c); },
+  sell(g, c) { const p = g.pieceById(c.id); if (!p) return; const back = g.refund(p); g.log.sell(p, back); g.addMana(back, p.pos.x, p.pos.y + 1.5, p.pos.z); p.destroy(false); g.audio.play('sell'); },
+  upgrade(g, c) { const p = g.pieceById(c.id); if (!p) return; const n = p.upgradeCost(); g.mana -= n; p.spent += n; p.upgrade(); g.log.upgrade(p, n); g.audio.play('upgrade'); g.hud(); },
+  fling(g, c) { const p = g.pieceById(c.id); if (p) g.throwPiece(p, c.v, c.pow); },
+  touch(g, c) { const T = g.touchables[c.h], it = T && T.list[c.i]; if (it) T.act(it); },
+};
+
 const RISKY = { slope: 1, tilt: 1, liquid: 1, edge: 1 };
 const DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22], LOWC = [0.62, 0.74, 1], MINT = [0.6, 1, 0.82];
 /** how far out of its way (in path cost) an enemy will go to trample a ley blossom before the lamp */
@@ -64,8 +77,8 @@ export class Game {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, markers: app.markers, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
     this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false;
     this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * 0.22; this.hpScale *= HARD; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + ((def.tier ?? def.id) - 1) * 0.16);
-    this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.elementHooks = []; this.tapHooks = []; this.nodes = []; this.tacT = 0;
-    this.stats = { kills: 0, reactions: 0, built: 0 };
+    this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.elementHooks = []; this.touchables = []; this.nodes = []; this.tacT = 0;
+    this.log = new BattleLog(this); this.recorder = null; this.spectate = false;   // spectate: a replay is running; the view is free, the battle is not
     const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.fx = new FX(this); this.fields = new Fields(this);
     // goal + shrine
     const gs = def.goal.s !== undefined ? st.walkSurfaces[def.goal.s] : this.surfAt(def.goal.x, def.goal.z);
@@ -84,6 +97,7 @@ export class Game {
     if (def.init) def.init(this);
     this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.open = 0; st.root.add(n.fl.group); this.initNode(n); }
     if (this.nodes.length) { this.setGoals(); this.refreshNav(true); }
+    this.log.mana.start = this.mana;
     // camera
     const c = def.cam || {}, W = st.W, D = st.D, rig = this.rig;
     rig.bounds = c.bounds || { x0: -Math.max(0, W / 2 - 10), x1: Math.max(0, W / 2 - 10), z0: -D / 2 + 13, z1: D / 2 - 15 }; rig.minDist = c.minDist ?? 40; rig.maxDist = c.maxDist ?? 104; rig.heightFn = (x, z) => { const y = st.yAt(x, z); return y > -1e8 ? Math.max(y, c.minY ?? -2) : (c.voidY ?? 0); };
@@ -128,22 +142,32 @@ export class Game {
   surfAt(x, z) { const st = this.stage; let best = null, by = -1e9; for (const s of st.walkSurfaces) { const h = s.heightAt(x, z); if (h > by) { by = h; best = s; } } return best || st.walkSurfaces[0]; }
   shake(a) { if (this.app.opt && this.app.opt.shake === false) return; this.rig.shake(a); }
 
+  // ── deeds: every decision that changes the battle passes through `issue`, in a form that can be noted and carried out again ──
+  issue(c) { if (this.spectate) return null; if (this.recorder) this.recorder.deed(c); return this.perform(c); }
+  perform(c) { const f = DEEDS[c.do]; return f ? f(this, c) ?? null : null; }
+  pieceById(id) { return this.pieces.find((p) => p.id === id && p.alive) || null; }
+  /** the view is not the player's yet: the opening flight is on */
+  get flying() { return this.phase === 'intro' && !this.spectate; }
+
   // ── flow ──
   intro(fast = false) {
     const rig = this.rig, h = this.camHome, sp = this.spawns[0]; rig.goalPitch = (h.pitch * Math.PI) / 180;
-    if (fast) { rig.goal.set(h.x, 0, h.z); rig.goalDist = h.dist; rig.goal.y = rig.heightFn(h.x, h.z); rig.goalYaw = rig.yaw = h.yaw; rig.snap(); this.phase = 'build'; this.hud(); return; }
+    if (fast) { rig.goal.set(h.x, 0, h.z); rig.goalDist = h.dist; rig.goal.y = rig.heightFn(h.x, h.z); rig.goalYaw = rig.yaw = h.yaw; rig.snap(); this.issue({ do: 'ready' }); return; }
     rig.goal.set(sp.x * 0.6, sp.y, sp.z + 8 * Math.sign(this.goal.z - sp.z)); rig.goalDist = h.dist * 0.62; rig.goalPitch = (40 * Math.PI) / 180; rig.goalYaw = rig.yaw = h.yaw; rig.snap();
-    rig.fly(this.eng.uiTweens, { x: h.x, z: h.z, dist: h.dist, pitch: h.pitch }, 2.6, N.Ease.cubicInOut, () => { if (this.phase === 'intro') { this.phase = 'build'; this.hud(); } });
+    rig.fly(this.eng.uiTweens, { x: h.x, z: h.z, dist: h.dist, pitch: h.pitch }, 2.6, N.Ease.cubicInOut, () => this.issue({ do: 'ready' }));
   }
   hud() { if (this.hooks.hud) this.hooks.hud(this); }
   get waveCount() { return this.def.waves.length; }
   startWave() {
-    if (this.phase !== 'build' || this.ended) return false; this.wave++; this.phase = 'wave'; this.waveT = 0; this.queue.length = 0;
+    if (this.phase !== 'build' || this.ended || this.spectate) return false; this.issue({ do: 'wave' }); this.setSelected(null); return true;
+  }
+  beginWave() {
+    this.wave++; this.phase = 'wave'; this.log.startWave(); this.waveT = 0; this.queue.length = 0;
     for (const g of this.def.waves[this.wave]) for (let i = 0; i < g.n; i++) this.queue.push({ t: (g.delay || 0) + i * g.gap + 0.6, g });
     this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * WAVE_GROW); this.audio.play('wave');
     for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) { this.fx.rune(sp.x, sp.y, sp.z, 3, 0xa880ff, 1.4); this.fx.flare(sp.x, sp.y + 1.5, sp.z, 5, 0x9070ff, 0.5); }
     for (const p of this.pieces) p.fresh = false;
-    this.setSelected(null); this.hud(); return true;
+    this.hud();
   }
   spawnActive(sp, wave) { const w = this.def.waves[wave]; if (!w) return false; const i = this.spawns.indexOf(sp); return w.some((g) => (g.sp || 0) % this.spawns.length === i); }
   spawnEnemy(g) {
@@ -155,21 +179,22 @@ export class Game {
       this.waveT += dt; while (this.queue.length && this.queue[0].t <= this.waveT) this.spawnEnemy(this.queue.shift().g);
       if (!this.queue.length && !this.enemies.some((e) => !e.dead)) {
         if (this.wave >= this.waveCount - 1) return this.finish(true);
-        this.phase = 'build'; this.buildMax = this.buildT = this.def.buildTime ?? 16; this.addMana(18 + this.wave * 5, this.goal.x, this.goal.y + 3, this.goal.z); this.audio.play('clear'); this.hud();
+        this.phase = 'build'; this.buildMax = this.buildT = this.def.buildTime ?? 16; this.log.endWave(); this.addMana(18 + this.wave * 5, this.goal.x, this.goal.y + 3, this.goal.z, 'wave'); this.audio.play('clear'); this.hud();
       }
     } // the next wave waits for the player to call it
   }
   finish(win) {
-    if (this.ended) return; this.ended = true; this.phase = win ? 'won' : 'lost'; const g = this.goal, rig = this.rig; this.cancelInput();
+    if (this.ended) return; this.ended = true; this.phase = win ? 'won' : 'lost'; this.log.close(); const g = this.goal, rig = this.rig; this.cancelInput();
     const k = this.lamp / this.lampMax, stars = win ? (k >= 0.85 ? 3 : k >= 0.45 ? 2 : 1) : 0;
-    rig.fly(this.eng.uiTweens, { x: g.x, z: g.z - 3, dist: this.camHome.dist * 0.6 }, 1.8);
-    if (win) { this.audio.play('win'); for (let i = 0; i < 7; i++) this.eng.uiTweens.delay(i * 0.22, () => { const a = this.rng.next() * TAU, r = this.rng.range(1, 5), c = this.rng.pick([0xffe080, 0x8ae8ff, 0xff9ac8, 0xb0ff90]); this.fx.flare(g.x + Math.cos(a) * r, g.y + this.rng.range(3, 7), g.z + Math.sin(a) * r, 5, c, 0.5); this.fx.sparks(g.x + Math.cos(a) * r, g.y + 5, g.z + Math.sin(a) * r, 22, c, 9, 6); }); for (const e of this.enemies) if (!e.dead) e.die(); }
+    if (!this.spectate) rig.fly(this.eng.uiTweens, { x: g.x, z: g.z - 3, dist: this.camHome.dist * 0.6 }, 1.8);
+    if (win) { this.audio.play('win'); for (let i = 0; i < 7; i++) this.eng.uiTweens.delay(i * 0.22, () => { const R = this.fx.rng, a = R.next() * TAU, r = R.range(1, 5), c = R.pick([0xffe080, 0x8ae8ff, 0xff9ac8, 0xb0ff90]); this.fx.flare(g.x + Math.cos(a) * r, g.y + R.range(3, 7), g.z + Math.sin(a) * r, 5, c, 0.5); this.fx.sparks(g.x + Math.cos(a) * r, g.y + 5, g.z + Math.sin(a) * r, 22, c, 9, 6); }); for (const e of this.enemies) if (!e.dead) e.die(); }
     else { this.audio.play('lose'); this.fx.explosion(g.x, g.y + 1, g.z, 3, 0x6040c0, 0xc0b0ff); this.shake(1); this.eng.tweens.to(this.shrine.flame.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.6, { ease: N.Ease.backIn }); }
-    this.eng.uiTweens.delay(win ? 2.2 : 1.8, () => { if (!this.disposed && this.hooks.end) this.hooks.end({ win, stars, lamp: this.lamp, stats: this.stats }); });
+    this.eng.uiTweens.delay(win ? 2.2 : 1.8, () => { if (!this.disposed && this.hooks.end) this.hooks.end({ win, stars, lamp: this.lamp }); });
     this.hud();
   }
-  addMana(n, x, y, z) { this.mana += n; if (x !== undefined && n > 0) this.floaters.push({ x, y, z, t: 0, n }); this.hud(); }
-  onKill(e) { this.stats.kills++; this.addMana(e.reward, e.pos.x, e.pos.y + e.height, e.pos.z); }
+  /** `from`: what earned it (nothing for a refund) */
+  addMana(n, x, y, z, from) { this.mana += n; if (from) this.log.earn(n, from); if (x !== undefined && n > 0) this.floaters.push({ x, y, z, t: 0, n }); this.hud(); }
+  onKill(e, how) { this.log.kill(e, how); this.addMana(e.reward, e.pos.x, e.pos.y + e.height, e.pos.z, 'kill'); }
   lampHit(e) {
     if (this.ended) return; this.lamp = Math.max(0, this.lamp - e.T.dmg); this.shake(0.5); this.audio.play('lamp'); const g = this.goal;
     this.fx.ring(g.x, g.y, g.z, 4, 0xff6080, 0.6); this.fx.flare(g.x, g.y + 3, g.z, 6, 0xff5070, 0.35); this.app.post.tint.setRGB(1.25, 0.8, 0.85); this.eng.uiTweens.to(this.app.post.tint, { r: 1, g: 1, b: 1 }, 0.5);
@@ -178,11 +203,17 @@ export class Game {
 
   // ── elemental reactions → world ──
   react(e, type, d) {
-    if (type === 'thaw') { e.thawT = this.time + 3; return; } const P = e.pos, B = this.reactBase, fx = this.fx, src = d && d.src; this.stats.reactions++;
+    if (type === 'thaw') { e.thawT = this.time + 3; return; }
+    // a reaction belongs to whoever struck last; one that keeps ticking, to whoever laid its trigger
+    const by = e.aura.by, who = type === 'chargedTick' ? by.volt || by.water : type === 'burnTick' ? by.fire || by.flora : undefined; e.amp = type;
+    this.log.as(who, this.log.reaction(type, e.pos.x, e.pos.z), () => this.runReaction(e, type, d));
+  }
+  runReaction(e, type, d) {
+    const P = e.pos, B = this.reactBase, fx = this.fx;
     fx.reaction(type, P.x, P.y, P.z, d && d.el);
     if (type !== 'chargedTick' && type !== 'burnTick') { // 岩嶂 nearby crystallises a little of every reaction into mana
       let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }
-      if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.ribbons.beam([P.x, P.y + 0.8, P.z], [w.pos.x, wy, w.pos.z], { width: 0.14, color: 0xffc24a, life: 0.22 }); fx.p.emit({ pos: [w.pos.x, wy + 0.3, w.pos.z], count: 1, frame: S.hex, blend: 'alpha', life: [0.4, 0.4], size: [0.4, 0.4], grow: 3, color: 0xffb428, sEase: 1, fadeOut: 0.6 }); fx.p.emit({ pos: [w.pos.x, wy, w.pos.z], count: 4, frame: S.crystal, blend: 'alpha', life: [0.5, 0.8], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 0.7, gravity: 10, size: [0.16, 0.3], color: 0xffd070, spin: 7 }); this.addMana(3, w.pos.x, wy + 0.6, w.pos.z); }
+      if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.ribbons.beam([P.x, P.y + 0.8, P.z], [w.pos.x, wy, w.pos.z], { width: 0.14, color: 0xffc24a, life: 0.22 }); fx.p.emit({ pos: [w.pos.x, wy + 0.3, w.pos.z], count: 1, frame: S.hex, blend: 'alpha', life: [0.4, 0.4], size: [0.4, 0.4], grow: 3, color: 0xffb428, sEase: 1, fadeOut: 0.6 }); fx.p.emit({ pos: [w.pos.x, wy, w.pos.z], count: 4, frame: S.crystal, blend: 'alpha', life: [0.5, 0.8], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 0.7, gravity: 10, size: [0.16, 0.3], color: 0xffd070, spin: 7 }); this.addMana(3, w.pos.x, wy + 0.6, w.pos.z, 'bastion'); }
     }
     switch (type) {
       case 'vaporize': this.audio.play('hiss'); break;
@@ -190,17 +221,17 @@ export class Game {
       case 'frozen': break;
       case 'overload': {
         this.audio.play('boom'); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 4.2, 5.5, 0.7);
-        for (const o of this.enemies) { if (o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, dd = Math.hypot(dx, dz); if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); o.stunT = Math.max(o.stunT, 0.5); o.hitShield(2.5); } }   // the blast also cracks shields, whatever they are made of
+        for (const o of this.enemies) { if (o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, dd = Math.hypot(dx, dz); if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); o.stun(0.5); o.hitShield(2.5); } }   // the blast also cracks shields, whatever they are made of
         this.area(P.x, P.y, P.z, 3.2, 'fire', B * 1.9, { gauge: 0, air: true }); break; }
       case 'superconduct': this.audio.play('shatter', 1.3); for (const o of this.enemies) if (!o.dead && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 3.6) { o.aura.superT = 12; o.hitShield(1); } this.area(P.x, P.y, P.z, 3.4, 'ice', B * 0.7, { gauge: 0, air: true }); break;
       case 'charged': this.audio.play('zap'); e.damage(B * 0.7, 'volt', { gauge: 0, silent: true }); break;
       case 'chargedTick': {
-        this.audio.play('zap', 1.2); e.damage(B * 0.5, 'volt', { gauge: 0 }); e.stunT = Math.max(e.stunT, 0.3); let n = 0; e.center(_v); const from = [_v.x, _v.y, _v.z];
+        this.audio.play('zap', 1.2); e.damage(B * 0.5, 'volt', { gauge: 0 }); e.stun(0.3); let n = 0; e.center(_v); const from = [_v.x, _v.y, _v.z];
         const pool = this.fields.at(P.x, P.z, P.y) || (e.surf === this.stage.groundSurf && this.stage.liquidAt(P.x, P.z, P.y)), cap = pool ? 5 : 2, reach = pool ? 6.5 : 4.2;   // standing water carries it further, to more of them
         for (const o of this.enemies) { if (o === e || o.dead || n >= cap) continue; if (o.aura.g.water > 0 && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < reach) { n++; o.center(_v); this.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(B * 0.3, 'volt', { gauge: 0 }); } }
         break; }
       case 'shatter': { // the ice bursts: the one inside takes the blow, the splinters chill everyone around it (and freeze the wet ones)
-        this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stunT = Math.max(e.stunT, 0.5); fx.spikes(P.x, P.y, P.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
+        this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stun(0.5); fx.spikes(P.x, P.y, P.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
         fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 14, frame: S.crystal, blend: 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.4, drag: 1.5, gravity: 6, size: [0.2, 0.4], color: 0xd8f6ff, spin: 9 });
         for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z; if (dx * dx + dz * dz < 3 * 3) o.damage(B * 0.8, 'ice', { gauge: 1, src: e, dx, dz }); } break; }
       case 'swirl': {
@@ -209,7 +240,7 @@ export class Game {
         e.vulnEl = el; e.vulnT = this.time + 6;   // everyone the gust reached takes more of that element for a while
         this.areaObjects(P.x, P.y + 0.5, P.z, 3.4, el); break; }
       case 'crystal': { // a shard is struck off: a little mana, and the nearest thing you built wears it as a shield
-        this.audio.play('coin'); e.damage(B * 0.8, 'stone', { gauge: 0 }); this.addMana(3, P.x, P.y + e.height + 0.4, P.z);
+        this.audio.play('coin'); e.damage(B * 0.8, 'stone', { gauge: 0 }); this.addMana(3, P.x, P.y + e.height + 0.4, P.z, 'crystal');
         let best = null, bd = 7; for (const p of this.pieces) { if (!p.alive || p.temp || p.D.fling) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z) - (p.shield > 0 ? -2 : 0); if (dd < bd) { bd = dd; best = p; } }
         if (best) { best.shield = Math.min(best.maxHp * 0.6, (best.shield || 0) + 40 * this.baseHp); best.shieldT = 12; best.shieldEl = d.el; e.center(_v); this.ribbons.beam([_v.x, _v.y, _v.z], [best.pos.x, best.pos.y + 0.8, best.pos.z], { width: 0.16, color: EL[d.el].color, life: 0.25 }); fx.p.emit({ pos: [best.pos.x, best.pos.y + 0.6, best.pos.z], count: 1, frame: S.hex, blend: 'add', life: [0.4, 0.4], size: [1, 1], grow: 2.6, color: EL[d.el].hi, sEase: 1, fadeOut: 0.6 }); }
         break; }
@@ -224,7 +255,7 @@ export class Game {
         if (best) { e.center(_v); const a = [_v.x, _v.y, _v.z]; best.center(_v); this.ribbons.bolt(a, [_v.x, _v.y, _v.z], { width: 0.24, color: 0xd8ff9a, life: 0.2, jag: 0.5, forks: 1 }); best.damage(B * 0.9, 'volt', { gauge: 1, src: e }); fx.hit('volt', _v.x, _v.y, _v.z, 0.8); } break; }
       case 'spread': { // thorns burst out of it
         e.damage(B * 1.5, 'flora', { gauge: 0 }); fx.spikes(P.x, P.y, P.z, 1.5, 6, 0xa8e850, { frame: S.vine, h: 1.2, life: 0.7 });
-        for (const o of this.enemies) { if (o === e || o.dead) continue; if (Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 2.6) { o.damage(B * 0.7, 'flora', { gauge: 1, src: e }); o.dsK = Math.min(o.dsK ?? 1, 0.6); o.dsT = 1; } } break; }
+        for (const o of this.enemies) { if (o === e || o.dead) continue; if (Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 2.6) { o.damage(B * 0.7, 'flora', { gauge: 1, src: e }); o.hinder(0.6, 1); } } break; }
     }
     if (this.hooks.reaction) this.hooks.reaction(type);
   }
@@ -403,9 +434,10 @@ export class Game {
     if (!res.ok) { if (res.why === 'mana') this.audio.play('deny'); if (this.hooks.deny) this.hooks.deny(res.why, pl.kind); return null; }
     return this.build(pl.kind, res);
   }
-  build(kind, res) {
-    const D = PIECES[kind]; this.mana -= D.cost; this.stats.built++;
-    const p = new Piece(this, kind, { x: res.x, y: res.y + (res.quat ? 0.08 : 0.25), z: res.z }, res.yaw, res.quat ? { quat: res.quat } : undefined); this.pieces.push(p); this.navDirty = true;
+  build(kind, res) { return this.issue({ do: 'build', kind, x: res.x, y: res.y, z: res.z, yaw: res.yaw, quat: res.quat ? res.quat.clone() : null }); }
+  putDown(res) {
+    const kind = res.kind, D = PIECES[kind]; this.mana -= D.cost;
+    const p = new Piece(this, kind, { x: res.x, y: res.y + (res.quat ? 0.08 : 0.25), z: res.z }, res.yaw, res.quat ? { quat: res.quat } : undefined); this.pieces.push(p); this.navDirty = true; this.log.build(p);
     const gy = res.y - (D.radius || D.half[1]); this.fx.ring(res.x, gy, res.z, 1.6, D.el ? EL[D.el].hi : 0xfff0d0, 0.45); this.fx.dust(res.x, gy, res.z, 6, 0xe0d8c0, 0.6); if (D.el) this.fx.rune(res.x, gy, res.z, 1.5, EL[D.el].color, 0.8);
     p.fresh = this.phase === 'build'; this.audio.play(D.el ? 'place_core' : 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
   }
@@ -413,8 +445,8 @@ export class Game {
   spawnPiece(kind, x, z, yaw = 0, dy = 0) { const D = PIECES[kind], y = this.stage.yAt(x, z) + (D.radius || D.half[1]) + 0.05 + dy, p = new Piece(this, kind, { x, y, z }, yaw); p.spent = 0; this.pieces.push(p); this.navDirty = true; return p; }
   /** what taking a piece back returns: all of it for anything put down since the last wave ended, 60% once it has stood through a fight */
   refund(p) { return p.fresh ? p.spent : Math.round(p.spent * 0.6); }
-  sell(p) { if (!p || !p.alive) return; const back = this.refund(p); this.addMana(back, p.pos.x, p.pos.y + 1.5, p.pos.z); p.destroy(false); this.audio.play('sell'); this.setSelected(null); }
-  upgrade(p) { if (!p || !p.alive || !p.D.turret) return; const c = p.upgradeCost(); if (!c || this.mana < c) { this.audio.play('deny'); return; } this.mana -= c; p.spent += c; p.upgrade(); this.audio.play('upgrade'); this.hud(); this.setSelected(p); }
+  sell(p) { if (!p || !p.alive) return; this.issue({ do: 'sell', id: p.id }); this.setSelected(null); }
+  upgrade(p) { if (!p || !p.alive || !p.D.turret) return; const c = p.upgradeCost(); if (!c || this.mana < c) { this.audio.play('deny'); return; } this.issue({ do: 'upgrade', id: p.id }); this.setSelected(p); }
   setSelected(p) { if (this.selected === p && !p) return; this.selected = p; if (this.hooks.select) this.hooks.select(p); }
   cancelInput() { if (this.place) this.endPlace(undefined, undefined, true); this.fling = null; this.armed = null; this.span = null; this.hideSpanGhost(); this.setSelected(null); }
   // ── timbers are drawn onto the world: press at one end, drag to the other; they cost by the metre ──
@@ -422,13 +454,18 @@ export class Game {
   updateSpan() {
     const sp = this.span, a = sp.a, b = sp.b, st = this.stage; let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); const MAX = 9.5;
     if (d > MAX) { const k = MAX / d; b.x = a.x + dx * k; b.z = a.z + dz * k; const y = st.yAt(b.x, b.z); if (y > -1e8) b.y = y; dx *= k; dz *= k; d = MAX; }
-    sp.d = d; sp.len = d + 0.7; sp.cost = Math.max(PIECES.plank.cost, Math.round(sp.len * 2.2)); const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, my = (a.y + b.y) / 2, gm = st.yAt(mx, mz);
-    sp.gap = d > 1.6 && (gm < my - 0.9 || !this.nav.walkable(st._surf, mx, mz)); // nothing under the middle: this one will be a bridge
+    Object.assign(sp, this.measureSpan(a, b));
     sp.risk = Math.abs(b.y - a.y) / d > 0.6 ? 'slope' : ''; sp.why = d < 1.4 ? 'short' : this.mana < sp.cost ? 'mana' : !st.inPlay(a.x, a.z, 0.5) || !st.inPlay(b.x, b.z, 0.5) ? 'bounds' : ''; sp.ok = !sp.why;
   }
-  buildSpan() {
-    const sp = this.span, a = sp.a, b = sp.b, D = PIECES.plank, dx = b.x - a.x, dz = b.z - a.z, e = new THREE.Euler(0, Math.atan2(-dz, dx), Math.atan2(b.y - a.y, sp.d), 'YZX');
-    this.mana -= sp.cost; this.stats.built++; const p = new Piece(this, 'plank', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + D.half[1] + 0.05, z: (a.z + b.z) / 2 }, 0, { quat: new THREE.Quaternion().setFromEuler(e), len: sp.len }); p.spent = sp.cost; p.fresh = this.phase === 'build'; this.pieces.push(p); this.navDirty = true;
+  /** what a timber from a to b comes to: length, price, and whether it has nothing under its middle (then it will be a bridge) */
+  measureSpan(a, b) {
+    const st = this.stage, d = Math.hypot(b.x - a.x, b.z - a.z), len = d + 0.7, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, gm = st.yAt(mx, mz);
+    return { d, len, cost: Math.max(PIECES.plank.cost, Math.round(len * 2.2)), gap: d > 1.6 && (gm < (a.y + b.y) / 2 - 0.9 || !this.nav.walkable(st._surf, mx, mz)) };
+  }
+  buildSpan() { return this.issue({ do: 'span', a: { ...this.span.a }, b: { ...this.span.b } }); }
+  putSpan({ a, b }) {
+    const sp = this.measureSpan(a, b), D = PIECES.plank, dx = b.x - a.x, dz = b.z - a.z, e = new THREE.Euler(0, Math.atan2(-dz, dx), Math.atan2(b.y - a.y, sp.d), 'YZX');
+    this.mana -= sp.cost; const p = new Piece(this, 'plank', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + D.half[1] + 0.05, z: (a.z + b.z) / 2 }, 0, { quat: new THREE.Quaternion().setFromEuler(e), len: sp.len }); p.spent = sp.cost; this.log.build(p); p.fresh = this.phase === 'build'; this.pieces.push(p); this.navDirty = true;
     if (sp.gap) { p._triedLink = true; this.tryBridge(p); } // laid across a gap it is a crossing at once, resting on both banks
     for (const q of [a, b]) { this.fx.dust(q.x, q.y, q.z, 4, 0xe0d8c0, 0.6); this.fx.ring(q.x, q.y, q.z, 1.1, 0xfff0d0, 0.4); } this.audio.play('place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
   }
@@ -436,6 +473,7 @@ export class Game {
 
   // ── pointer handling (canvas) ──
   pointerDown(ptr) {
+    if (this.spectate) { this.panning = !ptr.alt; return; }
     if (this.ended || this.phase === 'intro') return; this.panning = false;
     if (ptr.alt) return;
     if (this.armed === 'plank') { const a = { x: 0, y: 0, z: 0 }; if (this.spanPoint(ptr.x, ptr.y, a)) { this.span = { id: ptr.id, a, b: { ...a }, ok: false, cost: 0, len: 0, d: 0, gap: false, why: 'short' }; this.audio.play('tap'); } return; }
@@ -447,8 +485,8 @@ export class Game {
   pointerMove(ptr, dx, dy, h) {
     if (this.fling && this.fling.id === ptr.id) { this.fling.x = ptr.x; this.fling.y = ptr.y; return; }
     if (this.span && this.span.id === ptr.id) { this.spanPoint(ptr.x, ptr.y, this.span.b); this.updateSpan(); return; }
-    if (ptr.alt) { if (this.phase !== 'intro') this.rig.rotate(dx * 0.008); return; }
-    if (this.armed || !this.panning || this.phase === 'intro') return;
+    if (ptr.alt) { if (!this.flying) this.rig.rotate(dx * 0.008); return; }
+    if (this.armed || !this.panning || this.flying) return;
     if (ptr.moved > 8) this.rig.panScreen(dx, dy, h);
   }
   pointerUp(ptr) {
@@ -457,48 +495,52 @@ export class Game {
     const f = this.fling; if (f && f.id === ptr.id) { this.fling = null; if (f.pow > 0.12 && f.p.alive) this.launch(f); }
   }
   tap(ptr) {
+    if (this.spectate) { const p = this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.3); this.setSelected(p && p !== this.selected ? p : null); return; }
     if (this.ended || this.phase === 'intro') return;
     // a piece squarely under the finger wins over scenery that can be tapped (kegs, boughs, braziers…)
     const direct = this.armed ? null : this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.02);
     if (!direct && this.app.opt.tac && !this.armed) { const sp = this.infoSpot(ptr); if (sp && this.infoShown !== sp.o) { this.infoShown = sp.o; this.app.ui.showInfo(MECH_INFO[sp.k][0], MECH_INFO[sp.k][1], sp.c); this.audio.play('tap'); return; } }
     this.infoShown = null; this.app.ui.hideInfo();
-    if (!direct) for (const h of this.tapHooks) if (h(ptr)) return;
+    if (!direct) for (const [h, T] of this.touchables.entries()) { const it = this.pickTouchable(ptr, T); if (it) { this.issue({ do: 'touch', h, i: T.list.indexOf(it) }); return; } }
     if (this.armed === 'plank') return;
     if (this.armed) { this.beginPlace(this.armed, ptr.x, ptr.y, false); const p = this.endPlace(ptr.x, ptr.y); if (!p && this.mana < PIECES[this.armed].cost) { this.armed = null; this.hud(); } return; }
     const p = this.pickPiece(ptr.x, ptr.y, (u) => !u.temp && !u.D.fling, 0.3); this.setSelected(p && p !== this.selected ? p : null); if (p) this.audio.play('tap');
   }
+  /** scenery that answers a tap registers as {list, lift, reach, act(item)}: the item whose middle (`lift` above its foot) is nearest the finger, within `reach` pixels */
+  pickTouchable(ptr, { list, lift, reach }) { let best = null, bd = reach; const o2 = {}; for (const it of list) { if (it.gone) continue; const s = this.project({ x: it.x, y: it.y + lift, z: it.z }, o2), d = Math.hypot(s.x - ptr.x, s.y - ptr.y); if (d < bd) { bd = d; best = it; } } return best; }
   /** scenery that explains itself when tapped in tactical view: [key, list, lift, colour] */
   infoLists() { const c = this.cold; return [['ley', this.nodes, 0.8, '#8fd8ff'], ['keg', this.kegs && this.kegs.filter((k) => !k.gone), 0.8, '#ff9a5a'], ['bough', this.boughs, 2.6, '#c9a0ff'], ['updraft', this.updrafts, 1.2, '#9ff0d8'], ['brazier', c && c.braziers, 1.4, '#ffb060'], ['vent', this.vents, 0.8, '#ff8a4a'], ['cap', this.caps, 0.8, '#9ae66a'], ['ward', this.wards, 2, '#c9a0ff'], ['prism', this.prisms, 2.2, '#ffe6a0'], ['mire', this.mire, 0.4, '#b48cff'], ['crystal', this.resonators, 1.4, '#a0e8ff'], ['gate', this.gates && this.gates.filter((g) => g.alive), 1.6, '#ffd890']]; }
   infoSpot(ptr) { let best = null, bd = 46; const v = { x: 0, y: 0, z: 0 }, o2 = {}; for (const [k, list, lift, c] of this.infoLists()) { if (!list) continue; for (const o of list) { const x = o.x ?? (o.pos && o.pos.x), z = o.z ?? (o.pos && o.pos.z); if (x === undefined) continue; v.x = x; v.z = z; v.y = (o.y ?? this.stage.yAt(x, z)) + lift; const s = this.project(v, o2), d = Math.hypot(s.x - ptr.x, s.y - ptr.y); if (d < bd) { bd = d; best = { k, o, c }; } } } return best; }
   pinch(f, dx, dy, h, da = 0) {
-    if (this.phase === 'intro' || this.fling) return; this.rig.zoom(f); if (dx || dy) this.rig.panScreen(dx, dy, h);
+    if (this.flying || this.fling) return; this.rig.zoom(f); if (dx || dy) this.rig.panScreen(dx, dy, h);
     if (da) { this.twist = (this.twist || 0) + da; if (Math.abs(this.twist) > 0.13) this.rig.rotate(da); } // a small dead zone keeps plain pinches from turning the view
   }
   /** compass button: quarter turns; if the view was twisted freely, the first tap squares it back to the level's home heading */
-  rotateStep() { if (this.phase === 'intro') return; const rig = this.rig, h = this.camHome.yaw, off = N.wrapAngle(rig.goalYaw - h), q = Math.round(off / (Math.PI / 2)); rig.goalYaw = Math.abs(off - q * Math.PI / 2) > 0.1 ? h : h + (q + 1) * Math.PI / 2; this.audio.play('tap'); }
+  rotateStep() { if (this.flying) return; const rig = this.rig, h = this.camHome.yaw, off = N.wrapAngle(rig.goalYaw - h), q = Math.round(off / (Math.PI / 2)); rig.goalYaw = Math.abs(off - q * Math.PI / 2) > 0.1 ? h : h + (q + 1) * Math.PI / 2; this.audio.play('tap'); }
   flingVel(f, out) { // screen pull → world launch velocity (slingshot: opposite the pull)
     const dx = f.x - f.sx, dy = f.y - f.sy, len = Math.hypot(dx, dy), pow = N.sat((len - 14) / 120); f.pow = pow; if (pow <= 0) return out.set(0, 0, 0);
     const yaw = this.rig.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), sx = -dx / len, sz = -dy / len, sp = 6 + pow * 15;
     return out.set((sx * cy + sz * sy) * sp, 3 + pow * 5.5, (-sx * sy + sz * cy) * sp);
   }
-  launch(f) {
-    const b = f.p.body; this.flingVel(f, _v); b.wake(); b.vel.copy(_v); b.ang.set(_v.z * 0.8, 0, -_v.x * 0.8); f.p.flingCd = 1.4; this.audio.play('whoosh', 0.8 + f.pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 6); this.fx.ring(b.pos.x, b.pos.y - b.radius + 0.1, b.pos.z, 1.6, 0xfff0c0, 0.35); if (this.hooks.flung) this.hooks.flung();
+  launch(f) { this.flingVel(f, _v); this.issue({ do: 'fling', id: f.p.id, v: [_v.x, _v.y, _v.z], pow: f.pow }); }
+  throwPiece(p, v, pow) {
+    const b = p.body; b.wake(); b.vel.set(v[0], v[1], v[2]); b.ang.set(v[2] * 0.8, 0, -v[0] * 0.8); p.flingCd = 1.4; this.audio.play('whoosh', 0.8 + pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 6); this.fx.ring(b.pos.x, b.pos.y - b.radius + 0.1, b.pos.z, 1.6, 0xfff0c0, 0.35); if (this.hooks.flung) this.hooks.flung();
   }
 
   // ── frame ──
   fixedUpdate(h) { if (!this.disposed) this.stage.physics.step(h); }
   update(dt, eng, realDt) {
-    if (this.disposed) return; const st = this.stage, rig = this.rig; this.time += dt;
+    if (this.disposed) return; const st = this.stage, rig = this.rig, log = this.log; this.time += dt; this.particles.begin(); this.iconSprites.begin(); this.markers.begin();
     // slingshot aiming slows the world a little
     const wantScale = this.fling ? 0.3 : this.ended ? (this.phase === 'lost' ? 0.45 : 1) : this.speed; eng.timeScale = N.damp(eng.timeScale, wantScale, 10, realDt);
     if (dt > 0) {
       st.update(dt); if (this.def.tick) this.def.tick(this, dt); for (const t of this.tickers) t(dt);
       if (!this.ended) this.updateWaves(dt);
       if (this.phase !== this._ph) { const was = this._ph; this._ph = this.phase; if (this.phase === 'build' && was === 'wave') this.bloomNodes(); }
-      const E = this.enemies; for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; e.update(dt); if (e.removed) E.splice(i, 1); }
-      const P = this.pieces; for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; if (p.alive) { p.update(dt); if (p.flingCd > 0) p.flingCd -= dt; } if (!p.alive) { if (this.selected === p) this.setSelected(null); P.splice(i, 1); } }
-      const Q = this.projectiles; for (let i = Q.length - 1; i >= 0; i--) { Q[i].update(dt); if (Q[i].dead) Q.splice(i, 1); }
-      const Sd = this.seeds; for (let i = Sd.length - 1; i >= 0; i--) { Sd[i].update(dt); if (Sd[i].dead) Sd.splice(i, 1); }
+      const E = this.enemies; for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; e.update(dt); log.control(e, dt); if (e.removed) E.splice(i, 1); }
+      const P = this.pieces; for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; if (p.alive) { log.as(p, undefined, () => p.update(dt)); if (p.flingCd > 0) p.flingCd -= dt; } if (!p.alive) { if (this.selected === p) this.setSelected(null); P.splice(i, 1); } }
+      const Q = this.projectiles; for (let i = Q.length - 1; i >= 0; i--) { const q = Q[i]; log.as(q.o.src, q.o.rx, () => q.update(dt)); if (q.dead) Q.splice(i, 1); }
+      const Sd = this.seeds; for (let i = Sd.length - 1; i >= 0; i--) { const s = Sd[i]; log.as(s, undefined, () => s.update(dt)); if (s.dead) Sd.splice(i, 1); }
       for (const b of this.bridges) b.update(dt);
       this.tacT -= dt; if (this.tacT <= 0) { this.tacT = 0.4; this.updateTactics(); }
       this.navT -= dt; if ((this.navDirty || this.noRouteT > 0) && this.navT <= 0) this.refreshNav();
@@ -507,6 +549,7 @@ export class Game {
     }
     this.fields.update(dt, realDt);
     this.drawWorldUi(dt, realDt);
+    if (dt > 0 && this.recorder) this.recorder.frame(dt);
     // grass benders
     const A = this.atm.uniforms.uActors.value; let n = 0; const tx = rig.target.x, tz = rig.target.z;
     for (const e of this.enemies) { if (n >= 6) break; if (e.dead || e.fly || Math.abs(e.pos.x - tx) > 16 || Math.abs(e.pos.z - tz) > 30) continue; A[n++].set(e.pos.x, e.pos.y, e.pos.z, e.radius * 2.2 + 0.4); }

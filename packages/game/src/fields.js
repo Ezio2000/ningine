@@ -9,6 +9,8 @@ import { Seed } from './pieces.js';
 const S = N.SPR, TAU = Math.PI * 2;
 export const FIELD_LIFE = { puddle: 7, ice: 6, fire: 3, shock: 2.6, steam: 2.4 };
 const COL = { shockDeep: [0.36, 0.3, 0.95], iceDeep: [0.35, 0.7, 0.95], puddle: [0.16, 0.5, 1], puddleHi: [0.7, 0.9, 1], ice: [0.72, 0.94, 1], iceHi: [1, 1, 1], fire: [1, 0.5, 0.16], shock: [0.72, 0.5, 1], shockHi: [0.95, 0.88, 1], steam: [0.95, 0.97, 1] };
+/** patches that only a reaction can make: what they do counts as that reaction's work */
+const GROUND_RX = { shock: 'charged', steam: 'vaporize' };
 let NEXT = 1;
 
 export class Fields {
@@ -24,11 +26,12 @@ export class Fields {
       if (f.type === type && d < Math.max(f.r, r) * 0.8) { f.life = Math.max(f.life, life); f.r = Math.min(max, Math.max(f.r, r) + (o.grow ?? 0.12)); this.shape(f); return f; }   // more of the same: it grows
       if (d < f.r * 0.8 && f.type !== type) return null; }                                                                                                                          // something else already holds this ground: `touch` decides what becomes of it
     if (this.list.length >= 20) { let old = this.list[0]; for (const f of this.list) if (f.life < old.life) old = f; old.life = 0; }
-    const f = { id: 'fld' + NEXT++, type, x, y, z, r, life, t: 0, tk: 0, wetT: 0, seedCd: 0, surf: s, pts: [], pos: { x, y, z } }; this.shape(f); this.list.push(f); return f;
+    const f = { id: 'fld' + NEXT++, type, x, y, z, r, life, t: 0, tk: 0, wetT: 0, seedCd: 0, surf: s, pts: [], pos: { x, y, z }, by: g.log.who }; this.shape(f); this.list.push(f); return f;
   }
   /** seven marks that follow the ground, so that a patch reads on a slope */
   shape(f) { const st = this.g.stage; f.pts.length = 0; f.pts.push([f.x, f.y, f.z, 1]); for (let k = 0; k < 6; k++) { const a = k * 1.047 + f.x, px = f.x + Math.cos(a) * f.r * 0.55, pz = f.z + Math.sin(a) * f.r * 0.55; let h = f.surf.heightAt(px, pz); if (!(h > -1e8) || Math.abs(h - f.y) > 1.2) h = f.y; f.pts.push([px, h, pz, 0.62]); } }
-  become(f, type, life) { f.type = type; f.life = life ?? FIELD_LIFE[type]; f.t = 0; f.tk = 0; }
+  /** `by`: whoever laid a patch, or last turned it into something else, answers for what it does */
+  become(f, type, life) { f.type = type; f.by = this.g.log.who; f.life = life ?? FIELD_LIFE[type]; f.t = 0; f.tk = 0; }
   /** an element lands on the ground at (x,y,z) within r */
   touch(x, y, z, r, el) {
     const g = this.g, fx = g.fx, B = g.reactBase;
@@ -57,7 +60,7 @@ export class Fields {
   steam(f) {
     const g = this.g, fx = g.fx; this.become(f, 'steam'); g.audio.play('hiss', 0.9, 0.7); fx.shock(f.x, f.y, f.z, f.r * 1.3, 0xffffff, 0.35);
     fx.p.emit({ pos: [f.x, f.y + 0.3, f.z], count: 12, frame: S.smoke, radius: f.r * 0.7, flatSpawn: true, life: [0.7, 1.3], speed: [1, 3], dir: [0, 1, 0], spread: 0.5, size: [0.9, 1.6], grow: 1.6, color: 0xffffff, alpha: 0.4 });
-    for (const e of g.enemies) if (this.inside(f, e)) e.damage(g.reactBase * 0.8, 'phys', { silent: true });
+    g.log.as(undefined, 'vaporize', () => { for (const e of g.enemies) if (this.inside(f, e)) e.damage(g.reactBase * 0.8, 'phys', { silent: true }); });
   }
   inside(f, e) { return !e.dead && !e.fly && !e.airborne && e.spawnT > 0.3 && Math.abs(e.pos.y - f.y) < 1.5 && Math.hypot(e.pos.x - f.x, e.pos.z - f.z) < f.r + e.radius * 0.4; }
   update(dt, realDt) {
@@ -66,19 +69,19 @@ export class Fields {
       const f = L[i];
       if (dt > 0) {
         f.life -= dt; f.t += dt; f.tk -= dt; f.wetT -= dt; f.seedCd -= dt;
-        if (f.life <= 0) { if (f.type === 'shock' && f.back > 1) { this.become(f, 'puddle', f.back - 1); f.back = 0; } else { L.splice(i, 1); continue; } }
+        if (f.life <= 0) { if (f.type === 'shock' && f.back > 1) { g.log.as(f, undefined, () => this.become(f, 'puddle', f.back - 1)); f.back = 0; } else { L.splice(i, 1); continue; } }
         const hit = f.tk <= 0; if (hit) f.tk = f.type === 'steam' ? 0.5 : 0.6;
-        for (const e of g.enemies) { if (!this.inside(f, e)) continue;
+        g.log.as(f, GROUND_RX[f.type], () => { for (const e of g.enemies) { if (!this.inside(f, e)) continue;
           switch (f.type) {
             case 'puddle': if (f.wetT <= 0) e.applyElement('water', 1, f); break;
             case 'ice': e.slickT = 0.35; if (f.wetT <= 0) e.applyElement('ice', 1, f); break;
             case 'fire': if (hit) e.damage(B * 0.22, 'fire', { gauge: 1, src: f, silent: true }); break;
-            case 'shock': if (hit) { e.damage(B * 0.2, 'volt', { gauge: 1, src: f }); if (f.wetT <= 0) e.applyElement('water', 1, f); e.stunT = Math.max(e.stunT, 0.18); e.center(_c); g.ribbons.bolt([f.x, f.y + 0.2, f.z], [_c.x, _c.y, _c.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); } break;
-            case 'steam': if (hit) { e.damage(B * 0.22, 'phys', { silent: true }); e.dsK = Math.min(e.dsK ?? 1, 0.6); e.dsT = 0.7; } break;
-          } }
+            case 'shock': if (hit) { e.damage(B * 0.2, 'volt', { gauge: 1, src: f }); if (f.wetT <= 0) e.applyElement('water', 1, f); e.stun(0.18); e.center(_c); g.ribbons.bolt([f.x, f.y + 0.2, f.z], [_c.x, _c.y, _c.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); } break;
+            case 'steam': if (hit) { e.damage(B * 0.22, 'phys', { silent: true }); e.hinder(0.6, 0.7); } break;
+          } } });
         if (f.wetT <= 0) f.wetT = 0.9;
         // what each one does to the air above it
-        if (f.type === 'fire') { if (rng.chance(dt * 26 * f.r)) { const a = rng.next() * TAU, r = f.r * Math.sqrt(rng.next()) * 0.9; fx.p.emit({ pos: [f.x + Math.cos(a) * r, f.y + 0.15, f.z + Math.sin(a) * r], count: 1, frame: S.flame, life: [0.35, 0.7], speed: [0.6, 1.8], dir: [0, 1, 0], spread: 0.25, size: [0.35, 0.7], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); } if (hit) g.areaObjects(f.x, f.y + 0.4, f.z, f.r * 0.8, 'fire', true); }
+        if (f.type === 'fire') { if (rng.chance(dt * 26 * f.r)) { const a = rng.next() * TAU, r = f.r * Math.sqrt(rng.next()) * 0.9; fx.p.emit({ pos: [f.x + Math.cos(a) * r, f.y + 0.15, f.z + Math.sin(a) * r], count: 1, frame: S.flame, life: [0.35, 0.7], speed: [0.6, 1.8], dir: [0, 1, 0], spread: 0.25, size: [0.35, 0.7], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); } if (hit) g.log.as(f, undefined, () => g.areaObjects(f.x, f.y + 0.4, f.z, f.r * 0.8, 'fire', true)); }
         else if (f.type === 'steam') { if (rng.chance(dt * 16 * f.r)) { const a = rng.next() * TAU, r = f.r * Math.sqrt(rng.next()); fx.p.emit({ pos: [f.x + Math.cos(a) * r, f.y + 0.3, f.z + Math.sin(a) * r], count: 1, frame: S.smoke, life: [0.8, 1.4], speed: [0.5, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.9, 1.5], grow: 1.5, color: 0xffffff, alpha: 0.32, fadeIn: 0.2 }); } }
         else if (f.type === 'ice') { if (rng.chance(dt * 4)) { const a = rng.next() * TAU, r = f.r * rng.next(); fx.p.emit({ pos: [f.x + Math.cos(a) * r, f.y + 0.2, f.z + Math.sin(a) * r], count: 1, frame: S.star, life: [0.4, 0.7], size: [0.12, 0.22], color: 0xffffff, spin: 3, fadeIn: 0.3 }); } }
         else if (f.type === 'shock') { if (rng.chance(dt * 12)) fx.forks(f.x + rng.range(-f.r, f.r) * 0.6, f.y + 0.3, f.z + rng.range(-f.r, f.r) * 0.6, 1, 0xb088ff, 0.8, 0.3); }

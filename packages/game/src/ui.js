@@ -178,6 +178,7 @@ const CSS = `
 .pick .pool{display:grid;grid-template-columns:repeat(6,46px);gap:9px 10px;justify-content:center;width:100%;max-width:380px;flex:1 1 auto;overflow-y:auto;align-content:start;padding:6px 0;scrollbar-width:none}
 .pick .cnt{font:600 12px/1 system-ui,sans-serif;color:#9aa6d8;letter-spacing:.2em}
 .pick .row{flex:0 0 auto}
+.hud.spectate .cards,.hud.spectate .wave{display:none}
 .veil{z-index:5}.dex{z-index:6}.fader{z-index:9}.hand{z-index:4}
 .veil:not(.on) *,.dex:not(.on) *,.title:not(.on) *,.hud:not(.on) *{pointer-events:none!important}
 .next-w{position:absolute;right:10px;bottom:calc(196px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none;transition:opacity .4s,transform .4s cubic-bezier(.2,.9,.3,1)}
@@ -186,7 +187,7 @@ const CSS = `
 .nw canvas{width:28px;height:28px}.nw .tg{width:15px;height:15px;margin-left:-9px;margin-top:12px}
 .pips{bottom:calc(178px + env(safe-area-inset-bottom))}
 `;
-const el = (cls, parent, tag = 'div') => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
+export const el = (cls, parent, tag = 'div') => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
 const PIECE_COL = { block: ['#b9bace', '#5c5d78'], plank: ['#e0b070', '#7a4a26'], boulder: ['#a8a6ba', '#4c4a60'] };
 function medallion(kind, size = 96) { if (EL[kind]) return badgeCanvas(kind, size); const c = N.makeCanvas(size), ctx = c.getContext('2d'); badge(ctx, 'fire', size / 2, size / 2, size * 0.46, PIECE_COL[kind] || ['#8090c0', '#303860'], kind); return c; }
 function starCanvas(on, size = 128) { const c = N.makeCanvas(size), ctx = c.getContext('2d'); const g = ctx.createLinearGradient(0, 0, 0, size); if (on) { g.addColorStop(0, '#fff6c0'); g.addColorStop(1, '#f0a020'); } else { g.addColorStop(0, '#5a6088'); g.addColorStop(1, '#2c3050'); } glyph(ctx, 'star', size / 2, size / 2, size * 0.42, g); if (!on) c.className = 'dim'; return c; }
@@ -215,7 +216,7 @@ export class UI {
     tog('sfx', 'sound', '音效'); tog('music', 'music', '音乐'); tog('shake', 'burst', '震屏'); tog('quality', 'star', '画质'); tog('speed', 'fast', '默认二倍速'); tog('all', 'lamp', '开放全部关卡');
     this.bReset = this.menuBtn(sp, 'sell', '清除存档', () => { if (this.bReset._arm) { app.resetProgress(); this.bReset._arm = 0; this.bReset.lastChild.textContent = '已清除'; } else { this.bReset._arm = 1; this.bReset.lastChild.textContent = '再点一次确认'; } }); this.bReset.classList.add('warn');
     this.menuBtn(sp, 'close', '关闭', () => this.settings(false));
-    const rv = (this.resultV = el('veil', root)); this.stars = el('stars', rv); this.emblem = el('emblem', rv); this.resRow = el('row', rv);
+    const rv = (this.resultV = el('veil', root)); this.stars = el('stars', rv); this.emblem = el('emblem', rv); this.resRow = el('row', rv); this.resMore = el('row', rv);
     // title / level map
     this.pickV = el('veil pick', root);
     const tv = (this.titleV = el('title', root)); el('logo', tv).textContent = '霁野'; el('sub', tv).textContent = 'NINGINE'; this.map = el('map', tv);
@@ -260,8 +261,9 @@ export class UI {
   // ── game binding ──
   bind(game) {
     this.game = game; this.cards.innerHTML = ''; this.cardEls = []; this.pips.innerHTML = ''; this.select(null); this.manaShown = game.mana; this.lamp.last = this.mana.last = null; this.hideHint();
-    const nC = game.def.loadout.length, scroll = nC > 7, cw = scroll ? 52 : Math.min(58, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px'; this.cards.classList.toggle('scroll', scroll); this.cards.scrollLeft = 0; // a long hand scrolls sideways instead of shrinking
-    game.def.loadout.forEach((kind, i) => {
+    const hand = game.spectate ? [] : game.def.loadout; this.hud.classList.toggle('spectate', game.spectate); this.bSpeed.style.display = this.bPause.style.display = game.spectate ? 'none' : '';
+    const nC = hand.length, scroll = nC > 7, cw = scroll ? 52 : Math.min(58, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px'; this.cards.classList.toggle('scroll', scroll); this.cards.scrollLeft = 0; // a long hand scrolls sideways instead of shrinking
+    hand.forEach((kind, i) => {
       const D = PIECES[kind], c = el('card pop', this.cards); c.style.animationDelay = 0.5 + i * 0.07 + 's'; c.style.width = cw + 'px'; if (cw < 50) c.firstChild && 0; if (D.el) { c.style.setProperty('--c', EL[D.el].css); c.style.setProperty('--g', EL[D.el].css + '88'); }
       const art = el('art', c); art.appendChild(this.app.thumbs.piece(kind, 192)); if (D.el) { c.style.setProperty('--t', EL[D.el].css); el('tag', c).appendChild(badgeCanvas(D.el, 48)); } const cost = el('cost', c); el('', cost, 'i'); el('', cost, 'span').textContent = kind === 'plank' ? '2/m' : D.cost; if (game.fresh && UNLOCK[kind] === game.def.id && game.def.id > 1) el('nw', c).appendChild(glyphCanvas('star', 44, '#ffe9a8')); this.cardEls.push({ el: c, kind, D });
       let st = null; const cardInfo = () => { const I = PIECE_INFO[kind]; if (!I) return; if (this.infoKind === kind && this.info.classList.contains('on')) { this.hideInfo(); this.infoKind = null; return; } this.infoKind = kind; game.infoShown = null; this.showInfo(I.name + (kind === 'plank' ? '' : '  ◆' + D.cost), I.desc, D.el ? EL[D.el].css : '#ffe9a8', 9); };
@@ -345,6 +347,7 @@ export class UI {
     if (res.unlocks && res.unlocks.length) { const u = (this.unl = el('unl')); v.insertBefore(u, this.resRow); el('cap', u).textContent = '新构件'; const uc = el('uc', u); for (const k of res.unlocks) { const D = PIECES[k], d = el('u1', uc), pc = el('pc', d); if (D.el) pc.style.setProperty('--c', EL[D.el].css); pc.appendChild(this.app.thumbs.piece(k, 192)); el('', d, 'span').textContent = PIECE_INFO[k].name; } setTimeout(() => this.app.audio.play('star', 1.5), 1200); }
     this.button(this.resRow, 'home', () => this.app.home()).classList.add('big'); const r = this.button(this.resRow, 'retry', () => this.app.retry()); r.classList.add('big'); if (!res.win) r.classList.add('gold');
     if (res.win && hasNext) this.button(this.resRow, 'next', () => this.app.next()).classList.add('big', 'gold');
+    this.resMore.innerHTML = ''; this.menuBtn(this.resMore, 'chart', '战报', () => this.app.review.openReport()); this.menuBtn(this.resMore, 'reel', '回放', () => this.app.watch());
     void v.offsetWidth; v.classList.add('on');
   }
   hideOverlays() { this.pickV.classList.remove('on'); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); }

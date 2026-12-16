@@ -9,24 +9,17 @@ const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const shade = (lo, hi, y0, y1) => { const a = new THREE.Color(lo), b = new THREE.Color(hi), c = new THREE.Color(); return (x, y) => c.copy(a).lerp(b, N.sat((y - y0) / (y1 - y0))); };
-const _s = {};
 
-/** nearest of `items` to a tap, in screen space (items need x, y, z) */
 /** a circle of marks laid on the terrain, so that it reads on slopes and beside cliffs */
 function groundRing(game, x, z, r, col, a, t = 0) { const st = game.stage, ps = game.particles, n = Math.round(r * 5.5), K = N.clamp(game.rig.dist / 40, 1, 2.4); for (let i = 0; i < n; i++) { const ang = (i / n) * Math.PI * 2 + t, px = x + Math.cos(ang) * r, pz = z + Math.sin(ang) * r, h = st.yAt(px, pz); if (h < -1e8) continue; ps.sprite('alpha', px, h + 0.5, pz, 0.36 * K, S.dot, INK, 0.5 * a); ps.sprite('alpha', px, h + 0.5, pz, 0.24 * K, S.dot, col, a); } }
 const INK = [0.1, 0.06, 0.16];
-function tapPick(game, ptr, items, lift = 1, reach = 46) {
-  let best = null, bd = reach;
-  for (const it of items) { if (it.gone) continue; const s = game.project({ x: it.x, y: it.y + lift, z: it.z }, _s), d = Math.hypot(s.x - ptr.x, s.y - ptr.y); if (d < bd) { bd = d; best = it; } }
-  return best;
-}
 /** throw walkers and loose bodies standing in a disc: `up` is the launch speed, `out` pushes radially or along `dir` */
-function toss(game, x, y, z, r, up, out, dir = null) {
+function toss(game, env, x, y, z, r, up, out, dir = null) { return game.log.as(env, undefined, () => {
   let n = 0;
   for (const e of game.enemies) {
     if (e.dead || e.fly || e.airborne || e.T.boss || (e.tossT || 0) > game.time) continue; const dx = e.pos.x - x, dz = e.pos.z - z, d = Math.hypot(dx, dz);
     if (d > r + e.radius * 0.4 || Math.abs(e.pos.y - y) > 2.2) continue; e.tossT = game.time + 2.6; n++;
-    e.knock((dir ? dir[0] : dx / (d || 1)) * out, up, (dir ? dir[1] : dz / (d || 1)) * out); e.stunT = Math.max(e.stunT, 0.5);
+    e.knock((dir ? dir[0] : dx / (d || 1)) * out, up, (dir ? dir[1] : dz / (d || 1)) * out); e.stun(0.5);
   }
   for (const b of game.stage.physics.bodies) {
     if (!(b.invMass > 0) || (b.tossT || 0) > game.time) continue; const dx = b.pos.x - x, dz = b.pos.z - z, d = Math.hypot(dx, dz); if (d > r || Math.abs(b.pos.y - y) > 2.6) continue;
@@ -34,7 +27,7 @@ function toss(game, x, y, z, r, up, out, dir = null) {
     b.vel.y = Math.max(b.vel.y, up * 0.75); b.vel.x += (dir ? dir[0] : dx / (d || 1)) * out * 0.8; b.vel.z += (dir ? dir[1] : dz / (d || 1)) * out * 0.8;
   }
   return n;
-}
+}); }
 
 /** 01 · powder kegs: the camp stores of the plains. A tap lights the fuse; so does fire, an enemy fully ablaze brushing against it, or a hard knock — a blast that burns and throws. They are restocked between waves. */
 export function kegs(game, list) {
@@ -47,22 +40,22 @@ export function kegs(game, list) {
   const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xff5a30, rim: 0.3, outline: 0.02, outlineColor: 0x2a1c18 });
   for (const k of list) {
     const y = stg.yAt(k.x, k.z), mesh = new THREE.Mesh(geo, mat); N.addOutline(mesh); mesh.position.set(k.x, y, k.z); mesh.rotation.y = k.x * 3; mesh.castShadow = true; stg.root.add(mesh);
-    const kg = { x: k.x, y, z: k.z, mesh, gone: false, fuse: 0, id: 'keg' + out.length };
+    const kg = { x: k.x, y, z: k.z, mesh, gone: false, fuse: 0, id: 'keg' + out.length, env: 'keg' };
     kg.body = new N.Body({ shape: 'box', half: [0.45, 0.56, 0.45], mass: 0, pos: [k.x, y + 0.56, k.z], user: { kind: 'keg', keg: kg } }); stg.physics.add(kg.body); out.push(kg);
   }
-  const blow = (kg) => {
+  const blow = (kg) => game.log.as(kg, undefined, () => {
     if (kg.gone) return; kg.gone = true; kg.fuse = 0; kg.mesh.visible = false; stg.physics.remove(kg.body); kg.body.removed = false;
     game.fx.explosion(kg.x, kg.y + 0.6, kg.z, 4.2, 0xff8038, 0xfff0b0); game.fx.shock(kg.x, kg.y, kg.z, 5, 0xffc880, 0.5); game.fx.embers(kg.x, kg.y + 0.8, kg.z, 18, 0xffc060, 7); game.fx.decal(S.scorch, kg.x, kg.y, kg.z, 4.4, 0x201410, 6); game.fields.add('fire', kg.x, kg.y, kg.z, 2.3, { life: 4 });
     game.audio.play('boom'); game.shake(0.6);
     game.area(kg.x, kg.y + 0.5, kg.z, 4.2, 'fire', game.reactBase * 1.8, { gauge: 2, src: kg, air: true }); stg.physics.explode(kg.x, kg.y - 0.2, kg.z, 4.6, 6.5, 0.8);
     for (const e of game.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - kg.x, dz = e.pos.z - kg.z, d = Math.hypot(dx, dz); if (d < 4.2) e.knock((dx / (d || 1)) * 5, 6.5, (dz / (d || 1)) * 5); }
     for (const o of out) if (!o.gone && Math.hypot(o.x - kg.x, o.z - kg.z) < 4.4) o.fuse = 0.22;   // chain
-  };
+  });
   game.elementHooks.push((g, x, y, z, r, el) => { if (el !== 'fire') return; for (const kg of out) if (!kg.gone && !kg.fuse && Math.hypot(x - kg.x, z - kg.z) < r + 0.7 && Math.abs(y - kg.y) < r + 2.5) kg.fuse = 0.3; });
   const prev = stg.physics.onImpact;
   stg.physics.onImpact = (a, b, jn, p, n, vn) => { if (prev) prev(a, b, jn, p, n, vn); const u = (a.user && a.user.keg) || (b && b.user && b.user.keg); if (u && jn > 5 && !u.fuse) u.fuse = 0.12; };
   // your own hand on the fuse: tap a keg during a wave
-  game.tapHooks.push((ptr) => { const kg = tapPick(game, ptr, out.filter((k) => !k.gone), 0.7, 40); if (!kg) return false; if (kg.fuse > 0) return true; if (game.phase !== 'wave') { game.audio.play('tap', 0.7); game.eng.tweens.to(kg.mesh.scale, { x: 1.12, y: 0.9, z: 1.12 }, 0.08, { onDone: () => game.eng.tweens.to(kg.mesh.scale, { x: 1, y: 1, z: 1 }, 0.3, { ease: N.Ease.elasticOut }) }); return true; } kg.fuse = 0.75; game.audio.play('ignite'); return true; });
+  game.touchables.push({ list: out, lift: 0.7, reach: 40, act: (kg) => { if (kg.gone || kg.fuse > 0) return; if (game.phase !== 'wave') { game.audio.play('tap', 0.7); game.eng.tweens.to(kg.mesh.scale, { x: 1.12, y: 0.9, z: 1.12 }, 0.08, { onDone: () => game.eng.tweens.to(kg.mesh.scale, { x: 1, y: 1, z: 1 }, 0.3, { ease: N.Ease.elasticOut }) }); return; } kg.fuse = 0.75; game.audio.play('ignite'); } });
   let lastPhase = game.phase;
   game.tickers.push((dt) => {
     if (game.phase !== lastPhase) { lastPhase = game.phase; if (game.phase === 'build') out.forEach((kg, i) => { if (!kg.gone) return; kg.gone = false; kg.mesh.visible = true; stg.physics.add(kg.body); kg.mesh.scale.setScalar(0.01); game.eng.tweens.to(kg.mesh.scale, { x: 1, y: 1, z: 1 }, 0.45, { ease: N.Ease.backOut, delay: 0.3 + i * 0.12 }); }); }
@@ -93,7 +86,7 @@ export function stormBoughs(game, list, { cd = 11, reach = 6.5 } = {}) {
   for (const b of list) {
     const y = stg.yAt(b.x, b.z), mesh = new THREE.Mesh(build(b.x * 13 + b.z), mat); N.addOutline(mesh); mesh.position.set(b.x, y, b.z); mesh.castShadow = true; stg.root.add(mesh);
     stg.blockers.push({ x: b.x, z: b.z, r: 0.6, s: null }); stg.staticBodies && stg.physics.add(new N.Body({ shape: 'box', half: [0.25, 1.4, 0.25], mass: 0, pos: [b.x, y + 1.4, b.z], user: { kind: 'tree' } }));
-    out.push({ x: b.x, y, z: b.z, mesh, cd: 2, pulse: 0 });
+    out.push({ x: b.x, y, z: b.z, mesh, cd: 2, pulse: 0, env: 'bough' });
   }
   stg.nav.rebuildBase();
   const fire = (b) => {
@@ -102,7 +95,7 @@ export function stormBoughs(game, list, { cd = 11, reach = 6.5 } = {}) {
     game.fx.shock(b.x, b.y, b.z, reach, EL.volt.hi, 0.5); game.fx.flare(b.x, b.y + 3.2, b.z, 7, EL.volt.color, 0.35); game.fx.forks(b.x, b.y + 3.2, b.z, 6, EL.volt.hi, 1.4, 1.2); game.audio.play('thunder', 1.3); game.audio.play('shot_volt'); game.shake(0.35);
     game.eng.tweens.delay(0.06, () => game.area(b.x, b.y + 1, b.z, reach, 'volt', game.reactBase * 1.7, { gauge: 1.5, src: b, air: true }));
   };
-  game.tapHooks.push((ptr) => { const b = tapPick(game, ptr, out, 2.6, 50); if (!b) return false; if (b.cd > cd * 0.4 || game.phase !== 'wave') { game.audio.play('tap', 0.7); return true; } fire(b); return true; });
+  game.touchables.push({ list: out, lift: 2.6, reach: 50, act: (b) => { if (b.cd > cd * 0.4 || game.phase !== 'wave') game.audio.play('tap', 0.7); else fire(b); } });
   game.tickers.push((dt) => {
     const t = game.time;
     for (const b of out) {
@@ -130,7 +123,7 @@ export function updrafts(game, list) {
       if (v.surge > 0) v.surge -= dt; const k = v.surge > 0 ? 1 : 0, r = v.r * (1 + k * 0.6);
       game.particles.sprite('add', v.x, v.y + 0.55, v.z, r * 2.3, S.spiral, W, 0.5 + k * 0.3, -t * (2.4 + k * 3), 1); game.particles.sprite('alpha', v.x, v.y + 0.5, v.z, r * 2, S.ring, WH, 0.5, 0, 1);
       if (game.rng.chance(dt * (16 + k * 22))) { const a = game.rng.next() * TAU, rr = game.rng.range(0.1, r); game.fx.p.emit({ pos: [v.x + Math.cos(a) * rr, v.y + 0.2, v.z + Math.sin(a) * rr], count: 1, frame: game.rng.chance(0.75) ? S.streak : S.leaf, blend: 'add', life: [0.6, 1], vel: [gd ? gd[0] * gk * 5 : 0, 7 + k * 5, gd ? gd[1] * gk * 5 : 0], size: [0.1, 0.2], stretch: 0.16, color: 0xdcfff0, alpha: 0.7, fadeIn: 0.15, fadeOut: 0.4 }); }
-      const up = 10.5 + k * 4.5, n = toss(game, v.x, v.y, v.z, r, up, gk > 0.4 ? 6.5 : 1.6 + k * 2.5, gk > 0.4 ? gd : null);
+      const up = 10.5 + k * 4.5, n = toss(game, 'updraft', v.x, v.y, v.z, r, up, gk > 0.4 ? 6.5 : 1.6 + k * 2.5, gk > 0.4 ? gd : null);
       if (n) { game.fx.whirl(v.x, v.y, v.z, r, 8, EL.wind.color, { speed: 9, h: 3, rise: 6 }); game.audio.play('whoosh', 1.5); }
     }
   });
@@ -148,11 +141,11 @@ export function sheerCold(game, { braziers = [], burn = 24, reach = 5 } = {}) {
   for (const b of braziers) {
     const y = stg.yAt(b.x, b.z), mesh = new THREE.Mesh(geo, mat); N.addOutline(mesh); mesh.position.set(b.x, y, b.z); mesh.scale.setScalar(1.25); mesh.castShadow = true; stg.root.add(mesh);
     stg.blockers.push({ x: b.x, z: b.z, r: 0.7, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.5, 0.7, 0.5], mass: 0, pos: [b.x, y + 0.7, b.z], user: { kind: 'prop' } }));
-    out.push({ x: b.x, y, z: b.z, mesh, lit: 0, pulseT: 0 });
+    out.push({ x: b.x, y, z: b.z, mesh, lit: 0, pulseT: 0, env: 'brazier' });
   }
   stg.nav.rebuildBase();
   const light = (b) => { b.lit = burn; b.out = 0; game.fx.explosion(b.x, b.y + 1.5, b.z, 1.2, 0xff8038, 0xfff0b0); game.fx.shock(b.x, b.y, b.z, reach, 0xffb060, 0.6); game.audio.play('ignite'); };
-  game.tapHooks.push((ptr) => { const b = tapPick(game, ptr, out, 1.4, 48); if (!b) return false; if (b.lit < burn - 1) light(b); return true; });
+  game.touchables.push({ list: out, lift: 1.4, reach: 48, act: (b) => { if (b.lit < burn - 1) light(b); } });
   game.elementHooks.push((g, x, y, z, r, el) => { for (const b of out) if (Math.hypot(x - b.x, z - b.z) < r + 0.8) { if (el === 'fire' && b.lit < burn - 1) light(b); else if ((el === 'water' || el === 'ice') && b.lit > 0) { b.lit = Math.max(0, b.lit - 6); g.fx.steam(b.x, b.y + 1.6, b.z, 4); } } });
   const warmAt = (p) => { if (p.el === 'fire') return true; for (const b of out) if (b.lit > 0 && Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < reach) return true; for (const q of game.pieces) if (q !== p && q.alive && q.el === 'fire' && Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z) < 3.6) return true; return false; };
   game.tickers.push((dt) => {
@@ -179,7 +172,7 @@ export function fuelVents(game, list, { reach = 3.8 } = {}) {
   const stg = game.stage, out = [], F = rgb(0xff8030), FH = rgb(0xffd880);
   const build = (seed) => { const rng = new N.RNG(seed), g = N.facet(N.blob(0.9, 2, stg.noise, 0.3, 1.4, [1.15, 0.5, 1.15], seed)), c = new THREE.Color(); N.paint(g, (x, y, z) => { const k = N.sat(1.4 - Math.hypot(x, z) * 1.5) * N.sat(y * 3); return c.set(0x2c2430).lerp(new THREE.Color(0xff7a28), k); }); N.glow(g, (x, y, z) => N.sat(1.3 - Math.hypot(x, z) * 1.5) * N.sat(y * 3)); rng.next(); return g; };
   const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xff7020, rim: 0.3, outline: 0.02, outlineColor: 0x18121a });
-  for (const v of list) { const y = stg.yAt(v.x, v.z), mesh = new THREE.Mesh(build((v.x * 5 + v.z) | 0), mat); N.addOutline(mesh); mesh.position.set(v.x, y - 0.05, v.z); mesh.rotation.y = v.x; stg.root.add(mesh); out.push({ x: v.x, y, z: v.z, mesh, k: 0, t: 0 }); }
+  for (const v of list) { const y = stg.yAt(v.x, v.z), mesh = new THREE.Mesh(build((v.x * 5 + v.z) | 0), mat); N.addOutline(mesh); mesh.position.set(v.x, y - 0.05, v.z); mesh.rotation.y = v.x; stg.root.add(mesh); out.push({ x: v.x, y, z: v.z, mesh, k: 0, t: 0, env: 'vent' }); }
   game.tickers.push((dt) => {
     const t = game.time, ph = game.tide ? game.tide.phase : 'low', on = ph === 'high' || ph === 'rise';
     for (const v of out) {
@@ -211,7 +204,7 @@ export function springCaps(game, list) {
       if (dead) { if (game.rng.chance(dt * 3)) game.fx.steam(m.x, m.y + 0.5, m.z, 1, 0.6, 0x504840); game.particles.sprite('alpha', m.x, m.y + 0.5, m.z, 3, S.scorch, [0.12, 0.1, 0.08], 0.6, m.x, 1); continue; }
       game.particles.sprite('add', m.x, m.y + 0.5, m.z, m.r * 2.3, S.ring, live ? V : G, live ? 0.8 : 0.35, 0, 1);
       if (live) { game.particles.sprite('add', m.x, m.y + 1.1, m.z, 3.4 + Math.sin(t * 12) * 0.3, S.glow, V, 0.4); if (game.rng.chance(dt * 7)) game.fx.arcs(m.x, m.y + 0.9, m.z, 1.2, 1, EL.volt.hi, 0.1, 0.14); }
-      const n = toss(game, m.x, m.y, m.z, m.r, live ? 14 : 6.5, live ? 7.5 : 1.2, live ? m.out : null);
+      const n = toss(game, 'cap', m.x, m.y, m.z, m.r, live ? 14 : 6.5, live ? 7.5 : 1.2, live ? m.out : null);
       if (n) { m.sq = 1; game.audio.play('thud', live ? 1.6 : 1.2); game.fx.shock(m.x, m.y, m.z, m.r * 1.6, live ? EL.volt.hi : EL.flora.hi, 0.35); game.fx.p.emit({ pos: [m.x, m.y + 0.8, m.z], count: 6, frame: S.leaf, life: [0.5, 0.9], speed: [2, 5], dir: [0, 1, 0], spread: 0.8, gravity: 8, size: [0.14, 0.26], color: live ? 0xe8d0ff : 0xa8ffd0, spin: 6 }); }
     }
   });
@@ -236,7 +229,7 @@ export function wardStones(game, list, { cd = 13 } = {}) {
   }
   stg.nav.rebuildBase();
   const call = (w) => { const st = game.storm; w.t = 6; st.lure = w; st.pending = null; st.t = Math.min(st.t, 1.5); game.audio.play('shot_volt', 0.8); game.fx.rune(w.x, w.y, w.z, 7.5, EL.volt.color, 1.4); };
-  game.tapHooks.push((ptr) => { const w = tapPick(game, ptr, out, 2, 48); if (!w) return false; const st = game.storm; if (w.cd > 0 || w.t > 0 || !st || game.phase !== 'wave') { game.audio.play('tap', 0.7); return true; } call(w); return true; });
+  game.touchables.push({ list: out, lift: 2, reach: 48, act: (w) => { if (w.cd > 0 || w.t > 0 || !game.storm || game.phase !== 'wave') game.audio.play('tap', 0.7); else call(w); } });
   game.tickers.push((dt) => {
     const t = game.time, K = N.clamp(game.rig.dist / 34, 1, 2.6);
     for (const w of out) {
@@ -267,12 +260,12 @@ export function prisms(game, list, { cd = 16, dur = 2.6 } = {}) {
     const y = stg.yAt(p.a[0], p.a[1]), mesh = new THREE.Mesh(geo, mat); N.addOutline(mesh); mesh.position.set(p.a[0], y, p.a[1]); mesh.castShadow = true; stg.root.add(mesh);
     stg.blockers.push({ x: p.a[0], z: p.a[1], r: 0.6, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.4, 1.4, 0.4], mass: 0, pos: [p.a[0], y + 1.4, p.a[1]], user: { kind: 'prop' } }));
     const by = stg.yAt(p.b[0], p.b[1]), L = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
-    out.push({ x: p.a[0], y, z: p.a[1], bx: p.b[0], by, bz: p.b[1], ux: (p.b[0] - p.a[0]) / L, uz: (p.b[1] - p.a[1]) / L, L, mesh, cd: 3, on: 0, tick: 0, el: null });
+    out.push({ x: p.a[0], y, z: p.a[1], bx: p.b[0], by, bz: p.b[1], ux: (p.b[0] - p.a[0]) / L, uz: (p.b[1] - p.a[1]) / L, L, mesh, cd: 3, on: 0, tick: 0, el: null, env: 'prism' });
   }
   stg.nav.rebuildBase();
   const beam = (p) => { p.on = dur; p.tick = 0.35; p.cd = cd; game.audio.play('whoosh', 1.6); game.audio.play('shot_' + (p.el || 'fire'), 0.8); };
   game.elementHooks.push((g, x, y, z, r, el) => { if (!EL[el] || el === 'phys') return; for (const p of out) if (p.on <= 0 && Math.hypot(x - p.x, z - p.z) < r + 0.8 && Math.abs(y - p.y - 1) < r + 3 && p.el !== el) { p.el = el; g.fx.hit(el, p.x, p.y + 2.5, p.z, 1.2); } });
-  game.tapHooks.push((ptr) => { const p = tapPick(game, ptr, out, 2.2, 48); if (!p) return false; if (p.cd > cd * 0.4 || p.on > 0) { game.audio.play('tap', 0.7); return true; } beam(p); return true; });
+  game.touchables.push({ list: out, lift: 2.2, reach: 48, act: (p) => { if (p.cd > cd * 0.4 || p.on > 0) game.audio.play('tap', 0.7); else beam(p); } });
   const onLine = (p) => { let n = 0; for (const e of game.enemies) { if (e.dead || e.spawnT < 0.5) continue; const rx = e.pos.x - p.x, rz = e.pos.z - p.z, u = (rx * p.ux + rz * p.uz) / p.L; if (u < 0.05 || u > 1) continue; if (Math.hypot(p.x + p.ux * p.L * u - e.pos.x, p.z + p.uz * p.L * u - e.pos.z) < 1.6 + e.radius && Math.abs(e.pos.y - N.lerp(p.y, p.by, u)) < 3) n++; } return n; };
   game.tickers.push((dt) => {
     const t = game.time, K = N.clamp(game.rig.dist / 34, 1, 2.6);

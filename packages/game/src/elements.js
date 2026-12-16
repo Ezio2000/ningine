@@ -19,13 +19,14 @@ const decayRate = (u) => (TAX * u) / (2.5 * u + 7);
 export class Aura {
   constructor(host) {
     this.host = host; this.g = { fire: 0, water: 0, volt: 0, ice: 0, flora: 0, frozen: 0, quicken: 0 }; this.rate = { fire: 0, water: 0, volt: 0, ice: 0, flora: 0, frozen: 0, quicken: 0 };
+    this.by = {};   // who laid each element on, for the battle log
     this.burning = false; this.burnT = 0; this.ecT = 0; this.superT = 0; this.innate = null; this.innateCd = 0; this.icd = {};
   }
   has(el) { return this.g[el] > 0; }
   get frozen() { return this.g.frozen > 0; }
   /** strongest visible aura elements, for markers */
   list(out) { out.length = 0; const g = this.g; if (this.superT > 0) out.push('superconduct'); if (g.frozen > 0) out.push('ice'); for (const e of ['fire', 'water', 'volt', 'ice', 'flora']) if (g[e] > 0 && !(e === 'ice' && g.frozen > 0)) out.push(e); if (g.quicken > 0) out.push('quicken'); return out; }
-  _add(el, u) { const g = this.g, v = TAX * u; if (g[el] <= 0) this.rate[el] = decayRate(u); if (v > g[el]) g[el] = v; }
+  _add(el, u) { const g = this.g, v = TAX * u; if (g[el] <= 0) this.rate[el] = decayRate(u); if (v > g[el]) { g[el] = v; this.by[el] = this.host.game.log.who; } }
   _use(el, amt) { const g = this.g; g[el] -= amt; if (g[el] <= 0.001) { g[el] = 0; if (el === this.innate) this.innateCd = 2.5; if (el === 'frozen') this.host.onReaction('thaw', {}); } }
   /**
    * Apply element `el` with gauge `u`. Returns damage multiplier (amplifying reactions) and fires host.onReaction(type, data).
@@ -80,7 +81,7 @@ export class Aura {
     return mult;
   }
   _freeze(amt) { const g = this.g, f = 2 * amt, hh = this.host; if (hh.thawT && hh.game && hh.game.time < hh.thawT) return;   // just thawed: it cannot be frozen again straight away
-    if (f > g.frozen) { g.frozen = f; const dur = Math.max(1.2, 2 * Math.sqrt(5 * f + 4) - 4) * (this.host.freezeResist ?? 1); this.rate.frozen = f / dur; } }
+    if (f > g.frozen) { g.frozen = f; this.by.frozen = hh.game.log.who; const dur = Math.max(1.2, 2 * Math.sqrt(5 * f + 4) - 4) * (this.host.freezeResist ?? 1); this.rate.frozen = f / dur; } }
   /** kinetic hit on a frozen target */
   shatter() { if (this.g.frozen > 0) { this._use('frozen', 99); this.host.onReaction('shatter', {}); return true; } return false; }
   update(dt) {
