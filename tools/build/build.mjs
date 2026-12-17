@@ -1,0 +1,26 @@
+// Build — bundles a game (with the framework, the asset library, the engine and three) into dist/, and the asset previewer into dist/preview/.
+//   node tools/build/build.mjs [game]            game: a folder under games/ (default jiye) → dist/index.html + dist/game.js
+//   node tools/build/build.mjs --preview         also builds tools/preview → dist/preview/index.html + dist/preview/preview.js
+//   --dev   unminified with inline source maps      --watch   rebuild on change
+// The layer check runs first: a tree that breaks the dependency rule is not bundled.
+import { build, context } from 'esbuild';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkLayers } from './layers.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..'); process.chdir(ROOT);
+const args = process.argv.slice(2), flag = (n) => args.includes('--' + n), game = args.find((a) => !a.startsWith('--')) || 'jiye';
+const watch = flag('watch'), dev = flag('dev');
+
+const bad = checkLayers(); if (bad.length) { console.error('layer check failed:\n  ' + bad.join('\n  ')); process.exit(1); }
+
+const common = { bundle: true, format: 'iife', minify: !dev, sourcemap: dev ? 'inline' : false, target: ['es2020'], logLevel: 'info', legalComments: 'none', logOverride: { 'import-is-undefined': 'error' } };
+const targets = [{ entry: `games/${game}/src/main.js`, html: `games/${game}/index.html`, out: 'dist', js: 'game.js' }];
+if (flag('preview')) targets.push({ entry: 'tools/preview/main.js', html: 'tools/preview/index.html', out: 'dist/preview', js: 'preview.js' });
+
+for (const t of targets) {
+  mkdirSync(t.out, { recursive: true });
+  const opts = { ...common, entryPoints: [t.entry], outfile: `${t.out}/${t.js}` }, html = () => writeFileSync(`${t.out}/index.html`, readFileSync(t.html, 'utf8'));
+  if (watch) { const ctx = await context(opts); await ctx.watch(); html(); } else { await build(opts); html(); }
+}

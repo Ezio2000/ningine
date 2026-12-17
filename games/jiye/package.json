@@ -1,0 +1,8 @@
+{
+  "name": "jiye",
+  "version": "0.1.0",
+  "description": "霁野 · Elemental physics tower defense built on ningine",
+  "type": "module",
+  "private": true,
+  "dependencies": { "ningine": "*", "@ningine/gameplay": "*", "@ningine/assets": "*" }
+}

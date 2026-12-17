@@ -1,0 +1,9 @@
+{
+  "name": "@ningine/assets",
+  "version": "0.1.0",
+  "description": "Asset library for ningine games — characters, buildings, nature, materials, textures, animation, effects, sound, music, icons, themes. All procedural.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js" },
+  "dependencies": { "ningine": "*" }
+}

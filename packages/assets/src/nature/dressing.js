@@ -1,0 +1,56 @@
+// Dressing — plants a stage with this library's trees, rocks, crystals and flowers. These are methods for a Stage (engine world/stage):
+// mix them into its prototype and a level's `decorate` can call stage.addTrees(…) and friends. Solid things in play also block the way and get a collider.
+import * as N from 'ningine';
+const { THREE } = N;
+import { leafTex as leafCard } from '../textures/textures.js';
+import { foliageMaterial, lobeMaterial } from '../materials/materials.js';
+import { makeTree } from './trees.js';
+import { rockGeometry, crystalGeometry } from './rocks.js';
+import { flowerGeometry } from './plants.js';
+
+export const dressing = {
+  addTrees(kind, count, o = {}) {
+    const variants = o.variants ?? 3, rng = this.rng, leafTex = leafCard(o.leafStyle || (kind === 'pine' ? 'pine' : kind === 'palm' ? 'frond' : 'round'));
+    const fmat = (this._fmat = this._fmat || new Map()).get(leafTex) || foliageMaterial(this.atm, leafTex, { rimColor: o.rimColor ?? 0xf6ffd0 }); this._fmat.set(leafTex, fmat);
+    const pts = this._scatter(count, o.minDist ?? 4.5, o.where, o.rect);
+    for (let v = 0; v < variants; v++) {
+      const t = makeTree(kind, (o.seed ?? 100) + v * 17, { ...(o.opt || {}), lobeDetail: o.rect && count >= 30 ? 1 : 2 }), items = [];
+      pts.forEach((p, i) => { if (i % variants !== v) return; const s = rng.range(...(o.scale || [0.9, 1.35])); items.push({ x: p.x, y: p.y - 0.15, z: p.z, s, rot: rng.next() * N.TAU, color: o.tints ? rng.pick(o.tints) : 0xffffff });
+        if (this.inPlay(p.x, p.z) && kind !== 'bush') { this.blockers.push({ x: p.x, z: p.z, r: 0.75 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'box', half: [0.3 * s, 2, 0.3 * s], mass: 0, pos: [p.x, p.y + 1.6, p.z], user: { kind: 'tree' } })); } });
+      if (!items.length) continue;
+      const far = !!(o.rect && count >= 30);
+      if (t.trunk) this.root.add(N.instanced(t.trunk, this.tmat, items.map((it) => ({ ...it, color: 0xffffff })), { cast: !far }));
+      if (t.lobes) { const lm = (this._lmat = this._lmat || new Map()).get(o.rimColor ?? 0) || lobeMaterial(this.atm, { rimColor: o.rimColor ?? 0xf6ffd0 }); this._lmat.set(o.rimColor ?? 0, lm); this.root.add(N.instanced(t.lobes, lm, items, { cast: !far })); }
+      if (t.leaves) this.root.add(N.instanced(t.leaves, fmat, items, { cast: false }));
+    }
+    return pts;
+  },
+  addRocks(count, o = {}) {
+    const rng = this.rng, pts = this._scatter(count, o.minDist ?? 3, o.where ?? ((x, z, y, sl) => sl < 1.2), o.rect), variants = 3;
+    const mat = o.mat || this.rockMat;
+    for (let v = 0; v < variants; v++) {
+      const g = rockGeometry(this.noise, (o.seed ?? 10) + v, { colors: o.colors || [0xb9b9c8, 0xffffff], squash: o.squash || [1, rng.range(0.6, 0.95), 1], faceted: o.faceted ?? true, amp: o.amp ?? 0.36, detail: o.rect ? 1 : 2, moss: o.moss ?? this.def.theme.rockMoss ?? null }), items = [];
+      pts.forEach((p, i) => { if (i % variants !== v) return; const s = rng.range(...(o.scale || [0.5, 1.5])); items.push({ x: p.x, y: p.y + (o.sink ?? -0.15) * s, z: p.z, s, rot: rng.next() * N.TAU, tilt: [rng.range(-0.2, 0.2), rng.range(-0.2, 0.2)] });
+        if (this.inPlay(p.x, p.z) && s > 0.8) { this.blockers.push({ x: p.x, z: p.z, r: 0.8 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'sphere', radius: 0.8 * s, mass: 0, pos: [p.x, p.y + 0.1 * s, p.z], user: { kind: 'rock' } })); } });
+      if (items.length) this.root.add(N.instanced(g, mat, items, { cast: !o.rect }));
+    }
+    return pts;
+  },
+  addCrystals(count, o = {}) {
+    const rng = this.rng, pts = this._scatter(count, o.minDist ?? 4, o.where, o.rect);
+    const mat = N.toon(this.atm, { vertexColors: true, emissive: o.emissive ?? 0x8a6aff, rim: 0.9, rimColor: o.rim ?? 0xffffff, spec: 0.8 });
+    for (let v = 0; v < 2; v++) {
+      const g = crystalGeometry((o.seed ?? 3) + v, { colors: o.colors || [0x6a4cff, 0xd8c8ff], h: o.h ?? 1.8 }), items = [];
+      pts.forEach((p, i) => { if (i % 2 !== v) return; const s = rng.range(...(o.scale || [0.7, 1.6])); items.push({ x: p.x, y: p.y - 0.1, z: p.z, s, rot: rng.next() * N.TAU });
+        if (this.inPlay(p.x, p.z) && s > 0.9) { this.blockers.push({ x: p.x, z: p.z, r: 0.6 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'box', half: [0.35 * s, 0.9 * s, 0.35 * s], mass: 0, pos: [p.x, p.y + 0.8 * s, p.z], user: { kind: 'crystal' } })); } });
+      if (items.length) this.root.add(N.instanced(g, mat, items));
+    }
+    return pts;
+  },
+  addFlowers(count, o = {}) {
+    const rng = this.rng, pts = this._scatter(count, 0.3, o.where ?? ((x, z, y, sl, lq) => sl < 0.45 && !lq), o.rect || [-this.W / 2 - 6, -this.D / 2 - 6, this.W + 12, this.D + 12]);
+    const pal = o.colors || [0xffffff, 0xffe27a, 0xff9ec4, 0xa8c8ff];
+    const mat = (this._flMat = this._flMat || N.toon(this.atm, { vertexColors: true, side: THREE.DoubleSide, rim: 0, sway: { amp: 0.25, freq: 2.2, start: 0.05 }, glowAll: o.glow ?? 0.18, emissive: 0xffffff }));
+    pal.forEach((c, v) => { const items = []; pts.forEach((p, i) => { if (i % pal.length === v) items.push({ x: p.x, y: p.y, z: p.z, s: rng.range(0.9, 1.5) * (o.size ?? 1), rot: rng.next() * 6.28 }); }); if (items.length) this.root.add(N.instanced(flowerGeometry(c, o.core ?? 0xffd24a, o.stem ?? 0x4f9a4a), mat, items, { cast: false })); });
+  },
+};
