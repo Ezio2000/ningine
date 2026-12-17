@@ -1,7 +1,6 @@
 // ningine/physics — self-made 3D rigid body dynamics: boxes & spheres, heightfield ground (multi-surface),
 // SAT + face clipping manifolds, sequential-impulse solver with warm starting, sleeping, fluids, queries.
 import * as THREE from 'three';
-import { NO_GROUND } from '../world/terrain.js';
 
 let _id = 1;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion();

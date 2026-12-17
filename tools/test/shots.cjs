@@ -1,6 +1,7 @@
-// multi-shot harness: node tools/shots.cjs '<json steps>' ; steps: [{eval, wait, out, clip}]
+// scripted play and screenshots of the built game at phone size: node tools/test/shots.cjs steps.json [scale] [query]
+// steps: [{eval, tap, tapAt, drag, dragAt, twist, down, move, up, seq, wait, out, clip}] — the debug helpers and perf probes are available to eval
 const { chromium } = require('playwright'); const { createServer } = require('node:http'); const { readFileSync, existsSync } = require('node:fs'); const { join } = require('node:path');
-const root = process.env.DIST || '/home/user/ningine/dist';
+const root = process.env.DIST || join(__dirname, '../../dist');
 const srv = createServer((q, r) => { const u = q.url.split('?')[0], p = join(root, u === '/' ? 'index.html' : u); if (!existsSync(p)) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(readFileSync(p)); }).listen(0);
 (async () => {
   const steps = JSON.parse(readFileSync(process.argv[2], 'utf8')); const scale = +(process.argv[3] || 1); const query = process.argv[4] || '';
@@ -9,7 +10,7 @@ const srv = createServer((q, r) => { const u = q.url.split('?')[0], p = join(roo
   pg.on('console', (m) => { const t = m.text(); if (!t.includes('GPU stall') && !t.includes('WebGL: INVALID')) console.log('[' + m.type() + ']', t.slice(0, 700)); });
   pg.on('pageerror', (e) => console.log('[pageerror]', e.message.slice(0, 900)));
   await pg.goto(`http://localhost:${srv.address().port}/${query}`); await pg.waitForTimeout(+(process.env.BOOT || 2500));
-  await pg.addScriptTag({ path: join(__dirname, 'sim.js') });
+  await pg.addScriptTag({ path: join(__dirname, '../debug/sim.js') }); await pg.addScriptTag({ path: join(__dirname, '../perf/probes.js') });
   for (const s of steps) {
     if (s.eval) { try { const r = await pg.evaluate(s.eval); if (r !== undefined && r !== null) console.log('eval:', JSON.stringify(r).slice(0, 1500)); } catch (e) { console.log('[evalerr]', e.message.slice(0, 500)); } }
     if (s.tapAt) { const xy = await pg.evaluate(s.tapAt); console.log('tapAt:', JSON.stringify(xy)); if (xy) await pg.touchscreen.tap(xy[0], xy[1]); }

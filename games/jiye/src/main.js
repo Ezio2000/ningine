@@ -4,7 +4,7 @@ import { iconAtlas, defineSfx, warmCreatures } from '@ningine/assets';
 import { Game } from './game.js';
 import { UI } from './ui.js';
 import { Review } from './review.js';
-import { record, playback } from './replay.js';
+import { record, playback, fingerprint } from './replay.js';
 import { UNLOCK } from './pieces.js';
 import { LEVELS } from './levels/index.js';
 import { Thumbs } from './thumbs.js';
@@ -50,6 +50,8 @@ class App {
     setTimeout(() => { warmCreatures(['nib', 'dash']); if (lv) this.load(lv, false); else this.home(true); }, 30);
   }
   get playing() { return this.game && !this.attract && !this.eng.paused; }
+  /** the battle's state fingerprint right now (for tools/test) */
+  stateHash() { return this.game ? fingerprint(this.game) : 0; }
   def(id) { return LEVELS.find((l) => l.id === id) || LEVELS[0]; }
   applyTheme(th) { const p = th.post || {}; this.post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, p.vignette ?? 0.3); this.post.mBright.uniforms.th.value = p.threshold ?? 0.84; this.post.tint.setRGB(1, 1, 1); }
   /** do `fn` (which puts another world on stage) behind a fade */

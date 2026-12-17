@@ -1,6 +1,8 @@
-# 霁野（jiye-game）
+# 霁野（jiye）
 
 用 ningine 做的塔防，但没有固定点位，也没有固定路线。
+
+游戏层只放《霁野》独有的东西：关卡、数值表、单位行为、界面与流程。通用规则来自玩法框架（`@ningine/gameplay`），模型、特效、音效、图标、主题来自素材库（`@ningine/assets`）。
 
 ## 玩法
 
@@ -33,7 +35,7 @@
 
 回放不录画面，只记每帧时长和玩家指令，再用同一套代码重打一遍。因此写战斗逻辑时要守住几条：
 
-- 玩家对战局的任何改动都走 `game.issue({ do, … })`，在 `DEEDS` 里执行；场景机关的点按用 `game.touchables` 登记。绕过它，回放就会缺一步。
+- 玩家对战局的任何改动都走 `game.issue({ do, … })`，在 `DEEDS`（框架的 `Deeds`）里执行；场景机关的点按用 `game.touchables` 登记。绕过它，回放就会缺一步。
 - 战局只用 `game.rng`。跟镜头、画质、设置、界面有关的随机用 `fx.rng`，不能让它们影响战局随机数的消耗；墙钟驱动的 `uiTweens` 也不能直接改战局。
 - 每 128 帧比对一次状态指纹，对不上时播放界面会标出从何时起有出入。出现这个提示就说明上面某条被破坏了。
 
@@ -66,15 +68,21 @@
 ```
 src/main.js      应用外壳：标题 → 关卡 → 结算
 src/game.js      一局游戏：波次、经济、反应落地、自由建造、弹射、镜头
-src/enemies.js   敌人：流场转向、击退/抛物运动、与刚体的碰撞、元素附着
-src/pieces.js    构件与七种元素核心、投射物、绽放种子
-src/elements.js  元素量表与反应判定
-src/battlelog.js 战斗统计：归因、控制、资源、精彩瞬间；只旁听，不影响战局
-src/replay.js    本局的录制与重演（引擎时钟）；review.js 战报与播放条
-src/stage.js     关卡定义 → 地形/水体/植被/寻路/物理
-src/levels/      十个关卡、主题与机制库（mech.js）
-src/creatures.js SDF 生物与程序动画片段
-src/models.js    props.js  构件与场景道具的手工网格
-src/ui.js        界面：卡牌、菜单、设置、图鉴；fx.js / sfx.js 特效与合成音效
-src/thumbs.js    把真实模型渲染成卡面 / 图鉴 / 来袭预览用的小图；codex.js 图鉴文本
+src/enemies.js   敌人：数值表、流场转向、与刚体的碰撞、受击流程（元素量表、状态、击退来自框架）
+src/pieces.js    构件与七种元素核心的数值和行为、投射物（飞行来自框架，外观来自素材库）、绽放种子
+src/fields.js    地面元素场：水洼、冰面、余烬、带电水洼、蒸汽
+src/battlelog.js 战斗统计：伤害 / 击杀 / 控制 / 资源（归因与精彩瞬间来自框架）；只旁听，不影响战局
+src/replay.js    这一局的状态指纹（录制与重演来自框架）；review.js 战报与播放条
+src/stage.js     引擎的 Stage + 素材库的地表贴图与植被
+src/levels/      十一个关卡与机制库（mech.js / region.js）；主题取自素材库
+src/ui.js        界面：卡牌、菜单、设置、图鉴；codex.js 图鉴文本
+src/thumbs.js    把真实模型渲染成卡面 / 图鉴 / 来袭预览用的小图
 ```
+
+### 从各层拿了什么
+
+| 来自 | 用到的 |
+| --- | --- |
+| 玩法框架 | `Aura`、`pairReaction`、`heightReach/heightDamage`、`shieldWear`、`areaDamage`、`pickTarget`、`stun/hinder/expose`、`knock/separation/walkStep`、`Ballistic/Homing/Zone`、`Credit`、`Moments`、`Deeds`、`Recorder/Playback`、`StateHash` |
+| 素材库 | 生物与动画、构件 / 核心 / 地标模型、树石花、材质与贴图、`FX`、音效与音乐、图标、元素配色、十一套主题 |
+| 引擎 | 主循环、渲染、粒子、物理、寻路、`Stage`、相机、输入、音频合成 |

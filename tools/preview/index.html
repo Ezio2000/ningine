@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>素材预览 · Ningine</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#12141c;color:#e8e6f2;font:13px/1.45 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:232px 1fr;height:100%}
+#side{display:flex;flex-direction:column;min-height:0;background:#191c27;border-right:1px solid #2a2e3e}
+#side h1{margin:0;padding:14px 14px 10px;font-size:14px;font-weight:600;letter-spacing:.02em}
+#side h1 small{display:block;margin-top:2px;font-weight:400;color:#8a8fa8;font-size:11px}
+#cats{display:flex;flex-wrap:wrap;gap:4px;padding:0 10px 10px}
+#cats button{flex:1 0 30%;padding:5px 2px;border:1px solid #2f3447;border-radius:6px;background:none;color:#b4b8cc;font:inherit;font-size:12px;cursor:pointer}
+#cats button.on{background:#3a4470;border-color:#56639c;color:#fff}
+#list{flex:1;overflow-y:auto;padding:0 6px 10px}
+#list button{display:block;width:100%;padding:6px 9px;border:0;border-radius:6px;background:none;color:#c8cbdc;font:inherit;text-align:left;cursor:pointer}
+#list button:hover{background:#232737}
+#list button.on{background:#2f3757;color:#fff}
+#view{position:relative;min-width:0;min-height:0}
+canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#flat{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#1d2130}
+#flat canvas{max-width:70%;max-height:70%;image-rendering:auto;border-radius:8px;background:repeating-conic-gradient(#2a2e40 0 25%,#232737 0 50%) 0 0/24px 24px}
+#info{position:absolute;left:14px;bottom:12px;right:14px;color:#aab0c8;font-size:12px;pointer-events:none;text-shadow:0 1px 2px #000}
+#info b{color:#fff;font-weight:600}
+@media (max-width:640px){#app{grid-template-columns:1fr;grid-template-rows:42vh 1fr}#side{order:2;border-right:0;border-top:1px solid #2a2e3e}}
+</style>
+</head>
+<body><div id="app"><div id="side"><h1>素材预览<small>@ningine/assets</small></h1><div id="cats"></div><div id="list"></div></div><div id="view"><canvas id="gl"></canvas><div id="flat"></div><div id="info"></div></div></div>
+<script src="preview.js"></script>
+</body>
+</html>

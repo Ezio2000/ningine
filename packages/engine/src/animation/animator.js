@@ -1,4 +1,4 @@
-// ningine/anim/animator — procedural skeletal animation: weighted clip blending with eased crossfades,
+// ningine/animation/animator — procedural skeletal animation: weighted clip blending with eased crossfades,
 // stride-synced locomotion phase, one-shot overlays, spring (jiggle) bones and impulse reactions.
 import { damp, springStep, clamp, Ease } from '../core/math.js';
 

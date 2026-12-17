@@ -1,9 +1,9 @@
-// usage: node shot.mjs out.png [evalJS] [waitMs] [scale]
+// one screenshot of the built game: node tools/test/shot.cjs out.png [evalJS] [waitMs] [scale]
 const { chromium } = require('playwright');
 const { createServer } = require('node:http');
 const { readFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
-const root = '/home/user/ningine/dist';
+const root = process.env.DIST || join(__dirname, '../../dist');
 const srv = createServer((q, r) => { const p = join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!existsSync(p)) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(readFileSync(p)); }).listen(0);
 const port = srv.address().port;
 const [out = 'out.png', ev = '', wait = '2500', scale = '1'] = process.argv.slice(2);

@@ -36,7 +36,7 @@ export const PIECES = {
 };
 export const K = 1.15; // world scale of every piece (bodies and meshes together)
 for (const k in PIECES) { const p = PIECES[k]; p.kind = k; if (p.plant) { p.mass = 1.6; p.half = p.flat ? [0.6, 0.16, 0.6] : [0.36, 0.5, 0.36]; p.footR = p.flat ? 0.2 : 0.55; p.icon = p.el || 'seed'; } else if (p.el && !p.wall) { p.mass = 3.2; p.half = [0.56, 0.62, 0.56]; p.footR = 0.85; p.icon = p.el; p.turret = true; } if (p.half) p.half = p.half.map((v) => v * K); if (p.radius) p.radius *= K; p.footR *= K; }
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion(), _ID = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion(), _ID = new THREE.Quaternion();
 
 export class Piece {
   constructor(game, kind, pos, yaw = 0, o = {}) {

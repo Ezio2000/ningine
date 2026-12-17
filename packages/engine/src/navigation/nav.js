@@ -1,4 +1,4 @@
-// ningine/nav — free-form navigation: per-surface cost grids, cross-surface links, Dijkstra distance field,
+// ningine/navigation/nav — free-form navigation: per-surface cost grids, cross-surface links, Dijkstra distance field,
 // continuous any-angle flow sampling. Dynamic obstacles add cost (so crowds route around or break through).
 const INF = 1e9;
 
