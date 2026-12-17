@@ -9,8 +9,8 @@
 // A simple piece brings the body; the tables say what each element makes of it. The names the towers go by (fire, fountain, thorn…) are names
 // the recipe book gives those combinations, so levels, hands and saved decks go on calling them what they always did.
 
-/** the level at which each piece first enters the hand (cleared levels unlock the next level's pieces) */
-export const UNLOCK = { fire: 1, water: 1, block: 1, boulder: 1, flora: 2, plank: 2, honey: 2, thorn: 3, puff: 4, ember: 5, rime: 6, wind: 3, bellows: 3, volt: 4, pylon: 4, ice: 5, lantern: 5, stone: 6, fountain: 6, jet: 7, pod: 8, bastion: 9, seat: 2, bud: 3 };
+/** every piece that has a name of its own, in the order it is shown: the simple ones, then the cores, devices and plants they make. Nothing is locked: all of it is there from the first level */
+export const ROSTER = ['seat', 'block', 'bud', 'boulder', 'plank', 'fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora', 'jet', 'fountain', 'pylon', 'lantern', 'bellows', 'bastion', 'pod', 'ember', 'honey', 'rime', 'puff', 'thorn'];
 export const K = 1.15; // world scale of every piece (bodies and meshes together)
 /** a body at world scale */
 export const body = (mass, half, footR, radius) => ({ mass, ...(half ? { half: half.map((v) => v * K) } : {}), ...(radius ? { radius: radius * K } : {}), footR: footR * K });

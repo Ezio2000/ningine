@@ -6,14 +6,14 @@ const EL = M.EL;
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 
-import { PIECES, UNLOCK, K } from './kinds.js';
+import { PIECES, ROSTER, K } from './kinds.js';
 import { BOOK, pieceDef, ELS } from './recipes.js';
-export { PIECES, UNLOCK, K, pieceDef };
+export { PIECES, ROSTER, K, pieceDef };
 const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion(), _ID = new THREE.Quaternion();
 
 /** what a kind looks like: the bare mesh, the parts of a core that move, how far the mesh hangs below the body's middle. One place for the world, the ghost and the card art */
 export function pieceLook(ctx, D, o = {}) {
-  if (D.turret) { const c = M.coreMesh(ctx, D.el, D.dev, { second: D.el2, rider: D.rider }); return { mesh: c.group, core: c, yOff: -D.half[1] }; }
+  if (D.turret) { const c = M.coreMesh(ctx, D.el, D.dev, { second: D.el2 || (D.spare ? 'phys' : null), rider: D.rider }); /* an empty second seat shows as a blank crystal */ return { mesh: c.group, core: c, yOff: -D.half[1] }; }
   if (D.plant) return { mesh: M.plantMesh(ctx, D.plant), yOff: -D.half[1] };
   if (D.seat) return { mesh: M.seatMesh(ctx), yOff: -D.half[1] };
   if (D.form === 'block') return { mesh: M.blockMesh(ctx), yOff: 0 };
@@ -147,7 +147,7 @@ export class Piece {
     if (g.rng.chance(dt * 2.5)) g.fx.p.emit({ pos: [b.pos.x, b.pos.y + 1.5, b.pos.z], count: 1, frame: S.dot, life: [0.6, 1.2], speed: [0.3, 0.9], dir: [0, 1, 0], spread: 0.6, radius: 0.5, size: [0.06, 0.12], color: e.hi });
     if (b.inFluid > 0.35) { this.hp -= dt * this.maxHp / 10; this.hpT = g.time; if (g.rng.chance(dt * 5)) g.fx.sparks(b.pos.x, b.pos.y + 0.8, b.pos.z, 2, 0xc8e8ff, 3, 4); if (this.hp <= 0) { this.destroy(true); return; } }
     if (this.boost > 0) { this.boost -= dt; if (g.rng.chance(dt * 14)) g.fx.sparks(b.pos.x, b.pos.y + 1.4, b.pos.z, 2, 0xe8d8ff, 4, 2); }
-    if (c.second) { const u = this.second, a = this.t * 1.7, r = 0.34; c.crystal.position.x = -Math.cos(a) * r; c.crystal.position.z = -Math.sin(a) * r;   // a twin's two crystals circle each other, each swelling with its own charge
+    if (c.second) { const u = this.second || IDLE, a = this.t * 1.7, r = 0.34; c.crystal.position.x = -Math.cos(a) * r; c.crystal.position.z = -Math.sin(a) * r;   // a twin's two crystals circle each other, each swelling with its own charge
       c.second.position.set(Math.cos(a) * r, c.crystal.position.y - this.recoil * 0.25 + u.recoil * 0.25, Math.sin(a) * r); c.second.rotation.y -= dt * (1 + N.sat(1 - u.cd / u.D.cd) * 3); c.second.scale.setScalar((1 + N.sat(1 - u.cd / u.D.cd) * 0.15 - u.recoil * 0.25) * (this.D.dev ? 0.62 : 1)); }
     if (c.gem) { const a = -this.t * 2.4, r = 0.66; c.gem.position.set(Math.cos(a) * r, c.crystal.position.y - 0.42 + Math.sin(this.t * 3.1) * 0.07, Math.sin(a) * r); c.gem.rotation.y += dt * 3; }   // an inlaid element orbits as a small gem
     const pace = dt * (this.boost > 0 ? 2.2 : 1) * (1 + 0.12 * (this.reso || 0)) * (this.rateK ?? 1);
@@ -186,6 +186,8 @@ export class Piece {
   }
 }
 const _l = [0, 0, 0];
+/** how an empty second seat's blank crystal behaves: never charged, never fired */
+const IDLE = { cd: 1, recoil: 0, D: { cd: 1 } };
 /** what a ground patch soaks things in, and the patch an element leaves where it lands */
 export const FIELD_EL = { puddle: 'water', ice: 'ice', fire: 'fire', shock: 'volt' }, TRAIL = { fire: 'fire', water: 'puddle', ice: 'ice' };
 // ── element devices ──

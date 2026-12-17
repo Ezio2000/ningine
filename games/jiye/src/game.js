@@ -3,7 +3,7 @@ import * as N from 'ningine';
 import { Stage } from './stage.js';
 import { Enemy } from './enemies.js';
 import * as M from '@ningine/assets';
-import { Deeds, areaDamage, pickTarget, expose, pairReaction, heightReach, soak, soakLevel } from '@ningine/gameplay';
+import { Deeds, areaDamage, pickTarget, expose, pairReaction, heightReach, soak, soakLevel, isElem, elemOf, elem } from '@ningine/gameplay';
 import { Piece, PIECES, Seed, pieceDef, pieceLook } from './pieces.js';
 import { BOOK } from './recipes.js';
 import { Fields } from './fields.js';
@@ -276,8 +276,18 @@ export class Game {
     for (const f of this.elementHooks) f(this, x, y, z, r, el);
   }
   // ── combination: the same book whether a card is dropped on a piece, or an element of the world sinks into one ──
-  /** a card put onto a standing piece: the two become what the book makes of them, where the piece stands */
-  fuseOnto(p, add) { const m = BOOK.combine(p.kind, add); if (!m) return null; this.mana -= m.cost; p.spent += m.cost; if (this.phase === 'build') p.added = (p.added || 0) + m.cost; this.log.fuse(p, m.cost); this.transmute(p, m, 'fuse'); this.hud(); return p; }
+  /** what putting `add` (a card or an element) onto piece p would make → the book's match, or null if the two make nothing here */
+  canFuse(p, add) {
+    if (!p.alive || p.temp) return null; const m = BOOK.combine(p.kind, add); if (!m) return null;
+    if (m.rule.id === 'device') { const top = p.body.topY(); for (const q of this.pieces) if (q !== p && q.alive && Math.abs(q.pos.x - p.pos.x) < 1 && Math.abs(q.pos.z - p.pos.z) < 1 && q.baseY > top - 0.4 && q.baseY < top + 0.6) return null; }   // a block that carries something stays a block
+    return m;
+  }
+  /** everything in the hand that could be put onto piece p right now: [{term, m}] */
+  offers(p) { const H = this.def.hand, out = []; if (!H || !p || !p.alive) return out; for (const t of [...H.els.map(elem), ...H.cards]) { const m = this.canFuse(p, t); if (m) out.push({ term: t, m }); } return out; }
+  /** the player puts something from the hand onto a piece (a tap in its ring of offers) */
+  fuse(p, term) { const m = p && this.canFuse(p, term); if (!m) return null; if (this.mana < m.cost) { this.audio.play('deny'); return null; } const r = this.issue({ do: 'fuse', id: p.id, add: term }); if (r) this.setSelected(r); return r; }
+  /** an element or a card put onto a standing piece: the two become what the book makes of them, where the piece stands */
+  fuseOnto(p, add) { const m = this.canFuse(p, add); if (!m) return null; this.mana -= m.cost; p.spent += m.cost; if (this.phase === 'build') p.added = (p.added || 0) + m.cost; this.log.fuse(p, m.cost); this.transmute(p, m, 'fuse'); this.hud(); return p; }
   /** an element reaches every piece within r that can soak it up */
   soakAt(x, y, z, r, el) { for (const p of this.pieces) if (p.soaks && p.alive && this.stage.physics.pointDist(p.body, x, y, z, _nrm) < r) this.soakPiece(p, el); }
   /** `units` of an element sink into a piece (one touch of the same element counts once in 0.3 s); when enough has gathered, it turns */
@@ -374,12 +384,13 @@ export class Game {
   pickPiece(px, py, filter, grow = 0.25) { this.screenRay(px, py); const st = this.stage, hb = st.physics.raycast(_o, _d, 600, (b) => b.user instanceof Piece && b.user.alive && (!filter || filter(b.user)), grow); if (!hb) return null; const hg = st.ground.raycast(_o, _d, 600, _hit); if (hg && hg.t < hb.t - 0.6) return null; return hb.body.user; }
   /** where would `kind` land for a pointer at (px,py)? */
   placementAt(px, py, kind, dirYaw) {
+    if (isElem(kind)) return this.aimAt(px, py, kind);
     const D = pieceDef(kind), form = D.form, mount = D.turret || D.seat, st = this.stage, ph = st.physics, res = { ok: false, x: 0, y: 0, z: 0, yaw: 0, on: null, surf: null, why: '' }; this.screenRay(px, py);
     const hy = D.radius || D.half[1];
     const hb = ph.raycast(_o, _d, 600, (b) => b.user instanceof Piece && b.user.alive && b.user.D.struct && (b.sleeping || b.speed < 1)), hg = st.ground.raycast(_o, _d, 600, _hit);
     // onto a piece it combines with: the two will be made one (the book decides what of)
-    const hf = ph.raycast(_o, _d, 600, (b) => { const u = b.user; return u instanceof Piece && u.alive && !u.temp && !!BOOK.combine(u.kind, kind); }, 0.3);
-    if (hf && (!hg || hf.t < hg.t + 0.6)) { const p = hf.body.user, m = BOOK.combine(p.kind, kind); res.fuse = p; res.match = m; res.cost = m.cost; res.x = p.pos.x; res.y = p.pos.y; res.z = p.pos.z; if (this.mana < m.cost) res.why = 'mana'; res.ok = !res.why; return res; }
+    const hf = ph.raycast(_o, _d, 600, (b) => b.user instanceof Piece && !!this.canFuse(b.user, kind), 0.3);
+    if (hf && (!hg || hf.t < hg.t + 0.6)) { const p = hf.body.user, m = this.canFuse(p, kind); res.fuse = p; res.match = m; res.cost = m.cost; res.x = p.pos.x; res.y = p.pos.y; res.z = p.pos.z; if (this.mana < m.cost) res.why = 'mana'; res.ok = !res.why; return res; }
     const hd = ph.raycast(_o, _d, 600, (b) => b.user && b.user.deck);
     const hs = form === 'plank' || form === 'boulder' ? null : ph.raycast(_o, _d, 600, (b) => b.user && b.user.stand);
     // anything else that is solid (scenery, a keg, somebody else's core): the piece goes to the foot of it, on the side you pointed at
@@ -418,6 +429,14 @@ export class Game {
     if (!res.why && this.mana < D.cost) res.why = 'mana';
     res.ok = !res.why; return res;
   }
+  /** where an element held over the world would go: the piece that can take it nearest the pointer (a generous reach, for thumbs), or nowhere */
+  aimAt(px, py, term) {
+    const res = { ok: false, x: 0, y: 0, z: 0, yaw: 0, why: 'target' }, o2 = {}; this.screenRay(px, py); const hg = this.stage.ground.raycast(_o, _d, 600, _hit);
+    if (hg) { res.x = hg.point.x; res.y = hg.point.y; res.z = hg.point.z; } else { res.x = _o.x + _d.x * 60; res.y = _o.y + _d.y * 60; res.z = _o.z + _d.z * 60; }
+    let best = null, bd = 54; for (const p of this.pieces) { if (!this.canFuse(p, term)) continue; _v.copy(p.pos); _v.y += p.D.turret || p.D.seat ? 0.7 : 0; const s = this.project(_v, o2), d = Math.hypot(s.x - px, s.y - py); if (d < bd) { bd = d; best = p; } }
+    if (best) { const m = this.canFuse(best, term); res.fuse = best; res.match = m; res.cost = m.cost; res.x = best.pos.x; res.y = best.pos.y; res.z = best.pos.z; res.why = this.mana < m.cost ? 'mana' : ''; }
+    res.ok = !res.why; return res;
+  }
   /** nothing is put down inside something else: slide the spot out of whatever solid is in the way (scenery, kegs, the shrine, other pieces), the way the piece itself would be shouldered aside */
   settle(res, kind) {
     const D = pieceDef(kind), st = this.stage, ph = st.physics, hy = D.radius || D.half[1], rf = (D.radius || Math.max(D.half[0], D.half[2])) + 0.04, tall = hy > rf + 0.05, B = ph.bodies, skip = res.on && res.on.body;
@@ -449,7 +468,7 @@ export class Game {
     const pl = this.place; if (!pl) return null; this.place = null; const g = this.ghosts[pl.kind]; if (g) g.visible = false; if (px !== undefined) { pl.px = px; pl.py = py; }
     if (cancel || pl.cancel) { this.audio.play('tap', 0.7); return null; } const res = this.placementAt(pl.px, pl.py - pl.off, pl.kind, pl.dirYaw);
     if (!res.ok) { if (res.why === 'mana') this.audio.play('deny'); if (this.hooks.deny) this.hooks.deny(res.why, pl.kind); return null; }
-    if (res.fuse) return this.issue({ do: 'fuse', id: res.fuse.id, add: pl.kind });
+    if (res.fuse) { const p = this.issue({ do: 'fuse', id: res.fuse.id, add: pl.kind }); if (p) this.setSelected(p); return p; }   // what was just made stays picked: its ring shows what could go onto it next
     return this.build(pl.kind, res);
   }
   build(kind, res) { return this.issue({ do: 'build', kind, x: res.x, y: res.y, z: res.z, yaw: res.yaw, quat: res.quat ? res.quat.clone() : null }); }
@@ -640,11 +659,15 @@ export class Game {
     const pl = this.place;
     // what the piece in hand combines with: every such piece wears a rose ring and a pair of arrows; over the one under the finger the ghost hovers, about to be let into it
     if (pl && !pl.cancel) { const fz = pl.res && pl.res.fuse, K2 = N.clamp(this.rig.dist / 44, 1, 2.2);
-      for (const p of this.pieces) { if (!p.alive || p.temp || !BOOK.combine(p.kind, pl.kind)) continue; const on = p === fz, P = p.pos, by = p.baseY + 0.16, top = P.y + (p.D.turret ? 2.9 : p.halfH + 0.7), u = (t * 1.1 + p.id * 0.31) % 1, rr = Math.max(0.9, p.footR) * 3.2;
+      for (const p of this.pieces) { if (!this.canFuse(p, pl.kind)) continue; const on = p === fz, P = p.pos, by = p.baseY + 0.16, top = P.y + (p.D.turret ? 2.9 : p.halfH + 0.7), u = (t * 1.1 + p.id * 0.31) % 1, rr = Math.max(0.9, p.footR) * 3.2;
         ps.sprite('alpha', P.x, by, P.z, rr, S.ring, RING_INK, 0.5, t, 1); ps.sprite('add', P.x, by + 0.02, P.z, rr * (on ? 1.15 : 1), S.ring, FUSE, on ? 1 : 0.75, t, 1); ps.sprite('add', P.x, by + 0.04, P.z, rr * (0.6 + u * 0.7), S.shock, FUSE, 0.6 * (1 - u), 0, 1);
         if (on) { ps.sprite('add', P.x, P.y + 0.6, P.z, rr * 1.5, S.flare, FUSE, 0.45 + 0.2 * Math.sin(t * 9)); for (let k = 0; k < 4; k++) { const v = (t * 1.6 + k / 4) % 1; ps.sprite('add', P.x + Math.sin(k * 2.4 + t * 3) * 0.5 * (1 - v), top + 0.6 - v * (top - P.y + 0.4), P.z + Math.cos(k * 2.4 + t * 3) * 0.5 * (1 - v), 0.34, S.star, FUSE, Math.sin(v * Math.PI), t * 3); } }
         else for (let k = 0; k < 2; k++) ps.sprite('add', P.x, top + 0.5 + k * 0.42 + Math.sin(t * 6 - k) * 0.08, P.z, 0.95 * K2, S.chev, FUSE, 0.85, Math.PI); } }
     if (pl && (pl.cancel || !pl.res || pl.res.why === 'void' || pl.res.why === 'bounds')) { const g0 = this.ghosts[pl.kind]; if (g0) g0.visible = false; pl.shown = false; }
+    else if (pl && isElem(pl.kind)) { const r = pl.res, p = r.fuse, e = elemOf(pl.kind), K2 = N.clamp(this.rig.dist / 44, 1, 2.2), k = N.Ease.backOut(Math.min(1, (pl.t += realDt) / 0.22)); pl.shown = false;   // an element in hand: its sign, over the piece it would go into or wherever the finger points
+      const x = r.x, z = r.z, y = p ? p.pos.y + (p.D.turret || p.D.seat ? 2.9 : p.halfH + 0.7) + 0.5 + Math.sin(t * 5) * 0.1 : r.y + 1.3; this.ghostPos.set(x, p ? p.pos.y : r.y, z);
+      ps.sprite('add', x, y, z, 2.6 * K2 * k, S.glow, ELRGB[e].c, p ? 0.7 : 0.35); ps.sprite('alpha', x, y, z, 1.5 * K2 * k, S.dot, RING_INK, 0.7); ic.sprite('alpha', x, y, z, 1.25 * K2 * k, ICON[e], WHITE, r.ok || !p ? 1 : 0.5);
+      if (!p) ps.sprite('alpha', x, r.y + 0.3, z, 1.6, S.ring, DIMC, 0.6, t, 1); }
     else if (pl && pl.res.fuse) { const p = pl.res.fuse, g = this.ghostFor(pl.kind), top = p.pos.y + (p.D.turret ? 2.9 : p.halfH + 0.7); pl.t += realDt; pl.shown = false; this.ghostPos.copy(p.pos);
       g.visible = true; g.position.set(p.pos.x, top + 0.5 + Math.sin(t * 5) * 0.1, p.pos.z); g.rotation.set(0, t * 2.4, 0); g.scale.setScalar(N.Ease.backOut(Math.min(1, pl.t / 0.22)) * (pl.res.ok ? 0.5 : 0.4)); }
     else if (pl) {
