@@ -1,0 +1,9 @@
+{
+  "name": "@ningine/gameplay",
+  "version": "0.1.0",
+  "description": "Gameplay framework for ningine games — elemental reactions, damage, targeting, status, projectiles, character control, combat credit, replay.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js" },
+  "dependencies": { "ningine": "*" }
+}

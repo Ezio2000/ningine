@@ -2,10 +2,10 @@
   "name": "ningine-monorepo",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*"],
+  "workspaces": ["packages/*", "games/*"],
   "scripts": {
-    "build": "node tools/build.mjs",
-    "dev": "node tools/build.mjs --watch"
+    "build": "node tools/build/build.mjs",
+    "dev": "node tools/build/build.mjs --watch"
   },
   "devDependencies": {
     "esbuild": "^0.24.0"
