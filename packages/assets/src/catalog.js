@@ -10,7 +10,7 @@
 import * as N from 'ningine';
 import { makeCreature } from './characters/creatures.js';
 import { blockMesh, plankMesh, bastionMesh, gateMesh, bridgeMesh, pillarMesh } from './buildings/structures.js';
-import { coreMesh } from './buildings/cores.js';
+import { coreMesh, seatMesh } from './buildings/cores.js';
 import { shrineMesh, riftMesh, windmill, lantern, arch } from './buildings/landmarks.js';
 import { makeTree, rootGeo } from './nature/trees.js';
 import { rockGeometry, crystalGeometry, boulderMesh, spikeGeo, skyRockGeo } from './nature/rocks.js';
@@ -46,7 +46,9 @@ export const CATALOG = [
   ...['nib', 'dash', 'brute', 'ray', 'shell', 'hex', 'fox', 'warden'].map(creature),
   // ── buildings ──
   model('buildings', 'block', (c) => blockMesh(c)), model('buildings', 'plank', (c) => plankMesh(c)), model('buildings', 'bastion', (c) => bastionMesh(c)),
+  model('buildings', 'seat', (c) => seatMesh(c)),
   ...ELS.map((el) => model('buildings', 'core-' + el, (c) => coreMesh(c, el))),
+  model('buildings', 'core-twin', (c) => coreMesh(c, 'fire', null, { second: 'water' })), model('buildings', 'core-inlaid', (c) => coreMesh(c, 'volt', null, { rider: 'ice' })),
   ...[['fountain', 'water'], ['jet', 'fire'], ['pylon', 'volt'], ['lantern', 'ice'], ['bellows', 'wind'], ['pod', 'flora']].map(([dev, el]) => model('buildings', 'device-' + dev, (c) => coreMesh(c, el, dev))),
   model('buildings', 'shrine', (c) => shrineMesh(c)), model('buildings', 'rift', (c) => riftMesh(c)), model('buildings', 'gate', (c) => gateMesh(c)),
   model('buildings', 'bridge-wood', (c) => bridgeMesh(c, 8, 2.2, 'wood')), model('buildings', 'bridge-stone', (c) => bridgeMesh(c, 8, 2.2, 'stone')),
@@ -54,14 +56,14 @@ export const CATALOG = [
   model('buildings', 'stone-lantern', (c) => lantern(c)), model('buildings', 'arch', (c) => arch(c)),
   // ── nature ──
   ...['broadleaf', 'pine', 'blossom', 'dead', 'palm', 'bush'].map(tree),
-  model('nature', 'rock', (c) => solid(c, rockGeometry(noise, 10), rockMat(c))), model('nature', 'boulder', (c) => boulderMesh(c)),
+  model('nature', 'rock', (c) => solid(c, rockGeometry(noise, 10), rockMat(c))), model('nature', 'boulder', (c) => boulderMesh(c)), ...['fire', 'ice', 'volt'].map((el) => model('nature', 'boulder-' + el, (c) => boulderMesh(c, 0.8, 1, el))),
   model('nature', 'crystal', (c) => solid(c, crystalGeometry(3), glowMat(c, 0x8a6aff, 'catalog'))),
   model('nature', 'stalagmite', (c) => solid(c, spikeGeo(1))), model('nature', 'sky-rock', (c) => solid(c, skyRockGeo(1))),
   model('nature', 'root', (c) => solid(c, rootGeo([[-4, 0, 0], [-1, 2.2, 0.6], [2, 1.2, -0.4], [5, 0, 0]]))),
   model('nature', 'flower', (c) => { const m = new THREE.Mesh(flowerGeometry(0xff9ec4), plainMat(c, 'catalog-flower', { rim: 0, side: THREE.DoubleSide })); m.scale.setScalar(6); return m; }),
   model('nature', 'lily', (c) => solid(c, lilyGeo(1))), model('nature', 'mushroom', (c) => solid(c, mushroomGeo(1), glowMat(c, 0xff8ad8, 'catalog-shroom'))),
   model('nature', 'seed', (c) => seedMesh(c)), model('nature', 'ley-blossom', (c) => leyBlossom(c)),
-  ...['honey', 'thorn', 'puff', 'ember', 'rime'].map((k) => model('nature', 'plant-' + k, (c) => plantMesh(c, k))),
+  ...['bud', 'honey', 'thorn', 'puff', 'ember', 'rime'].map((k) => model('nature', 'plant-' + k, (c) => plantMesh(c, k))),
   // ── textures ──
   ...Object.entries({ grass: 'meadow', rock: 'meadow', dirt: 'meadow', sand: 'meadow' }).map(([kind], i) => ({ id: 'textures/' + kind, category: 'textures', kind: 'texture', texture: () => groundTex(kind, THEMES.meadow.tex[i][1], i + 1) })),
   ...['snow', 'lava', 'tile', 'wood'].map((kind) => ({ id: 'textures/' + kind, category: 'textures', kind: 'texture', texture: () => groundTex(kind, { snow: ['#b8c8e0', '#dce6f4', '#f4f8ff', '#ffffff'], lava: ['#2a1a1a', '#4a2a22', '#ff8030', '#ffd060'], tile: ['#77788e', '#9b9cb2', '#c4c4d6', '#f0e6d2'], wood: ['#7a5236', '#a67648', '#c99a62', '#e8c890'] }[kind], 7) })),

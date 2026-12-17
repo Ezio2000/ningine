@@ -5,7 +5,7 @@
 //   puddle  + fire → steam (scalds, slows)        puddle + flora → a seed sprouts
 //   ice     + fire → puddle                       embers + water/ice → steam      embers + wind/flora → they spread
 import * as N from 'ningine';
-import { Seed } from './pieces.js';
+import { Seed, FIELD_EL } from './pieces.js';
 const S = N.SPR, TAU = Math.PI * 2;
 export const FIELD_LIFE = { puddle: 7, ice: 6, fire: 3, shock: 2.6, steam: 2.4 };
 const COL = { shockDeep: [0.36, 0.3, 0.95], iceDeep: [0.35, 0.7, 0.95], puddle: [0.16, 0.5, 1], puddleHi: [0.7, 0.9, 1], ice: [0.72, 0.94, 1], iceHi: [1, 1, 1], fire: [1, 0.5, 0.16], shock: [0.72, 0.5, 1], shockHi: [0.95, 0.88, 1], steam: [0.95, 0.97, 1] };
@@ -79,6 +79,7 @@ export class Fields {
             case 'shock': if (hit) { e.damage(B * 0.2, 'volt', { gauge: 1, src: f }); if (f.wetT <= 0) e.applyElement('water', 1, f); e.stun(0.18); e.center(_c); g.ribbons.bolt([f.x, f.y + 0.2, f.z], [_c.x, _c.y, _c.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); } break;
             case 'steam': if (hit) { e.damage(B * 0.22, 'phys', { silent: true }); e.hinder(0.6, 0.7); } break;
           } } });
+        if (hit && f.type !== 'fire' && FIELD_EL[f.type]) g.soakAt(f.x, f.y + 0.4, f.z, f.r * 0.8, FIELD_EL[f.type]);   // a patch soaks into whatever stands in it (a fire does through areaObjects, below)
         if (f.wetT <= 0) f.wetT = 0.9;
         // what each one does to the air above it
         if (f.type === 'fire') { if (rng.chance(dt * 26 * f.r)) { const a = rng.next() * TAU, r = f.r * Math.sqrt(rng.next()) * 0.9; fx.p.emit({ pos: [f.x + Math.cos(a) * r, f.y + 0.15, f.z + Math.sin(a) * r], count: 1, frame: S.flame, life: [0.35, 0.7], speed: [0.6, 1.8], dir: [0, 1, 0], spread: 0.25, size: [0.35, 0.7], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); } if (hit) g.log.as(f, undefined, () => g.areaObjects(f.x, f.y + 0.4, f.z, f.r * 0.8, 'fire', true)); }

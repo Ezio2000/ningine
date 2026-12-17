@@ -3,6 +3,7 @@ import * as N from 'ningine';
 import { makeCreature, EL, ICON } from '@ningine/assets';
 import { Aura, heightDamage, shieldWear, stun, hinder, knock, separation, walkStep, GRAVITY } from '@ningine/gameplay';
 const { THREE } = N;
+import { RIDER } from './recipes.js';
 
 export const ETYPES = {
   nib: { rig: 'nib', hp: 60, speed: 1.75, radius: 0.5, mass: 1, reward: 6, scale: 1.6, atk: 9, dmg: 1, height: 1.7 },
@@ -48,7 +49,9 @@ export class Enemy {
   /** wear the elemental shield down by `n`; when it goes, the wearer reels */
   hitShield(n) { if (this.shield <= 0) return; const g = this.game; this.shield -= n; g.fx.ring(this.pos.x, this.pos.y + 0.3, this.pos.z, this.radius * 1.6, EL[this.shieldEl].hi, 0.3); if (this.shield <= 0) { this.shield = 0; this.stunT = 2.2; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2); } }
   /** amount, element, opts {gauge, src, dx, dz, kinetic, silent} */
-  damage(amount, el = 'phys', o = {}) { return this.dead ? 0 : this.game.log.as(o.src, undefined, () => this.takeDamage(amount, el, o)); }
+  damage(amount, el = 'phys', o = {}) { return this.dead ? 0 : this.game.log.as(o.src, undefined, () => { const d = this.takeDamage(amount, el, o), r = o.src && o.src.rider; if (r && el === o.src.el && !this.dead) this.ride(amount, r, o); return d; }); }
+  /** a blow from something that carries a second element brings that one along: a share of the damage, with a gap of its own on each enemy */
+  ride(amount, el, o) { const g = this.game, k = o.src.id + '~' + el, t = this.icd.get(k); if (t !== undefined && g.time - t < RIDER.gap) return; this.icd.set(k, g.time); this.takeDamage(amount * RIDER.share, el, { gauge: 1, src: o.src, silent: true, dx: o.dx, dz: o.dz }); }
   takeDamage(amount, el, o) {
     const g = this.game; let mult = 1, brittle = 1, thin = 1; this.amp = null;
     let hm = 1; if (o.src && o.src.D && o.src.D.turret && !o.kinetic && o.src.alive) { hm = heightDamage(o.src.baseY - this.pos.y); if (hm > 1.12 && !o.silent && g.rng.chance(0.5)) g.fx.highGround(this.pos.x, this.pos.y + this.height, this.pos.z); }

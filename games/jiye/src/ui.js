@@ -1,9 +1,11 @@
 // Interface — a nearly text-free HUD: glyph medallions, rings, pips. DOM over the canvas, all motion eased.
 import * as N from 'ningine';
 import { EL, glyph, badge, glyphCanvas, badgeCanvas } from '@ningine/assets';
-import { PIECES, UNLOCK } from './pieces.js';
+import { Bench, Blueprint, isElem, elemOf } from '@ningine/gameplay';
+import { UNLOCK, pieceDef } from './pieces.js';
 import { ETYPES } from './enemies.js';
 import { REACTIONS, PIECE_INFO, ENEMY_INFO, LEVEL_INFO, TIPS } from './codex.js';
+import { BOOK, ELS, pieceInfo, secondEl, termName, recipeOf, recipeText, isCustom, usable, BP_SLOTS, RECIPE_INFO, GRID } from './recipes.js';
 
 const CSS = `
 #ui{font:700 15px ui-rounded,"SF Pro Rounded","Nunito","Avenir Next",system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
@@ -185,6 +187,33 @@ const CSS = `
 .nw{display:flex;align-items:center;gap:3px;height:30px;padding:0 8px 0 2px;border-radius:15px;background:rgba(18,20,42,.72);border:1px solid rgba(255,255,255,.18);font-size:12px}
 .nw canvas{width:28px;height:28px}.nw .tg{width:15px;height:15px;margin-left:-9px;margin-top:12px}
 .pips{bottom:calc(178px + env(safe-area-inset-bottom))}
+.tip.fuse{background:linear-gradient(180deg,#fff0fa,#ff9ad4);border-color:#fff4fb;color:#4a0832;box-shadow:0 4px 16px rgba(160,0,90,.45)}
+.card .tag.b{top:12px;width:18px;height:18px}.card .tag.b canvas{width:18px;height:18px}
+.card.bp{border-style:double;border-width:3px}
+.radial .rb.rose{background:linear-gradient(180deg,#ffc2e6,#e0589e);border-color:#ffe6f4;box-shadow:0 6px 18px rgba(220,60,140,.45),inset 0 1px 0 rgba(255,255,255,.6)}
+.toast i{font-style:normal;font-size:20px;opacity:.9}.toast em{font-style:normal;font-size:14px;letter-spacing:1px;color:#ffd6ee;margin-left:2px;white-space:nowrap}.toast{white-space:nowrap}.toast .th{width:44px;height:44px;margin:-3px}
+.shop{z-index:8;justify-content:flex-start;gap:8px;padding:calc(14px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(18,14,40,.95),rgba(10,10,28,.97));box-sizing:border-box}
+.shop>*{width:100%;max-width:380px;flex:0 0 auto}
+.shop .hd{display:flex;gap:10px;align-items:center}.shop .hd>canvas{width:40px;height:40px;flex:0 0 auto}.shop .hd b{display:block;font:800 20px "Songti SC","STSong","Noto Serif CJK SC",serif;letter-spacing:8px;color:#fff}.shop .hd span{display:block;margin-top:2px;font:400 11.5px/1.4 system-ui,sans-serif;color:#b8c2ea}.shop .hd>div:not(.rb){flex:1;min-width:0}.shop .hd .rb{flex:0 0 auto}
+.shop .lab{font:600 11.5px/1 system-ui,sans-serif;color:#9aa6d8;letter-spacing:.18em;margin-top:2px;display:flex;justify-content:space-between}
+.shop .bps{display:flex;gap:8px;justify-content:center}
+.shop .pc,.shop .slot{flex:0 0 auto}
+.shop .pc{position:relative;width:46px;height:60px;border-radius:10px;background:linear-gradient(180deg,var(--t,#565c86),#1c2038 62%,#12142a);border:1.5px solid var(--c,#c8cce6);box-shadow:0 4px 10px rgba(8,10,30,.45),inset 0 10px 12px rgba(255,255,255,.14);display:flex;flex-direction:column;align-items:center;overflow:hidden;cursor:pointer;touch-action:pan-y;transition:transform .3s cubic-bezier(.34,1.9,.5,1),filter .2s,opacity .2s,box-shadow .2s}
+.shop .pc:active{transform:scale(.9,.84)}.shop .pc canvas{width:50px;height:50px;margin-top:-3px;flex:0 0 auto}.shop .pc.el canvas{width:34px;height:34px;margin-top:6px}
+.shop .pc i{position:absolute;bottom:2px;left:0;right:0;text-align:center;font:600 10.5px/1 system-ui,sans-serif;font-style:normal;color:#dfe8ff;text-shadow:0 1px 3px #000}
+.shop .pc.no{filter:saturate(.25) brightness(.45)}.shop .pc.go{box-shadow:0 0 0 1.5px #ffb4e0,0 0 12px rgba(255,140,210,.7)}.shop .pc.cur{box-shadow:0 0 0 2px #fff,0 0 14px var(--c,#fff)}
+.shop .pc.in{animation:pcin .34s cubic-bezier(.34,1.8,.5,1) backwards}
+.shop .slot{width:46px;height:60px;border-radius:10px;border:1.5px dashed rgba(255,255,255,.26);display:grid;place-items:center;font:700 18px system-ui;color:rgba(255,255,255,.3)}
+.shop .bench{padding:12px 10px 10px;border-radius:18px;background:linear-gradient(180deg,rgba(70,50,110,.5),rgba(30,26,64,.55));border:1px solid rgba(255,190,235,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
+.shop .eq{display:flex;align-items:center;justify-content:center;gap:4px}.shop .eq>b{font:700 18px system-ui;color:#ffc2e6;opacity:.9}
+.shop .res{width:72px;height:92px;border-radius:13px;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(20,24,56,.8));border:2px solid var(--c,rgba(255,255,255,.3));display:grid;place-items:center;overflow:hidden;flex:0 0 auto}
+.shop .res canvas{width:84px;height:84px}.shop .res.made{box-shadow:0 0 22px var(--c,#ffb4e0),0 6px 16px rgba(0,0,0,.45);animation:jelly .55s ease-out}.shop .res.none{border-style:dashed;font:700 26px system-ui;color:rgba(255,255,255,.28)}
+.shop .tx{min-height:66px;font:400 12px/1.5 system-ui,sans-serif;color:#cfd6f4}.shop .tx b{display:block;font:700 15px/1.3 system-ui,sans-serif;letter-spacing:2px;color:#fff}.shop .tx em{font-style:normal;color:#ffd978;font-weight:700;margin-left:8px;font-size:13px;letter-spacing:0}
+.shop .acts{display:flex;gap:8px}.shop .acts .mb{flex:1;height:40px;justify-content:center;padding:0 8px;letter-spacing:1px;font-size:14px}.shop .mb.rose{background:linear-gradient(180deg,#ffc2e6,#e0589e);color:#3a0826;border-color:#ffe6f4}.shop .mb.dim{filter:saturate(.2) brightness(.6)}
+.shop .stock{display:grid;grid-template-columns:repeat(6,46px);gap:8px 10px;justify-content:center;flex:1 1 auto;overflow-y:auto;align-content:start;padding:4px 0 6px;scrollbar-width:none;touch-action:pan-y}.shop .stock::-webkit-scrollbar{display:none}
+.shop .x{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:40px;max-width:40px}
+.pick .row{gap:10px}.pick .row .mb{padding:0 12px;letter-spacing:1px;gap:8px}
+.pick .pc .bpm{position:absolute;left:1px;top:1px;width:14px;height:14px}.pick .pc .bpm canvas{width:14px;height:14px;margin:0}
 `;
 export const el = (cls, parent, tag = 'div') => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
 const PIECE_COL = { block: ['#b9bace', '#5c5d78'], plank: ['#e0b070', '#7a4a26'], boulder: ['#a8a6ba', '#4c4a60'] };
@@ -206,6 +235,7 @@ export class UI {
     const rad = (this.radial = el('radial', hud)); this.lv = el('lv', rad); for (let i = 0; i < 3; i++) el('', this.lv, 'i');
     this.bUp = this.button(rad, 'up', () => this.game && this.game.upgrade(this.game.selected)); this.bUp.classList.add('gold'); this.upCost = el('', this.bUp, 'span');
     this.bSell = this.button(rad, 'sell', () => this.game && this.game.sell(this.game.selected)); this.sellGain = el('', this.bSell, 'span');
+    this.bKeep = this.button(rad, 'fuse', () => this.keep(this.sel)); this.bKeep.classList.add('rose'); el('', this.bKeep, 'span').textContent = '存蓝图';
     this.toast = el('toast', hud);
     // overlays
     const pv = (this.pauseV = el('veil', root)), pp = el('panel', pv); el('', pp, 'h2').textContent = '暂停';
@@ -219,9 +249,9 @@ export class UI {
     // title / level map
     this.pickV = el('veil pick', root);
     const tv = (this.titleV = el('title', root)); el('logo', tv).textContent = '霁野'; el('sub', tv).textContent = 'NINGINE'; this.map = el('map', tv);
-    const tb = el('tbar', tv); this.menuBtn(tb, 'book', '图鉴', () => this.codex(true)); this.menuBtn(tb, 'gear', '设置', () => this.settings(true));
+    const tb = el('tbar', tv); this.menuBtn(tb, 'book', '图鉴', () => this.codex(true)); this.menuBtn(tb, 'fuse', '工坊', () => this.workshop()); this.menuBtn(tb, 'gear', '设置', () => this.settings(true)); this.shopV = el('veil shop', root);
     const dx = (this.dexV = el('dex', root)), hd = el('hd', dx); el('', hd, 'b').textContent = '图鉴'; this.button(hd, 'close', () => this.codex(false)); this.tabs = el('tabs', dx); this.dlist = el('dlist', dx); this.dexTab = 0;
-    ['反应', '构件', '敌人', '战术'].forEach((t, i) => { const d = el('', this.tabs); d.textContent = t; this.tapBind(d, () => { this.dexTab = i; this.fillCodex(); app.audio.play('tap'); }); });
+    ['反应', '构件', '合成', '敌人', '战术'].forEach((t, i) => { const d = el('', this.tabs); d.textContent = t; this.tapBind(d, () => { this.dexTab = i; this.fillCodex(); app.audio.play('tap'); }); });
     this.hand = el('hand', root); { const c = N.makeCanvas(108), x = c.getContext('2d'), rr = (X, Y, W, H, R) => { x.beginPath(); x.roundRect(X, Y, W, H, R); };
       const shape = () => { rr(44, 8, 19, 60, 9.5); x.fill(); x.stroke(); x.save(); x.translate(30, 62); x.rotate(-0.5); rr(-8, -8, 17, 36, 8.5); x.fill(); x.stroke(); x.restore(); rr(30, 46, 52, 50, 15); x.fill(); x.stroke(); };
       x.shadowColor = 'rgba(0,10,40,.45)'; x.shadowBlur = 8; x.shadowOffsetY = 3; x.lineJoin = 'round'; x.lineWidth = 5; x.strokeStyle = 'rgba(40,52,96,.9)'; x.fillStyle = '#fff'; shape(); x.shadowColor = 'transparent'; x.lineWidth = 0.01; x.strokeStyle = '#fff'; shape();
@@ -251,7 +281,7 @@ export class UI {
       const md = el('medal', nd), c = N.makeCanvas(132), ctx = c.getContext('2d'); badge(ctx, 'fire', 66, 66, 62, L.medal || ['#7fb0ff', '#2a3c80'], L.glyph || 'lamp'); md.appendChild(c); el('num', md).textContent = L.id;
       const ns = el('ns', nd), st = progress[L.id] || 0; for (let k = 0; k < 3; k++) ns.appendChild(starCanvas(k < st, 32));
       let sy = 0; nd.addEventListener('pointerdown', (e) => { sy = e.clientY; this.app.audio.unlock(); }); nd.addEventListener('pointerup', (e) => { if (Math.abs(e.clientY - sy) < 10) { if (!open) { nd.classList.remove('nope'); void nd.offsetWidth; nd.classList.add('nope'); } else this.app.audio.play('tap'); this.app.startLevel(L.id); } });
-      const nw = Object.keys(UNLOCK).filter((k) => UNLOCK[k] === L.id); if (nw.length && L.id > 1 && !(progress[L.id] > 0)) { const gift = el('gift', nd); for (const k of nw) { const D = PIECES[k], g1 = el('gc', gift); if (D.el) g1.style.setProperty('--c', EL[D.el].css); g1.appendChild(this.app.thumbs.piece(k, 96)); } }
+      const nw = Object.keys(UNLOCK).filter((k) => UNLOCK[k] === L.id); if (nw.length && L.id > 1 && !(progress[L.id] > 0)) { const gift = el('gift', nd); for (const k of nw) { const D = pieceDef(k), g1 = el('gc', gift); if (D.el) g1.style.setProperty('--c', EL[D.el].css); g1.appendChild(this.app.thumbs.piece(k, 96)); } }
     });
     this.titleV.classList.add('on'); map.scrollTop = Math.max(0, pts[Math.max(0, nextIdx)][1] - H * 0.6);
   }
@@ -263,9 +293,9 @@ export class UI {
     const hand = game.spectate ? [] : game.def.loadout; this.hud.classList.toggle('spectate', game.spectate); this.bSpeed.style.display = this.bPause.style.display = game.spectate ? 'none' : '';
     const nC = hand.length, scroll = nC > 7, cw = scroll ? 52 : Math.min(58, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px'; this.cards.classList.toggle('scroll', scroll); this.cards.scrollLeft = 0; // a long hand scrolls sideways instead of shrinking
     hand.forEach((kind, i) => {
-      const D = PIECES[kind], c = el('card pop', this.cards); c.style.animationDelay = 0.5 + i * 0.07 + 's'; c.style.width = cw + 'px'; if (cw < 50) c.firstChild && 0; if (D.el) { c.style.setProperty('--c', EL[D.el].css); c.style.setProperty('--g', EL[D.el].css + '88'); }
-      const art = el('art', c); art.appendChild(this.app.thumbs.piece(kind, 192)); if (D.el) { c.style.setProperty('--t', EL[D.el].css); el('tag', c).appendChild(badgeCanvas(D.el, 48)); } const cost = el('cost', c); el('', cost, 'i'); el('', cost, 'span').textContent = kind === 'plank' ? '2/m' : D.cost; if (game.fresh && UNLOCK[kind] === game.def.id && game.def.id > 1) el('nw', c).appendChild(glyphCanvas('star', 44, '#ffe9a8')); this.cardEls.push({ el: c, kind, D });
-      let st = null; const cardInfo = () => { const I = PIECE_INFO[kind]; if (!I) return; if (this.infoKind === kind && this.info.classList.contains('on')) { this.hideInfo(); this.infoKind = null; return; } this.infoKind = kind; game.infoShown = null; this.showInfo(I.name + (kind === 'plank' ? '' : '  ◆' + D.cost), I.desc, D.el ? EL[D.el].css : '#ffe9a8', 9); };
+      const D = pieceDef(kind), I = pieceInfo(kind), e2 = secondEl(D), c = el('card pop', this.cards); if (isCustom(kind)) c.classList.add('bp'); c.style.animationDelay = 0.5 + i * 0.07 + 's'; c.style.width = cw + 'px'; if (cw < 50) c.firstChild && 0; if (D.el) { c.style.setProperty('--c', EL[D.el].css); c.style.setProperty('--g', EL[D.el].css + '88'); }
+      const art = el('art', c); art.appendChild(this.app.thumbs.piece(kind, 192)); if (D.el) { c.style.setProperty('--t', EL[D.el].css); el('tag', c).appendChild(badgeCanvas(D.el, 48)); if (e2) el('tag b', c).appendChild(badgeCanvas(e2, 40)); } const cost = el('cost', c); el('', cost, 'i'); el('', cost, 'span').textContent = kind === 'plank' ? '2/m' : D.cost; if (game.fresh && UNLOCK[kind] === game.def.id && game.def.id > 1) el('nw', c).appendChild(glyphCanvas('star', 44, '#ffe9a8')); this.cardEls.push({ el: c, kind, D });
+      let st = null; const cardInfo = () => { if (!I) return; if (this.infoKind === kind && this.info.classList.contains('on')) { this.hideInfo(); this.infoKind = null; return; } this.infoKind = kind; game.infoShown = null; this.showInfo(I.name + (kind === 'plank' ? '' : '  ◆' + D.cost), I.desc, D.el ? EL[D.el].css : '#ffe9a8', 9); };
       c.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.app.audio.unlock(); try { c.setPointerCapture(e.pointerId); } catch (_) {} st = { x: e.clientX, y: e.clientY, drag: false, scroll: false, sl: this.cards.scrollLeft }; });
       c.addEventListener('pointermove', (e) => { if (!st) return; const p = this.pos(e), ddx = e.clientX - st.x, ddy = e.clientY - st.y; if (!st.drag && !st.scroll && scroll && Math.abs(ddx) > 9 && Math.abs(ddx) > Math.abs(ddy) * 1.3) st.scroll = true; if (st.scroll) { this.cards.scrollLeft = st.sl - ddx; return; } if (kind === 'plank') { if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; st.arm = true; } return; } if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; game.armed = null; c.classList.add('drag'); this.hideHint(); this.hideInfo(); game.beginPlace(kind, p.x, p.y, true); this.refreshCards(); } if (st.drag) { const bar = this.cards.getBoundingClientRect(), r = this.root.getBoundingClientRect(), back = p.y > bar.top - r.top - 2; if (back !== st.back) { st.back = back; c.classList.toggle('drag', !back); c.classList.toggle('back', back); this.cards.classList.toggle('cancel', back); if (back) this.app.audio.play('tap', 0.8); } if (game.place) game.place.cancel = back; game.updatePlace(p.x, p.y); } });
       const up = (e) => { if (!st) return; const s = st; st = null; c.classList.remove('drag', 'back'); this.cards.classList.remove('cancel'); if (s.scroll) return; const p = this.pos(e); if (kind === 'plank') { game.armed = s.arm ? 'plank' : game.armed === 'plank' ? null : game.mana >= D.cost ? 'plank' : null; if (game.armed) { game.setSelected(null); this.hideHint(); } if (s.arm) this.hideInfo(); else cardInfo(); this.app.audio.play(game.armed ? 'tap' : 'deny'); this.refreshCards(); return; }
@@ -291,15 +321,19 @@ export class UI {
     if (g.selected) this.select(g.selected);
   }
   select(p) {
-    this.sel = p; const on = !!(p && p.alive); this.radial.classList.toggle('on', on); if (!on) { this.bUp.style.transform = this.bSell.style.transform = ''; return; }
-    const g = this.game, c = p.D.turret ? p.upgradeCost() : 0; this.lv.style.display = p.D.turret ? '' : 'none'; [...this.lv.children].forEach((d, i) => d.classList.toggle('on', i < p.level));
-    this.bUp.style.display = c ? '' : 'none'; this.upCost.textContent = c; this.bUp.classList.toggle('no', g.mana < c); this.sellGain.textContent = '+' + g.refund(p); this.bSell.classList.toggle('full', !!p.fresh);
-    this.bUp.style.transform = 'translate(-34px,-6px) scale(1)'; this.bSell.style.transform = `translate(${c ? 34 : 0}px,-6px) scale(1)`;
+    this.sel = p; const on = !!(p && p.alive); this.radial.classList.toggle('on', on); if (!on) { this.bUp.style.transform = this.bSell.style.transform = this.bKeep.style.transform = ''; this._said = null; return; }
+    const g = this.game, c = p.D.turret ? p.upgradeCost() : 0, made = !g.spectate && this.app.canKeep(p.kind); this.lv.style.display = p.D.turret ? '' : 'none'; [...this.lv.children].forEach((d, i) => d.classList.toggle('on', i < p.level));
+    this.bUp.style.display = c ? '' : 'none'; this.upCost.textContent = c; this.bUp.classList.toggle('no', g.mana < c); this.sellGain.textContent = '+' + g.refund(p); this.bSell.classList.toggle('full', !!p.fresh); this.bKeep.style.display = made ? '' : 'none';
+    const B = [c ? this.bUp : null, this.bSell, made ? this.bKeep : null].filter(Boolean); B.forEach((b, i) => { b.style.transform = `translate(${(i - (B.length - 1) / 2) * 62}px,-6px) scale(1)`; });
+    // a piece that was made of others has no card of its own to tap: say what it is when it is picked
+    const key = p.id + p.kind; if (isCustom(p.kind) && this._said !== key) { const I = pieceInfo(p.kind); this.showInfo(I.name, I.desc, p.el ? EL[p.el].css : '#ffe9a8', 8); } this._said = key;
   }
+  /** keep what a piece is made of as a blueprint for the workshop */
+  keep(p) { if (!p || !p.alive) return; const why = this.app.saveBlueprint(p.kind); this.app.audio.play(why ? 'deny' : 'star', 1.3); this.showInfo(why === 'full' ? '蓝图已满' : '已存为蓝图', why === 'full' ? `工坊里最多留 ${BP_SLOTS} 张蓝图，先去删掉一张。` : `「${pieceInfo(p.kind).name}」记进了工坊。下次进关前，在选牌页把它放进卡槽。`, '#ffb4e0', 5); this.select(p); }
   /** per-frame: counters, radial tracking, wave ring */
   update(dt) {
     const g = this.game; if (!g) return;
-    { const pl = g.place, sp = g.span && g.span.d > 0.6 ? g.span : null, risk = !sp && pl && pl.res && pl.res.ok ? pl.res.risk : null, show = !!(sp || risk || (pl && pl.res && pl.res.ok && pl.res.node)); if (show) { const key = sp ? (sp.ok ? (sp.risk ? 'r' : sp.gap ? 'b' : 'p') : 'x') + sp.cost : risk ? 'r' + risk : 'ley'; if (key !== this.tipKey) { this.tipKey = key; this.tip.innerHTML = sp ? `<b>◆ ${sp.cost}</b>${sp.why === 'mana' ? '灵力不足' : sp.why === 'short' ? '太短' : sp.why ? '出界' : sp.risk ? '太陡 会滑落' : sp.gap ? '成桥' : '木梁'}` : risk ? { slope: '<b>坡太陡</b> 可能倾倒摔碎', tilt: '<b>底座歪了</b> 可能倾倒摔碎', liquid: '<b>泡在里面</b> 会被淹坏或冲走', edge: '<b>太靠边</b> 可能坠落' }[risk] : '<b>地脉花</b> 伤害 +35% · 射程 +1.5'; this.tip.classList.toggle('bad', !!((sp && sp.ok && sp.risk) || risk)); this.tip.classList.toggle('no', !!(sp && !sp.ok)); this.tip.classList.toggle('ley', !sp && !risk); } if (sp) { this._tv = this._tv || new N.THREE.Vector3(); this._tv.set((sp.a.x + sp.b.x) / 2, (sp.a.y + sp.b.y) / 2 + 1, (sp.a.z + sp.b.z) / 2); } const s = g.project(sp ? this._tv : g.ghostPos, this._tp || (this._tp = {})); this.tip.style.transform = `translate(${Math.round(Math.max(96, Math.min(this.root.clientWidth - 96, s.x)))}px,${Math.round(s.y - 118)}px) translate(-50%,0)`; } if (show !== this._tipOn) { this._tipOn = show; this.tip.classList.toggle('on', show); } }
+    { const pl = g.place, sp = g.span && g.span.d > 0.6 ? g.span : null, fz = !sp && pl && !pl.cancel && pl.res && pl.res.fuse ? pl.res : null, risk = !sp && pl && pl.res && pl.res.ok ? pl.res.risk : null, show = !!(sp || fz || risk || (pl && pl.res && pl.res.ok && pl.res.node)); if (show) { const key = sp ? (sp.ok ? (sp.risk ? 'r' : sp.gap ? 'b' : 'p') : 'x') + sp.cost : fz ? 'f' + fz.match.out + fz.ok : risk ? 'r' + risk : 'ley'; if (key !== this.tipKey) { this.tipKey = key; this.tip.innerHTML = fz ? `<b>◆ ${fz.cost}</b>${fz.ok ? '合成 ' + pieceInfo(fz.match.out).name : '灵力不足'}` : sp ? `<b>◆ ${sp.cost}</b>${sp.why === 'mana' ? '灵力不足' : sp.why === 'short' ? '太短' : sp.why ? '出界' : sp.risk ? '太陡 会滑落' : sp.gap ? '成桥' : '木梁'}` : risk ? { slope: '<b>坡太陡</b> 可能倾倒摔碎', tilt: '<b>底座歪了</b> 可能倾倒摔碎', liquid: '<b>泡在里面</b> 会被淹坏或冲走', edge: '<b>太靠边</b> 可能坠落' }[risk] : '<b>地脉花</b> 伤害 +35% · 射程 +1.5'; this.tip.classList.toggle('bad', !!((sp && sp.ok && sp.risk) || risk)); this.tip.classList.toggle('no', !!((sp && !sp.ok) || (fz && !fz.ok))); this.tip.classList.toggle('ley', !sp && !risk && !fz); this.tip.classList.toggle('fuse', !!(fz && fz.ok)); } if (sp) { this._tv = this._tv || new N.THREE.Vector3(); this._tv.set((sp.a.x + sp.b.x) / 2, (sp.a.y + sp.b.y) / 2 + 1, (sp.a.z + sp.b.z) / 2); } const s = g.project(sp ? this._tv : g.ghostPos, this._tp || (this._tp = {})); this.tip.style.transform = `translate(${Math.round(Math.max(96, Math.min(this.root.clientWidth - 96, s.x)))}px,${Math.round(s.y - 118)}px) translate(-50%,0)`; } if (show !== this._tipOn) { this._tipOn = show; this.tip.classList.toggle('on', show); } }
     const cy = Math.round((g.rig.yaw - g.camHome.yaw) * 200) / 200; if (cy !== this._cy) { this._cy = cy; this.bComp.firstChild.style.transform = `rotate(${cy}rad)`; }
     if (this.manaShown !== g.mana) { const d = g.mana - this.manaShown; this.manaShown = Math.abs(d) < 1 ? g.mana : this.manaShown + d * Math.min(1, dt * 12); }
     const mv = Math.round(this.manaShown); if (this.mana.last !== mv) { if (this.mana.last !== null && mv > this.mana.last) { this.mana.el.classList.add('bump'); clearTimeout(this._bt); this._bt = setTimeout(() => this.mana.el.classList.remove('bump'), 140); } this.mana.last = mv; this.mana.v.textContent = mv; if (this.sel) this.bUp.classList.toggle('no', g.mana < (this.sel.D.turret ? this.sel.upgradeCost() : 0)); }
@@ -315,8 +349,8 @@ export class UI {
     const v = this.pickV, th = this.app.thumbs, I = LEVEL_INFO[def.id] || ['', '']; v.innerHTML = ''; sel = sel.slice();
     const hd = el('hd', v), mc = N.makeCanvas(132); badge(mc.getContext('2d'), 'fire', 66, 66, 62, def.medal || ['#7fb0ff', '#2a3c80'], def.glyph || 'lamp'); hd.appendChild(mc); const ht = el('', hd); el('', ht, 'b').textContent = def.id + ' · ' + I[0]; el('', ht, 'span').textContent = I[1];
     const cnt = el('cnt', v), sl = el('slots', v), info = el('info', v), pl = el('pool', v), row = el('row', v);
-    const card = (k, parent) => { const D = PIECES[k], c = el('pc', parent); if (D.el) { c.style.setProperty('--c', EL[D.el].css); c.style.setProperty('--t', EL[D.el].css); } c.appendChild(th.piece(k, 192)); el('', c, 'i').textContent = k === 'plank' ? '2/m' : D.cost; return c; };
-    const say = (k) => { info.innerHTML = ''; if (!k) { info.textContent = '点下方的牌放入卡槽；点卡槽里的牌取回。带星的是本关新解锁的。'; return; } el('', info, 'b').textContent = PIECE_INFO[k].name; info.appendChild(document.createTextNode(PIECE_INFO[k].desc)); };
+    const card = (k, parent) => { const D = pieceDef(k), c = el('pc', parent); if (isCustom(k)) el('bpm', c).appendChild(glyphCanvas('fuse', 32, '#ffb4e0')); if (D.el) { c.style.setProperty('--c', EL[D.el].css); c.style.setProperty('--t', EL[D.el].css); } c.appendChild(th.piece(k, 192)); el('', c, 'i').textContent = k === 'plank' ? '2/m' : D.cost; return c; };
+    const say = (k) => { info.innerHTML = ''; if (!k) { info.textContent = '点下方的牌放入卡槽；点卡槽里的牌取回。带星的是本关新解锁的，带粉色记号的是你在工坊拼的蓝图。'; return; } el('', info, 'b').textContent = pieceInfo(k).name; info.appendChild(document.createTextNode(pieceInfo(k).desc)); };
     const draw = () => {
       cnt.textContent = '卡槽 ' + sel.length + ' / ' + slots; sl.innerHTML = ''; pl.innerHTML = '';
       for (let i = 0; i < slots; i++) { const k = sel[i]; if (!k) { el('slot', sl); continue; } const c = card(k, sl); c.style.animationDelay = '0s'; this.tapBind(c, () => { this.app.audio.play('tap', 0.8); sel.splice(sel.indexOf(k), 1); say(k); draw(); }); }
@@ -325,31 +359,76 @@ export class UI {
       go.classList.toggle('no', !sel.length);
     };
     this.button(row, 'home', () => { this.app.audio.play('tap'); v.classList.remove('on'); }).classList.add('big');
+    this.menuBtn(row, 'fuse', '工坊', () => { v.classList.remove('on'); this.workshop(() => this.app.startLevel(def.id, sel)); });
     this.menuBtn(row, 'star', '推荐', () => { sel = rec.filter((k) => pool.includes(k)).slice(0, slots); draw(); });
     const go = this.button(row, 'next', () => { if (!sel.length) return; this.app.audio.play('tap', 1.3); v.classList.remove('on'); onGo(sel.slice()); }); go.classList.add('big', 'gold');
     say(null); draw(); void v.offsetWidth; v.classList.add('on');
+  }
+  // ── workshop: blueprints put together before a battle, by the same book that rules what stacks in the field ──
+  workshop(onClose) {
+    const v = this.shopV, app = this.app, th = app.thumbs, can = (k) => app.unlocked(k), stock = app.stock(), bench = new Bench(BOOK, stock, 3, (out) => usable(out, can)); v.innerHTML = ''; let note = '';
+    const hd = el('hd', v); hd.appendChild(glyphCanvas('fuse', 80, '#ffb4e0')); const ht = el('', hd); el('', ht, 'b').textContent = '工坊'; el('', ht, 'span').textContent = '每座塔都是元构件加元素拼出来的。在这里拼你自己的蓝图，当一张牌带进关卡；战场上直接叠，用的是同一本配方。';
+    this.button(hd, 'close', () => { app.audio.play('tap'); v.classList.remove('on'); if (onClose) onClose(); });
+    const lab1 = el('lab', v), bps = el('bps', v), bn = el('bench', v), eq = el('eq', bn), tx = el('tx', bn), acts = el('acts', bn), lab2 = el('lab', v), st = el('stock', v);
+    const tile = (t, parent) => { const c = el('pc', parent), e1 = isElem(t) ? elemOf(t) : pieceDef(t).el; if (e1) { c.style.setProperty('--c', EL[e1].css); c.style.setProperty('--t', EL[e1].css); } if (isElem(t)) { c.classList.add('el'); c.appendChild(badgeCanvas(e1, 96)); el('', c, 'i').textContent = termName(t).slice(0, 1); } else { c.appendChild(th.piece(t, 192)); el('', c, 'i').textContent = BOOK.cost(t); } return c; };
+    const deny = (node) => { app.audio.play('deny'); node.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 220 }); };
+    // a finished thing goes on the bench taken apart, so that what it is made of can be seen (and changed); failing that, as itself
+    const lay = (kind) => { for (const bp of [recipeOf(kind), Blueprint.of(kind), new Blueprint(kind)]) { bench.load(bp); if (bench.out === kind) return true; } bench.clear(); return false; };
+    const bClear = this.menuBtn(acts, 'retry', '清空', () => { bench.clear(); note = ''; draw(); });
+    const bSave = this.menuBtn(acts, 'star', '存为蓝图', () => {
+      const out = bench.out; if (!bench.made || !isCustom(out)) return deny(bn);
+      if (app.blueprints.includes(out)) { app.dropBlueprint(out); note = '蓝图已删除。'; } else { const why = app.saveBlueprint(out); if (why) { note = `最多留 ${BP_SLOTS} 张蓝图：先点上面的一张，把它删掉。`; draw(); return deny(bps); } app.audio.play('star', 1.3); note = '已存为蓝图。进关前，在选牌页把它放进卡槽。'; }
+      draw();
+    }); bSave.classList.add('rose');
+    const draw = (pop) => {
+      const S = app.blueprints, out = bench.out, D = out && pieceDef(out), mine = bench.made && isCustom(out), have = mine && S.includes(out), parts = bench.bp.empty ? [] : [bench.bp.base, ...bench.bp.adds], sy = st.scrollTop;
+      lab1.innerHTML = ''; el('', lab1, 'span').textContent = '我的蓝图'; el('', lab1, 'span').textContent = S.length + ' / ' + BP_SLOTS;
+      bps.innerHTML = ''; for (let i = 0; i < BP_SLOTS; i++) { const k = S[i]; if (!k) { el('slot', bps); continue; } const c = tile(k, bps); c.classList.toggle('cur', have && k === out); this.tapBind(c, () => { app.audio.play('tap'); lay(k); note = ''; draw(true); }); }
+      eq.innerHTML = ''; for (let i = 0; i <= bench.max; i++) { if (i) el('', eq, 'b').textContent = '+'; const t = parts[i]; if (!t) { el('slot', eq).textContent = i ? '' : '?'; continue; } const c = tile(t, eq); if (pop && i === parts.length - 1) c.classList.add('in'); this.tapBind(c, () => { app.audio.play('tap', 0.8); bench.take(i); note = ''; draw(); }); }
+      el('', eq, 'b').textContent = '→'; const r = el('res' + (bench.made ? ' made' : out ? '' : ' none'), eq); if (out) { const e1 = secondEl(D) || D.el; if (e1) r.style.setProperty('--c', EL[e1].css); r.appendChild(th.piece(out, 192)); } else r.textContent = '?';
+      tx.innerHTML = ''; if (!out) tx.textContent = note || '先点一件构件作底，再点亮着的材料往上加，最多加三样。点一座现成的塔，会把它拆开摆上来。点上面的格子可以把它拿下来。'; else { const I = pieceInfo(out), b = el('', tx, 'b'); b.textContent = I.name; el('', b, 'em').textContent = '◆ ' + bench.cost; tx.appendChild(document.createTextNode(note || (!bench.made ? '这是底。亮着的材料可以加上去——看看能拼出什么。' : mine ? I.desc : '这就是牌库里的那一张：' + I.desc))); }
+      bSave.lastChild.textContent = have ? '删除蓝图' : mine || !bench.made ? '存为蓝图' : '已在牌库'; bSave.classList.toggle('dim', !mine); bClear.classList.toggle('dim', !out);
+      lab2.innerHTML = ''; el('', lab2, 'span').textContent = '材料'; el('', lab2, 'span').textContent = !out ? '选一件构件作底' : bench.full ? '加满了' : '亮着的可以加';
+      st.innerHTML = ''; for (const o of bench.offers()) { const c = tile(o.term, st); c.classList.toggle('no', !o.can); c.classList.toggle('go', !!o.can && !!out);
+        this.tapBind(c, () => { if (!o.can) return deny(c); if (o.can === 'base') lay(o.term); else bench.put(o.term); note = ''; app.audio.play(o.can === 'base' ? 'tap' : 'upgrade', 1.2); draw(true); }); }
+      st.scrollTop = sy;
+    };
+    draw(); void v.offsetWidth; v.classList.add('on');
   }
   codex(on) { this.dexV.classList.toggle('on', on); if (on) this.fillCodex(); }
   fillCodex() {
     const L = this.dlist, app = this.app, seen = app.seen, th = app.thumbs; L.innerHTML = ''; L.scrollTop = 0; [...this.tabs.children].forEach((d, i) => d.classList.toggle('on', i === this.dexTab));
     const row = (i, unk) => { const d = el('de' + (unk ? ' unk' : ''), L); d.style.animationDelay = Math.min(i, 10) * 0.035 + 's'; return d; };
     if (this.dexTab === 0) REACTIONS.forEach((r, i) => { const d = row(i, false), p = el('pic rx', d); p.appendChild(badgeCanvas(r.a, 68)); el('', p, 'i').textContent = '+'; p.appendChild(r.id === 'swirl' || r.id === 'crystal' ? glyphCanvas('burst', 68, '#cfd6ff') : badgeCanvas(r.b, 68)); const t = el('tx', d); el('', t, 'b').textContent = r.name; t.appendChild(document.createTextNode(r.desc)); });
-    else if (this.dexTab === 1) Object.keys(PIECE_INFO).sort((a, b) => (UNLOCK[a] || 1) - (UNLOCK[b] || 1)).forEach((k, i) => { const I = PIECE_INFO[k], D = PIECES[k], lk = !app.unlocked(k), d = row(i, lk), p = el('pic', d); if (lk) { p.appendChild(th.piece(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = '？？？'; t.appendChild(document.createTextNode('通关第 ' + (UNLOCK[k] - 1) + ' 关后解锁。')); return; } if (D.el) p.style.setProperty('--c', EL[D.el].css); p.appendChild(th.piece(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = I.name; el('', t, 'em').textContent = '◆ ' + (k === 'plank' ? '2/米' : D.cost); if (D.turret) { el('', t, 'em').textContent = '射程 ' + D.range; el('', t, 'em').textContent = '间隔 ' + D.cd + 's'; } t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(I.desc)); });
-    else if (this.dexTab === 2) Object.keys(ENEMY_INFO).forEach((k, i) => { const I = ENEMY_INFO[k], T = ETYPES[k], unk = !seen['e_' + k], d = row(i, unk), p = el('pic', d); p.style.setProperty('--c', '#7a68c8'); p.appendChild(th.enemy(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = unk ? '？？？' : I.name; if (!unk) { el('', t, 'em').textContent = '生命 ' + T.hp; el('', t, 'em').textContent = '速度 ' + T.speed; t.appendChild(document.createElement('br')); } t.appendChild(document.createTextNode(unk ? '尚未遭遇。' : I.desc)); });
+    else if (this.dexTab === 1) Object.keys(PIECE_INFO).sort((a, b) => (UNLOCK[a] || 1) - (UNLOCK[b] || 1)).forEach((k, i) => { const I = PIECE_INFO[k], D = pieceDef(k), lk = !app.unlocked(k), d = row(i, lk), p = el('pic', d); if (lk) { p.appendChild(th.piece(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = '？？？'; t.appendChild(document.createTextNode('通关第 ' + (UNLOCK[k] - 1) + ' 关后解锁。')); return; } if (D.el) p.style.setProperty('--c', EL[D.el].css); p.appendChild(th.piece(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = I.name; el('', t, 'em').textContent = '◆ ' + (k === 'plank' ? '2/米' : D.cost); if (D.turret) { el('', t, 'em').textContent = '射程 ' + D.range; el('', t, 'em').textContent = '间隔 ' + D.cd + 's'; } if (D.rule) { t.appendChild(document.createElement('br')); el('', t, 'em').textContent = '＝ ' + recipeText(k); } t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(I.desc)); });
+    else if (this.dexTab === 2) this.fillRecipes(row);
+    else if (this.dexTab === 3) Object.keys(ENEMY_INFO).forEach((k, i) => { const I = ENEMY_INFO[k], T = ETYPES[k], unk = !seen['e_' + k], d = row(i, unk), p = el('pic', d); p.style.setProperty('--c', '#7a68c8'); p.appendChild(th.enemy(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = unk ? '？？？' : I.name; if (!unk) { el('', t, 'em').textContent = '生命 ' + T.hp; el('', t, 'em').textContent = '速度 ' + T.speed; t.appendChild(document.createElement('br')); } t.appendChild(document.createTextNode(unk ? '尚未遭遇。' : I.desc)); });
     else { TIPS.forEach((tp, i) => { const d = row(i), p = el('pic', d); p.style.setProperty('--c', '#c89a3a'); p.appendChild(glyphCanvas(['star', 'spark', 'up', 'plank'][i], 132, '#ffe9a8')); const t = el('tx', d); el('', t, 'b').textContent = tp[0]; t.appendChild(document.createTextNode(tp[1])); }); app.levels.forEach((Lv, i) => { const I = LEVEL_INFO[Lv.id] || ['', ''], d = row(i), p = el('pic', d), c = N.makeCanvas(132), ctx = c.getContext('2d'); badge(ctx, 'fire', 66, 66, 60, Lv.medal || ['#7fb0ff', '#2a3c80'], Lv.glyph || 'lamp'); p.style.background = 'none'; p.style.border = 'none'; p.appendChild(c); const t = el('tx', d); el('', t, 'b').textContent = Lv.id + ' · ' + I[0]; const st = app.progress[Lv.id] || 0; el('', t, 'em').textContent = '★'.repeat(st) + '☆'.repeat(3 - st); t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(I[1])); }); }
+  }
+  /** a term as a small picture: an element's badge, a piece's portrait */
+  termPic(t, size = 96) { return isElem(t) ? badgeCanvas(elemOf(t), size) : this.app.thumbs.piece(t, size * 2); }
+  fillRecipes(row) {
+    const app = this.app, th = app.thumbs, g = row(0, false); g.style.cssText += ';flex-direction:column;align-items:stretch;gap:8px'; const t0 = el('tx', g); el('', t0, 'b').textContent = '元构件 × 元素'; t0.appendChild(document.createTextNode('每座塔都是一件元构件加一种元素。灵座出核心，石垒出装置，灵芽出植物，滚石带上元素。'));
+    const tb = el('', g); tb.style.cssText = 'display:grid;grid-template-columns:40px repeat(7,1fr);gap:5px 3px;align-items:center;justify-items:center'; el('', tb);
+    for (const e of ELS) { const c = badgeCanvas(e, 56); c.style.cssText = 'width:26px;height:26px'; tb.appendChild(c); }
+    for (const r of GRID.rows) { const h = th.piece(r, 192); h.style.cssText = 'width:42px;height:42px'; tb.appendChild(h);
+      for (const e of ELS) { const k = GRID.cell(r, e), c = el('', tb); c.style.cssText = 'width:100%;aspect-ratio:1;border-radius:9px;background:rgba(10,12,30,.45);border:1px solid rgba(255,255,255,.1);display:grid;place-items:center;overflow:hidden'; if (!k) { c.style.opacity = 0.35; continue; } const p = th.piece(k, 192); p.style.cssText = 'width:118%;height:118%' + (usable(k, (x) => app.unlocked(x)) ? '' : ';filter:brightness(0) opacity(.5)'); c.appendChild(p); } }
+    RECIPE_INFO.forEach((r, i) => { const d = row(i + 1, false), p = el('pic rx', d), m = BOOK.combine(r.ex[0], r.ex[1]); p.style.width = '104px'; r.ex.forEach((t, n) => { const c = this.termPic(t, 68); c.style.cssText = isElem(t) ? '' : 'width:44px;height:44px;margin:0 -5px'; p.appendChild(c); if (!n) el('', p, 'i').textContent = '+'; });
+      const t = el('tx', d); el('', t, 'b').textContent = r.name; el('', t, 'em').textContent = '例：' + termName(r.ex[0]) + ' + ' + termName(r.ex[1]) + ' → ' + pieceInfo(m.out).name; t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(r.desc)); });
+    const d = row(RECIPE_INFO.length + 1, false), t = el('tx', d); el('', t, 'b').textContent = '三条路，同一本配方'; t.appendChild(document.createTextNode(`战场上把牌拖到一件构件上，它周围亮起玫红色的圈就能合，松手即成。战场上的元素自己也会渗进去：滚石一碰就带上，空灵座被同一种元素波及五次变成那种核心，灵芽三次长成那种植物。地图页的「工坊」里可以把配方先拼成蓝图（最多 ${BP_SLOTS} 张），当一张牌带进关卡。战场上合出来的东西点一下，可以存成蓝图。`));
   }
   result(res, hasNext) {
     const v = this.resultV; this.hideHint(); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = '';
     if (res.win) { this.stars.style.display = ''; for (let i = 0; i < 3; i++) this.stars.appendChild(starCanvas(i < res.stars, 216)); for (let i = 0; i < res.stars; i++) setTimeout(() => this.app.audio.play('star', 1 + i * 0.12), 250 + i * 250); }
     else { this.stars.style.display = 'none'; this.emblem.appendChild(glyphCanvas('lamp', 240, '#8fa0d8')); }
     if (this.unl) { this.unl.remove(); this.unl = null; }
-    if (res.unlocks && res.unlocks.length) { const u = (this.unl = el('unl')); v.insertBefore(u, this.resRow); el('cap', u).textContent = '新构件'; const uc = el('uc', u); for (const k of res.unlocks) { const D = PIECES[k], d = el('u1', uc), pc = el('pc', d); if (D.el) pc.style.setProperty('--c', EL[D.el].css); pc.appendChild(this.app.thumbs.piece(k, 192)); el('', d, 'span').textContent = PIECE_INFO[k].name; } setTimeout(() => this.app.audio.play('star', 1.5), 1200); }
+    if (res.unlocks && res.unlocks.length) { const u = (this.unl = el('unl')); v.insertBefore(u, this.resRow); el('cap', u).textContent = '新构件'; const uc = el('uc', u); for (const k of res.unlocks) { const D = pieceDef(k), d = el('u1', uc), pc = el('pc', d); if (D.el) pc.style.setProperty('--c', EL[D.el].css); pc.appendChild(this.app.thumbs.piece(k, 192)); el('', d, 'span').textContent = PIECE_INFO[k].name; } setTimeout(() => this.app.audio.play('star', 1.5), 1200); }
     this.button(this.resRow, 'home', () => this.app.home()).classList.add('big'); const r = this.button(this.resRow, 'retry', () => this.app.retry()); r.classList.add('big'); if (!res.win) r.classList.add('gold');
     if (res.win && hasNext) this.button(this.resRow, 'next', () => this.app.next()).classList.add('big', 'gold');
     this.resMore.innerHTML = ''; this.menuBtn(this.resMore, 'chart', '战报', () => this.app.review.openReport()); this.menuBtn(this.resMore, 'reel', '回放', () => this.app.watch());
     void v.offsetWidth; v.classList.add('on');
   }
-  hideOverlays() { this.pickV.classList.remove('on'); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); }
+  hideOverlays() { this.shopV.classList.remove('on'); this.pickV.classList.remove('on'); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); }
   /** wordless tutorial: a hand that drags from a to b, looping */
   /** a short explanation above the hand: a card that was tapped, or scenery tapped in tactical view */
   showInfo(title, text, color = '#ffe9a8', hold = 7) { this.infoB.textContent = title; this.infoS.textContent = text; this.info.style.setProperty('--ic', color); this.info.classList.add('on'); clearTimeout(this.infoT); this.infoT = setTimeout(() => this.hideInfo(), hold * 1000); }
@@ -361,6 +440,8 @@ export class UI {
   }
   hideHint() { if (this.handAnim) { this.handAnim.cancel(); this.handAnim = null; } this.hand.style.opacity = 0; }
   cardPos(kind) { const c = this.cardEls && this.cardEls.find((c) => c.kind === kind); if (!c) return null; const r = c.el.getBoundingClientRect(), R = this.root.getBoundingClientRect(); return { x: r.left - R.left + r.width / 2, y: r.top - R.top + 20 }; }
+  /** a combination flashed as pictures: A + B → what it made */
+  made(m) { const t = this.toast; t.innerHTML = ''; for (const x of [m.base, m.add]) { const c = this.termPic(x, 76); if (!isElem(x)) c.className = 'th'; t.appendChild(c); if (x === m.base) el('', t, 'i').textContent = '+'; } el('', t, 'i').textContent = '→'; const o = this.termPic(m.out, 76); o.className = 'th'; t.appendChild(o); el('', t, 'em').textContent = pieceInfo(m.out).name; t.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => t.classList.remove('on'), 3200); }
   /** a reaction recipe flashed as icons: A + B */
   recipe(a, b) { const t = this.toast; t.innerHTML = ''; t.appendChild(badgeCanvas(a, 76)); el('', t, 'b').textContent = '+'; t.appendChild(badgeCanvas(b, 76)); t.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => t.classList.remove('on'), 2600); }
 }

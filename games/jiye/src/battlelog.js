@@ -4,7 +4,7 @@
 // Credit follows `who`: the piece (or piece of scenery) at work right now. Whoever hands the turn to something — the frame loop, a shot, a patch of fire, a reaction —
 // wraps it in as(), and every blow, shove and stun inside is put down to that name.
 import { Credit, Moments, TICK_OF } from '@ningine/gameplay';
-import { PIECES } from './pieces.js';
+import { pieceDef } from './recipes.js';
 
 /** how long after a shove a fall still counts as its work */
 const SHOVE = 6;
@@ -59,6 +59,10 @@ export class BattleLog extends Credit {
   earn(n, from) { this.mana.in[from] = (this.mana.in[from] || 0) + n; }
   build(p) { this.built++; this.mana.build += p.spent; const u = this.row(p); u.spent = p.spent; }
   upgrade(p, cost) { this.mana.upgrade += cost; const u = this.row(p); u.spent += cost; u.level = p.level; }
+  /** something was added to a standing piece: what it cost is spent on that piece, which now goes by another name */
+  fuse(p, cost) { this.mana.build += cost; const u = this.row(p); u.spent += cost; u.kind = p.kind; }
+  /** a piece has become another kind (by whoever's doing) */
+  renamed(p) { const u = this.units.get(p.id); if (u) u.kind = p.kind; }
   sell(p, back) { this.mana.back += back; this.row(p).end = 'sold'; }
   /** a piece the player paid for is gone without being taken back: broken, or ('used') worn out doing its job */
   lose(p, how = 'lost') { const u = this.units.get(p.id); if (u && u.spent && !u.end) { u.end = how; if (how === 'lost') this.mana.lost += u.spent; } }
@@ -75,7 +79,7 @@ export class BattleLog extends Credit {
     const map = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)]).filter(([, v]) => v.dmg || v.n || v.kills || v.ctrl));
     return structuredClone({
       level: g.def.id, win: g.phase === 'won', lamp: g.lamp, lampMax: g.lampMax, time: r1(g.time), kills: this.kills, reactions: this.reactions, ends: this.ends, built: this.built,
-      units: [...this.units.values()].filter((u) => u.dmg || u.kills || u.ctrl || (u.spent && PIECES[u.kind].turret)).map((u) => ({ ...round(u), x: r1(u.x), z: r1(u.z) })), env: map(this.env), react: map(this.react), waves: this.waves.map(round),
+      units: [...this.units.values()].filter((u) => u.dmg || u.kills || u.ctrl || (u.spent && pieceDef(u.kind).turret)).map((u) => ({ ...round(u), x: r1(u.x), z: r1(u.z) })), env: map(this.env), react: map(this.react), waves: this.waves.map(round),
       mana: { ...this.mana, left: Math.round(g.mana) }, leaks: this.leaks, falls: this.falls, pieces: g.pieces.filter((p) => p.alive && !p.temp).map((p) => [p.kind, r1(p.pos.x), r1(p.pos.z)]),
     });
   }

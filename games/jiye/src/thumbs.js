@@ -3,7 +3,7 @@ import * as N from 'ningine';
 import * as M from '@ningine/assets';
 const { makeCreature, creatureLod, EL } = M;
 import { ETYPES } from './enemies.js';
-import { PIECES } from './pieces.js';
+import { pieceDef, pieceLook } from './pieces.js';
 const { THREE } = N;
 const NEUTRAL = { sunDir: [0.5, 0.75, 0.55], sun: 0xfff6e6, sky: 0xd6e6ff, ground: 0xa89a90, shadow: 0x7a84cc, fog: 0xffffff, fog2: 0xffffff, fogParams: [900, 1800, -500, 0.0001], cloud: [0.01, 0, 0.01, 0] };
 
@@ -30,8 +30,8 @@ export class Thumbs {
   /** a fresh canvas each call (DOM nodes can't be shared), drawn from one cached render */
   _get(key, make, size, dir, pad) { let src = this.cache.get(key); if (!src) { const lod = creatureLod.level; creatureLod.level = 0; try { src = this._snap(make(), size, dir, pad); creatureLod.level = lod; } catch (e) { creatureLod.level = lod; src = N.makeCanvas(size); } this.cache.set(key, src); } const c = N.makeCanvas(src.width); c.getContext('2d').drawImage(src, 0, 0); return c; }
   piece(kind, size = 192) {
-    const g = { atm: this.app.atm };
-    return this._get('p' + kind + size, () => { const o = new THREE.Group(); let m; const D = PIECES[kind]; if (D && D.plant) { m = M.plantMesh(g, kind); m.scale.setScalar(kind === 'thorn' ? 1.9 : 1.75); m.position.y = kind === 'thorn' ? 0.55 : 0.1; } else if (D && D.turret) m = M.coreMesh(g, D.el, D.dev).group; else if (kind === 'bastion') m = M.bastionMesh(g); else if (kind === 'block') m = M.blockMesh(g); else if (kind === 'plank') { m = M.plankMesh(g, 4.6); m.rotation.y = 0.5; } else m = M.boulderMesh(g, 0.8, 1); o.add(m); return o; }, size, kind === 'plank' ? [0.2, 0.75, 1] : [0.5, 0.42, 1], PIECES[kind] && PIECES[kind].turret ? 1.02 : 1.2);
+    const g = { atm: this.app.atm }, D = pieceDef(kind);
+    return this._get('p' + kind + size, () => { const o = new THREE.Group(), m = pieceLook(g, D, { id: 0 }).mesh; if (D.plant) { m.scale.setScalar(D.plant === 'thorn' ? 1.9 : 1.75); m.position.y = D.plant === 'thorn' ? 0.55 : 0.1; } else if (D.form === 'plank') m.rotation.y = 0.5; o.add(m); return o; }, size, D.form === 'plank' ? [0.2, 0.75, 1] : [0.5, 0.42, 1], D.turret ? 1.02 : 1.2);
   }
   enemy(kind, size = 192, el = null) {
     const T = ETYPES[kind];

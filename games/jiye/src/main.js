@@ -6,6 +6,9 @@ import { UI } from './ui.js';
 import { Review } from './review.js';
 import { record, playback, fingerprint } from './replay.js';
 import { UNLOCK } from './pieces.js';
+import * as RECIPES from './recipes.js';
+import * as COMBINE from '@ningine/gameplay';
+const { stockOf, usable, keepable, BP_SLOTS } = RECIPES;
 import { LEVELS } from './levels/index.js';
 import { Thumbs } from './thumbs.js';
 
@@ -24,6 +27,7 @@ class App {
     this.rig = new N.TopDownRig(eng.camera, { dist: 78, pitch: 52, fov: 34, minDist: 40, maxDist: 104 });
     this.progress = store.get('stars', {}); this.seen = store.get('seen', {}); this.game = null; this.attract = false; this.busy = false; this.levelId = 0;
     this.levels = LEVELS; this.thumbs = new Thumbs(this); this.opt = Object.assign({ sfx: true, music: true, shake: true, quality: 'auto', speed: false, all: false }, store.get('opt', {})); this.audio.muted = false;
+    this.blueprints = [...new Set(store.get('bps', []).filter(keepable))].slice(0, BP_SLOTS);   // what the player drew up in the workshop: the kinds their blueprints make
     this.replay = null; this.fought = null;   // the battle just finished: {win, stars, …, rec}, until the player moves on
     this.ui = new UI(this); this.review = new Review(this); this.applyOptions();
     // start from the level this device settled on last time instead of rediscovering it
@@ -44,7 +48,7 @@ class App {
     for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, () => { this.audio.unlock(); this.startMusic(); }, { passive: true });
     eng.events.on('quality', (q) => { if (this.game) this.game.stage.setQuality(q); store.set('q', q); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden || !this.playing) return; if (this.replay) this.replay.play(false); else if (!this.game.ended) this.pause(true); });
-    window.__g = this; this.q = q;
+    window.__g = this; this.q = q; this.recipes = RECIPES; this.combine = COMBINE;   // for tools/test and the console
     eng.start();
     const lv = +q.get('level');
     setTimeout(() => { warmCreatures(['nib', 'dash']); if (lv) this.load(lv, false); else this.home(true); }, 30);
@@ -69,7 +73,7 @@ class App {
       this.fought = null; const def0 = this.def(id), def = !attract && this.deck && this.deck.id === def0.id ? { ...def0, loadout: this.deck.cards } : def0; this.levelId = def.id; this.attract = attract;
       const g = this.openWorld(def, {
         hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
-        built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), flung: () => this.ui.hideHint(), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },
+        built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), fused: (p, m, how) => this.onFused(p, m, how), flung: () => this.ui.hideHint(), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },
       });
       this.rig.goalYaw = this.rig.yaw = g.camHome.yaw;
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
@@ -94,12 +98,21 @@ class App {
   unlocked(kind) { const at = UNLOCK[kind] || 1; return at <= 1 || this.levelOpen(at); }
   /** hand size grows with the journey: 4, then 5, 6 and finally 7 slots */
   slotsFor(id) { const i = LEVELS.findIndex((l) => l.id === id) + 1; return i <= 1 ? 4 : i <= 3 ? 5 : i <= 6 ? 6 : 7; }
-  poolFor(id) { return Object.keys(UNLOCK).filter((k) => UNLOCK[k] <= id).sort((a, b) => UNLOCK[a] - UNLOCK[b]); }
-  startLevel(id) {
+  /** the cards a level's hand is chosen from: every piece unlocked by then, and the player's blueprints that can be built from them */
+  poolFor(id) { const at = (k) => UNLOCK[k] <= id; return [...Object.keys(UNLOCK).filter(at).sort((a, b) => UNLOCK[a] - UNLOCK[b]), ...this.blueprints.filter((k) => usable(k, at))]; }
+  // ── blueprints ──
+  /** what the workbench has to work with: every simple piece and tower unlocked so far, and the element of every unlocked core */
+  stock() { return stockOf((k) => this.unlocked(k)); }
+  /** keep the blueprint of a kind → '' if it was kept, else why not: 'bad' (not something a player makes), 'have', 'full' */
+  saveBlueprint(kind) { if (!keepable(kind)) return 'bad'; if (this.blueprints.includes(kind)) return 'have'; if (this.blueprints.length >= BP_SLOTS) return 'full'; this.blueprints.push(kind); store.set('bps', this.blueprints); return ''; }
+  dropBlueprint(kind) { const i = this.blueprints.indexOf(kind); if (i >= 0) { this.blueprints.splice(i, 1); store.set('bps', this.blueprints); } }
+  /** is this kind something a player put together, and not kept as a blueprint yet? */
+  canKeep(kind) { return keepable(kind) && !this.blueprints.includes(kind); }
+  startLevel(id, keep) {
     if (!this.levelOpen(id)) { this.audio.play('tap', 0.6); return; } if (this.busy) return;
     const def = this.def(id), pool = this.poolFor(id), n = this.slotsFor(id), decks = store.get('decks', {});
     if (pool.length <= n) { this.deck = { id, cards: [...def.loadout.filter((k) => pool.includes(k)), ...pool.filter((k) => !def.loadout.includes(k))] }; this.load(id, false); return; }
-    const sel = (decks[id] || def.loadout).filter((k) => pool.includes(k)).slice(0, n);
+    const sel = (keep || decks[id] || def.loadout).filter((k) => pool.includes(k)).slice(0, n);
     this.ui.picker(def, pool, n, sel, def.loadout, (cards) => { decks[id] = cards; store.set('decks', decks); this.deck = { id, cards }; this.load(id, false); });
   }
   home(first) { const next = LEVELS.find((l) => !this.progress[l.id]) || LEVELS[0]; this.load(first ? next.id : this.levelId || next.id, true); }
@@ -115,7 +128,7 @@ class App {
     e.autoQuality = o.quality === 'auto'; if (o.quality !== 'auto') { e.quality = o.quality === 'high' ? 1 : 0.5; e.setPixelRatio(Math.max(1, dpr * (o.quality === 'high' ? 1 : 0.6))); if (this.game) this.game.stage.setQuality(e.quality); }
     if (this.game && !this.attract) { this.game.speed = o.speed ? 2 : this.game.speed > 1 && !o.speed ? 1 : this.game.speed; this.ui.onHud(this.game); }
   }
-  resetProgress() { this.progress = {}; this.seen = {}; store.set('stars', {}); store.set('seen', {}); if (this.attract) this.ui.showTitle(LEVELS, this.progress); }
+  resetProgress() { this.progress = {}; this.seen = {}; this.blueprints = []; store.set('stars', {}); store.set('seen', {}); store.set('bps', []); if (this.attract) this.ui.showTitle(LEVELS, this.progress); }
   startMusic(force) { const a = this.audio; if (!a.ctx || !this.opt.music) return; const key = this.levelId; if (!force && this._music === key && a.music) return; if (this._music === key && a.music) return; this._music = key; a.startMusic(this.def(key).theme.music || {}); }
   onEnd(res) {
     const g = this.game; this.fought = res; res.rec = g.recorder.done(res.stars); g.recorder = null;
@@ -127,8 +140,10 @@ class App {
   hintBuild() { const g = this.game; if (!g || g.ended || g.log.built > 0 || this.attract) return; const a = this.ui.cardPos(g.def.loadout[0]); if (!a) return; const sp = g.spawns[0], s = g.project({ x: N.lerp(sp.x, g.goal.x, 0.45), y: 0, z: N.lerp(sp.z, g.goal.z, 0.45) }); this.ui.hint(a, { x: N.clamp(s.x, 60, this.eng.width - 60), y: N.clamp(s.y, 200, this.eng.height - 260) }); }
   onBuilt(p) {
     this.ui.hideHint();
-    if (p.kind === 'boulder' && !this.seen.fling) { this.seen.fling = 1; store.set('seen', this.seen); this.eng.uiTweens.delay(0.9, () => { if (!p.alive || !this.game) return; const s = this.game.project(p.pos); this.ui.hint({ x: s.x, y: s.y }, { x: s.x + 10, y: s.y + 110 }, { dur: 1100 }); }); }
+    if (p.D.fling && !this.seen.fling) { this.seen.fling = 1; store.set('seen', this.seen); this.eng.uiTweens.delay(0.9, () => { if (!p.alive || !this.game) return; const s = this.game.project(p.pos); this.ui.hint({ x: s.x, y: s.y }, { x: s.x + 10, y: s.y + 110 }, { dur: 1100 }); }); }
   }
+  /** the first time a combination comes about, it is announced: what went in, what came out */
+  onFused(p, m, how) { const k = 'f_' + m.out; if (this.seen[k]) return; this.seen[k] = 1; store.set('seen', this.seen); this.ui.made(m); }
   onReaction(t) { if (this.seen[t]) return; this.seen[t] = 1; store.set('seen', this.seen); const r = RECIPE[t]; if (r) this.ui.recipe(r[0], r[1]); }
 }
 new App();
