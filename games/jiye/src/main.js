@@ -70,7 +70,8 @@ class App {
   openWorld(def, hooks) { if (this.game) this.game.dispose(); this.eng.reset(); this.applyTheme(def.theme); const g = (this.game = new Game(this, def, hooks)); g.stage.setQuality(this.eng.quality); return g; }
   load(id, attract) {
     this.behindFade(() => {
-      this.fought = null; const def0 = this.def(id), def = attract ? def0 : { ...def0, hand: this.deck && this.deck.id === def0.id ? { cards: this.deck.cards, els: this.deck.els } : this.suggest(def0) };   // `loadout` stays the towers the level was designed around; `hand` is what the player holds this.levelId = def.id; this.attract = attract;
+      this.fought = null; const def0 = this.def(id), def = attract ? def0 : { ...def0, hand: this.deck && this.deck.id === def0.id ? { cards: this.deck.cards, els: this.deck.els } : this.suggest(def0) };   // `loadout` stays the towers the level was designed around; `hand` is what the player holds
+      this.levelId = def.id; this.attract = attract;
       const g = this.openWorld(def, {
         hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
         built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), fused: (p, m, how) => this.onFused(p, m, how), deny: (why, kind) => this.onDeny(why, kind), flung: () => this.ui.hideHint(), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },

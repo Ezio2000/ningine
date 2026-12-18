@@ -178,7 +178,7 @@ export class Piece {
         g.area(b.pos.x, gy, b.pos.z, R, 'ice', dmg, { gauge: 1, src: this, flat: true }); break; }
       case 'wind': g.projectiles.push(new Vortex(g, P.x, P.y, P.z, { dmg, src: this, radius: 4.2 + this.level * 0.4, el: this.rider })); g.ribbons.beam([muzzle.x, muzzle.y, muzzle.z], [P.x, P.y + 1, P.z], { width: 0.5, color: e.color, life: 0.25 }); break;
       case 'stone': { // hurls a real rigid boulder
-        const pc = new Piece(g, 'boulder', { x: muzzle.x, y: muzzle.y + 0.9, z: muzzle.z }, 0, { life: 7, temp: true }); pc.by = this; pc.el = 'stone'; pc.kineticMul = 1.1 + this.level * 0.25; pc.body.mass = 4; g.pieces.push(pc);
+        const pc = new Piece(g, 'boulder', { x: muzzle.x, y: muzzle.y + 0.9, z: muzzle.z }, 0, { life: 7, temp: true }); pc.by = this; pc.el = 'stone'; if (this.rider) Object.defineProperty(pc, 'rider', { value: this.rider }); /* the boulder carries the core's inlay */ pc.kineticMul = 1.1 + this.level * 0.25; pc.body.mass = 4; g.pieces.push(pc);
         const d = Math.hypot(P.x - muzzle.x, P.z - muzzle.z), tt = N.clamp(d / 13, 0.45, 1.1), lead = tgt.moveSpeed * tt * 0.8, tx = P.x + Math.sin(tgt.yaw) * lead, tz = P.z + Math.cos(tgt.yaw) * lead;
         pc.body.vel.set((tx - muzzle.x) / tt, (P.y + 0.6 - muzzle.y - 0.9) / tt + 0.5 * 24 * tt, (tz - muzzle.z) / tt); pc.body.ang.set(g.rng.range(-4, 4), 0, g.rng.range(-4, 4)); pc.body.wake();
         g.fx.dust(muzzle.x, muzzle.y, muzzle.z, 4, 0xe0c890, 0.6); g.fx.p.emit({ pos: [muzzle.x, muzzle.y + 0.9, muzzle.z], count: 1, frame: S.hex, life: [0.3, 0.3], size: [0.5, 0.5], grow: 3.4, color: e.color, sEase: 1, fadeOut: 0.6 }); break; }

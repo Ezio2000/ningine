@@ -51,7 +51,7 @@ export class Enemy {
   /** amount, element, opts {gauge, src, dx, dz, kinetic, silent} */
   damage(amount, el = 'phys', o = {}) { return this.dead ? 0 : this.game.log.as(o.src, undefined, () => { const d = this.takeDamage(amount, el, o), r = o.src && o.src.rider; if (r && el === o.src.el && !this.dead) this.ride(amount, r, o); return d; }); }
   /** a blow from something that carries a second element brings that one along: a share of the damage, with a gap of its own on each enemy */
-  ride(amount, el, o) { const g = this.game, k = o.src.id + '~' + el, t = this.icd.get(k); if (t !== undefined && g.time - t < RIDER.gap) return; this.icd.set(k, g.time); this.takeDamage(amount * RIDER.share, el, { gauge: 1, src: o.src, silent: true, dx: o.dx, dz: o.dz }); }
+  ride(amount, el, o) { const g = this.game, k = (o.src.temp && o.src.by ? o.src.by : o.src).id + '~' + el,   /* a stone core's thrown boulders share their core's clock */ t = this.icd.get(k); if (t !== undefined && g.time - t < RIDER.gap) return; this.icd.set(k, g.time); this.takeDamage(amount * RIDER.share, el, { gauge: 1, src: o.src, silent: true, dx: o.dx, dz: o.dz }); }
   takeDamage(amount, el, o) {
     const g = this.game; let mult = 1, brittle = 1, thin = 1; this.amp = null;
     let hm = 1; if (o.src && o.src.D && o.src.D.turret && !o.kinetic && o.src.alive) { hm = heightDamage(o.src.baseY - this.pos.y); if (hm > 1.12 && !o.silent && g.rng.chance(0.5)) g.fx.highGround(this.pos.x, this.pos.y + this.height, this.pos.z); }
