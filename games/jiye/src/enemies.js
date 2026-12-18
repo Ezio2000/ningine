@@ -1,9 +1,9 @@
 // Enemies — free-roaming agents: flow-field steering, knockback/ballistic motor, rigid-body coupling, elemental auras.
+// A creature stands in the world's exchange like everything else: what reaches it there goes onto its aura (the vessel of the living).
 import * as N from 'ningine';
 import { makeCreature, EL, ICON } from '@ningine/assets';
 import { Aura, heightDamage, shieldWear, stun, hinder, knock, separation, walkStep, GRAVITY } from '@ningine/gameplay';
 const { THREE } = N;
-import { RIDER } from './recipes.js';
 
 export const ETYPES = {
   nib: { rig: 'nib', hp: 60, speed: 1.75, radius: 0.5, mass: 1, reward: 6, scale: 1.6, atk: 9, dmg: 1, height: 1.7 },
@@ -30,11 +30,40 @@ export class Enemy {
     this.surf = spawn.surf || game.stage.walkSurfaces[0]; this.pos = new THREE.Vector3(spawn.x + game.rng.range(-0.8, 0.8), 0, spawn.z + game.rng.range(-0.8, 0.8));
     this.fly = T.fly || 0; this.flyH = this.fly; const gy = this.groundY(); this.pos.y = gy + this.fly;
     this.vel = new THREE.Vector3(); this.yaw = Math.atan2(game.goal.x - this.pos.x, game.goal.z - this.pos.z); this.tilt = new THREE.Vector3(0, 1, 0);
-    this.airborne = false; this.link = null; this.linkT = 0; this.stunT = 0; this.slow = 1; this.wetT = 0; this.attackT = 0; this.attacking = null; this.dead = false; this.dying = 0; this.removed = false; this.hitCd = 0; this.flash = 0; this.spawnT = 0; this.healT = 2; this.target = null;
+    this.airborne = false; this.link = null; this.linkT = 0; this.stunT = 0; this.slow = 1; this.wade = null; this.attackT = 0; this.attacking = null; this.dead = false; this.dying = 0; this.removed = false; this.hitCd = 0; this.flash = 0; this.spawnT = 0; this.healT = 2; this.target = null;
     this.frozen = false; this.freezeResist = T.boss ? 0.3 : T.smasher ? 0.6 : 1; this.freezeBase = this.freezeResist; this.lastSrc = null; this.wob = game.rng.next() * 10; this.moveSpeed = 0; this.icd = new Map(); this.side = game.rng.sign(); this.leak = false; this.height = T.height * (o.scale ?? 1);
     this.mat.uniforms.uDissolve.value = 1; this.group.position.copy(this.pos); this.group.rotation.y = this.yaw;
     game.fx.ring(this.pos.x, gy, this.pos.z, 1.4 * this.radius + 0.6, 0xb090ff, 0.6); game.fx.glow(this.pos.x, gy + 0.8, this.pos.z, 2.5, 0x9070ff, 0.5);
+    this.creature = true; game.exchange.add(this);
   }
+  // ── in the exchange ──
+  get reach() { return this.radius; }
+  /** is it wading in the level's water (or lava)? — what stands in either is supplied by it */
+  soaksIn(kind) { return this.wade === kind; }
+  /**
+   * An element reaches it other than by a blow: an orb let go nearby (release), what the world keeps giving — rain, the river it wades, lava (supply) —
+   * or something it stands in or brushes against (contact): a patch of ground does what that element does to the living, anything burning burns.
+   */
+  take(el, units, src, how) {
+    if (this.dead || this.spawnT < 0.3) return 0; const g = this.game;
+    if (how === 'supply') return g.log.as(src, undefined, () => { if (el === 'fire') this.damage(12 * g.hpScale, 'fire', { gauge: 1, silent: true }); else { this.aura.apply(el, units); if (this.wade === 'water' && g.rng.chance(0.6)) g.fx.splash(this.pos.x, this.pos.y + 0.4, this.pos.z, 0.5); } return units; });   // fire that keeps coming is fire one stands in
+    if (how === 'release') { this.applyElement(el, Math.min(2, units), src); return units; }
+    if (!src.ground) { if (el !== 'fire' || this.fly) return 0; g.log.as(src, undefined, () => this.damage(9 * g.dmgScale, 'fire', { gauge: 1, src, silent: true })); return units; }
+    if (!g.ground.inside(src, this)) return 0; const B = g.reactBase;
+    return g.log.as(src, src.rx, () => {
+      switch (el) {
+        case 'water': this.applyElement('water', 1, src); break;
+        case 'ice': this.slickT = 0.6; this.applyElement('ice', 1, src); break;
+        case 'fire': this.damage(B * 0.22, 'fire', { gauge: 1, src, silent: true }); break;
+        case 'volt': this.damage(B * 0.2, 'volt', { gauge: 1, src }); this.stun(0.18); this.center(_v); g.ribbons.bolt([src.x, src.y + 0.2, src.z], [_v.x, _v.y, _v.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); break;
+        case 'flora': this.applyElement('flora', 1, src); this.hinder(0.8, 0.7); break;
+      }
+      return units;
+    });
+  }
+  /** one that has been set on fire sets light to what it brushes against (timber, a seat) — though not to its own kind: the aura's wildfire does that. One that is fire by nature keeps it to itself */
+  offers(O) { if (!this.dead && this.innate !== 'fire' && this.aura.g.fire > 0.3) O.push('fire', 0.5); }
+  gives(b) { return !b.creature; }
   groundY() { const h = this.surf ? this.surf.heightAt(this.pos.x, this.pos.z) : N.NO_GROUND; return h > -1e8 ? h : (this.game.stage.ground.below(this.pos.x, this.pos.y + 0.5, this.pos.z, 1), this.game.stage.ground.y); }
   get cx() { return this.pos.x; } get cz() { return this.pos.z; }
   center(out) { return out.set(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z); }
@@ -49,9 +78,7 @@ export class Enemy {
   /** wear the elemental shield down by `n`; when it goes, the wearer reels */
   hitShield(n) { if (this.shield <= 0) return; const g = this.game; this.shield -= n; g.fx.ring(this.pos.x, this.pos.y + 0.3, this.pos.z, this.radius * 1.6, EL[this.shieldEl].hi, 0.3); if (this.shield <= 0) { this.shield = 0; this.stunT = 2.2; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2); } }
   /** amount, element, opts {gauge, src, dx, dz, kinetic, silent} */
-  damage(amount, el = 'phys', o = {}) { return this.dead ? 0 : this.game.log.as(o.src, undefined, () => { const d = this.takeDamage(amount, el, o), r = o.src && o.src.rider; if (r && el === o.src.el && !this.dead) this.ride(amount, r, o); return d; }); }
-  /** a blow from something that carries a second element brings that one along: a share of the damage, with a gap of its own on each enemy */
-  ride(amount, el, o) { const g = this.game, k = (o.src.temp && o.src.by ? o.src.by : o.src).id + '~' + el,   /* a stone core's thrown boulders share their core's clock */ t = this.icd.get(k); if (t !== undefined && g.time - t < RIDER.gap) return; this.icd.set(k, g.time); this.takeDamage(amount * RIDER.share, el, { gauge: 1, src: o.src, silent: true, dx: o.dx, dz: o.dz }); }
+  damage(amount, el = 'phys', o = {}) { return this.dead ? 0 : this.game.log.as(o.src, undefined, () => this.takeDamage(amount, el, o)); }
   takeDamage(amount, el, o) {
     const g = this.game; let mult = 1, brittle = 1, thin = 1; this.amp = null;
     let hm = 1; if (o.src && o.src.D && o.src.D.turret && !o.kinetic && o.src.alive) { hm = heightDamage(o.src.baseY - this.pos.y); if (hm > 1.12 && !o.silent && g.rng.chance(0.5)) g.fx.highGround(this.pos.x, this.pos.y + this.height, this.pos.z); }
@@ -83,13 +110,14 @@ export class Enemy {
     if (!this.leak) g.onKill(this, o.swept ? 'swept' : o.fell ? 'fell' : 'slain');
     g.audio.play('die', 0.8 + g.rng.next() * 0.5);
   }
-  remove() { if (this.removed) return; this.removed = true; this.group.removeFromParent(); this.mat.dispose(); this.mat.outlineMaterial?.dispose(); this.c.mesh.skeleton.dispose(); }
+  remove() { if (this.removed) return; this.removed = true; this.game.exchange.remove(this); this.group.removeFromParent(); this.mat.dispose(); this.mat.outlineMaterial?.dispose(); this.c.mesh.skeleton.dispose(); }
 
   update(dt) {
     const g = this.game, st = g.stage, P = this.pos, T = this.T;
     this.spawnT += dt; if (this.spawnT < 0.6) { this.mat.uniforms.uDissolve.value = 1 - N.Ease.cubicOut(this.spawnT / 0.6); } else if (!this.dead) this.mat.uniforms.uDissolve.value = 0;
     this.flash = Math.max(0, this.flash - dt * 5); this.mat.uniforms.uFlash.value = this.flash * 0.4; this.hitCd -= dt;
     if (this.dead) return this.updateDead(dt);
+    this.wade = null;   // (found again below, if it is still in the water)
     this.aura.update(dt); if (this.dead) return; // burned to death by its own aura: no last step into the lamp
     const frozen = this.aura.frozen; if (frozen !== this.frozen) { this.frozen = frozen; this.anim.frozen = frozen; if (frozen) g.audio.play('freeze'); }
     this.mat.uniforms.uFrost.value = N.damp(this.mat.uniforms.uFrost.value, frozen ? 1 : this.aura.g.ice > 0 ? 0.3 : 0, 10, dt);
@@ -130,10 +158,10 @@ export class Enemy {
     }
 
     // ── steering ──
-    this.slow = 1; const gy0 = this.groundY();
-    const lq = this.surf === st.groundSurf ? st.liquidAt(P.x, P.z, gy0) : null;
+    this.slow = 1; const gy0 = this.groundY(), onWater = this.surf === st.groundSurf, floe = onWater ? st.crustAt(P.x, P.z) : null;
+    const lq = onWater && !floe ? st.liquidAt(P.x, P.z, gy0) : null; if (floe) this.slickT = 0.4;   // a frozen river carries them: no wading, no drowning — and no grip
     if (lq && lq.depth > (st.def.drownDepth ?? 1.15) && lq.kind !== 'lava' && !T.boss && !(st.waterFrozen > 0.5)) { g.fx.splash(P.x, lq.level, P.z, 1.6); g.audio.play('splash'); this.vel.set(0, 0, 0); this.hp = 0; this.die({ swept: true }); this.sunk = lq.level; return; }
-    if (lq && lq.depth > 0.12) { if (lq.kind === 'lava') { this.wetT -= dt; if (this.wetT <= 0) { this.wetT = 0.5; g.log.as('lava', undefined, () => this.damage(12 * g.hpScale, 'fire', { gauge: 1, silent: true })); } } else { this.slow *= 0.72; this.wetT -= dt; if (this.wetT <= 0) { this.wetT = 0.9; g.log.as('terrain', undefined, () => this.applyElement('water', 1)); if (g.rng.chance(0.6)) g.fx.splash(P.x, lq.level, P.z, 0.5); } } }
+    this.wade = lq && lq.depth > 0.12 ? lq.kind : null; if (this.wade === 'water') this.slow *= 0.72;   // wading: the water drags at it, and (through the exchange) keeps it wet; lava keeps it burning
     if (this.aura.g.ice > 0) this.slow *= 0.75;
     if (g.envSlow) this.slow *= g.envSlow(this);
     if (this.dsT > 0) { this.dsT -= dt; this.slow *= this.dsK; } // standing in a device's field (泉眼 / 霜灯)
@@ -179,7 +207,7 @@ export class Enemy {
     walkStep(g.nav, s, P, P.x + mvx * dt, P.z + mvz * dt, _step); let nx = _step.x, nz = _step.z;
     // knockback is not: it can shove them into water, off cliffs, off islands
     nx += this.vel.x * dt; nz += this.vel.z * dt;
-    const hNew = s.heightAt(nx, nz);
+    let hNew = s.heightAt(nx, nz); if (onWater) { const c = st.crustAt(nx, nz); if (c && hNew > -1e8 && hNew < c.level) hNew = c.level; }   // on the ice, not on the river bed under it
     if (hNew < -1e8 || hNew < P.y - 1.4) { P.x = nx; P.z = nz; this.airborne = true; this.vel.y = Math.max(this.vel.y, 0.5); this.vel.x += mvx * 0.3; this.vel.z += mvz * 0.3; }
     else if (hNew > P.y + 1.1 && Math.hypot(this.vel.x, this.vel.z) > 0.3) { this.vel.x *= -0.3; this.vel.z *= -0.3; } // slammed into a wall
     else { P.x = nx; P.z = nz; P.y = N.damp(P.y, hNew, 22, dt); if (Math.abs(P.y - hNew) > 0.6) P.y = hNew; }
@@ -231,7 +259,7 @@ export class Enemy {
   collideBodies(dt) {
     const g = this.game, ph = g.stage.physics, P = this.pos, r = this.radius, cy = P.y + Math.min(this.height * 0.45, r + 0.2), B = ph.bodies;
     for (let i = 0; i < B.length; i++) {
-      const b = B[i]; if (b.sensor || (b.user && (b.user.ghost || b.user.deck || b.user.link || b.user.flat)) || (this.ghostT > 0 && b.invMass === 0)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      const b = B[i]; if (b.sensor || (b.user && (b.user.ghost || b.user.deck || b.user.link || b.user.flat || b.user.floe)) || (this.ghostT > 0 && b.invMass === 0)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
       const d = ph.pointDist(b, P.x, cy, P.z, _nrm); if (d > r) continue;
       const pen = r - d; let nx = _nrm[0], nz = _nrm[2]; const nl = Math.hypot(nx, nz);
       if (b.invMass > 0 && !b.sleeping) {

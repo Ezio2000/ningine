@@ -46,7 +46,7 @@ export default {
   tick(g, dt) { const R = g.fx.rng; if (R.chance(dt * 9)) { const f = g.rig.target, x = f.x + R.range(-15, 15), z = f.z + R.range(-26, 20), y = g.stage.yAt(x, z); g.fx.p.emit({ pos: [x, Math.max(y, WL) + R.range(0.4, 2.2), z], count: 1, frame: N.SPR.glow, life: [2.5, 4.5], speed: [0.2, 0.6], size: [0.16, 0.32], color: R.pick([0xc8ff70, 0x9affd8, 0xa8c8ff]), fadeIn: 0.4, fadeOut: 0.4 }); if (y < WL && R.chance(0.5)) g.fx.ring(x, WL, z, 0.5, 0xbfe8ff, 0.5); } },   // fireflies follow the camera: not the battle's random numbers
   spawns: [{ x: -8, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 260, loadout: ['volt', 'pylon', 'puff', 'water', 'flora', 'wind', 'block', 'plank'],
+  mana: 260, bot: ['volt', 'water', 'flora', 'wind'],
   waves: [
     [w('nib', 8, 0.9, 0), w('nib', 5, 1, 1, 3)],
     [w('hex', 1, 1, 0), w('nib', 8, 0.7, 0, 1), w('dash', 6, 0.8, 1, 5)],                  // first healer, in the middle of a pack

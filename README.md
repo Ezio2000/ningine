@@ -14,7 +14,7 @@
 │                              │ │                              │
 │  元素反应、伤害、索敌        │ │  角色、建筑、自然环境        │
 │  状态、投射物、角色位移      │ │  材质、贴图、动画、特效      │
-│  战斗归因、组合、回放        │ │  音效、音乐、图标、主题      │
+│  战斗归因、元素演化、回放    │ │  音效、音乐、图标、主题      │
 └───────────────┬──────────────┘ └───────────────┬──────────────┘
                 ▼                                ▼
 ┌───────────────────────────────────────────────────────────────┐
@@ -34,7 +34,7 @@
 
 | 层 | 位置 | 包名 | 说明 |
 | --- | --- | --- | --- |
-| 游戏 | [`games/jiye`](games/jiye) | `jiye` | 《霁野》——元素反应 × 刚体物理塔防，十一关，竖屏全触屏 |
+| 游戏 | [`games/jiye`](games/jiye) | `jiye` | 《霁野》——元素演化 × 刚体物理塔防，十一关，竖屏全触屏 |
 | 玩法框架 | [`packages/gameplay`](packages/gameplay) | `@ningine/gameplay` | 不止一个游戏用得上的规则与机制：不画画面、不出声音、不认识任何素材 |
 | 素材库 | [`packages/assets`](packages/assets) | `@ningine/assets` | 全部运行时生成的角色、建筑、自然物、材质、贴图、特效、音效、图标、主题 |
 | 引擎 | [`packages/engine`](packages/engine) | `ningine` | 渲染后端为 three.js，其余自研：风格化渲染、程序化世界、SDF 建模与骨骼动画、刚体物理、自由寻路、合成音频 |
@@ -66,7 +66,7 @@ npx serve dist       # 或任意静态服务器
 npm run dev          # 未压缩 + sourcemap，监听改动
 npm run preview      # 另外打包素材预览 → dist/preview/
 npm run check        # 只做分层检查
-npm test             # 组合规则单测 + 回归测试（bot 打完十一关，对比战局指纹）+ 合成测试 + 素材测试（需要 playwright）
+npm test             # 元素演化规则单测 + 回归测试（bot 打完十一关，对比战局指纹）+ 演化测试 + 素材测试（需要 playwright）
 ```
 
 工具的完整说明见 [`tools/README.md`](tools/README.md)。

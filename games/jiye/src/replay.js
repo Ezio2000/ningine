@@ -4,9 +4,10 @@ import { StateHash, Recorder, Playback } from '@ningine/gameplay';
 /** a hash over the exact bits of the state a battle hangs on: random numbers, purse, lamp, and where everyone stands */
 export function fingerprint(g) {
   const h = new StateHash();
-  h.add(g.rng.s, g.time, g.mana, g.lamp, g.wave, g.nextId, g.projectiles.length, g.fields.list.length);
+  h.add(g.rng.s, g.time, g.mana, g.lamp, g.wave, g.nextId, g.projectiles.length, g.ground.list.length);
   for (const e of g.enemies) h.add(e.id, e.pos.x, e.pos.y, e.pos.z, e.hp, e.stunT, e.dead ? 1 : 0);
-  for (const p of g.pieces) h.add(p.id, p.pos.x, p.pos.y, p.pos.z, p.body.quat.w, p.hp, p.cd);
+  for (const p of g.pieces) h.add(p.id, p.pos.x, p.pos.y, p.pos.z, p.body.quat.w, p.hp, p.cd, p.vessel.sum, p.level);
+  for (const f of g.ground.list) h.add(f.x, f.z, f.v.sum);
   for (const s of g.seeds) h.add(s.id, s.body.pos.x, s.body.pos.y, s.body.pos.z);
   return h.value;
 }

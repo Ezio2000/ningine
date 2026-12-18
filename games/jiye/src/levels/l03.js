@@ -46,7 +46,7 @@ export default {
   },
   spawns: [{ x: -5, z: -27 }, { x: 4, z: -27.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: -1.5, dist: 80, yaw: 180 },
-  mana: 260, loadout: ['wind', 'bellows', 'thorn', 'fire', 'water', 'boulder', 'block'],
+  mana: 260, bot: ['wind', 'fire', 'water'],
   waves: [
     [w('ray', 3, 1.8, 1), w('nib', 5, 1, 0, 4)],                                           // first flyers, few and slow to come
     [w('dash', 8, 0.7, 0), w('ray', 4, 1.5, 1, 4)],

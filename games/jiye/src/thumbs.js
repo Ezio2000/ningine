@@ -31,7 +31,7 @@ export class Thumbs {
   _get(key, make, size, dir, pad) { let src = this.cache.get(key); if (!src) { const lod = creatureLod.level; creatureLod.level = 0; try { src = this._snap(make(), size, dir, pad); creatureLod.level = lod; } catch (e) { creatureLod.level = lod; src = N.makeCanvas(size); } this.cache.set(key, src); } const c = N.makeCanvas(src.width); c.getContext('2d').drawImage(src, 0, 0); return c; }
   piece(kind, size = 192) {
     const g = { atm: this.app.atm }, D = pieceDef(kind);
-    return this._get('p' + kind + size, () => { const o = new THREE.Group(), m = pieceLook(g, D, { id: 0 }).mesh; if (D.plant) { m.scale.setScalar(D.plant === 'thorn' ? 1.9 : 1.75); m.position.y = D.plant === 'thorn' ? 0.55 : 0.1; } else if (D.form === 'plank') m.rotation.y = 0.5; o.add(m); return o; }, size, D.form === 'plank' ? [0.2, 0.75, 1] : [0.5, 0.42, 1], D.turret ? 1.02 : 1.2);
+    return this._get('p' + kind + size, () => { const o = new THREE.Group(), m = pieceLook(g, D, { id: 0 }).mesh; if (D.plant) { m.scale.setScalar(D.plant === 'thorn' ? 1.9 : 1.75); m.position.y = D.plant === 'thorn' ? 0.55 : 0.1; } else if (D.kind === 'plank') m.rotation.y = 0.5; o.add(m); return o; }, size, D.kind === 'plank' ? [0.2, 0.75, 1] : [0.5, 0.42, 1], D.turret ? 1.02 : 1.2);
   }
   enemy(kind, size = 192, el = null) {
     const T = ETYPES[kind];

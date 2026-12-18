@@ -22,6 +22,7 @@ export class Stage {
     this.host = host; this.def = def; this.opts = opts; this.eng = host.eng; this.atm = host.atm; this.root = new THREE.Group(); this.root.name = 'stage';
     this.noise = new Noise(def.seed || 1); this.rng = new RNG((def.seed || 1) * 7919);
     this.W = def.size[0]; this.D = def.size[1]; this.blockers = []; this.staticBodies = []; this.updaters = []; this.grassBenders = [];
+    this.crusts = []; this.turf = [];   // crusts: solid sheets lying on a liquid ({x, z, r, level}); turf: where grass was sown (see grassAt)
     this.build();
   }
   build() {
@@ -87,6 +88,14 @@ export class Stage {
     for (const w of this.waters) { if (w.solid) continue; const lv = w.levelFn(x, z); if (lv < -1e8) continue; const d = lv - (y ?? this.heightFn(x, z)); if (d > 0) return { depth: d, kind: w.kind, level: lv }; }
     return null;
   }
+  /** the solid sheet (ice on a river, say) covering the liquid at a point, if there is one: {x, z, r, level} */
+  crustAt(x, z) { const C = this.crusts; for (let i = 0; i < C.length; i++) { const c = C[i], dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < c.r * c.r) return c; } return null; }
+  /** does grass grow here? (asks the rules every addGrass was given: the blades themselves are only drawn) */
+  grassAt(x, z) {
+    const T = this.turf; if (!T.length) return false; const y = this.yAt(x, z); if (y < -1e8) return false; const surf = this._surf, sl = this.slopeAt(x, z), lq = surf === this.groundSurf ? this.liquidAt(x, z, y) : null;
+    for (const t of T) { if (t.rect && (x < t.rect[0] || z < t.rect[1] || x > t.rect[0] + t.rect[2] || z > t.rect[1] + t.rect[3])) continue; if (t.where(x, z, y, sl, lq, surf)) return true; }
+    return false;
+  }
   walkCost(s, x, z) {
     const def = this.def, W = this.W, D = this.D;
     if (Math.abs(x) > W / 2 - 0.5 || Math.abs(z) > D / 2 - 0.5) { if (!def.walkOutside || !def.walkOutside(x, z)) return 0; }
@@ -94,7 +103,7 @@ export class Stage {
     if (s.maskFn && s.maskFn(x, z) > -0.7) return 0;
     const slope = s.slopeAt(x, z); if (slope > (def.maxSlope ?? 0.85)) return 0;
     let cost = 1 + slope * 1.6;
-    if (s === this.groundSurf) { const lq = this.liquidAt(x, z, s.rawHeight(x, z)); if (lq) { if (lq.kind === 'lava') return lq.depth > 0.05 ? 0 : cost; if (lq.depth > (def.maxWade ?? 0.95)) return 0; if (lq.depth > 0.12) cost += 1.4; } }
+    if (s === this.groundSurf) { const lq = this.liquidAt(x, z, s.rawHeight(x, z)); if (lq) { if (lq.kind === 'lava') return lq.depth > 0.05 ? 0 : cost; if (this.crustAt(x, z)) cost += 0.6; /* frozen over: it carries */ else if (lq.depth > (def.maxWade ?? 0.95)) return 0; else if (lq.depth > 0.12) cost += 1.4; } }
     for (const b of this.blockers) if ((b.s === s || !b.s) && (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 0.3) * (b.r + 0.3)) return 0;
     if (def.walkMod) cost = def.walkMod(s, x, z, cost);
     return cost;
@@ -110,8 +119,9 @@ export class Stage {
     return scatter(rng, { x0: r[0], z0: r[1], w: r[2], d: r[3], count, minDist, accept: (x, z) => { const y = this.yAt(x, z); if (y < -1e8) return false; const surf = this._surf; const sl = this.slopeAt(x, z); const lq = surf === this.groundSurf ? this.liquidAt(x, z, y) : null; const res = where ? where(x, z, y, sl, lq, surf) : sl < 0.6 && !lq; if (!res) return false; return { y, surf, sl, extra: res }; } });
   }
   addGrass(count, o = {}) {
-    const rng = this.rng, cols = (o.colors || [0x5fae4e, 0x6fbe55, 0x82c95a]).map((c) => new THREE.Color(c));
-    const pts = this._scatter(count, 0, o.where ?? ((x, z, y, sl, lq) => sl < 0.55 && !lq), o.rect || [-this.W / 2 - 8, -this.D / 2 - 10, this.W + 16, this.D + 20]);
+    const rng = this.rng, cols = (o.colors || [0x5fae4e, 0x6fbe55, 0x82c95a]).map((c) => new THREE.Color(c)), where = o.where ?? ((x, z, y, sl, lq) => sl < 0.55 && !lq);
+    this.turf.push({ where, rect: o.rect || null });
+    const pts = this._scatter(count, 0, where, o.rect || [-this.W / 2 - 8, -this.D / 2 - 10, this.W + 16, this.D + 20]);
     const tmp = new THREE.Color();
     const items = pts.map((p) => { const t = sat(this.noise.n2(p.x * 0.055 + 9, p.z * 0.055) * 0.9 + 0.5 + rng.range(-0.18, 0.18)) * (cols.length - 1), i0 = Math.min(cols.length - 2, Math.floor(t)); tmp.copy(cols[i0]).lerp(cols[i0 + 1], t - i0); const v = 0.92 + rng.next() * 0.14; return { x: p.x, y: p.y - 0.03, z: p.z, s: rng.range(0.75, 1.3) * (o.size ?? 1) * (typeof p.extra === 'number' ? p.extra : 1), rot: rng.next() * TAU, color: [tmp.r * v, tmp.g * v, tmp.b * v] }; });
     const m = buildGrass(this.atm, items, { tipColor: o.tip ?? 0xdaf58c, height: o.height ?? 0.5, width: o.width ?? 0.1 }); this.root.add(m); (this.grassMeshes = this.grassMeshes || []).push(...m.children); return m;

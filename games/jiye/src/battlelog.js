@@ -4,7 +4,7 @@
 // Credit follows `who`: the piece (or piece of scenery) at work right now. Whoever hands the turn to something — the frame loop, a shot, a patch of fire, a reaction —
 // wraps it in as(), and every blow, shove and stun inside is put down to that name.
 import { Credit, Moments, TICK_OF } from '@ningine/gameplay';
-import { pieceDef } from './recipes.js';
+import { pieceDef } from './evolution.js';
 
 /** how long after a shove a fall still counts as its work */
 const SHOVE = 6;
@@ -18,7 +18,7 @@ export class BattleLog extends Credit {
     super(); this.g = game;
     this.kills = 0; this.built = 0; this.reactions = 0; this.ends = { slain: 0, fell: 0, swept: 0, env: 0 };
     this.units = new Map(); this.env = {}; this.react = {}; this.waves = []; this.leaks = []; this.falls = [];
-    this.mana = { start: 0, in: {}, build: 0, upgrade: 0, back: 0, lost: 0 }; this.moments = new Moments(MOMENTS, () => this.g.time); this.final = null;
+    this.mana = { start: 0, in: {}, build: 0, orbs: 0, back: 0, lost: 0 }; this.moments = new Moments(MOMENTS, () => this.g.time); this.final = null;
   }
   // ── credit ──
   /** who answers for `src`: a piece, the name of a piece of scenery, or undefined for things that only pass a blow on */
@@ -58,11 +58,11 @@ export class BattleLog extends Credit {
   endWave() { const w = this.wave; if (w && !w.dur) w.dur = r1(this.g.time - w.t); }
   earn(n, from) { this.mana.in[from] = (this.mana.in[from] || 0) + n; }
   build(p) { this.built++; this.mana.build += p.spent; const u = this.row(p); u.spent = p.spent; }
-  upgrade(p, cost) { this.mana.upgrade += cost; const u = this.row(p); u.spent += cost; u.level = p.level; }
-  /** something was added to a standing piece: what it cost is spent on that piece, which now goes by another name */
-  fuse(p, cost) { this.mana.build += cost; const u = this.row(p); u.spent += cost; u.kind = p.kind; }
-  /** a piece has become another kind (by whoever's doing) */
-  renamed(p) { const u = this.units.get(p.id); if (u) u.kind = p.kind; }
+  /** an element orb was thrown: it belongs to no piece — what it lets go is the world's */
+  orb(cost) { this.mana.orbs += cost; this.orbs = (this.orbs || 0) + 1; }
+  /** the elements have made a piece another kind, or another level */
+  renamed(p) { const u = this.units.get(p.id); if (u) { u.kind = p.kind; u.level = p.level; } }
+  level(p) { const u = this.units.get(p.id); if (u) u.level = p.level; }
   sell(p, back) { this.mana.back += back; this.row(p).end = 'sold'; }
   /** a piece the player paid for is gone without being taken back: broken, or ('used') worn out doing its job */
   lose(p, how = 'lost') { const u = this.units.get(p.id); if (u && u.spent && !u.end) { u.end = how; if (how === 'lost') this.mana.lost += u.spent; } }

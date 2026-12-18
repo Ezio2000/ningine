@@ -46,7 +46,7 @@ export default {
   },
   spawns: [{ x: -2, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 170, loadout: ['flora', 'honey', 'plank', 'fire', 'water', 'block', 'boulder'],
+  mana: 170, bot: ['flora', 'fire', 'water'],
   waves: [
     [w('nib', 9, 0.9, 0)],
     [w('shell', 2, 4, 0), w('nib', 8, 0.8, 1, 3)],                                         // first armour, alone

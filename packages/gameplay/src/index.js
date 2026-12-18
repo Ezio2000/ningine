@@ -14,10 +14,10 @@ export * from './status/control.js';
 export * from './projectiles/projectiles.js';
 // Character control — knockback, crowd separation, walking constrained to walkable ground
 export * from './control/motor.js';
-// Combination — recipe book, blueprints and the workbench, elements soaking into things
-export * from './combine/recipes.js';
-export * from './combine/blueprint.js';
-export * from './combine/soak.js';
+// Elemental evolution — materials, vessels (cling → react → sink in → become something else) and the exchange elements travel through
+export * from './evolve/material.js';
+export * from './evolve/vessel.js';
+export * from './evolve/exchange.js';
 // Replay — deeds, recorder, playback, state hash
 export * from './replay/deeds.js';
 export * from './replay/replay.js';

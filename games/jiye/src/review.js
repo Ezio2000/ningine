@@ -1,7 +1,7 @@
 // Review — looking back at the battle just fought: its report, and the bar that steers its replay.
 import * as N from 'ningine';
 import { EL, glyphCanvas } from '@ningine/assets';
-import { pieceDef, pieceInfo } from './recipes.js';
+import { pieceDef, pieceInfo } from './evolution.js';
 import { LEVEL_INFO, ENEMY_INFO, ENV_NAMES, RX_NAMES } from './codex.js';
 import { el } from './ui.js';
 
@@ -92,13 +92,13 @@ export class Review {
   /** total damage, summed over everything that dealt any */
   total(R) { return [...R.units, ...Object.values(R.env)].reduce((a, u) => a + u.dmg, 0); }
   overview(L, R) {
-    const M = R.mana, got = M.start + sum(M.in), put = M.build + M.upgrade - M.back, dmg = this.total(R), leaked = R.leaks.length, kp = el('kp', L);
+    const M = R.mana, got = M.start + sum(M.in), put = M.build + M.orbs - M.back, dmg = this.total(R), leaked = R.leaks.length, kp = el('kp', L);
     for (const [v, k] of [[R.win ? '★'.repeat(this.rec.stars) : '失守', levelName(R.level)], [clock(R.time), '战斗时长'], [`${R.lamp}/${R.lampMax}`, '剩余灯火'], [big(R.kills), '击杀'], [big(R.reactions), '元素反应'], [big(leaked), '漏怪']]) { const d = el('', kp); text('', d, v, 'b'); text('', d, k, 'span'); }
     this.sec(L, '每波伤害', '柱下为击杀数与漏怪扣除的灯火'); const top = Math.max(1, ...R.waves.map((w) => w.dmg)), cols = el('cols', L), cx = el('colx', L);
     R.waves.forEach((w, i) => { const c = el('c', cols); text('', c, w.dmg >= 1e4 ? (w.dmg / 1e3).toFixed(1) + 'k' : big(w.dmg), 'span'); el('', c, 'i').style.height = (w.dmg / top) * 100 + 'px'; const x = el('', cx); x.appendChild(document.createTextNode(`第${i + 1}波`)); text('', x, `${w.kills} 杀`).style.color = '#dfe6ff'; if (w.leaks) text('', x, `灯火 −${w.leaks}`, 'em'); });
     this.sec(L, '敌人的下场'); this.kv(L, [['被构件击杀', big(R.ends.slain)], ['坠落（摔出地图或摔死）', big(R.ends.fell)], ['落水或掉进冰洞', big(R.ends.swept)], ['环境与机关击杀', big(R.ends.env)], ['走到灯前', big(leaked)]]);
     this.sec(L, '灵力去向', `投入 ${pct(put, got)} · 每 100 灵力打出 ${put > 0 ? big((dmg / put) * 100) : 0} 伤害`);
-    this.kv(L, [['开局', big(M.start)], ...Object.entries(M.in).map(([k, v]) => [MANA_IN[k] || k, '+' + big(v)]), ['建造', '−' + big(M.build)], ['升级', '−' + big(M.upgrade)], ['拆除收回', '+' + big(M.back)], ['结束时剩余', big(M.left)]]);
+    this.kv(L, [['开局', big(M.start)], ...Object.entries(M.in).map(([k, v]) => [MANA_IN[k] || k, '+' + big(v)]), ['建造', '−' + big(M.build)], ['元素珠', '−' + big(M.orbs)], ['拆除收回', '+' + big(M.back)], ['结束时剩余', big(M.left)]]);
     if (M.lost > 0) text('lg', L, `其中价值 ${big(M.lost)} 灵力的构件被毁（占投入的 ${pct(M.lost, put)}）`);
     const ft = el('ft', L); this.small(ft, 'reel', '看回放', () => this.app.watch()).classList.add('gold');
   }
