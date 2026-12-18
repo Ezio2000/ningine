@@ -48,7 +48,7 @@ export const CATALOG = [
   model('buildings', 'block', (c) => blockMesh(c)), model('buildings', 'plank', (c) => plankMesh(c)), model('buildings', 'bastion', (c) => bastionMesh(c)),
   model('buildings', 'seat', (c) => seatMesh(c)),
   ...ELS.map((el) => model('buildings', 'core-' + el, (c) => coreMesh(c, el))),
-  model('buildings', 'core-twin', (c) => coreMesh(c, 'fire', null, { second: 'water' })), model('buildings', 'core-inlaid', (c) => coreMesh(c, 'volt', null, { rider: 'ice' })),
+  model('buildings', 'core-wearing', (c) => coreMesh(c, 'volt', null, { rider: 'water' })),
   ...[['fountain', 'water'], ['jet', 'fire'], ['pylon', 'volt'], ['lantern', 'ice'], ['bellows', 'wind'], ['pod', 'flora']].map(([dev, el]) => model('buildings', 'device-' + dev, (c) => coreMesh(c, el, dev))),
   model('buildings', 'shrine', (c) => shrineMesh(c)), model('buildings', 'rift', (c) => riftMesh(c)), model('buildings', 'gate', (c) => gateMesh(c)),
   model('buildings', 'bridge-wood', (c) => bridgeMesh(c, 8, 2.2, 'wood')), model('buildings', 'bridge-stone', (c) => bridgeMesh(c, 8, 2.2, 'stone')),

@@ -90,9 +90,8 @@ export function seatMesh(ctx) {
   return group;
 }
 /**
- * returns {group, crystal, rings[], head, ped, second, gem}
- * o.second: the element of a second core sharing the pedestal — a crystal of its own (`second`), to circle the first, and a band in its colour
- * o.rider: an element set into the core — a small gem (`gem`) to orbit it, and a thin band
+ * returns {group, crystal, rings[], head, ped, gem}
+ * o.rider: a second element the core carries — a small gem (`gem`) to orbit it, and a thin band in its colour
  */
 export function coreMesh(ctx, el, dev = null, o = {}) {
   const e = EL[el], group = new THREE.Group();
@@ -103,8 +102,7 @@ export function coreMesh(ctx, el, dev = null, o = {}) {
   const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(ringGeo(0.5 + i * 0.16, 0.02), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
   const cry = (e2, k) => { const m = new THREE.Mesh(crystalGeo(e2), mat(ctx, 'cry' + e2, () => N.toon(ctx.atm, { vertexColors: true, emissive: EL[e2].color, rim: 0.7, rimColor: EL[e2].hi, spec: 0.9 }))); m.position.y = 2.2; m.scale.setScalar(k); group.add(m); return m; };
   const belt = (e2, y, r, tr) => { const m = new THREE.Mesh(ringGeo(r, tr), mat(ctx, 'ring' + e2, () => N.toon(ctx.atm, { color: EL[e2].color, emissive: EL[e2].color, glowAll: 0.55, rim: 0 }))); m.position.y = y; group.add(m); };
-  let second = null, gem = null;
-  if (o.second) { second = cry(o.second, dev ? 0.62 : 1); second.position.x = 0.34; crystal.position.x = -0.34; belt(o.second, 0.86, 0.4, 0.04); }
-  if (o.rider) { gem = cry(o.rider, 0.45); gem.position.set(0.6, 1.78, 0.25); belt(o.rider, o.second ? 1.02 : 0.86, 0.37, 0.025); }
-  return { group, crystal, rings, head, ped, second, gem };
+  let gem = null;
+  if (o.rider) { gem = cry(o.rider, 0.45); gem.position.set(0.6, 1.78, 0.25); belt(o.rider, 0.86, 0.37, 0.025); }
+  return { group, crystal, rings, head, ped, gem };
 }

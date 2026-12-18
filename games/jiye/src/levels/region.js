@@ -45,7 +45,7 @@ export function kegs(game, list) {
   }
   const blow = (kg) => game.log.as(kg, undefined, () => {
     if (kg.gone) return; kg.gone = true; kg.fuse = 0; kg.mesh.visible = false; stg.physics.remove(kg.body); kg.body.removed = false;
-    game.fx.explosion(kg.x, kg.y + 0.6, kg.z, 4.2, 0xff8038, 0xfff0b0); game.fx.shock(kg.x, kg.y, kg.z, 5, 0xffc880, 0.5); game.fx.embers(kg.x, kg.y + 0.8, kg.z, 18, 0xffc060, 7); game.fx.decal(S.scorch, kg.x, kg.y, kg.z, 4.4, 0x201410, 6); game.fields.add('fire', kg.x, kg.y, kg.z, 2.3, { life: 4 });
+    game.fx.explosion(kg.x, kg.y + 0.6, kg.z, 4.2, 0xff8038, 0xfff0b0); game.fx.shock(kg.x, kg.y, kg.z, 5, 0xffc880, 0.5); game.fx.embers(kg.x, kg.y + 0.8, kg.z, 18, 0xffc060, 7); game.fx.decal(S.scorch, kg.x, kg.y, kg.z, 4.4, 0x201410, 6); game.ground.land(kg.x, kg.y, kg.z, 2.3, 'fire', 3, kg);
     game.audio.play('boom'); game.shake(0.6);
     game.area(kg.x, kg.y + 0.5, kg.z, 4.2, 'fire', game.reactBase * 1.8, { gauge: 2, src: kg, air: true }); stg.physics.explode(kg.x, kg.y - 0.2, kg.z, 4.6, 6.5, 0.8);
     for (const e of game.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - kg.x, dz = e.pos.z - kg.z, d = Math.hypot(dx, dz); if (d < 4.2) e.knock((dx / (d || 1)) * 5, 6.5, (dz / (d || 1)) * 5); }
@@ -67,7 +67,7 @@ export function kegs(game, list) {
       kg.near = N.damp(kg.near || 0, Math.min(1, near / 3), 6, dt); if (kg.near > 0.02 || game.app.opt.tac) { const tt = game.eng.realTime, k = kg.near, u = (tt * (1.1 + k)) % 1, s = 1 + Math.sin(tt * (7 + k * 6)) * 0.05 * k; kg.mesh.scale.set(s, 2 - s, s);
         groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.4 + 0.6 * k, tt * 0.25); if (k > 0.02) { game.particles.sprite('add', kg.x, kg.y + 0.52, kg.z, 2 + u * 6.4, S.shock, [1, 0.55, 0.2], 0.7 * k * (1 - u), 0, 1); game.particles.sprite('add', kg.x, kg.y + 1.9 + Math.sin(tt * 6) * 0.12, kg.z, 0.9 + 0.3 * k, S.flame, [1, 0.72, 0.3], 0.5 + 0.5 * k); game.particles.sprite('add', kg.x, kg.y + 1.9, kg.z, 2, S.glow, [1, 0.5, 0.2], 0.35 * k); } }
       if (game.rng.chance(dt * 1.6)) game.fx.p.emit({ pos: [kg.x, kg.y + 1.2, kg.z], count: 1, frame: S.spark, blend: 'add', life: [0.4, 0.7], speed: [0.5, 1.4], dir: [0, 1, 0], spread: 0.6, size: [0.08, 0.14], color: 0xffb060 });
-      if (!(kg.near > 0.02 || game.app.opt.tac) && game.place && !game.place.cancel && (game.place.kind === 'fire' || game.place.kind === 'jet')) groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.6, game.eng.realTime * 0.25);   // blast reach while a fire piece is in hand
+      if (!(kg.near > 0.02 || game.app.opt.tac) && game.place && !game.place.cancel && game.place.kind === '@fire') groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.6, game.eng.realTime * 0.25);   // blast reach while a fire orb is in hand
     }
   });
   game.kegs = out; return out;

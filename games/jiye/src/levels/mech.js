@@ -38,9 +38,11 @@ export function gusts(game, { period = 16, dur = 5, strength = 10, dirs = [[1, 0
   return st;
 }
 
-/** 04 · storm: rain keeps everything wet; lightning seeks the tallest thing you built and supercharges it */
+/** 04 · storm: rain keeps everything wet — creatures, ground and pieces alike; lightning seeks the tallest thing you built and supercharges it */
 export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
-  const st = { t: first, wet: 0, pending: null }, post = game.app.post;
+  const st = { t: first, pending: null }, post = game.app.post;
+  // the rain is a supply of the exchange: it falls on the living (a little), on the ground, and on everything built — a fire core left out in it is an empty seat before long, and then a water core
+  game.exchange.supply({ el: 'water', units: 1, every: wetEvery, first: 0.1, by: st, reach: (n) => (n.creature ? 0.5 : 1) });
   const strikeAt = () => {
     if (st.lure && st.lure.t > 0) return { x: st.lure.x, z: st.lure.z, y: st.lure.top, ward: st.lure };
     let best = null, bh = 2.6;
@@ -50,7 +52,6 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
     return { x: game.rng.range(-game.stage.W / 2 + 3, game.stage.W / 2 - 3), z: game.rng.range(-game.stage.D / 2 + 6, game.stage.D / 2 - 8) };
   };
   game.tickers.push((dt) => {
-    st.wet -= dt; if (st.wet <= 0) { st.wet = wetEvery; for (const e of game.enemies) if (!e.dead && e.spawnT > 0.6) game.log.as(st, undefined, () => e.aura.apply('water', 0.5)); }
     if (game.phase !== 'wave') return; st.t -= dt;
     if (!st.pending && st.t <= 1.3) { const p = strikeAt(); if (p.y === undefined) { const y = game.stage.yAt(p.x, p.z), lq = game.stage.liquidAt(p.x, p.z, y); p.y = lq ? lq.level : y; } st.pending = p; game.fx.rune(p.x, p.rod ? game.stage.yAt(p.x, p.z) : p.y, p.z, 3.2, 0xc8b0ff, 1.3); }
     if (st.pending) { const p = st.pending; game.particles.sprite('add', p.x, p.y + 0.4, p.z, 2.2 + Math.sin(game.time * 30) * 0.4, S.flare, [0.8, 0.7, 1], 0.5); }

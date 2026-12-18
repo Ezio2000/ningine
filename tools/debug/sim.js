@@ -1,23 +1,25 @@
 // Debug helpers, injected into the running game by tools/test (shots, regress) or pasted into the console:
-// fast-forward without rendering (ff), place pieces (put), combine them (fuse), inspect state (info), move the camera (cam), a bot that plays a whole level (autoplay), a placement audit (probe).
+// fast-forward without rendering (ff), place pieces (put), throw element orbs (orb), look into a piece (vessel), inspect state (info), move the camera (cam), a bot that plays a whole level (autoplay), a placement audit (probe).
 window.ff = (sec, step = 1 / 60) => { const e = __g.eng; e.stop(); e.skipRender = true; const n = Math.round(sec / step); let err = null; try { for (let i = 0; i < n; i++) e.step(step); } catch (x) { err = x.stack.slice(0, 900); } e.skipRender = false; try { e.step(1 / 60); } catch (x) { err = err || x.stack.slice(0, 900); } return err; };
 window.put = (kind, x, z, yaw = 0, dy = 0) => { const g = __g.game, y = g.stage.yAt(x, z); g.mana += 1000; const p = g.build(kind, { x, y: y + 0.9 + dy, z, yaw }); g.mana -= 1000; return p.id; };
-// put a card onto a standing piece, as a drag would (the `fuse` deed): fuse(id, 'water') → the kind it became, or null if the two make nothing
-window.fuse = (id, add) => { const g = __g.game; g.mana += 1000; const p = g.issue({ do: 'fuse', id, add }); g.mana -= 1000; return p ? p.kind : null; };
+// throw an element orb at the ground, as a drag would (the `orb` deed), at no cost: orb('fire', x, z)
+window.orb = (el, x, z) => { const g = __g.game; g.mana += __g.evolution.ORB.cost; return g.issue({ do: 'orb', el, x, y: g.stage.yAt(x, z), z }); };
+// what a piece is and what it holds: vessel(id) → {kind, level, on: {el: amount} (surface), in: {…} (inside)}
+window.vessel = (id) => { const p = __g.game.pieceById(id); if (!p) return null; const r = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v > 1e-3).map(([k, v]) => [k, +v.toFixed(2)])); return { kind: p.kind, level: p.level, on: r(p.vessel.out), in: r(p.vessel.in) }; };
 window.info = () => { const g = __g.game; return { phase: g.phase, wave: g.wave, mana: g.mana, lamp: g.lamp, en: g.enemies.length, alive: g.enemies.filter((e) => !e.dead).length, pieces: g.pieces.length, kills: g.log.kills, react: g.log.reactions, t: +g.time.toFixed(1) }; };
 window.cam = (x, z, dist, pitch) => { const r = __g.rig; r.goal.x = x; r.goal.z = z; if (dist) r.goalDist = dist; if (pitch) r.goalPitch = pitch * Math.PI / 180; r.goal.y = r.heightFn ? r.heightFn(x, z) : 0; r.snap(); __g.eng.step(0); };
-// naive bot: spends mana on cores beside the predicted route, upgrades when rich, calls waves immediately
+// naive bot: sets seats beside the predicted route and throws the level's elements at them, feeds its cores more of the same when it has nowhere left to build, calls waves immediately
 window.autoplay = (maxSec = 400, opts = {}) => {
-  const g = __g.game, e = __g.eng, st = g.stage, T = ['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora'], kinds = g.def.loadout.filter((k) => T.includes(k)); let ki = 0, slot = 0, err = null;
+  const g = __g.game, e = __g.eng, st = g.stage, T = ['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora'], kinds = g.def.loadout.filter((k) => T.includes(k)), ORB = __g.evolution.ORB.cost, SEAT = __g.evolution.pieceDef('seat').cost; let ki = 0, slot = 0, err = null;
   e.stop(); e.skipRender = true;
   const spots = () => { const out = []; for (const f of [0.5, 0.7, 0.34, 0.8, 0.6, 0.42, 0.26]) for (const sp of g.spawns) { if (!sp.path || sp.path.length < 12) continue; const P = sp.path; { const i = Math.floor(P.length * f), a = P[i], b = P[Math.min(P.length - 1, i + 2)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1; for (const s of [1, -1]) out.push([a[0] - (dz / l) * 2.6 * s, a[2] + (dx / l) * 2.6 * s]); } } return out; };
   const buy = () => {
     g.pathVer = -1; g.drawWorldUi(0, 0); const S = spots(); let guard = 0;
     while (guard++ < 30) {
-      const k = kinds[ki % kinds.length], cost = { fire: 55, water: 45, volt: 65, ice: 60, wind: 70, stone: 75, flora: 50 }[k]; if (g.mana < cost) break;
+      const k = kinds[ki % kinds.length]; if (g.mana < SEAT + ORB) break;
       let placed = false;
-      for (let t = 0; t < S.length && !placed; t++) { const [x, z] = S[(slot + t) % S.length], y = st.yAt(x, z); if (y < -1e8) continue; const surf = st._surf; if (!g.nav.walkable(surf, x, z)) continue; if (surf === st.groundSurf && st.liquidAt(x, z, y)) continue; if (g.pieces.some((p) => Math.hypot(p.pos.x - x, p.pos.z - z) < 2.2)) continue; if (Math.hypot(x - g.goal.x, z - g.goal.z) < 3.5 || g.spawns.some((s) => Math.hypot(x - s.x, z - s.z) < 4)) continue; g.build(k, { x, y: y + 0.75, z, yaw: 0 }); placed = true; slot += t + 1; }
-      if (!placed) { const up = g.pieces.filter((p) => p.alive && p.D.turret && p.level < 3).sort((a, b) => a.level - b.level)[0]; if (up && g.mana >= up.upgradeCost()) g.upgrade(up); else break; }
+      for (let t = 0; t < S.length && !placed; t++) { const [x, z] = S[(slot + t) % S.length], y = st.yAt(x, z); if (y < -1e8) continue; const surf = st._surf; if (!g.nav.walkable(surf, x, z)) continue; if (surf === st.groundSurf && st.liquidAt(x, z, y)) continue; if (g.pieces.some((p) => Math.hypot(p.pos.x - x, p.pos.z - z) < 2.2)) continue; if (Math.hypot(x - g.goal.x, z - g.goal.z) < 3.5 || g.spawns.some((s) => Math.hypot(x - s.x, z - s.z) < 4)) continue; g.build('seat', { x, y: y + 0.75, z, yaw: 0 }); g.issue({ do: 'orb', el: k, x, y, z }); placed = true; slot += t + 1; }
+      if (!placed) { const up = g.pieces.filter((p) => p.alive && p.D.turret && p.level < 3).sort((a, b) => a.level - b.level || a.id - b.id)[0]; if (up && g.mana >= ORB) g.issue({ do: 'orb', el: up.el, x: up.pos.x, y: up.baseY, z: up.pos.z }); else break; }
       ki++;
     }
   };
