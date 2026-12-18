@@ -11,7 +11,7 @@
 //   木梁 and wooden bridges     fire feeds on them until they give way; water puts it out
 //   the ground                 turf catches fire and passes it on, anything holds a puddle or a sheet of ice, open water freezes over
 // The same holds for what the level itself brings (rain, a river, lava, cold) and for every shot fired: all of it goes through one exchange (game.js).
-import { material, meeting } from '@ningine/gameplay';
+import { material } from '@ningine/gameplay';
 import { KINDS, PIECES, DEVICES, PLANTS, ELS } from './kinds.js';
 import { PIECE_INFO } from './codex.js';
 
@@ -19,8 +19,6 @@ export { ELS };
 export const EL_NAME = { fire: '炎', water: '水', volt: '雷', ice: '冰', wind: '风', stone: '岩', flora: '草' };
 /** an element orb: what it costs, how much it lets go of, and how far that reaches from where it lands */
 export const ORB = { cost: 30, units: 4, r: 2.4 };
-/** a second element clinging to a piece rides on its blows at this share of their damage, and on the same enemy no sooner than this many seconds apart */
-export const RIDER = { share: 0.35, gap: 1.6 };
 /** an orb as something held in the hand, beside the cards (which are kinds of piece): '@fire' */
 export const orb = (el) => '@' + el;
 /** the element of an orb held in the hand (null for a card) */
@@ -69,8 +67,6 @@ export const pieceDef = (kind) => KINDS[kind];
 export const pieceInfo = (kind) => PIECE_INFO[kind] || { name: String(kind), desc: '' };
 /** what `el` makes of a kind once enough is inside (null: nothing) */
 export const turnOf = (kind, el) => { const D = KINDS[kind], t = D && matOf(D).turn(el); return t && KINDS[t.to] ? t.to : null; };
-/** the second element a piece's blows carry: what clings to it, if that is not its own and the two leave each other alone */
-export const riderOf = (p) => { const w = p.vessel.wears; return w && w !== p.el && p.el && !meeting(w, p.el) ? w : null; };
 /** the table every tower comes from, as the codex shows it: a row for each simple piece that turns, a column for each element */
 export const GRID = { rows: ['seat', 'block', 'bud'], cell: turnOf };
 export { PIECES };

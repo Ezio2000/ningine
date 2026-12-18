@@ -20,7 +20,7 @@ const EPS = 1e-4, DEPTH = 4;
 const top = (o) => { let b = null, v = EPS; for (const e in o) if (o[e] > v) { v = o[e]; b = e; } return b; };
 
 export class Vessel {
-  constructor(host, material) { this.host = host; this.m = material; this.out = {}; this.in = {}; this.by = {}; this.level = 1; this._turned = null; }
+  constructor(host, material) { this.host = host; this.m = material; this.out = {}; this.in = {}; this.level = 1; this._turned = null; }
   /** how much of `el` clings to its surface / lies inside it */
   on(el) { return this.out[el] || 0; }
   inside(el) { return this.in[el] || 0; }
@@ -37,12 +37,11 @@ export class Vessel {
   get brewing() { let best = null, k = 0; for (const t of this.m.turns) { const v = (this.in[t.el] || 0) / t.at; if (v > k) { k = v; best = t; } } return best ? { turn: best, k: Math.min(1, k) } : null; }
 
   /**
-   * `units` of `el` reach it (src: who sent them, kept per element in `by`). → what it took (0: it is proof against that little, or takes none of that)
-   * o.sure: no splash is too small
+   * `units` of `el` reach it. → what it took (0: it is proof against that little, or takes none of that)
+   * sure: no amount is too small (something steady, like weather, rather than a splash)
    */
-  take(el, units, src = null, o = null) {
-    const M = this.m; if (!(units > 0) || !M.takes(el)) return 0; if (units < M.proof && !(o && o.sure)) return 0;
-    if (src !== null && src !== undefined) this.by[el] = src;
+  take(el, units, sure = false) {
+    const M = this.m; if (!(units > 0) || !M.takes(el)) return 0; if (units < M.proof && !sure) return 0;
     this._lay(el, units, 0); this._settle(); return units;
   }
   /** put `units` of `el` straight inside, as if it had always been there (a thing that starts out already turned) */

@@ -7,6 +7,7 @@
 //
 // The exchange knows no element and no material: it only finds who is near whom and hands amounts over. What a thing does with what it is handed
 // is its own business — a Vessel on dead matter, an Aura on something alive, a level's scenery in whatever way it likes.
+// There is no other way in: whatever is to answer to an element is a node here, and is told by `take`.
 //
 // A node is anything with a place. It answers to (all but `take` or `offers` optional):
 //   pos {x,y,z}, reach            where it is and how far it extends
@@ -23,12 +24,10 @@ export class Exchange {
    * period: seconds between rounds of contact. carried: {element: 0..1} — how readily the wind bears each one along. drift: how many metres a
    * full wind adds to the reach of something it carries
    */
-  constructor({ period = 0.5, carried = {}, drift = 2.5 } = {}) { this.period = period; this.carried = carried; this.drift = drift; this.nodes = []; this.supplies = []; this.heard = []; this.wind = { x: 0, z: 0 }; this.t = period; this._dirty = false; }
+  constructor({ period = 0.5, carried = {}, drift = 2.5 } = {}) { this.period = period; this.carried = carried; this.drift = drift; this.nodes = []; this.supplies = []; this.wind = { x: 0, z: 0 }; this.t = period; this._dirty = false; }
   add(node) { node._out = false; this.nodes.push(node); return node; }
   /** take a node out (safe while a round is under way: it is skipped from now on, and dropped before the next) */
   remove(node) { node._out = true; this._dirty = true; }
-  /** fn(x, y, z, r, el, units, src) is told of every release (for things that answer to elements without holding any) */
-  on(fn) { this.heard.push(fn); return this; }
   /** distance from a node's surface to a point */
   dist(n, x, y, z) { if (n.distTo) return n.distTo(x, y, z); const p = n.pos, dx = p.x - x, dy = p.y - y, dz = p.z - z; return Math.sqrt(dx * dx + dy * dy + dz * dz) - (n.reach || 0); }
   /** the gap between two nodes (negative: they overlap) */
@@ -44,7 +43,6 @@ export class Exchange {
       const b = N[i]; if (b._out || !b.take || (o && o.skip && o.skip(b))) continue; const d = this.dist(b, x, y, z); if (d > r) continue;
       if (b.take(el, units * (o && o.even ? 1 : share(Math.max(0, d) / r)), src, 'release', at) > 0) n++;
     }
-    for (const fn of this.heard) fn(x, y, z, r, el, units, src);
     return n;
   }
   /**

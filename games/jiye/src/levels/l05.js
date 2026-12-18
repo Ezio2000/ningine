@@ -37,7 +37,7 @@ export default {
   init(g) { thinIce(g, { onIce: (x, z) => lake(x, z, g.stage.noise.n2(x * 0.12, z * 0.12)) > 0.5, level: LV }); sheerCold(g, { braziers: [{ x: -3, z: -16 }, { x: -3.5, z: -8 }, { x: 3, z: 16 }] }); },
   spawns: [{ x: -1.5, z: -27 }, { x: 3, z: -26 }], goal: { x: 0, z: 22 },
   cam: { x: 0, z: 1.5, dist: 80, minY: 3 },
-  mana: 270, loadout: ['ice', 'lantern', 'ember', 'fire', 'water', 'wind', 'bellows', 'boulder', 'block'],
+  mana: 270, bot: ['ice', 'fire', 'water', 'wind'],
   waves: [
     [w('nib', 8, 0.8, 0, 0, { el: 'ice' }), w('dash', 4, 1, 1, 4)],
     [w('shell', 2, 3, 0, 0, { shield: 'ice' }), w('nib', 8, 0.7, 1, 2)],                   // ice wards want fire — and fire is what keeps you warm

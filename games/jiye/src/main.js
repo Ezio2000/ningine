@@ -7,11 +7,12 @@ import { Review } from './review.js';
 import { record, playback, fingerprint } from './replay.js';
 import * as EVOLUTION from './evolution.js';
 import * as GAMEPLAY from '@ningine/gameplay';
-const { BASE_HAND, ELS, EL_NAME, ORB, orbOf } = EVOLUTION;
+const { BASE_HAND, EL_NAME, ORB, orbOf } = EVOLUTION;
 import { LEVELS } from './levels/index.js';
 import { Thumbs } from './thumbs.js';
 
-const RECIPE = { vaporize: ['fire', 'water'], melt: ['fire', 'ice'], overload: ['fire', 'volt'], superconduct: ['ice', 'volt'], charged: ['water', 'volt'], frozen: ['water', 'ice'], burning: ['fire', 'flora'], bloom: ['water', 'flora'], quicken: ['volt', 'flora'] };
+/** the two elements whose meeting is each reaction (for the first-time toast) */
+const RX_OF = { vaporize: ['fire', 'water'], melt: ['fire', 'ice'], overload: ['fire', 'volt'], superconduct: ['ice', 'volt'], charged: ['water', 'volt'], frozen: ['water', 'ice'], burning: ['fire', 'flora'], bloom: ['water', 'flora'], quicken: ['volt', 'flora'] };
 const store = { get(k, d) { try { const v = localStorage.getItem('jiye.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('jiye.' + k, JSON.stringify(v)); } catch (e) {} } };
 
 class App {
@@ -68,7 +69,7 @@ class App {
   openWorld(def, hooks) { if (this.game) this.game.dispose(); this.eng.reset(); this.applyTheme(def.theme); const g = (this.game = new Game(this, def, hooks)); g.stage.setQuality(this.eng.quality); return g; }
   load(id, attract) {
     this.behindFade(() => {
-      this.fought = null; const def0 = this.def(id), def = attract ? def0 : { ...def0, hand: this.hand() };   // `loadout` is what the level was designed around (the bot plays by it); `hand` is what a player holds
+      this.fought = null; const def = this.def(id);
       this.levelId = def.id; this.attract = attract;
       const g = this.openWorld(def, {
         hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
@@ -91,9 +92,7 @@ class App {
   unwatch() { this.replay.stop(); this.review.unbind(); this.ui.hud.classList.remove('on'); this.showResult(); }
   /** while a replay races ahead: nothing is drawn or heard, and the long frames say nothing about the device */
   quiet(on) { this.eng.skipRender = on; this.audio.sfxOff = on || !this.opt.sfx; this.eng.autoQuality = !on && this.opt.quality === 'auto'; }
-  // Nothing is locked and nothing is chosen: every level is open, and the hand is the same everywhere.
-  /** what a player holds: the five simple pieces as cards, the seven elements as orbs. Everything else comes about in the field */
-  hand() { return { cards: BASE_HAND.slice(), els: ELS.slice() }; }
+  // Nothing is locked and nothing is chosen: every level is open, and the hand is the same everywhere (evolution.js: BASE_HAND, and an orb of every element).
   startLevel(id) { if (!this.busy) this.load(id, false); }
   home(first) { const next = LEVELS.find((l) => !this.progress[l.id]) || LEVELS[0]; this.load(first ? next.id : this.levelId || next.id, true); }
   retry() { this.load(this.levelId, false); }
@@ -116,18 +115,18 @@ class App {
     this.ui.hud.classList.remove('on'); this.ui.select(null); this.showResult();
   }
   showResult() { this.ui.result(this.fought, LEVELS.findIndex((l) => l.id === this.levelId) < LEVELS.length - 1); }
-  hintBuild() { const g = this.game; if (!g || g.ended || g.log.built > 0 || this.attract) return; const a = this.ui.cardPos(g.def.hand.cards[0]); if (!a) return; const sp = g.spawns[0], s = g.project({ x: N.lerp(sp.x, g.goal.x, 0.45), y: 0, z: N.lerp(sp.z, g.goal.z, 0.45) }); this.ui.hint(a, { x: N.clamp(s.x, 60, this.eng.width - 60), y: N.clamp(s.y, 200, this.eng.height - 260) }); }
+  hintBuild() { const g = this.game; if (!g || g.ended || g.log.built > 0 || this.attract) return; const a = this.ui.cardPos(BASE_HAND[0]); if (!a) return; const sp = g.spawns[0], s = g.project({ x: N.lerp(sp.x, g.goal.x, 0.45), y: 0, z: N.lerp(sp.z, g.goal.z, 0.45) }); this.ui.hint(a, { x: N.clamp(s.x, 60, this.eng.width - 60), y: N.clamp(s.y, 200, this.eng.height - 260) }); }
   onBuilt(p) {
     this.ui.hideHint(); const g = this.game;
     if (!this.seen.built) { this.seen.built = 1; store.set('seen', this.seen); }
     // a bare seat or bud is half a thing: pick it at once, so that what it is waiting for is on screen — and the first time, show the throw: an orb, dragged to the ground at its foot
-    if ((p.D.seat || p.D.plant === 'bud') && g.def.hand && !g.spectate) { g.setSelected(p); if (!this.seen.orb && g.def.hand.els.length) this.eng.uiTweens.delay(0.7, () => { if (!p.alive || this.game !== g || p.D.from) return; const a = this.ui.orbPos(0), s = g.project({ x: p.pos.x, y: p.baseY, z: p.pos.z }); if (a) this.ui.hint(a, { x: s.x, y: s.y }, { dur: 1100 }); }); }
+    if ((p.D.seat || p.D.plant === 'bud') && !g.spectate) { g.setSelected(p); if (!this.seen.orb) this.eng.uiTweens.delay(0.7, () => { if (!p.alive || this.game !== g || p.D.from) return; const a = this.ui.orbPos(0), s = g.project({ x: p.pos.x, y: p.baseY, z: p.pos.z }); if (a) this.ui.hint(a, { x: s.x, y: s.y }, { dur: 1100 }); }); }
     if (p.D.fling && !this.seen.fling) { this.seen.fling = 1; store.set('seen', this.seen); this.eng.uiTweens.delay(0.9, () => { if (!p.alive || !this.game) return; const s = this.game.project(p.pos); this.ui.hint({ x: s.x, y: s.y }, { x: s.x + 10, y: s.y + 110 }, { dur: 1100 }); }); }
   }
   onDeny(why, kind) { const el = orbOf(kind); if (el && why === 'mana') this.ui.showInfo('灵力不足', `一枚${EL_NAME[el]}珠要 ${ORB.cost} 灵力。`, '#ff9a9a', 3); }
   onOrb() { if (!this.seen.orb) { this.seen.orb = 1; store.set('seen', this.seen); this.ui.hideHint(); } }
   /** the first time the elements make a thing of another, it is announced: what it was, what it is now */
   onTurned(p, from, how) { if (this.game.spectate) return; const k = (how === 'turn' ? 't_' : 's_') + p.kind + (how === 'turn' ? '' : '<' + from); if (this.seen[k]) return; this.seen[k] = 1; store.set('seen', this.seen); this.ui.turned(from, p.kind, how); }
-  onReaction(t) { if (this.seen[t]) return; this.seen[t] = 1; store.set('seen', this.seen); const r = RECIPE[t]; if (r) this.ui.recipe(r[0], r[1]); }
+  onReaction(t) { if (this.seen[t]) return; this.seen[t] = 1; store.set('seen', this.seen); const r = RX_OF[t]; if (r) this.ui.reactionSeen(r[0], r[1]); }
 }
 new App();

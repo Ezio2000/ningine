@@ -1,4 +1,6 @@
 // Level mechanics — world systems that make each land play differently: gusts, storms, thin ice, lava tides, resonant crystals, a boss.
+// Whatever here gives an element or answers to one does it through the game's exchange (a supply, a release, a node, a sheet over the ground) —
+// never by reaching into a piece or a creature itself.
 import * as N from 'ningine';
 import { EL } from '@ningine/assets';
 import { Enemy } from '../enemies.js';
@@ -70,12 +72,12 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
   st.id = st.env = 'storm'; game.storm = st; return st;
 }
 
-/** 05 · thin ice: a frozen lake that is slick to walk on; fire melts holes that swallow whatever slides in */
+/** 05 · thin ice: a frozen lake that is slick to walk on; fire melts holes that swallow whatever slides in. The lake is a sheet over the ground: nothing lies on it, and fire that reaches the ground there goes to the ice */
 export function thinIce(game, { onIce, level, holeLife = 7 }) {
   const stg = game.stage, wo = stg.waters[0], holes = [], U = wo.mesh.material.uniforms.uHoles.value; wo.solid = true; stg.physics.fluid = null;
   stg.groundSurf.frictionAt = (x, z) => (onIce(x, z) && stg.slopeAt(x, z) < 0.12 && !holes.some((h) => Math.hypot(x - h.x, z - h.z) < h.r) ? 0.1 : 1);
   game.navStampers.push((g, nav) => { for (const h of holes) nav.stamp(stg.groundSurf, h.x, h.z, h.r + 0.4, 40, null); });
-  game.elementHooks.push((g, x, y, z, r, el) => { if (el === 'fire') g.meltAt(x, z, Math.min(2.6, r * 0.85)); });
+  game.ground.sheet({ covers: onIce, land: (x, z, r, el) => { if (el === 'fire') game.meltAt(x, z, Math.min(2.6, r * 0.85)); } });
   game.meltAt = (x, z, r) => {
     if (!onIce(x, z)) return; for (const h of holes) if (Math.hypot(h.x - x, h.z - z) < h.r * 0.7) { h.t = holeLife; h.R = Math.max(h.R, r); return; }
     if (holes.length >= 6) return; holes.push({ x, z, r: 0.2, R: r, t: holeLife }); game.navDirty = true; game.audio.play('shatter', 0.7); game.fx.splash(x, level, z, 1.6);
@@ -93,7 +95,7 @@ export function thinIce(game, { onIce, level, holeLife = 7 }) {
   return holes;
 }
 
-/** 06 · lava tide: the molten level breathes — low roads flood and reopen, re-routing the whole battle */
+/** 06 · lava tide: the molten level breathes — low roads flood and reopen, re-routing the whole battle. (What the lava does to whatever stands in it is the exchange's affair: lava is a supply of fire) */
 export function tide(game, { low = 0, high = 1.6, lowT = 24, highT = 15, moveT = 5, first = 14 } = {}) {
   const stg = game.stage, wo = stg.waters[0], U = wo.mesh.material.uniforms.uLevelOffset, st = { phase: 'low', t: first, off: low, warn: false, navT: 0 };
   const apply = () => { wo.offset = st.off; U.value = st.off; };
@@ -106,8 +108,6 @@ export function tide(game, { low = 0, high = 1.6, lowT = 24, highT = 15, moveT =
     const target = st.phase === 'rise' ? N.lerp(high, low, N.Ease.quadInOut(N.sat(st.t / moveT))) : st.phase === 'fall' ? N.lerp(low, high, N.Ease.quadInOut(N.sat(st.t / moveT))) : st.phase === 'high' ? high : low;
     if (Math.abs(target - st.off) > 1e-4) { st.off = target; apply(); st.navT -= dt; if (st.navT <= 0) { st.navT = 0.4; stg.nav.rebuildBase(); game.navDirty = true; } st.moved = true; }
     else if (st.moved) { st.moved = false; stg.nav.rebuildBase(); game.navDirty = true; }
-    // lava claims what stands in it
-    st.burnT = (st.burnT || 0) - dt; if (st.burnT <= 0) { st.burnT = 0.5; for (const p of game.pieces) { if (!p.alive) continue; const lq = stg.liquidAt(p.pos.x, p.pos.z, p.baseY); if (lq && lq.kind === 'lava' && lq.depth > 0.25) { if (p.D.flammable) p.ignite(); else if (p.D.turret) p.damage(22, st); if (game.rng.chance(0.5)) game.fx.hit('fire', p.pos.x, lq.level + 0.2, p.pos.z, 0.8); } } }
   });
   return st;
 }
@@ -119,7 +119,8 @@ export function resonators(game, list) {
     const e = EL[c.el], y = stg.yAt(c.x, c.z), g = M.crystalGeometry(c.seed ?? (c.x * 7 + c.z) | 0, { n: 6, h: 3.4, colors: [e.dark, e.hi] });
     N.glow(g, (x, yy) => 0.25 + 0.5 * N.sat(yy / 3));
     const mesh = new THREE.Mesh(g, N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.9, rimColor: 0xffffff, spec: 0.9, outline: 0.02, outlineColor: e.dark })); N.addOutline(mesh); mesh.position.set(c.x, y - 0.15, c.z); mesh.rotation.y = c.x; mesh.castShadow = true; stg.root.add(mesh);
-    const r = { ...c, y, mesh, cd: 0, id: 'reso' + out.length, env: 'crystal', pulse: 0, col: rgb(e.color) };
+    const r = { ...c, y, mesh, cd: 0, id: 'reso' + out.length, env: 'crystal', pulse: 0, col: rgb(e.color), pos: { x: c.x, y: y + 1, z: c.z }, reach: 1.4, take(el2, units) { if (el2 === this.el || el2 === 'phys') return 0; fire(this, el2); return units; } };
+    game.exchange.add(r);   // any element but its own that reaches it sets it ringing
     r.body = stg.physics.add(new N.Body({ shape: 'box', half: [0.7, 1.5, 0.7], mass: 0, pos: [c.x, y + 1.4, c.z], user: { kind: 'reso', crystal: r } })); stg.blockers.push({ x: c.x, z: c.z, r: 1.1, s: null }); out.push(r);
   }
   stg.nav.rebuildBase();
@@ -128,7 +129,6 @@ export function resonators(game, list) {
     game.fx.ring(r.x, r.y, r.z, 5.5, e.hi, 0.6); game.fx.ring(r.x, r.y, r.z, 3.5, e.color, 0.45); game.fx.flare(r.x, r.y + 2, r.z, 6, e.color, 0.35); game.fx.hit(r.el, r.x, r.y + 1.5, r.z, 2.2); game.audio.play('shatter', 0.6); game.audio.play('shot_' + r.el, 0.7);
     game.eng.tweens.delay(0.08, () => game.area(r.x, r.y, r.z, 5.5, r.el, game.reactBase * 1.5, { gauge: 1.5, src: r, air: true }));
   };
-  game.elementHooks.push((g, x, y, z, rad, el) => { for (const r of out) if (el !== r.el && Math.hypot(x - r.x, z - r.z) < rad + 1.4 && Math.abs(y - r.y - 1) < rad + 3) fire(r, el); });
   const prevImp = stg.physics.onImpact;
   stg.physics.onImpact = (a, b, jn, p, n, vn) => { if (prevImp) prevImp(a, b, jn, p, n, vn); const u = (a.user && a.user.crystal) || (b && b.user && b.user.crystal); if (u && jn > 6) fire(u, 'hit'); };
   game.tickers.push((dt) => { const t = game.time; for (const r of out) { if (r.cd > 0) r.cd -= dt; r.pulse = Math.max(0, r.pulse - dt * 2.5); const s = 1 + r.pulse * 0.25; r.mesh.scale.set(s, 1 + r.pulse * 0.12, s); game.particles.sprite('add', r.x, r.y + 2, r.z, 5 + Math.sin(t * 2 + r.x) * 0.5, S.glow, r.col, (r.cd > 0 ? 0.08 : 0.2) + r.pulse * 0.4); game.particles.sprite('add', r.x, r.y + 0.15, r.z, 4.5, S.rune, r.col, r.cd > 0 ? 0.12 : 0.45, t * 0.4, 1); } });

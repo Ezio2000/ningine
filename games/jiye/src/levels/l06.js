@@ -54,7 +54,7 @@ export default {
   tick(g, dt) { if (g.rng.chance(dt * 5)) { const x = g.rng.range(-13, 13), z = g.rng.range(-20, 16), lq = g.stage.liquidAt(x, z); if (lq && lq.depth > 0.2) { g.fx.p.emit({ pos: [x, lq.level + 0.1, z], count: 3, frame: N.SPR.flame, life: [0.5, 1], speed: [1, 3.5], dir: [0, 1, 0], spread: 0.3, size: [0.4, 0.9], grow: 0.3, color: 0xffe080, colorEnd: 0xe03000, gravity: 4 }); g.fx.ring(x, lq.level, z, 0.8, 0xffd070, 0.5); } } },
   spawns: [{ x: -3, z: -27 }, { x: 5, z: -26.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 280, loadout: ['stone', 'fountain', 'rime', 'water', 'ice', 'wind', 'lantern', 'block', 'plank', 'boulder'],
+  mana: 280, bot: ['stone', 'water', 'ice', 'wind'],
   waves: [
     [w('nib', 8, 0.8, 0, 0, { el: 'fire' }), w('dash', 4, 1, 1, 4)],
     [w('shell', 2, 3, 0, 0, { shield: 'fire' }), w('nib', 8, 0.7, 1, 3)],

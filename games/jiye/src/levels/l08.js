@@ -50,15 +50,15 @@ export default {
     for (const [x, z] of [[-3, 20.6], [2.6, 20.8], [-10.6, -15.6], [-14.2, -15.6], [6.6, 23.8], [10.2, 23.8]]) S.addProp(M.lantern(g, 0xffc070), { x, z, collider: [0.3, 0.9, 0.3], block: 0.6, surf: S.groundSurf });
   },
   init(g) {
-    g.addBridge({ a: [-12.4, -15.4], b: [-12.4, -8.9], sa: 0, sb: 1, kind: 'stone', width: 2.4, burnable: false });   // west stair
-    g.addBridge({ a: [8.4, 23.4], b: [8.4, 16.9], sa: 0, sb: 2, kind: 'stone', width: 2.4, burnable: false });       // south stair
+    g.addBridge({ a: [-12.4, -15.4], b: [-12.4, -8.9], sa: 0, sb: 1, kind: 'stone', width: 2.4 });   // west stair
+    g.addBridge({ a: [8.4, 23.4], b: [8.4, 16.9], sa: 0, sb: 2, kind: 'stone', width: 2.4 });       // south stair
     spanBridge(g, [0, -7], [8, -7], { kind: 'wood', width: 2.2, sa: 1, sb: 2 });                                     // scaffold (burns)
     for (const [x, z] of [[-7, -7], [8.4, 2]]) g.spawnPiece('boulder', x, z);
     prisms(g, [{ a: [-4.8, -22], b: [-1.4, -10] }, { a: [-2.8, 0], b: [0.9, 12] }]);
   },
   spawns: [{ x: -2.4, z: -27, s: 0 }, { x: -10.8, z: -7, s: 1 }], goal: { x: 0, z: 21.6, s: 0 },
   cam: { x: 0, z: 1.5, dist: 82 },
-  mana: 300, loadout: ['bastion', 'pod', 'flora', 'jet', 'volt', 'stone', 'block', 'boulder', 'plank'],
+  mana: 300, bot: ['flora', 'volt', 'stone'],
   waves: [
     [w('nib', 8, 0.8, 0), w('nib', 5, 1, 1, 4)],
     [w('dash', 8, 0.6, 0), w('nib', 8, 0.7, 1, 2, { el: 'flora' })],

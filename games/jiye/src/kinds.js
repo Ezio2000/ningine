@@ -17,7 +17,7 @@ export const body = (mass, half, footR, radius) => ({ mass, ...(half ? { half: h
 /** 元构件: the simple pieces — all a player can buy. `mat`: what it is made of (evolution.js) */
 export const PIECES = {
   block: { cost: 14, hp: 440, ...body(5, [0.78, 0.78, 0.78], 0.95), icon: 'block', struct: true, mat: 'stone' },
-  plank: { cost: 5, hp: 220, ...body(2.2, [2.3, 0.17, 0.55], 0.75), icon: 'plank', struct: true, flammable: true, buoyancy: 1.25, mat: 'wood' },
+  plank: { cost: 5, hp: 220, ...body(2.2, [2.3, 0.17, 0.55], 0.75), icon: 'plank', struct: true, buoyancy: 1.25, mat: 'wood' },
   boulder: { cost: 18, hp: 9999, ...body(7, null, 0.8, 0.8), icon: 'boulder', fling: true, mat: 'rock' },
   seat: { cost: 25, hp: 260, ...body(3.2, [0.56, 0.62, 0.56], 0.85), icon: 'seat', seat: true, mat: 'seat' },
   bud: { cost: 10, hp: 80, ...body(1.6, [0.36, 0.5, 0.36], 0.55), icon: 'seed', plant: 'bud', mat: 'bud' },
@@ -61,4 +61,4 @@ for (const el of ELS) {
   { const { name, ...T } = DEVICES[el]; KINDS[name] = T.wall ? { ...T, cost: B.cost, el, icon: el, struct: true, from: 'block', mat: 'device' } : { ...shape(S), ...T, cost: B.cost, el, dev: name, icon: el, turret: true, from: 'block', mat: 'device' }; }
   if (PLANTS[el]) { const { name, plain, ...T } = PLANTS[el]; KINDS[name] = { ...shape(U), ...T, cost: U.cost, plant: name, grown: el, ...(plain ? {} : { el }), icon: plain ? 'seed' : el, from: 'bud', mat: 'plant' }; }
 }
-for (const k in KINDS) { KINDS[k].kind = k; KINDS[k].form = k; }
+for (const k in KINDS) KINDS[k].kind = k;

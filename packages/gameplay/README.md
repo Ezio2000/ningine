@@ -48,6 +48,7 @@ const wood = material('wood', { only: ['fire', 'water'], fade: { fire: -0.5 }, f
 // 容器：宿主被告知发生了什么，自己决定那意味着什么
 const v = new Vessel(host, seat);
 v.take('fire', 4);            // 量变 → 渗透 → host.onTurn({el: 'fire', at: 3, to: 'core:fire'})；宿主换材质：v.become(core)
+v.take('water', 0.5);         // → 0：成型的东西对这么一点完全不沾（proof）；v.take('water', 0.5, true) 则一定沾上（持续的供给，不是溅射）
 v.take('water', 4);           // 表面装不下的一半渗进去，和里面的火相遇：host.onReact('vaporize', {product: 'steam', inside: true, …})
 v.foresee('water', 8).spent   // 不改动任何东西地预演：再来 8 份水它会不会被耗尽
 v.update(dt);                 // 表面消退（或被材质助长）、继续下渗、内部流失
@@ -64,6 +65,7 @@ ex.wind.x = 1; ex.step(dt);                    // 每一轮：挨着的互相传
 - **容器**（`Vessel`）一条路走到底：到达的元素先与表面已有的元素反应（`meeting`），剩下的附着；装不下的余量按材质渗入，在内部再反应一次、存下；内部够阈值就通知宿主质变。宿主接口全部可选：`onReact`、`onTurn`、`canTurn`、`onSpent`、`onStep`。`brewing` / `progress` 给界面读进度，`foresee` 预演，`sum` 进状态指纹。
 - **相遇**（`meeting`）只有两种：互相耗掉（火 × 水 → 蒸汽；火 × 冰 → 融水留在原地；草 × 水 → 种子；火 × 雷 → 爆炸），或一种整个变成另一种（寒气让水冻成冰；草喂给火）。没列出的元素并排共存。有生命的东西用更细的 `Aura`。
 - **交换**（`Exchange`）不认识元素也不认识材质，只管距离和数量。节点拿到一份元素之后做什么是它自己的事：死物交给 `Vessel`，活物交给 `Aura`，关卡里的机关随意。不是圆的东西（一根梁、一座桥、无处不在的地面）给一个 `distTo`。
+- **只有这一条路**：交换没有旁听接口。要对元素有反应，就做一个节点、写 `take`；要给出元素，就 `release`、`supply` 或 `offers`。这样同一个原因不会被两套逻辑各处理一遍。
 - 规则本身的测试见 `tools/test/evolve.mjs`（纯 node，用一套不属于任何游戏的材质）。
 
 ## 约定：宿主接口

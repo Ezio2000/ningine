@@ -89,20 +89,13 @@ export function seatMesh(ctx) {
   const halo = new THREE.Mesh(ringGeo(0.5, 0.02), mat(ctx, 'ringseat', pale)); halo.position.y = 1.62; halo.rotation.x = 0.28; group.add(halo);
   return group;
 }
-/**
- * returns {group, crystal, rings[], head, ped, gem}
- * o.rider: a second element the core carries — a small gem (`gem`) to orbit it, and a thin band in its colour
- */
-export function coreMesh(ctx, el, dev = null, o = {}) {
+/** returns {group, crystal, rings[], head, ped} */
+export function coreMesh(ctx, el, dev = null) {
   const e = EL[el], group = new THREE.Group();
   const ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
   const head = withOutline(new THREE.Mesh(dev ? devHeadGeo(dev) : headGeo(el), mat(ctx, 'head' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.6, rimColor: e.hi, outline: 0.015, spec: 0.5 })))); head.castShadow = true; group.add(head);
   const crystal = new THREE.Mesh(crystalGeo(el), mat(ctx, 'cry' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.7, rimColor: e.hi, spec: 0.9 }))); crystal.position.y = 2.2; if (dev) crystal.scale.setScalar(0.62); group.add(crystal);
   const band = new THREE.Mesh(ringGeo(0.4, 0.04), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); band.position.y = 0.66; group.add(band);
   const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(ringGeo(0.5 + i * 0.16, 0.02), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
-  const cry = (e2, k) => { const m = new THREE.Mesh(crystalGeo(e2), mat(ctx, 'cry' + e2, () => N.toon(ctx.atm, { vertexColors: true, emissive: EL[e2].color, rim: 0.7, rimColor: EL[e2].hi, spec: 0.9 }))); m.position.y = 2.2; m.scale.setScalar(k); group.add(m); return m; };
-  const belt = (e2, y, r, tr) => { const m = new THREE.Mesh(ringGeo(r, tr), mat(ctx, 'ring' + e2, () => N.toon(ctx.atm, { color: EL[e2].color, emissive: EL[e2].color, glowAll: 0.55, rim: 0 }))); m.position.y = y; group.add(m); };
-  let gem = null;
-  if (o.rider) { gem = cry(o.rider, 0.45); gem.position.set(0.6, 1.78, 0.25); belt(o.rider, 0.86, 0.37, 0.025); }
-  return { group, crystal, rings, head, ped, gem };
+  return { group, crystal, rings, head, ped };
 }

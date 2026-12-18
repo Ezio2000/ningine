@@ -37,7 +37,7 @@ export default {
   },
   spawns: [{ x: -1, z: -25 }, { x: 5.5, z: -23, fly: true }], goal: { x: 0, z: 22.6 },
   cam: { x: 0, z: 2, dist: 84, voidY: 2, bounds: { x0: -6, x1: 6, z0: -18, z1: 16 } },
-  mana: 300, loadout: ['jet', 'wind', 'bellows', 'volt', 'pylon', 'stone', 'plank', 'boulder', 'block'],
+  mana: 300, bot: ['wind', 'volt', 'stone'],
   waves: [
     [w('nib', 8, 0.8, 0), w('ray', 4, 1.4, 1, 3)],
     [w('dash', 8, 0.7, 0), w('ray', 6, 1, 1, 3)],

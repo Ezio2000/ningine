@@ -69,7 +69,7 @@ test('渗透 and 质变: the surplus goes in, and enough of it makes the thing s
 
 test('a turned thing lives on its store: proof against splashes, drained by what opposes it, and falls back when spent', () => {
   const h = thing(cup), v = h.v; v.take('fire', 4); h.log.length = 0;
-  assert.equal(v.take('water', 0.5), 0, 'a splash beads off'); assert.equal(v.take('fire', 0.5), 0); assert.equal(v.on('water'), 0);
+  assert.equal(v.take('water', 0.5), 0, 'a splash beads off'); assert.equal(v.take('fire', 0.5), 0); assert.equal(v.on('water'), 0); assert.equal(v.take('fire', 0.5, true), 0.5, 'unless it is sure to stick'); near(v.inside('fire'), 4.5); v.in.fire = 4;
   v.take('water', 1); near(v.on('water'), 1, 'what it can hold only wets it'); near(v.inside('fire'), 4); assert.deepEqual(h.log, []);
   v.take('water', 4); near(v.inside('fire'), 2, 'half of the surplus got in and met the fire'); assert.deepEqual(h.log, ['vaporize*→steam']);
   assert.ok(v.foresee('water', 4).spent); v.take('water', 4); v.take('water', 4);
@@ -91,11 +91,11 @@ test('seeping and feeding: stone drinks slowly, fire eats into timber', () => {
 });
 
 // ── the exchange ──
-const node = (x, z, mat, more = {}) => { const h = thing(mat); return Object.assign(h, { pos: { x, y: 0, z }, reach: 0.5, take: (el, u, src, how) => { h.how = how; return h.v.take(el, u, src); } }, more); };
+const node = (x, z, mat, more = {}) => { const h = thing(mat); return Object.assign(h, { pos: { x, y: 0, z }, reach: 0.5, take: (el, u, src, how) => { h.how = how; h.from = src; return h.v.take(el, u, how === 'supply'); } }, more); };
 
 test('release: a set amount at a point, shared by distance', () => {
-  const ex = new Exchange(), a = ex.add(node(0, 0, soil)), b = ex.add(node(3, 0, soil)), c = ex.add(node(9, 0, soil)), heard = []; ex.on((x, y, z, r, el, u) => heard.push([el, u]));
-  assert.equal(ex.release(0, 0, 0, 3, 'water', 4, 'me'), 2); near(a.v.on('water'), 4); near(b.v.on('water'), 4 * (1 - 0.75 * (2.5 / 3 - 0.4) / 0.6)); assert.equal(c.v.on('water'), 0); assert.equal(a.how, 'release'); assert.equal(a.v.by.water, 'me'); assert.deepEqual(heard, [['water', 4]]);
+  const ex = new Exchange(), a = ex.add(node(0, 0, soil)), b = ex.add(node(3, 0, soil)), c = ex.add(node(9, 0, soil));
+  assert.equal(ex.release(0, 0, 0, 3, 'water', 4, 'me'), 2); near(a.v.on('water'), 4); near(b.v.on('water'), 4 * (1 - 0.75 * (2.5 / 3 - 0.4) / 0.6)); assert.equal(c.v.on('water'), 0); assert.equal(a.how, 'release'); assert.equal(a.from, 'me');
   ex.release(0, 0, 0, 3, 'ice', 1, null, { even: true, skip: (n) => n === a }); near(b.v.on('ice'), b.v.sum); assert.equal(a.v.on('ice'), 0);
 });
 
@@ -114,7 +114,7 @@ test('supply: the world keeps giving to whatever it reaches', () => {
   const ex = new Exchange(), a = ex.add(node(0, 0, cup)), b = ex.add(node(5, 0, cup, { roof: true }));
   const rain = ex.supply({ el: 'water', units: 1, every: 2, reach: (n) => (n.roof ? 0 : 1), by: 'rain' });
   for (let i = 0; i < 200; i++) { ex.step(0.1); a.v.update(0.1); b.v.update(0.1); }
-  assert.equal(a.kind, 'lamp:water'); assert.equal(a.how, 'supply'); assert.equal(a.v.by.water, 'rain'); assert.equal(b.kind, 'cup'); assert.ok(b.v.empty);
+  assert.equal(a.kind, 'lamp:water'); assert.equal(a.how, 'supply'); assert.equal(a.from, 'rain'); assert.equal(b.kind, 'cup'); assert.ok(b.v.empty);
   rain.off = true; const was = a.v.sum; for (let i = 0; i < 50; i++) ex.step(0.1); assert.equal(a.v.sum, was);
 });
 

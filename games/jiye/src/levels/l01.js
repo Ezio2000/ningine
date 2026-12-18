@@ -45,7 +45,7 @@ export default {
   init(g) { kegs(g, [[-3.4, -15.8], [8.3, -15.6], [2.8, 10.2], [-2.8, 4.5]].map(([x, z]) => ({ x, z }))); },   // camp powder kegs beside both roads
   spawns: [{ x: -2.5, z: -27 }, { x: 7.5, z: -26.5 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
-  mana: 160, loadout: ['fire', 'water', 'block', 'boulder'],
+  mana: 160, bot: ['fire', 'water'],
   waves: [
     [w('nib', 7, 1.1, 0)],
     [w('nib', 8, 0.8, 0), w('dash', 5, 1.1, 0, 5)],

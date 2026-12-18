@@ -8,6 +8,7 @@
 // Two things only the ground does:
 //   - turf burns on: a patch of fire on grass lights the grass next to it, further downwind, each time with less — and leaves scorched earth that will not catch again for a while
 //   - open water freezes over: frost on a river makes a floe that carries walkers and whatever is set on it, until it melts and drops them
+// A level may lay a sheet of its own over part of the ground (a lake frozen for good): what reaches the ground there is the sheet's to deal with (`sheets`).
 // The ground is one node of the exchange that is everywhere (it takes what is released over it and what rolling, burning things leave on it);
 // every patch is a node that gives.
 import * as N from 'ningine';
@@ -35,22 +36,24 @@ class Patch {
   get rx() { return PATCH_RX[this.type]; }
   onReact(rx, d) { this.G.react(this, rx, d); }
   offers(O) { const o = this.v.out; for (const el in o) if (o[el] > 0.15) O.push(el, GIVE); }
-  gives(b) { return !b.terrain; }
+  gives(b) { return !b.terrain && !b.wades; }   // (not to the ground it lies on; and a boulder helps itself as it rolls through)
   /** what a thing takes from a patch is gone from the patch (what the living take is too little to count) */
   gave(el, got, b) { if (!b.creature) this.v.out[el] = Math.max(0, this.v.out[el] - got); }
 }
 
 export class Ground {
-  constructor(game) { this.g = game; this.list = []; this.clouds = []; this.scorched = []; this.pos = { x: 0, y: 0, z: 0 }; this.terrain = true; this.crustT = 0; this.crustDirty = false; }
+  constructor(game) { this.g = game; this.list = []; this.clouds = []; this.scorched = []; this.sheets = []; this.pos = { x: 0, y: 0, z: 0 }; this.terrain = true; this.crustT = 0; this.crustDirty = false; }
+  /** a level's own cover over part of the ground: {covers(x, z) → bool, land(x, z, r, el, units)}. Nothing lies on it; the sheet answers for what lands there */
+  sheet(s) { this.sheets.push(s); return s; }
   // ── as a node of the exchange: the ground is wherever there is ground ──
   distTo(x, y, z) { const h = this.g.stage.yAt(x, z); if (h < -1e8) return 1e9; const lq = this.g.stage.liquidAt(x, z, h); return y - (lq ? lq.level : h); }
   take(el, units, src, how, at) {
-    if (how === 'supply') { for (const f of this.list) f.v.take(el, units, src); return units; }   // weather falls on what already lies there; it does not start patches of its own
+    if (how === 'supply') { for (const f of this.list) f.v.take(el, units, true); return units; }   // weather falls on what already lies there; it does not start patches of its own
     const rel = how === 'release'; let x = rel ? at.x : at.pos.x, z = rel ? at.z : at.pos.z; const y = rel ? at.y : at.pos.y - (at.reach || 0);
-    if (rel) return this.land(x, y, z, N.clamp(at.r * 0.62, 0.8, 2.6), el, units, src, { reach: at.r }) ? units : 0;
+    if (rel) return this.land(x, y, z, N.clamp(at.r * 0.62, 0.8, 2.6), el, units, { reach: at.r }) ? units : 0;
     // by contact: what rolls or burns on the ground leaves its mark there. Sparks land a little downwind; burning timber is enough to set turf alight
     const ex = this.g.exchange, k = ex.carried[el] || 0; if (k) { x += ex.wind.x * ex.drift * k; z += ex.wind.z * ex.drift * k; }
-    return this.land(x, y, z, Math.min(1.2, (at.reach || 1) * 1.1), el, units, src, { reach: at.reach || 1, sure: el === 'fire' && !!(at.D && at.D.flammable) }) ? units : 0;
+    return this.land(x, y, z, Math.min(1.2, (at.reach || 1) * 1.1), el, units, { reach: at.reach || 1, sure: el === 'fire' && !!at.burns }) ? units : 0;
   }
   /** the patch under a point (optionally only of one type) */
   at(x, z, y, type) { for (const f of this.list) if ((!type || f.type === type) && Math.hypot(f.x - x, f.z - z) < f.r && (y === undefined || Math.abs(f.y - y) < 1.6)) return f; return null; }
@@ -61,19 +64,20 @@ export class Ground {
    * if there is enough of it to stay (a splash under 1 dries off bare ground; o.sure: it stays anyway). o.fresh: it is only for ground that carries
    * nothing yet (a fire creeping on). → the patch it ended up on, or null
    */
-  land(x, y, z, r, el, units, src = null, o = null) {
+  land(x, y, z, r, el, units, o = null) {
     const g = this.g, st = g.stage; if (y === undefined || y === null) y = st.yAt(x, z); if (y < -1e8 || !(units > 0) || el === 'stone') return null;
     const reach = (o && o.reach) || r; if (el === 'wind') { this.fan(x, y, z, reach); return null; }
+    for (const sh of this.sheets) if (sh.covers(x, z)) { sh.land(x, z, reach, el, units); return null; }
     const s = st.ground.below(x, y + 0.6, z, 1.2); if (!s) return null; y = st.ground.y; let over = null;
     if (s === st.groundSurf) { const lq = st.liquidAt(x, z, y); if (lq) { if (lq.kind !== 'water') return null; over = 'pond'; y = lq.level; } }   // open water is its own thing (and lava takes nothing)
     let on = null;
-    for (const f of this.list) { if (Math.abs(f.y - y) > reach + 2.2) continue; const d = Math.hypot(f.x - x, f.z - z); if (d > f.r + reach * 0.75) continue; if (!(o && o.fresh)) f.v.take(el, units, src); if (!on && d < Math.max(f.r, r) * 0.8 && Math.abs(f.y - y) < 1.6) on = f; }
+    for (const f of this.list) { if (Math.abs(f.y - y) > reach + 2.2) continue; const d = Math.hypot(f.x - x, f.z - z); if (d > f.r + reach * 0.75) continue; if (!(o && o.fresh)) f.v.take(el, units); if (!on && d < Math.max(f.r, r) * 0.8 && Math.abs(f.y - y) < 1.6) on = f; }
     if (on) { if (o && o.fresh) return null; if (on.v.on(el) > 0.05 && on.r < MAX_R) { on.r = Math.min((o && o.max) || MAX_R, Math.max(on.r, r) + 0.12); this.shape(on); } return on; }
     if (units < 1 && !(o && o.sure)) return null;
     if (over === 'pond' && el !== 'ice') return null;   // only frost stays on open water
     if (!over) over = this.turfAt(x, z) ? 'turf' : 'soil';
     if (this.list.length >= CAP) { let old = null; for (const f of this.list) if (!f.floe && (!old || f.v.sum < old.v.sum)) old = f; if (old) old.v.clear(); }
-    const f = new Patch(this, x, y, z, Math.min(r, (o && o.max) || MAX_R), s, over); if (!f.v.take(el, units, src, { sure: true }) || !f.type) return null;
+    const f = new Patch(this, x, y, z, Math.min(r, (o && o.max) || MAX_R), s, over); if (!f.v.take(el, units, true) || !f.type) return null;
     this.shape(f); this.list.push(f); g.exchange.add(f); if (over === 'pond') this.freeze(f); return f;
   }
   /** seven marks that follow the ground, so that a patch reads on a slope */
@@ -110,7 +114,7 @@ export class Ground {
     for (const da of wl > 0.15 ? [0, 0.8, -0.8] : [0, 2.1, -2.1]) {
       if (made >= 2) break; const px = f.x + Math.cos(a0 + da) * step, pz = f.z + Math.sin(a0 + da) * step, py = st.yAt(px, pz);
       if (py < -1e8 || Math.abs(py - f.y) > 1.6 || !this.turfAt(px, pz) || this.at(px, pz, py)) continue;
-      if (this.land(px, py, pz, Math.max(0.9, f.r * 0.92), 'fire', amount * 0.5, f, { sure: true, fresh: true })) made++;
+      if (this.land(px, py, pz, Math.max(0.9, f.r * 0.92), 'fire', amount * 0.5, { sure: true, fresh: true })) made++;
     }
   }
   /** a sheet of ice on open water: solid enough to stand and to build on, and a way across */
