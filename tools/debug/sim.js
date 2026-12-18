@@ -1,7 +1,9 @@
 // Debug helpers, injected into the running game by tools/test (shots, regress) or pasted into the console:
-// fast-forward without rendering (ff), place pieces (put), inspect state (info), move the camera (cam), a bot that plays a whole level (autoplay), a placement audit (probe).
+// fast-forward without rendering (ff), place pieces (put), combine them (fuse), inspect state (info), move the camera (cam), a bot that plays a whole level (autoplay), a placement audit (probe).
 window.ff = (sec, step = 1 / 60) => { const e = __g.eng; e.stop(); e.skipRender = true; const n = Math.round(sec / step); let err = null; try { for (let i = 0; i < n; i++) e.step(step); } catch (x) { err = x.stack.slice(0, 900); } e.skipRender = false; try { e.step(1 / 60); } catch (x) { err = err || x.stack.slice(0, 900); } return err; };
 window.put = (kind, x, z, yaw = 0, dy = 0) => { const g = __g.game, y = g.stage.yAt(x, z); g.mana += 1000; const p = g.build(kind, { x, y: y + 0.9 + dy, z, yaw }); g.mana -= 1000; return p.id; };
+// put a card onto a standing piece, as a drag would (the `fuse` deed): fuse(id, 'water') → the kind it became, or null if the two make nothing
+window.fuse = (id, add) => { const g = __g.game; g.mana += 1000; const p = g.issue({ do: 'fuse', id, add }); g.mana -= 1000; return p ? p.kind : null; };
 window.info = () => { const g = __g.game; return { phase: g.phase, wave: g.wave, mana: g.mana, lamp: g.lamp, en: g.enemies.length, alive: g.enemies.filter((e) => !e.dead).length, pieces: g.pieces.length, kills: g.log.kills, react: g.log.reactions, t: +g.time.toFixed(1) }; };
 window.cam = (x, z, dist, pitch) => { const r = __g.rig; r.goal.x = x; r.goal.z = z; if (dist) r.goalDist = dist; if (pitch) r.goalPitch = pitch * Math.PI / 180; r.goal.y = r.heightFn ? r.heightFn(x, z) : 0; r.snap(); __g.eng.step(0); };
 // naive bot: spends mana on cores beside the predicted route, upgrades when rich, calls waves immediately

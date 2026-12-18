@@ -11,7 +11,7 @@
     "dev": "node tools/build/build.mjs --dev --watch",
     "preview": "node tools/build/build.mjs --preview",
     "check": "node tools/build/layers.mjs",
-    "test": "node tools/build/build.mjs --preview && node tools/test/regress.cjs && node tools/test/assets.cjs"
+    "test": "node tools/test/combine.mjs && node tools/build/build.mjs --preview && node tools/test/regress.cjs && node tools/test/combine.cjs && node tools/test/assets.cjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0"

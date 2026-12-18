@@ -1,8 +1,8 @@
 // Review — looking back at the battle just fought: its report, and the bar that steers its replay.
 import * as N from 'ningine';
 import { EL, glyphCanvas } from '@ningine/assets';
-import { PIECES } from './pieces.js';
-import { LEVEL_INFO, PIECE_INFO, ENEMY_INFO, ENV_NAMES, RX_NAMES } from './codex.js';
+import { pieceDef, pieceInfo } from './recipes.js';
+import { LEVEL_INFO, ENEMY_INFO, ENV_NAMES, RX_NAMES } from './codex.js';
 import { el } from './ui.js';
 
 const CSS = `
@@ -41,7 +41,7 @@ const MOMENT = { chain: ['burst', (n) => `连锁反应 ×${n}`], streak: ['skull
 const SPEEDS = [1, 2, 4, 0.25, 0.5], MANA_IN = { kill: '击杀', wave: '波次奖励', honey: '蜜露花', bastion: '岩嶂结晶', crystal: '结晶反应' };
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, big = (n) => Math.round(n).toLocaleString('en-US'), pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0) + '%', sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 const text = (cls, parent, s, tag = 'div') => { const e = el(cls, parent, tag); e.textContent = s; return e; };
-const levelName = (id) => `${id} · ${(LEVEL_INFO[id] || [''])[0]}`, pieceName = (k) => (PIECE_INFO[k] || { name: k }).name;
+const levelName = (id) => `${id} · ${(LEVEL_INFO[id] || [''])[0]}`, pieceName = (k) => pieceInfo(k).name;
 
 export class Review {
   constructor(app) {
@@ -112,7 +112,7 @@ export class Review {
     if (by === 'dmg') this.legend(L, [['var(--s1)', '直接伤害'], ['var(--s2)', '反应伤害']]); else text('lg', L, by === 'ctrl' ? '让敌人停下的秒数；减速按减掉的比例折算' : '最后一击归谁；推下去的算推的人');
     const seen = {}, rows = [...R.units].sort((a, b) => a.id - b.id).map((u) => { seen[u.kind] = (seen[u.kind] || 0) + 1; return { ...u, no: seen[u.kind] }; }), all = [...rows.map((u) => ({ ...u, name: pieceName(u.kind) + (seen[u.kind] > 1 ? ' ' + u.no : '') })), ...Object.entries(R.env).map(([k, v]) => ({ ...v, env: k, name: ENV_NAMES[k] || k }))].filter((u) => u[by] > 0 || (by === 'dmg' && u.kind)).sort((a, b) => b[by] - a[by]);
     if (!all.length) { text('empty', L, '没有记录。'); return; } const max = Math.max(...all.map((u) => u[by]), 1e-6), total = all.reduce((a, u) => a + u[by], 0), END = { sold: '已拆除', lost: '被毁', used: '已用掉' };
-    for (const u of all) this.rankRow(L, { pic: u.env ? glyphCanvas('burst', 68, '#cfd6ff') : this.app.thumbs.piece(u.kind, 96), name: u.name, note: u.env ? '场景' : (PIECES[u.kind].turret ? `${u.level} 级` : '') + (u.end ? ` ${END[u.end]}` : ''), parts: by === 'dmg' ? [[u.dmg - u.rx, 'var(--s1)'], [u.rx, 'var(--s2)']] : [[u[by], 'var(--s1)']], max, value: by === 'ctrl' ? u.ctrl.toFixed(1) + 's' : big(u[by]),
+    for (const u of all) this.rankRow(L, { pic: u.env ? glyphCanvas('burst', 68, '#cfd6ff') : this.app.thumbs.piece(u.kind, 96), name: u.name, note: u.env ? '场景' : (pieceDef(u.kind).turret ? `${u.level} 级` : '') + (u.end ? ` ${END[u.end]}` : ''), parts: by === 'dmg' ? [[u.dmg - u.rx, 'var(--s1)'], [u.rx, 'var(--s2)']] : [[u[by], 'var(--s1)']], max, value: by === 'ctrl' ? u.ctrl.toFixed(1) + 's' : big(u[by]),
       more: `占全队 ${pct(u[by], total)} · 伤害 ${big(u.dmg)}（反应 ${big(u.rx)}）· 击杀 ${u.kills} · 控制 ${u.ctrl.toFixed(1)} 秒${u.spent ? ` · 花费 ${u.spent} 灵力，每 100 灵力 ${big((u.dmg / u.spent) * 100)} 伤害` : ''}` });
   }
   reactions(L, R) {

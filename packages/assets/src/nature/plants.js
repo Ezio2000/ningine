@@ -65,6 +65,9 @@ export function plantMesh(ctx, kind) {
       stem(0.6, 0.06, 0.07, [0x5a8ab8, 0xc8ecff]); leaf(0.6, 0.26, 0.2, 0x7ab8d8); leaf(3.6, 0.26, 0.26, 0x7ab8d8);
       for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU, tl = i % 2 ? 0.95 : 0.55, sp = N.facet(N.lathe([[0, 0], [0.09, 0.12], [0.06, 0.4], [0, 0.62 + (i % 2) * 0.14]], 4)); N.xform(sp, { r: [0, 0, -tl] }); N.xform(sp, { t: [0.06, 0.66, 0] }); N.xform(sp, { r: [0, a, 0] }); N.paint(sp, shadeY(0x7ac8f0, 0xffffff, 0.6, 1.2)); N.glow(sp, (x, y) => 0.25 + 0.5 * N.sat(y - 0.7)); parts.push(sp); }
       const core = N.facet(N.lathe([[0, 0.62], [0.13, 0.8], [0.1, 1.05], [0, 1.3]], 5)); N.paint(core, shadeY(0xa8e4ff, 0xffffff, 0.6, 1.3)); N.glow(core, 0.8); parts.push(core);
+    } else if (kind === 'bud') {   // 灵芽: a closed bud on a short stem, waiting to be told what to become
+      stem(0.52, 0.06, 0.065); leaf(0.9, 0.24, 0.16); leaf(4.0, 0.22, 0.22);
+      const bud = N.lathe(N.smoothPts([[0, 0.5], [0.15, 0.58], [0.19, 0.74], [0.11, 0.94], [0, 1.06]], 3), 8); N.xform(bud, { t: [0.06, 0, 0] }); N.paint(bud, shadeY(0x8ad070, 0xf4fff0, 0.5, 1.05)); N.glow(bud, (x, y) => 0.15 + 0.45 * N.sat((y - 0.7) * 2)); parts.push(bud);
     } else if (kind === 'thorn') {
       for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + rng.range(-0.3, 0.3), L = rng.range(0.62, 0.92), v = N.tube(N.smoothPts([[0, 0.02, 0], [L * 0.4, 0.24, 0.1], [L * 0.8, 0.12, -0.08], [L, 0.02, 0]], 3), (u) => 0.075 * (1.15 - u * 0.6), 5); N.xform(v, { r: [0, a, 0] }); N.paint(v, shadeY(0x3a6a34, 0x8ac858, 0, 0.3)); N.glow(v, 0); parts.push(v);
         for (let k = 0; k < 3; k++) { const u = 0.3 + k * 0.28, th = N.lathe([[0, 0], [0.05, 0.02], [0, 0.26]], 4); N.xform(th, { r: [rng.range(-0.5, 0.5), 0, rng.range(-0.5, 0.5)] }); N.xform(th, { t: [L * u, 0.16 + Math.sin(u * 3) * 0.06, 0] }); N.xform(th, { r: [0, a, 0] }); N.paint(th, shadeY(0x8a4ab8, 0xf0c8ff, 0.1, 0.45)); N.glow(th, 0.3); parts.push(th); } }
@@ -76,7 +79,7 @@ export function plantMesh(ctx, kind) {
     }
     return N.merge(parts);
   });
-  const EM = { honey: 0xffc040, ember: 0xff6a20, rime: 0x9adcff, thorn: 0xb070e0, puff: 0xc8ffe8 };
+  const EM = { bud: 0xd8ffd0, honey: 0xffc040, ember: 0xff6a20, rime: 0x9adcff, thorn: 0xb070e0, puff: 0xc8ffe8 };
   return withOutline(new THREE.Mesh(geo, mat(ctx, 'plant_' + kind, () => N.toon(ctx.atm, { vertexColors: true, emissive: EM[kind], rim: 0.4, rimColor: 0xffffff, outline: 0.016, outlineColor: 0x24301c }))));
 }
 /** lily pad cluster geometry (flat, slightly cupped) */

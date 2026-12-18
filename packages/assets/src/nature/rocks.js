@@ -3,7 +3,9 @@ import * as N from 'ningine';
 const { THREE } = N;
 import { TAU, noise, G } from '../craft.js';
 import { blob, merge, paint, xform, facet, lathe, RNG } from 'ningine';
-import { rockMat, withOutline } from '../materials/materials.js';
+import { mat, rockMat, withOutline } from '../materials/materials.js';
+import { groundTex } from '../textures/textures.js';
+import { EL } from '../themes/elements.js';
 const pnoise = new N.Noise(303);
 const shadeP = (lo, hi, y0, y1) => { const a = new THREE.Color(lo), b = new THREE.Color(hi), c = new THREE.Color(); return (x, y) => c.copy(a).lerp(b, N.sat((y - y0) / (y1 - y0))); };
 /** rock archetype geometry (noise-displaced, optionally faceted) */
@@ -35,9 +37,13 @@ export function crystalGeometry(seed, { n = 5, h = 1.6, colors = [0x7a5cff, 0xc8
   return g;
 }
 
-export function boulderMesh(ctx, r = 0.8, seed = 1) {
-  const g = G('boulder' + r + seed, () => { const b = N.blob(r, 2, noise, 0.16, 1.3, [1, 0.94, 1], seed * 3.7); N.paint(b, (x, y, z, nx, ny) => new THREE.Color(0xffffff).multiplyScalar((0.78 + 0.22 * N.sat(ny * 0.5 + 0.5)) * (0.92 + 0.08 * Math.sin(y * 9 + x * 3)) * (noise.n3(x * 2.2, y * 2.2, z * 2.2) > 0.25 ? 0.86 : 1))); return b; });
-  const m = withOutline(new THREE.Mesh(g, rockMat(ctx))); m.castShadow = true; return m;
+/** el: the element a boulder has taken on — the cracks in it glow with it */
+export function boulderMesh(ctx, r = 0.8, seed = 1, el = null) {
+  const e = el ? EL[el] : null, vein = (x, y, z) => noise.n3(x * 2.2, y * 2.2, z * 2.2) > 0.25;
+  const g = G('boulder' + r + seed + (el || ''), () => { const b = N.blob(r, 2, noise, 0.16, 1.3, [1, 0.94, 1], seed * 3.7), tint = e ? new THREE.Color(e.hi) : null;
+    N.paint(b, (x, y, z, nx, ny) => { if (e && vein(x, y, z)) return new THREE.Color(e.color); const c = new THREE.Color(0xffffff).multiplyScalar((0.78 + 0.22 * N.sat(ny * 0.5 + 0.5)) * (0.92 + 0.08 * Math.sin(y * 9 + x * 3)) * (vein(x, y, z) ? 0.86 : 1)); return e ? c.lerp(tint, 0.22) : c; });
+    if (e) N.glow(b, (x, y, z) => (vein(x, y, z) ? 1 : 0)); return b; });
+  const m = withOutline(new THREE.Mesh(g, e ? mat(ctx, 'rock' + el, () => N.toon(ctx.atm, { vertexColors: true, map: groundTex('rock', ['#6c6a80', '#8e8ca2', '#b8b6c6', '#e8dcc8'], 23), triplanar: 0.6, rim: 0.55, rimColor: e.hi, emissive: e.color, outline: 0.02, outlineColor: 0x2c2a3c })) : rockMat(ctx))); m.castShadow = true; return m;
 }
 /** stalagmite / stalactite cluster */
 export function spikeGeo(seed = 1, h = 4, colors = [0x2a2644, 0x7c74b0]) {
