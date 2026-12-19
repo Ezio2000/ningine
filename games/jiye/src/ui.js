@@ -3,7 +3,7 @@ import * as N from 'ningine';
 import { EL, glyph, badge, glyphCanvas, badgeCanvas } from '@ningine/assets';
 import { ROSTER, pieceDef } from './pieces.js';
 import { ETYPES } from './enemies.js';
-import { REACTIONS, PIECE_INFO, ENEMY_INFO, LEVEL_INFO, TIPS, EVOLUTION_INFO } from './codex.js';
+import { REACTIONS, RX_NAMES, PIECE_INFO, ENEMY_INFO, LEVEL_INFO, TIPS, EVOLUTION_INFO } from './codex.js';
 import { ELS, EL_NAME, ORB, PIECES, BASE_HAND, pieceInfo, orb, GRID } from './evolution.js';
 
 const CSS = `
@@ -293,13 +293,20 @@ export class UI {
     const v = p.vessel, M = v.m, n = EL_NAME; let tx = '', e = null;
     if (M.own) { e = M.own; const next = M.steps[v.level - 1]; tx = `${n[e]} ${v.inside(e).toFixed(1)}${next ? ' / ' + next : ''}`; }
     else { const b = v.brewing; if (b && b.k > 0.02) { e = b.turn.el; tx = `${n[e]} ${(b.k * b.turn.at).toFixed(1)} / ${b.turn.at}  →  ${pieceInfo(b.turn.to).name || '烧毁'}`; } else if (v.wears) { e = v.wears; tx = `沾着${n[e]}`; } }
-    const w = M.own && v.wears && v.wears !== M.own ? v.wears : null; if (w) tx += `  ·  沾着${n[w]}`;
+    const w = M.own && v.wears && v.wears !== M.own ? v.wears : null; if (p.primer) tx += `  ·  下次附带${n[p.primer]}`; else if (w) tx += `  ·  沾着${n[w]}`;
     if (tx !== this._stk) { this._stk = tx; this.stk.textContent = tx; this.stk.classList.toggle('on', !!tx); this.stk.style.setProperty('--c', e ? EL[e].css : 'rgba(255,255,255,.3)'); }
   }
   /** per-frame: counters, radial tracking, wave ring */
   update(dt) {
     const g = this.game; if (!g) return;
-    { const pl = g.place, sp = g.span && g.span.d > 0.6 ? g.span : null, fz = !sp && pl && !pl.cancel && pl.res && pl.res.orb && pl.res.why !== 'void' ? pl.res : null, risk = !sp && pl && pl.res && pl.res.ok ? pl.res.risk : null, show = !!(sp || fz || risk || (pl && pl.res && pl.res.ok && pl.res.node)); if (show) { const key = sp ? (sp.ok ? (sp.risk ? 'r' : sp.gap ? 'b' : 'p') : 'x') + sp.cost : fz ? 'o' + this.orbSays(fz) + fz.ok : risk ? 'r' + risk : 'ley'; if (key !== this.tipKey) { this.tipKey = key; this.tip.innerHTML = fz ? `<b>◆ ${fz.cost}</b>${fz.ok ? this.orbSays(fz) : '灵力不足'}` : sp ? `<b>◆ ${sp.cost}</b>${sp.why === 'mana' ? '灵力不足' : sp.why === 'short' ? '太短' : sp.why ? '出界' : sp.risk ? '太陡 会滑落' : sp.gap ? '成桥' : '木梁'}` : risk ? { slope: '<b>坡太陡</b> 可能倾倒摔碎', tilt: '<b>底座歪了</b> 可能倾倒摔碎', liquid: '<b>泡在里面</b> 会被冲走，也会一直吃到这里的元素', edge: '<b>太靠边</b> 可能坠落' }[risk] : '<b>地脉花</b> 伤害 +35% · 射程 +1.5'; this.tip.classList.toggle('bad', !!((sp && sp.ok && sp.risk) || risk)); this.tip.classList.toggle('no', !!((sp && !sp.ok) || (fz && !fz.ok))); this.tip.classList.toggle('ley', !sp && !risk && !fz); this.tip.classList.toggle('cast', !!(fz && fz.ok)); } if (sp) { this._tv = this._tv || new N.THREE.Vector3(); this._tv.set((sp.a.x + sp.b.x) / 2, (sp.a.y + sp.b.y) / 2 + 1, (sp.a.z + sp.b.z) / 2); } const s = g.project(sp ? this._tv : g.ghostPos, this._tp || (this._tp = {})); this.tip.style.transform = `translate(${Math.round(Math.max(96, Math.min(this.root.clientWidth - 96, s.x)))}px,${Math.round(s.y - 118)}px) translate(-50%,0)`; } if (show !== this._tipOn) { this._tipOn = show; this.tip.classList.toggle('on', show); } }
+    { const pl = g.place, sp = g.span && g.span.d > 0.6 ? g.span : null, fz = !sp && pl && !pl.cancel && pl.res && pl.res.orb && pl.res.why !== 'void' ? pl.res : null, risk = !sp && pl && pl.res && pl.res.ok ? pl.res.risk : null, show = !!(sp || fz || risk || (pl && pl.res && pl.res.ok && pl.res.node)); if (show) { const key = sp ? (sp.ok ? (sp.risk ? 'r' : sp.gap ? 'b' : 'p') : 'x') + sp.cost : fz ? 'o' + this.orbSays(fz) + fz.ok : risk ? 'r' + risk : 'ley'; if (key !== this.tipKey) { this.tipKey = key; this.tip.innerHTML = fz ? `<b>◆ ${fz.cost}</b>${fz.ok ? this.orbSays(fz) : '灵力不足'}` : sp ? `<b>◆ ${sp.cost}</b>${sp.why === 'mana' ? '灵力不足' : sp.why === 'short' ? '太短' : sp.why ? '出界' : sp.risk ? '太陡 会滑落' : sp.gap ? '成桥' : '木梁'}` : risk ? { slope: '<b>坡太陡</b> 可能倾倒摔碎', tilt: '<b>底座歪了</b> 可能倾倒摔碎', liquid: '<b>泡在里面</b> 会被冲走，也会一直吃到这里的元素', edge: '<b>太靠边</b> 可能坠落' }[risk] : '<b>地脉花</b> 伤害 +35% · 射程 +1.5'; this.tip.classList.toggle('bad', !!((sp && sp.ok && sp.risk) || risk)); this.tip.classList.toggle('no', !!((sp && !sp.ok) || (fz && !fz.ok))); this.tip.classList.toggle('ley', !sp && !risk && !fz); this.tip.classList.toggle('cast', !!(fz && fz.ok)); } if (sp) { this._tv = this._tv || new N.THREE.Vector3(); this._tv.set((sp.a.x + sp.b.x) / 2, (sp.a.y + sp.b.y) / 2 + 1, (sp.a.z + sp.b.z) / 2); } const s = g.project(sp ? this._tv : g.ghostPos, this._tp || (this._tp = {})); let top = s.y - 118;
+        if (fz) {
+          // Keep the caption above the floating orb even at a steep pitch or close zoom.
+          const above = g.project({ x: fz.x, y: fz.y + 3.4 + N.clamp(g.rig.dist / 44, 1, 2.2), z: fz.z });
+          top = Math.min(top, above.y - 36);
+          if (top < 52) top = s.y + 20;
+        }
+        this.tip.style.transform = `translate(${Math.round(Math.max(96, Math.min(this.root.clientWidth - 96, s.x)))}px,${Math.round(Math.max(52, top))}px) translate(-50%,0)`; } if (show !== this._tipOn) { this._tipOn = show; this.tip.classList.toggle('on', show); } }
     const cy = Math.round((g.rig.yaw - g.camHome.yaw) * 200) / 200; if (cy !== this._cy) { this._cy = cy; this.bComp.firstChild.style.transform = `rotate(${cy}rad)`; }
     if (this.manaShown !== g.mana) { const d = g.mana - this.manaShown; this.manaShown = Math.abs(d) < 1 ? g.mana : this.manaShown + d * Math.min(1, dt * 12); }
     const mv = Math.round(this.manaShown); if (this.mana.last !== mv) { if (this.mana.last !== null && mv > this.mana.last) { this.mana.el.classList.add('bump'); clearTimeout(this._bt); this._bt = setTimeout(() => this.mana.el.classList.remove('bump'), 140); } this.mana.last = mv; this.mana.v.textContent = mv; }
@@ -307,7 +314,14 @@ export class UI {
     const k = g.phase === 'build' && g.wave >= 0 ? N.sat(g.buildT / g.buildMax) : g.phase === 'wave' ? 0 : 1; this.waveArc.style.strokeDashoffset = (188.5 * (1 - k)).toFixed(1);
   }
   /** what the orb in hand would do where it is held, in a few words: the first piece it would turn, or raise, or else just its name */
-  orbSays(r) { const n = EL_NAME[r.orb] + '珠'; for (const h of r.hits) if (h.turn) return `${pieceInfo(h.p.kind).name} → ${pieceInfo(h.turn).name}`; for (const h of r.hits) if (h.level !== h.p.level) return `${pieceInfo(h.p.kind).name} ${h.level > h.p.level ? '升到' : '降到'} ${h.level} 级`; return r.hits.length ? `${n} · 还不够` : n; }
+  orbSays(r) {
+    for (const h of r.hits) if (h.turn) return `${pieceInfo(h.p.kind).name} → ${pieceInfo(h.turn).name}`;
+    for (const h of r.hits) if (h.level !== h.p.level) return `${pieceInfo(h.p.kind).name} ${h.level > h.p.level ? '升到' : '降到'} ${h.level} 级`;
+    if (r.paths?.length) return '卷走' + [...new Set(r.paths.map((p) => EL_NAME[p.el]))].join('、');
+    if (r.rx) return EL_NAME[r.orb] + '珠 → ' + RX_NAMES[r.rx];
+    for (const h of r.hits) if (h.primer) return `${pieceInfo(h.p.kind).name} · 下次附带${EL_NAME[h.primer]}`;
+    return EL_NAME[r.orb] + '珠' + (r.hits.length ? ' · 还不够' : '');
+  }
   // ── overlays ──
   pause(on) { this.pauseV.classList.toggle('on', on); if (on) this.hideHint(); }
   settings(on) { this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }
@@ -320,7 +334,7 @@ export class UI {
     else if (this.dexTab === 1) ROSTER.forEach((k, i) => { const I = PIECE_INFO[k], D = pieceDef(k), d = row(i, false), p = el('pic', d); if (D.el) p.style.setProperty('--c', EL[D.el].css); p.appendChild(th.piece(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = I.name; if (PIECES[k]) el('', t, 'em').textContent = '◆ ' + (k === 'plank' ? '2/米' : D.cost); if (D.turret) { el('', t, 'em').textContent = '射程 ' + D.range; el('', t, 'em').textContent = '间隔 ' + D.cd + 's'; } if (D.from) { t.appendChild(document.createElement('br')); el('', t, 'em').textContent = `＝ ${pieceInfo(D.from).name} ← ${EL_NAME[D.grown || D.el]}元素`; } t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(I.desc)); });
     else if (this.dexTab === 2) this.fillEvolution(row);
     else if (this.dexTab === 3) Object.keys(ENEMY_INFO).forEach((k, i) => { const I = ENEMY_INFO[k], T = ETYPES[k], unk = false, d = row(i, unk), p = el('pic', d); p.style.setProperty('--c', '#7a68c8'); p.appendChild(th.enemy(k, 192)); const t = el('tx', d); el('', t, 'b').textContent = unk ? '？？？' : I.name; if (!unk) { el('', t, 'em').textContent = '生命 ' + T.hp; el('', t, 'em').textContent = '速度 ' + T.speed; t.appendChild(document.createElement('br')); } t.appendChild(document.createTextNode(unk ? '尚未遭遇。' : I.desc)); });
-    else { TIPS.forEach((tp, i) => { const d = row(i), p = el('pic', d); p.style.setProperty('--c', '#c89a3a'); p.appendChild(glyphCanvas(['fuse', 'star', 'spark', 'up', 'plank'][i], 132, '#ffe9a8')); const t = el('tx', d); el('', t, 'b').textContent = tp[0]; t.appendChild(document.createTextNode(tp[1])); }); app.levels.forEach((Lv, i) => { const I = LEVEL_INFO[Lv.id] || ['', ''], d = row(i), p = el('pic', d), c = N.makeCanvas(132), ctx = c.getContext('2d'); badge(ctx, 'fire', 66, 66, 60, Lv.medal || ['#7fb0ff', '#2a3c80'], Lv.glyph || 'lamp'); p.style.background = 'none'; p.style.border = 'none'; p.appendChild(c); const t = el('tx', d); el('', t, 'b').textContent = Lv.id + ' · ' + I[0]; const st = app.progress[Lv.id] || 0; el('', t, 'em').textContent = '★'.repeat(st) + '☆'.repeat(3 - st); t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(I[1])); }); }
+    else { TIPS.forEach((tp, i) => { const d = row(i), p = el('pic', d); p.style.setProperty('--c', '#c89a3a'); p.appendChild(glyphCanvas(['fuse', 'star', 'spark', 'flora', 'burst', 'up', 'plank'][i], 132, '#ffe9a8')); const t = el('tx', d); el('', t, 'b').textContent = tp[0]; t.appendChild(document.createTextNode(tp[1])); }); app.levels.forEach((Lv, i) => { const I = LEVEL_INFO[Lv.id] || ['', ''], d = row(i), p = el('pic', d), c = N.makeCanvas(132), ctx = c.getContext('2d'); badge(ctx, 'fire', 66, 66, 60, Lv.medal || ['#7fb0ff', '#2a3c80'], Lv.glyph || 'lamp'); p.style.background = 'none'; p.style.border = 'none'; p.appendChild(c); const t = el('tx', d); el('', t, 'b').textContent = Lv.id + ' · ' + I[0]; const st = app.progress[Lv.id] || 0; el('', t, 'em').textContent = '★'.repeat(st) + '☆'.repeat(3 - st); t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(I[1])); }); }
   }
   fillEvolution(row) {
     const th = this.app.thumbs, g = row(0, false); g.style.cssText += ';flex-direction:column;align-items:stretch;gap:8px'; const t0 = el('tx', g); el('', t0, 'b').textContent = '元构件 ← 元素'; t0.appendChild(document.createTextNode('没有哪座塔是买来的。灵座吃够一种元素是核心，石垒渗够了是装置，灵芽喝够了是植物；滚石只带着元素走，木梁只会烧。'));
@@ -328,7 +342,7 @@ export class UI {
     for (const e of ELS) { const c = badgeCanvas(e, 56); c.style.cssText = 'width:26px;height:26px'; tb.appendChild(c); }
     for (const r of GRID.rows) { const h = th.piece(r, 192); h.style.cssText = 'width:42px;height:42px'; tb.appendChild(h);
       for (const e of ELS) { const k = GRID.cell(r, e), c = el('', tb); c.style.cssText = 'width:100%;aspect-ratio:1;border-radius:9px;background:rgba(10,12,30,.45);border:1px solid rgba(255,255,255,.1);display:grid;place-items:center;overflow:hidden'; if (!k) { c.style.opacity = 0.35; continue; } const p = th.piece(k, 192); p.style.cssText = 'width:118%;height:118%'; c.appendChild(p); } }
-    EVOLUTION_INFO.forEach((r, i) => { const d = row(i + 1, false), p = el('pic', d); p.style.setProperty('--c', '#b0508a'); p.appendChild(glyphCanvas(['fuse', 'spark', 'burst', 'next', 'flora'][i] || 'star', 132, '#ffd6ee')); const t = el('tx', d); el('', t, 'b').textContent = r[0]; t.appendChild(document.createTextNode(r[1].replace('{orb}', ORB.cost))); });
+    EVOLUTION_INFO.forEach((r, i) => { const d = row(i + 1, false), p = el('pic', d); p.style.setProperty('--c', '#b0508a'); p.appendChild(glyphCanvas(['fuse', 'spark', 'burst', 'next', 'up', 'flora', 'star', 'plank'][i] || 'star', 132, '#ffd6ee')); const t = el('tx', d); el('', t, 'b').textContent = r[0]; t.appendChild(document.createTextNode(r[1].replace('{orb}', ORB.cost))); });
   }
   result(res, hasNext) {
     const v = this.resultV; this.hideHint(); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = '';

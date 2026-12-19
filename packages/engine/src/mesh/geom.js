@@ -55,7 +55,7 @@ export function blob(r = 1, detail = 2, noise = null, amp = 0.25, freq = 1.2, sq
   g.computeVertexNormals(); return g;
 }
 /** faceted version (duplicate verts per face) for chiselled rock/crystal look */
-export function facet(geo) { const g = geo.toNonIndexed(); g.computeVertexNormals(); return g; }
+export function facet(geo) { const g = geo.index ? geo.toNonIndexed() : geo; g.computeVertexNormals(); return g; }
 
 /**
  * Loft a tube along points. pts: [[x,y,z],...], radius: number | (t)=>r, seg: radial segments.

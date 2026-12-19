@@ -24,6 +24,14 @@ export class Vessel {
   /** how much of `el` clings to its surface / lies inside it */
   on(el) { return this.out[el] || 0; }
   inside(el) { return this.in[el] || 0; }
+  /** Lift a finite dose for transport. Drawing from the inside can lower a level or spend the vessel. */
+  draw(el, units, inside = false) {
+    const layer = inside ? this.in : this.out;
+    if (!(units > 0) || !(layer[el] > 0)) return 0;
+    const taken = Math.min(units, layer[el]); layer[el] -= taken;
+    if (inside) this._settle();
+    return taken;
+  }
   /** the element there is most of on the surface, and inside (null: none) */
   get wears() { return top(this.out); }
   get keeps() { return top(this.in); }
@@ -113,11 +121,12 @@ export class Vessel {
   clear() { this.out = {}; this.in = {}; this.level = 1; this._turned = null; }
   /**
    * What would `units` of `el` do to it now? Nothing is changed. → {took, turn, spent, level, reacts}
-   * turn: the first threshold it would cross ({el, at, to}); spent: it would fall back; level: where its steps would stand; reacts: the meetings on the way
+   * turn: the first threshold it would cross ({el, at, to}); spent: it would fall back; level: where its steps would stand; reacts: the meetings on the way. out and in are independent copies of both layers before changing material.
    */
   foresee(el, units) {
     const rec = { took: 0, turn: null, spent: false, level: this.level, reacts: [] }, real = this.host;
     const v = new Vessel({ onTurn: (t) => { if (!rec.turn && !rec.spent) rec.turn = t; }, onSpent: () => { if (!rec.turn) rec.spent = true; }, onStep: (lv) => { rec.level = lv; }, onReact: (rx) => { rec.reacts.push(rx); }, canTurn: real && real.canTurn ? (t) => real.canTurn(t, this) : null }, this.m);
-    Object.assign(v.out, this.out); Object.assign(v.in, this.in); v.level = this.level; rec.took = v.take(el, units); return rec;
+    Object.assign(v.out, this.out); Object.assign(v.in, this.in); v.level = this.level; rec.took = v.take(el, units);
+    rec.out = v.out; rec.in = v.in; return rec;
   }
 }

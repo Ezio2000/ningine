@@ -15,6 +15,8 @@
 //   take(el, units, src, how, at) → what it took. how: 'release' | 'contact' | 'supply'; at: {x,y,z,r} of a release, or the node that gave
 //   offers(out)                   push [el, units, …] of what it passes on to whatever touches it, each round
 //   gives(node) → bool            will it pass anything to this one?
+//   portion(el, units, node)      cap the offer for this neighbour, e.g. by what remains after other neighbours took their share
+//   contactOnly                   the node receives releases and supplies through a parent (e.g. a continuous surface)
 //   gave(el, taken, node)         something it offered was taken
 /** the share of a release that arrives at k = distance / reach: all of it close in, a quarter at the rim */
 export const share = (k) => (k <= 0.4 ? 1 : 1 - 0.75 * Math.min(1, (k - 0.4) / 0.6));
@@ -40,7 +42,7 @@ export class Exchange {
   release(x, y, z, r, el, units, src = null, o = null) {
     const N = this.nodes, at = { x, y, z, r }; let n = 0;
     for (let i = 0, len = N.length; i < len; i++) {
-      const b = N[i]; if (b._out || !b.take || (o && o.skip && o.skip(b))) continue; const d = this.dist(b, x, y, z); if (d > r) continue;
+      const b = N[i]; if (b._out || b.contactOnly || !b.take || (o && o.skip && o.skip(b))) continue; const d = this.dist(b, x, y, z); if (d > r) continue;
       if (b.take(el, units * (o && o.even ? 1 : share(Math.max(0, d) / r)), src, 'release', at) > 0) n++;
     }
     return n;
@@ -54,16 +56,28 @@ export class Exchange {
     const N = this.nodes; if (this._dirty) { this._dirty = false; for (let i = N.length - 1; i >= 0; i--) if (N[i]._out) N.splice(i, 1); }
     for (const s of this.supplies) {
       if (s.off) continue; s.t -= dt; if (s.t > 0) continue; s.t += s.every;
-      for (let i = 0, len = N.length; i < len; i++) { const b = N[i]; if (b._out || !b.take) continue; const k = s.reach ? s.reach(b) : 1; if (k > 0) b.take(s.el, s.units * k, s.by ?? s, 'supply', s); }
+      for (let i = 0, len = N.length; i < len; i++) { const b = N[i]; if (b._out || b.contactOnly || !b.take) continue; const k = s.reach ? s.reach(b) : 1; if (k > 0) b.take(s.el, s.units * k, s.by ?? s, 'supply', s); }
     }
     this.t -= dt; if (this.t > 0) return; this.t += this.period;
-    const O = [], w = this.wind, wl = Math.hypot(w.x, w.z), far = wl * this.drift;
-    for (let i = 0, len = N.length; i < len; i++) {
-      const a = N[i]; if (a._out || !a.offers) continue; O.length = 0; a.offers(O); if (!O.length) continue;
+    const w = this.wind, far = Math.hypot(w.x, w.z) * this.drift, len = N.length;
+    // Freeze the list of offers first. A newly lit or frozen neighbour cannot relay the front again in this round.
+    const round = [];
+    for (let i = 0; i < len; i++) {
+      const a = N[i]; if (a._out || !a.offers) continue;
+      const O = []; a.offers(O); if (O.length) round.push([a, O]);
+    }
+    for (const [a, O] of round) {
+      if (a._out) continue;
       for (let j = 0; j < len; j++) {
         const b = N[j]; if (b === a || b._out || !b.take || (a.gives && !a.gives(b))) continue; const gap = this.gap(a, b); if (gap > far) continue;
         let down = 0; if (gap > 0) { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 1; down = Math.max(0, (dx * w.x + dz * w.z) / d) * this.drift; }   // how much of the gap the wind bridges
-        for (let k = 0; k < O.length; k += 2) { const el = O[k]; if (gap > down * (this.carried[el] || 0)) continue; const got = b.take(el, O[k + 1], a, 'contact', a); if (got > 0 && a.gave) a.gave(el, got, b); if (a._out) break; }
+        for (let k = 0; k < O.length && !a._out && !b._out; k += 2) {
+          const el = O[k]; if (gap > down * (this.carried[el] || 0)) continue;
+          const u = a.portion ? Math.min(O[k + 1], a.portion(el, O[k + 1], b)) : O[k + 1];
+          if (!(u > 0)) continue;
+          const got = b.take(el, u, a, 'contact', a);
+          if (got > 0 && a.gave) a.gave(el, got, b);
+        }
         if (a._out) break;
       }
     }

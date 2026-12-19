@@ -25,7 +25,7 @@ setTheme(THEMES.meadow);
 // ── what is on show ──
 let shown = null, entry = null, spin = true, fxT = 0, cat = null;
 const holder = new THREE.Group(); eng.scene.add(holder);
-function clear() { if (shown && shown.object) shown.object.removeFromParent(); shown = null; flat.style.display = 'none'; flat.textContent = ''; audio.stopMusic(); }
+function clear() { fx.clear(); particles.clear(); icons.clear(); ribbons.clear(); if (shown && shown.object) shown.object.removeFromParent(); shown = null; flat.style.display = 'none'; flat.textContent = ''; audio.stopMusic(); }
 function frame(obj) {
   const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   obj.position.x -= c.x; obj.position.z -= c.z; obj.position.y -= box.min.y;
@@ -65,7 +65,7 @@ eng.add({
     if (entry && entry.kind === 'fx') { fxT -= dt; if (fxT <= 0) { fxT = 1.8; entry.fire(fx, 0, 0, 0); } }
     if (entry && entry.kind === 'theme') fx.ambient(theme.ambient, dt, { x: 0, y: 0, z: 0 });
   },
-  lateUpdate: (dt, e, rdt) => { rig.update(rdt); atm.update(e.time, rig.target); particles.update(dt); icons.update(dt); ribbons.update(dt, e.camera.position); },
+  lateUpdate: (dt, e, rdt) => { fx.update(dt); rig.update(rdt); atm.update(e.time, rig.target); particles.update(dt); icons.update(dt); ribbons.update(dt, e.camera.position); },
 });
 eng.start();
 const first = CATALOG.find((x) => x.id === decodeURIComponent(location.hash.slice(1))) || CATALOG[0];

@@ -1,7 +1,7 @@
 // 04 · 雷泽 — a drowned marsh under a standing storm. Everything wades, everything is wet. Lightning hunts the tallest thing you build.
 // Teaches: electro-charged chains through wet crowds, freezing the soaked, lightning rods (stack height), deep channels & plank fords.
 import * as N from 'ningine';
-import { ss, lerp, bump, pdist, channel, vista, w, THEMES, inPlay, mesa } from './common.js';
+import { ss, lerp, bump, channel, vista, w, THEMES, inPlay, mesa } from './common.js';
 import { storm } from './mech.js';
 import { wardStones } from './region.js';
 import * as M from '@ningine/assets';
@@ -25,7 +25,7 @@ export default {
   },
   water: [{ level: WL, style: T.water, res: 0.9 }],
   decorate(S, c) {
-    const n = c.noise, g = S.game;
+    const n = c.noise;
     S.addGrass(8000, { colors: T.grass.colors, tip: T.grass.tip, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && y > 0.12 });
     S.addGrass(2600, { colors: [0x2a6a52, 0x3a8262, 0x54a070], tip: 0xc8f0a0, height: 1.25, width: 0.07, where: (x, z, y, sl, lq) => lq && lq.depth < 0.45 && n.n2(x * 0.2, z * 0.2) > -0.1 });
     S.addFlowers(160, { colors: [0x9af0ff, 0xc8a8ff, 0xfff0a0], glow: 0.5, where: (x, z, y, sl, lq) => sl < 0.4 && !lq && y > 0.2 && n.n2(x * 0.1, z * 0.1 + 7) > 0.2 });
@@ -43,7 +43,7 @@ export default {
     for (let v = 0; v < 2; v++) { const it = sh.filter((p, i) => i % 2 === v).map((p) => ({ x: p.x, y: p.y, z: p.z, s: S.rng.range(0.35, 0.8), rot: S.rng.next() * 6.28 })); if (it.length) S.root.add(N.instanced(M.mushroomGeo(v + 3, 2.2, 1.3, v ? [0x2a6a8a, 0x7af0ff] : [0x4a3a9a, 0xc8a0ff]), mm, it)); }
   },
   init(g) { storm(g, { period: 10 }); wardStones(g, [{ x: 2.5, z: -10.5 }, { x: -8.5, z: -2 }, { x: 3.5, z: 6.8 }]); },
-  tick(g, dt) { const R = g.fx.rng; if (R.chance(dt * 9)) { const f = g.rig.target, x = f.x + R.range(-15, 15), z = f.z + R.range(-26, 20), y = g.stage.yAt(x, z); g.fx.p.emit({ pos: [x, Math.max(y, WL) + R.range(0.4, 2.2), z], count: 1, frame: N.SPR.glow, life: [2.5, 4.5], speed: [0.2, 0.6], size: [0.16, 0.32], color: R.pick([0xc8ff70, 0x9affd8, 0xa8c8ff]), fadeIn: 0.4, fadeOut: 0.4 }); if (y < WL && R.chance(0.5)) g.fx.ring(x, WL, z, 0.5, 0xbfe8ff, 0.5); } },   // fireflies follow the camera: not the battle's random numbers
+  tick(g, dt) { const R = g.fx.rng; if (R.chance(dt * 9)) { const f = g.rig.target, x = f.x + R.range(-15, 15), z = f.z + R.range(-26, 20), y = g.stage.yAt(x, z); g.fx.p.emit({ blend: 'alpha', pos: [x, Math.max(y, WL) + R.range(0.4, 2.2), z], count: 1, frame: N.SPR.spark, life: [2.5, 4.5], speed: [0.2, 0.6], size: [0.16, 0.32], color: R.pick([0xc8ff70, 0x9affd8, 0xa8c8ff]), fadeIn: 0.4, fadeOut: 0.4 }); } },   // fireflies follow the camera: not the battle's random numbers
   spawns: [{ x: -8, z: -27 }, { x: 8, z: -26 }], goal: { x: 0, z: 21.6 },
   cam: { x: 0, z: 1.5, dist: 80 },
   mana: 260, bot: ['volt', 'water', 'flora', 'wind'],

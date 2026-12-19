@@ -1,10 +1,10 @@
-// Elemental cores — carved pedestal, element head (or device head), floating crystal and rings.
+// Elemental cores — carved pedestal, element head (or device head), floating crystal.
 import * as N from 'ningine';
 const { THREE } = N;
-import { TAU, noise, G, shadeY, ringGeo } from '../craft.js';
+import { TAU, noise, G, shadeY } from '../craft.js';
 import { EL } from '../themes/elements.js';
 import { mat, plainMat, withOutline } from '../materials/materials.js';
-// ── elemental core turret: carved pedestal + element head + floating crystal + rings ──
+// ── elemental core turret: carved pedestal + element head + floating crystal ──
 function pedestalGeo() {
   return G('pedestal', () => {
     const prof = N.smoothPts([[0.0, 0], [0.62, 0], [0.66, 0.1], [0.52, 0.2], [0.4, 0.34], [0.34, 0.6], [0.36, 0.85], [0.5, 1.0], [0.56, 1.1], [0.46, 1.18], [0.0, 1.2]], 3);
@@ -21,7 +21,7 @@ function crystalGeo(el) {
 }
 function headGeo(el) {
   return G('head' + el, () => {
-    const e = EL[el], parts = [], col = (g, c, gl = 0) => { N.paint(g, typeof c === 'function' ? c : () => c); N.glow(g, gl); parts.push(g); return g; };
+    const parts = [], col = (g, c, gl = 0) => { N.paint(g, typeof c === 'function' ? c : () => c); N.glow(g, gl); parts.push(g); return g; };
     if (el === 'fire') { // brazier bowl with three flame-tongue prongs
       col(N.lathe(N.smoothPts([[0.0, 1.16], [0.3, 1.18], [0.52, 1.34], [0.6, 1.52], [0.54, 1.56], [0.42, 1.44], [0.0, 1.38]], 3), 12), shadeY(0x7a3020, 0xffa040, 1.15, 1.6));
       for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU; col(N.tube(N.smoothPts([[Math.cos(a) * 0.5, 1.45, Math.sin(a) * 0.5], [Math.cos(a) * 0.72, 1.75, Math.sin(a) * 0.72], [Math.cos(a + 0.5) * 0.5, 2.1, Math.sin(a + 0.5) * 0.5]], 4), (t) => 0.09 * (1 - t * 0.85), 5), shadeY(0xc84a20, 0xffd060, 1.4, 2.1), 0.5); }
@@ -81,21 +81,16 @@ function devHeadGeo(dev) {
     return N.merge(parts);
   });
 }
-/** 灵座: a core's pedestal with nothing set in it yet — a pale ring waits over the empty socket */
+/** 灵座: a core's pedestal with nothing set in it yet */
 export function seatMesh(ctx) {
   const group = new THREE.Group(), ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
-  const pale = () => N.toon(ctx.atm, { color: 0xe8e4ff, emissive: 0xcfc8ff, glowAll: 0.4, rim: 0 });
-  const band = new THREE.Mesh(ringGeo(0.4, 0.04), mat(ctx, 'ringseat', pale)); band.position.y = 0.66; group.add(band);
-  const halo = new THREE.Mesh(ringGeo(0.5, 0.02), mat(ctx, 'ringseat', pale)); halo.position.y = 1.62; halo.rotation.x = 0.28; group.add(halo);
   return group;
 }
-/** returns {group, crystal, rings[], head, ped} */
+/** returns {group, crystal, head, ped} */
 export function coreMesh(ctx, el, dev = null) {
   const e = EL[el], group = new THREE.Group();
   const ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
   const head = withOutline(new THREE.Mesh(dev ? devHeadGeo(dev) : headGeo(el), mat(ctx, 'head' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.6, rimColor: e.hi, outline: 0.015, spec: 0.5 })))); head.castShadow = true; group.add(head);
   const crystal = new THREE.Mesh(crystalGeo(el), mat(ctx, 'cry' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.7, rimColor: e.hi, spec: 0.9 }))); crystal.position.y = 2.2; if (dev) crystal.scale.setScalar(0.62); group.add(crystal);
-  const band = new THREE.Mesh(ringGeo(0.4, 0.04), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); band.position.y = 0.66; group.add(band);
-  const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(ringGeo(0.5 + i * 0.16, 0.02), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
-  return { group, crystal, rings, head, ped };
+  return { group, crystal, head, ped };
 }

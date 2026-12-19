@@ -85,16 +85,27 @@ export function noiseTexture(size = 256, seed = 3) {
   ctx.putImageData(img, 0, 0); return canvasTexture(c, { aniso: 1 }); // smooth noise, read by every lit pixel
 }
 
-/** 4x4 particle sprite atlas. Cells: 0 glow,1 dot,2 star,3 smoke,4 ring,5 shard,6 leaf,7 drop,8 flake,9 flame,10 streak,11 petal,12 rune,13 flare,14 bubble,15 dust */
+/** Particle silhouettes in SPR order. Ground washes have broken edges and no luminous border. */
 export function particleAtlas(cell = 128) {
   const S = cell * 4, ROWS = 8, c = makeCanvas(S, cell * ROWS), ctx = c.getContext('2d'), rng = new RNG(11);
   const at = (i, fn) => { ctx.save(); ctx.translate((i % 4) * cell + cell / 2, Math.floor(i / 4) * cell + cell / 2); ctx.beginPath(); ctx.rect(-cell / 2, -cell / 2, cell, cell); ctx.clip(); fn(cell / 2 - 3); ctx.restore(); };
   const rad = (r, stops) => { const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); for (const [o, a] of stops) g.addColorStop(o, `rgba(255,255,255,${a})`); return g; };
-  at(0, (r) => { ctx.fillStyle = rad(r, [[0, 1], [0.25, 0.55], [0.6, 0.14], [1, 0]]); ctx.fillRect(-r, -r, 2 * r, 2 * r); });
+  at(0, (r) => {
+    ctx.fillStyle = '#fff'; ctx.beginPath();
+    ctx.moveTo(-0.34 * r, -0.36 * r); ctx.lineTo(0.1 * r, -0.66 * r); ctx.lineTo(0.5 * r, 0.16 * r);
+    ctx.lineTo(-0.3 * r, 0.43 * r); ctx.closePath(); ctx.fill();
+  });
   at(1, (r) => { ctx.fillStyle = rad(r * 0.8, [[0, 1], [0.7, 1], [0.85, 0.5], [1, 0]]); ctx.fillRect(-r, -r, 2 * r, 2 * r); });
   at(2, (r) => { ctx.fillStyle = '#fff'; for (let k = 0; k < 2; k++) { ctx.save(); ctx.rotate(k * Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, -r); ctx.quadraticCurveTo(r * 0.08, -r * 0.08, r * (k ? 1 : 0.6), 0); ctx.quadraticCurveTo(r * 0.08, r * 0.08, 0, r); ctx.quadraticCurveTo(-r * 0.08, r * 0.08, -r * (k ? 1 : 0.6), 0); ctx.quadraticCurveTo(-r * 0.08, -r * 0.08, 0, -r); ctx.fill(); ctx.restore(); } ctx.fillStyle = rad(r * 0.5, [[0, 1], [1, 0]]); ctx.fillRect(-r, -r, 2 * r, 2 * r); });
   at(3, (r) => { for (let i = 0; i < 9; i++) { const a = rng.next() * TAU, d = rng.next() * r * 0.45, rr = r * rng.range(0.3, 0.5); ctx.save(); ctx.translate(Math.cos(a) * d, Math.sin(a) * d); ctx.fillStyle = rad(rr, [[0, 0.55], [0.6, 0.35], [1, 0]]); ctx.fillRect(-rr, -rr, 2 * rr, 2 * rr); ctx.restore(); } });
-  at(4, (r) => { const g = ctx.createRadialGradient(0, 0, r * 0.55, 0, 0, r); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.7, 'rgba(255,255,255,0.35)'); g.addColorStop(0.88, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(-r, -r, 2 * r, 2 * r); });
+  at(4, (r) => {
+    ctx.fillStyle = '#fff'; ctx.beginPath();
+    for (let i = 0; i < 38; i++) {
+      const a = TAU * i / 38, d = r * (0.78 + 0.09 * Math.cos(3 * a) + 0.06 * Math.sin(7 * a) + 0.05 * Math.sin(11 * a));
+      ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d * 0.86);
+    }
+    ctx.closePath(); ctx.fill();
+  });
   at(5, (r) => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -r * 0.95); ctx.lineTo(r * 0.5, -r * 0.1); ctx.lineTo(r * 0.2, r * 0.9); ctx.lineTo(-r * 0.45, r * 0.3); ctx.closePath(); ctx.fill(); ctx.fillStyle = 'rgba(190,190,190,1)'; ctx.beginPath(); ctx.moveTo(0, -r * 0.95); ctx.lineTo(r * 0.2, r * 0.9); ctx.lineTo(-r * 0.45, r * 0.3); ctx.closePath(); ctx.fill(); });
   at(6, (r) => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -r * 0.9); ctx.bezierCurveTo(r * 0.8, -r * 0.5, r * 0.6, r * 0.5, 0, r * 0.9); ctx.bezierCurveTo(-r * 0.6, r * 0.5, -r * 0.8, -r * 0.5, 0, -r * 0.9); ctx.fill(); ctx.strokeStyle = 'rgba(170,170,170,1)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -r * 0.7); ctx.lineTo(0, r * 0.7); ctx.stroke(); });
   at(7, (r) => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -r * 0.95); ctx.bezierCurveTo(r * 0.2, -r * 0.3, r * 0.6, 0, r * 0.6, r * 0.35); ctx.arc(0, r * 0.35, r * 0.6, 0, Math.PI); ctx.bezierCurveTo(-r * 0.6, 0, -r * 0.2, -r * 0.3, 0, -r * 0.95); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.0)'; });
@@ -102,26 +113,70 @@ export function particleAtlas(cell = 128) {
   at(9, (r) => { const g = ctx.createLinearGradient(0, r, 0, -r); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.6, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,0.0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -r * 0.98); ctx.bezierCurveTo(r * 0.15, -r * 0.4, r * 0.75, -r * 0.1, r * 0.55, r * 0.5); ctx.bezierCurveTo(r * 0.4, r * 0.95, -r * 0.4, r * 0.95, -r * 0.55, r * 0.5); ctx.bezierCurveTo(-r * 0.75, -r * 0.05, -r * 0.3, -r * 0.2, 0, -r * 0.98); ctx.fill(); });
   at(10, (r) => { const g = ctx.createLinearGradient(0, -r, 0, r); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.14, r, 0, 0, TAU); ctx.fill(); });
   at(11, (r) => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, r * 0.9); ctx.bezierCurveTo(r * 0.9, r * 0.2, r * 0.6, -r * 0.9, 0, -r * 0.55); ctx.bezierCurveTo(-r * 0.6, -r * 0.9, -r * 0.9, r * 0.2, 0, r * 0.9); ctx.fill(); });
-  at(12, (r) => { ctx.strokeStyle = '#fff'; ctx.lineWidth = r * 0.05; ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, TAU); ctx.stroke(); ctx.lineWidth = r * 0.04; for (let k = 0; k < 12; k++) { ctx.save(); ctx.rotate(k * TAU / 12); ctx.beginPath(); ctx.moveTo(r * 0.76, 0); ctx.lineTo(r * 0.88, 0); ctx.stroke(); ctx.restore(); } ctx.beginPath(); for (let k = 0; k < 7; k++) { const a = k * TAU * 3 / 7; k ? ctx.lineTo(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7) : ctx.moveTo(r * 0.7, 0); } ctx.closePath(); ctx.stroke(); ctx.fillStyle = rad(r, [[0, 0.25], [1, 0]]); ctx.fillRect(-r, -r, 2 * r, 2 * r); });
-  at(13, (r) => { for (let k = 0; k < 2; k++) { ctx.save(); ctx.rotate(k * Math.PI / 2); const g = ctx.createLinearGradient(-r, 0, r, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.06, 0, 0, TAU); ctx.fill(); ctx.restore(); } ctx.fillStyle = rad(r * 0.45, [[0, 1], [0.4, 0.5], [1, 0]]); ctx.fillRect(-r, -r, 2 * r, 2 * r); });
-  at(14, (r) => { const g = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 0.9); g.addColorStop(0, 'rgba(255,255,255,0.12)'); g.addColorStop(0.85, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 0.9, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.ellipse(-r * 0.35, -r * 0.38, r * 0.2, r * 0.11, -0.7, 0, TAU); ctx.fill(); });
+  at(12, (r) => {
+    for (const [x, h, lean] of [[-0.3, 0.9, -0.6], [0.45, 0.7, 0.4], [0, 1.7, 0.25], [-0.1, 1.4, -0.45], [0.2, 1.1, 0.52]]) {
+      ctx.fillStyle = h > 1.2 ? '#fff' : '#aaa'; ctx.beginPath();
+      ctx.moveTo(x * r, 0.8 * r); ctx.quadraticCurveTo((x + lean * 0.3) * r, 0, (x + lean) * r, (0.8 - h) * r);
+      ctx.lineTo((x + 0.25) * r, 0.8 * r); ctx.fill();
+    }
+  });
+  // Forked hairline fractures. One dark cut and one exposed edge on the ice.
+  at(13, (r) => {
+    const line = (pts, w) => {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = w * r; ctx.lineJoin = 'bevel'; ctx.beginPath();
+      for (const [x, y] of pts) ctx.lineTo(x * r, y * r);
+      ctx.stroke();
+    };
+    line([[-0.9, 0.26], [-0.39, -0.04], [-0.19, 0.07], [0.09, -0.21], [0.39, -0.09], [0.84, -0.49]], 0.044);
+    line([[-0.19, 0.07], [-0.12, 0.39], [0.23, 0.52], [0.25, 0.72]], 0.029);
+    line([[0.09, -0.21], [-0.02, -0.46], [0.17, -0.71]], 0.024);
+  });
+  at(14, (r) => {
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.55, -r * 0.18); ctx.lineTo(0, r); ctx.lineTo(-r * 0.65, r * 0.16); ctx.fill();
+    ctx.fillStyle = '#888'; ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.lineTo(-r * 0.65, r * 0.16); ctx.fill();
+  });
   at(15, (r) => { for (let i = 0; i < 5; i++) { const a = rng.next() * TAU, d = rng.next() * r * 0.4, rr = r * rng.range(0.35, 0.55); ctx.save(); ctx.translate(Math.cos(a) * d, Math.sin(a) * d); ctx.fillStyle = rad(rr, [[0, 0.8], [0.75, 0.6], [1, 0]]); ctx.fillRect(-rr, -rr, 2 * rr, 2 * rr); ctx.restore(); } });
   // ── second sheet: shapes that make each element read at a glance ──
   const W = '#fff', G = (a) => `rgba(255,255,255,${a})`, poly = (pts, fill) => { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); };
   at(16, (r) => { ctx.strokeStyle = W; ctx.lineWidth = r * 0.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; for (const o of [-0.3, 0.25]) { ctx.beginPath(); ctx.moveTo(-r * 0.6, (o - 0.25) * r); ctx.lineTo(0, (o + 0.3) * r); ctx.lineTo(r * 0.6, (o - 0.25) * r); ctx.stroke(); } });
-  at(17, (r) => { const g = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r); g.addColorStop(0, G(0)); g.addColorStop(0.8, G(0.12)); g.addColorStop(0.93, G(1)); g.addColorStop(0.97, G(1)); g.addColorStop(1, G(0)); ctx.fillStyle = g; ctx.fillRect(-r, -r, 2 * r, 2 * r); });
-  at(18, (r) => { const h = (k, s) => [Math.cos(k * TAU / 6) * r * s, Math.sin(k * TAU / 6) * r * s]; ctx.fillStyle = rad(r, [[0, 0.05], [0.8, 0.3], [1, 0.4]]); ctx.beginPath(); for (let k = 0; k < 6; k++) { const [x, y] = h(k, 0.92); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath(); ctx.fill(); ctx.strokeStyle = W; ctx.lineWidth = r * 0.09; ctx.lineJoin = 'round'; ctx.stroke(); ctx.lineWidth = r * 0.035; ctx.globalAlpha = 0.7; ctx.beginPath(); for (let k = 0; k < 6; k++) { const [x, y] = h(k, 0.55); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath(); ctx.stroke(); for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.moveTo(...h(k, 0.55)); ctx.lineTo(...h(k, 0.92)); ctx.stroke(); } ctx.globalAlpha = 1; });
+  at(17, (r) => {
+    const rim = [[-0.95, 0.2], [-0.7, -0.6], [-0.18, -0.92], [0.66, -0.78], [0.92, -0.12], [0.82, 0.56], [0.08, 0.85], [-0.56, 0.72]];
+    for (let i = 0; i < rim.length; i++) {
+      const a = rim[i], b = rim[(i + 1) % rim.length];
+      poly([[-0.2 * r, 0.12 * r], [a[0] * r, a[1] * r], [b[0] * r, b[1] * r]], G(0.6 + (i * 3 % 5) * 0.1));
+    }
+  });
+  at(18, (r) => {
+    for (const side of [-1, 1]) poly([[0, -0.92 * r], [side * 0.75 * r, -0.58 * r], [side * 0.55 * r, 0.4 * r], [0, 0.92 * r]], side < 0 ? W : '#999');
+  });
   at(19, (r) => { poly([[0, -r * 0.98], [r * 0.34, -r * 0.3], [r * 0.26, r * 0.95], [-r * 0.26, r * 0.95], [-r * 0.34, -r * 0.3]], G(0.75)); poly([[0, -r * 0.98], [r * 0.34, -r * 0.3], [r * 0.26, r * 0.95], [r * 0.04, r * 0.95], [0.02 * r, -r * 0.3]], W); poly([[0, -r * 0.98], [-r * 0.34, -r * 0.3], [-r * 0.12, -r * 0.2]], G(0.95)); });
-  at(20, (r) => { ctx.strokeStyle = W; ctx.lineCap = 'round'; for (let k = 0; k < 3; k++) { ctx.save(); ctx.rotate(k * TAU / 3); for (let i = 0; i < 26; i++) { const t = i / 26, a = t * 3.6, rr = r * (0.1 + t * 0.85); ctx.globalAlpha = (1 - t) * 0.95 + 0.05; ctx.lineWidth = r * (0.16 * (1 - t) + 0.02); ctx.beginPath(); ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); const a2 = (t + 1 / 26) * 3.6, r2 = r * (0.1 + (t + 1 / 26) * 0.85); ctx.lineTo(Math.cos(a2) * r2, Math.sin(a2) * r2); ctx.stroke(); } ctx.restore(); } ctx.globalAlpha = 1; });
-  at(21, (r) => { ctx.fillStyle = W; ctx.beginPath(); ctx.arc(0, r * 0.25, r * 0.95, Math.PI * 1.12, Math.PI * 1.88); ctx.arc(0, r * 0.62, r * 0.98, Math.PI * 1.8, Math.PI * 1.2, true); ctx.closePath(); ctx.fill(); });
+  at(20, (r) => {
+    ctx.fillStyle = W;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath(); ctx.moveTo((-0.9 + i * 0.08) * r, (i * 0.22 + 0.2) * r);
+      ctx.bezierCurveTo(-0.25 * r, (i * 0.24 - 0.52) * r, 0.25 * r, (i * 0.29 + 0.52) * r, (0.85 - i * 0.1) * r, (i * 0.25 - 0.3) * r);
+      ctx.bezierCurveTo(0.25 * r, (i * 0.29 + 0.86) * r, -0.25 * r, (i * 0.24 - 0.42) * r, (-0.9 + i * 0.08) * r, (i * 0.22 + 0.2) * r); ctx.fill();
+    }
+  });
+  at(21, (r) => {
+    for (const [x, y, l] of [[-0.2, -0.24, 0.55], [0.28, 0.09, 0.58], [-0.47, 0.31, 0.33]]) {
+      poly([[(x - l) * r, y * r], [x * r, (y - 0.12) * r], [(x + l) * r, (y - 0.09) * r], [x * r, (y + 0.04) * r]], W);
+    }
+  });
   at(22, (r) => { ctx.strokeStyle = W; ctx.lineJoin = 'miter'; ctx.lineCap = 'round'; const z = (pts, w) => { ctx.lineWidth = w; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * r, y * r) : ctx.moveTo(x * r, y * r))); ctx.stroke(); }; ctx.shadowColor = W; ctx.shadowBlur = r * 0.18; z([[0.05, -0.96], [-0.22, -0.45], [0.16, -0.3], [-0.12, 0.2], [0.2, 0.32], [-0.02, 0.96]], r * 0.11); z([[0.16, -0.3], [0.52, -0.05], [0.4, 0.22], [0.7, 0.5]], r * 0.06); z([[-0.12, 0.2], [-0.5, 0.42], [-0.44, 0.7]], r * 0.05); ctx.shadowBlur = 0; });
   at(23, (r) => { for (let i = 0; i < 14; i++) { const t = i / 13, x = Math.sin(t * 5.2) * r * 0.3 * (0.4 + t), y = r * (0.8 - t * 1.55), rr = r * (0.34 - t * 0.2); ctx.save(); ctx.translate(x, y); ctx.fillStyle = rad(rr, [[0, 0.42], [0.6, 0.22], [1, 0]]); ctx.fillRect(-rr, -rr, 2 * rr, 2 * rr); ctx.restore(); } });
-  at(24, (r) => { ctx.fillStyle = W; for (let k = 0; k < 9; k++) { ctx.save(); ctx.rotate(k * TAU / 9 + 0.2); const l = r * (0.78 + (k % 3) * 0.08); ctx.beginPath(); ctx.moveTo(0, -l); ctx.bezierCurveTo(r * 0.12, -l * 0.7, r * 0.16, -r * 0.42, 0, -r * 0.34); ctx.bezierCurveTo(-r * 0.16, -r * 0.42, -r * 0.12, -l * 0.7, 0, -l); ctx.fill(); ctx.beginPath(); ctx.arc(0, -l - r * 0.02, r * 0.05, 0, TAU); ctx.fill(); ctx.restore(); } const g = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 0.45); g.addColorStop(0, G(0)); g.addColorStop(0.75, G(0.8)); g.addColorStop(1, G(0)); ctx.fillStyle = g; ctx.fillRect(-r, -r, 2 * r, 2 * r); });
+  at(24, (r) => {
+    poly([[-0.92, -0.22], [-0.56, -0.08], [-0.66, -0.66], [-0.21, 0.04], [0.08, -0.91], [0.24, -0.04], [0.78, -0.58], [0.64, 0.08], [0.94, -0.08], [0.42, 0.56], [-0.38, 0.64]].map(([x, y]) => [x * r, y * r]), G(0.88));
+  });
   at(25, (r) => { ctx.fillStyle = W; for (let k = 0; k < 2; k++) { ctx.save(); ctx.rotate(k * Math.PI / 2); const l = r * (k ? 0.5 : 0.98); ctx.beginPath(); ctx.moveTo(0, -l); ctx.quadraticCurveTo(r * 0.035, 0, 0, l); ctx.quadraticCurveTo(-r * 0.035, 0, 0, -l); ctx.lineTo(r * 0.05, 0); ctx.lineTo(0, l); ctx.lineTo(-r * 0.05, 0); ctx.closePath(); ctx.fill(); ctx.restore(); } ctx.fillStyle = rad(r * 0.3, [[0, 1], [0.4, 0.6], [1, 0]]); ctx.fillRect(-r, -r, 2 * r, 2 * r); });
   at(26, (r) => { ctx.strokeStyle = W; ctx.lineCap = 'round'; ctx.lineWidth = r * 0.1; ctx.beginPath(); ctx.moveTo(-r * 0.1, r * 0.95); ctx.bezierCurveTo(-r * 0.7, r * 0.3, r * 0.75, r * 0.05, r * 0.2, -r * 0.5); ctx.bezierCurveTo(-r * 0.1, -r * 0.8, -r * 0.5, -r * 0.5, -r * 0.25, -r * 0.3); ctx.stroke(); ctx.fillStyle = W; for (const [x, y, a] of [[-0.36, 0.5, -1], [0.42, 0.12, 0.9], [0.3, -0.42, 0.4], [-0.02, 0.24, -2.2]]) { ctx.save(); ctx.translate(x * r, y * r); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(r * 0.2, -r * 0.16, r * 0.4, 0); ctx.quadraticCurveTo(r * 0.2, r * 0.16, 0, 0); ctx.fill(); ctx.restore(); } });
   at(27, (r) => { for (let k = 0; k < 5; k++) { ctx.save(); ctx.rotate(k * TAU / 5); ctx.fillStyle = k % 2 ? G(0.88) : W; ctx.beginPath(); ctx.moveTo(0, -r * 0.12); ctx.bezierCurveTo(r * 0.5, -r * 0.4, r * 0.36, -r * 1.0, 0, -r * 0.9); ctx.bezierCurveTo(-r * 0.36, -r * 1.0, -r * 0.5, -r * 0.4, 0, -r * 0.12); ctx.fill(); ctx.restore(); } ctx.fillStyle = G(0.6); ctx.beginPath(); ctx.arc(0, 0, r * 0.2, 0, TAU); ctx.fill(); });
   at(28, (r) => { ctx.strokeStyle = W; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; for (let k = 0; k < 7; k++) { let a = k * TAU / 7 + rng.range(-0.25, 0.25), x = 0, y = 0; ctx.beginPath(); ctx.moveTo(0, 0); const n = 4; for (let i = 1; i <= n; i++) { a += rng.range(-0.5, 0.5); const l = r * rng.range(0.16, 0.27); x += Math.cos(a) * l; y += Math.sin(a) * l; ctx.lineTo(x, y); } ctx.lineWidth = r * 0.06; ctx.stroke(); if (k % 2) { ctx.beginPath(); ctx.moveTo(x * 0.5, y * 0.5); ctx.lineTo(x * 0.5 + Math.cos(a + 1.1) * r * 0.22, y * 0.5 + Math.sin(a + 1.1) * r * 0.22); ctx.lineWidth = r * 0.035; ctx.stroke(); } } ctx.fillStyle = rad(r * 0.35, [[0, 0.9], [1, 0]]); ctx.fillRect(-r, -r, 2 * r, 2 * r); });
-  at(29, (r) => { ctx.strokeStyle = W; for (const [k, w, a] of [[0.92, 0.05, 1], [0.66, 0.035, 0.7], [0.4, 0.025, 0.45]]) { ctx.globalAlpha = a; ctx.lineWidth = r * w; ctx.beginPath(); ctx.arc(0, 0, r * k, 0, TAU); ctx.stroke(); } ctx.globalAlpha = 1; });
+  at(29, (r) => {
+    for (const [x, y, l] of [[-0.4, -0.35, 0.34], [0.28, 0.28, 0.5], [0.34, 0.48, 0.23], [0.5, -0.54, 0.12], [-0.32, -0.17, 0.16]]) {
+      poly([[(x - l) * r, y * r], [x * r, (y - 0.05) * r], [(x + l) * r, y * r], [(x - 0.07) * r, (y + 0.06) * r]], W);
+    }
+  });
   at(30, (r) => { poly([[-0.1 * r, -0.9 * r], [0.6 * r, -0.55 * r], [0.9 * r, 0.1 * r], [0.45 * r, 0.85 * r], [-0.5 * r, 0.8 * r], [-0.9 * r, 0.05 * r], [-0.65 * r, -0.6 * r]], G(0.6)); poly([[-0.1 * r, -0.9 * r], [0.6 * r, -0.55 * r], [0.15 * r, -0.05 * r], [-0.65 * r, -0.6 * r]], W); poly([[0.6 * r, -0.55 * r], [0.9 * r, 0.1 * r], [0.45 * r, 0.85 * r], [0.15 * r, -0.05 * r]], G(0.82)); });
   at(31, (r) => { for (let i = 0; i < 16; i++) { const a = rng.next() * TAU, d = rng.next() * r * 0.5, rr = r * rng.range(0.22, 0.46); ctx.save(); ctx.translate(Math.cos(a) * d, Math.sin(a) * d * 0.9); ctx.fillStyle = rad(rr, [[0, 0.7], [0.7, 0.45], [1, 0]]); ctx.fillRect(-rr, -rr, 2 * rr, 2 * rr); ctx.restore(); } });
   const tex = canvasTexture(c, { repeat: false }); tex.userData.rows = ROWS; return tex;

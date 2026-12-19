@@ -6,15 +6,15 @@ import { Enemy } from './enemies.js';
 import * as M from '@ningine/assets';
 import { Deeds, Exchange, Vessel, share, areaDamage, pickTarget, expose, pairReaction, heightReach } from '@ningine/gameplay';
 import { Piece, PIECES, Seed, pieceDef, pieceLook } from './pieces.js';
-import { ORB, matOf, orbOf } from './evolution.js';
+import { ORB, matOf, orbOf, conductive, current, primerOf } from './evolution.js';
 import { Ground } from './ground.js';
 import { BattleLog } from './battlelog.js';
 import { MECH_INFO } from './codex.js';
 const { EL, ICON, FX, creatureLod } = M;
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
-const _gp = new THREE.Vector3(), _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
-const LEY = [0.5, 0.86, 1], HP_G = [0.45, 0.95, 0.5], HP_Y = [1, 0.85, 0.3], HP_R = [1, 0.35, 0.3], HP_OFF = [0.28, 0.26, 0.4], RING_INK = [0.08, 0.06, 0.2], ROUTE = [1, 0.97, 0.86], ROUTE_INK = [0.12, 0.07, 0.26], ROUTE_GLOW = [1, 0.8, 0.5], WHITE = [1, 1, 1], RED = [1, 0.3, 0.3], GOLD = [1, 0.85, 0.45], CYAN = [0.55, 0.92, 1];
+const _gp = new THREE.Vector3(), _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _nrm = [0, 0, 0];
+const LEY = [0.5, 0.86, 1], HP_G = [0.45, 0.95, 0.5], HP_Y = [1, 0.85, 0.3], HP_R = [1, 0.35, 0.3], HP_OFF = [0.28, 0.26, 0.4], MARK_INK = [0.08, 0.06, 0.2], ROUTE = [1, 0.97, 0.86], ROUTE_INK = [0.12, 0.07, 0.26], WHITE = [1, 1, 1], GOLD = [1, 0.85, 0.45];
 const rgbOf = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const ELRGB = {}; for (const k in EL) ELRGB[k] = { c: rgbOf(EL[k].color), hi: rgbOf(EL[k].hi) };
 /** what a wooden bridge is made of: the same timber as a beam */
@@ -44,17 +44,34 @@ class Bridge {
   near(x, y, z, r) { if (!this.alive) return false; const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < r + this.width * 0.5 && Math.abs(y - this.mid.y) < r + 2.5; }
   // ── in the exchange ──
   distTo(x, y, z) { const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, Math.max(0, Math.abs(y - N.lerp(this.ya, this.yb, t)) - 1.2), a.z + dz * t - z) - this.width * 0.5; }
-  take(el, units, src, how) { return this.alive ? this.vessel.take(el, units, how === 'supply') : 0; }
-  offers(O) { if (this.alive && this.vessel.on('fire') > 0.25) O.push('fire', 0.5); }
+  take(el, units, src, how) { if (!this.alive || (el === 'volt' && this.burns && !conductive(this.vessel))) return 0;
+    return this.game.log.as(src, undefined, () => this.vessel.take(el, units, how === 'supply')); }
+  get burns() { return true; }
+  offers(O) {
+    if (this.vessel.on('fire') > 0.25) O.push('fire', 0.5);
+    if (conductive(this.vessel) && this.vessel.on('volt') > 0.15) O.push('volt', this.vessel.on('volt'));
+  }
+  portion(el, u, b) {
+    if (el === 'fire') return this.vessel.on(el);
+    if (b.terrain || !conductive(this.vessel)) return 0;
+    return b.burns ? current(this.vessel, b.vessel) : this.vessel.on(el);
+  }
+  gave(el, got, b) {
+    if (el === 'volt') {
+      if (!b.creature) this.vessel.draw(el, got);
+      this.game.fx.transfer(el, this.pos, b.pos);
+    }
+  }
+  onReact(rx, d) { this.game.product(this, rx, d); }
   /** how much of the fire has got into it, 0..1 */
   get charred() { return this.vessel ? N.sat(this.vessel.inside('fire') / ASH) : 0; }
   onTurn(t) { if (t.to === 'ash') this.collapse(); }
   update(dt) {
     if (!this.alive || !this.vessel) return; const g = this.game, a = this.a, b = this.b; this.vessel.update(dt); if (!this.alive) return;
-    const lit = this.vessel.on('fire') > 0.05; if (lit !== this.burning) { this.burning = lit; if (lit) g.audio.play('ignite'); else g.fx.reaction('vaporize', this.mid.x, this.mid.y, this.mid.z); }
+    const lit = this.vessel.on('fire') > 0.05; if (lit !== this.burning) { this.burning = lit; if (lit) g.audio.play('ignite'); }
     // a burning bridge sheds sparks at both its feet, a little downwind: enough to melt what is frozen there and feed what already burns
     if (lit && (this.sparkT = (this.sparkT || 0) - dt) <= 0) { this.sparkT = 1; const w = g.exchange.wind, d = g.exchange.drift; for (const [q, yq] of [[a, this.ya], [b, this.yb]]) g.emit(q.x + w.x * d, yq, q.z + w.z * d, 1.8, 'fire', 0.5, this); }
-    if (lit && g.rng.chance(dt * 40)) { const t = g.rng.next(), w = g.rng.range(-0.5, 0.5) * this.width; g.fx.p.emit({ pos: [N.lerp(a.x, b.x, t), this.mid.y + 0.3, N.lerp(a.z, b.z, t) + w], count: 1, frame: S.flame, life: [0.4, 0.8], speed: [0.6, 2.2], dir: [0, 1, 0], spread: 0.3, size: [0.6, 1.2], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 }); }
+    if (lit && g.fx.rng.chance(dt * 40)) { const t = g.fx.rng.next(), w = g.fx.rng.range(-0.5, 0.5) * this.width; g.fx.p.emit({ pos: [N.lerp(a.x, b.x, t), this.mid.y + 0.3, N.lerp(a.z, b.z, t) + w], count: 1, frame: S.flame, blend: 'alpha', life: [0.4, 0.8], speed: [0.6, 2.2], dir: [0, 1, 0], spread: 0.3, size: [0.6, 1.2], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 }); }
   }
   collapse() {
     if (!this.alive) return; this.alive = false; const g = this.game, m = this.mesh, ph = g.stage.physics; if (this.vessel) g.exchange.remove(this); g.nav.setLinkEnabled(this.link, false); for (const d of this.decks) ph.remove(d); this.decks.length = 0; this.alive = true; for (const b of ph.bodies) if (b.invMass > 0 && this.near(b.pos.x, b.pos.y, b.pos.z, 2)) b.wake(); this.alive = false; g.navDirty = true; g.audio.play('break'); g.shake(0.3);
@@ -143,15 +160,15 @@ export class Game {
   initNode(n) {
     const g = this; n.alive = true; n.ley = true; n.kind = 'ley'; n.id = 'ley' + this.nodes.indexOf(n); n.maxHp = n.hp = 26 * this.baseHp; n.footR = 0.9; n.D = {}; n.wilt = 0; n.hpT = -99;
     n.body = { pos: new THREE.Vector3(n.x, n.y + 0.4, n.z), mass: 1, applyImpulse() {} };
-    n.damage = (d) => { if (!n.alive) return; n.hp -= d; n.hpT = g.time; g.fx.p.emit({ pos: [n.x, n.y + 0.7, n.z], count: 7, frame: S.petal, blend: 'add', life: [0.5, 0.9], speed: [1.5, 4], dir: [0, 1, 0], spread: 1, gravity: 6, size: [0.2, 0.36], color: 0x8adcff, spin: 6 }); if (n.hp <= 0) g.wiltNode(n); };
+    n.damage = (d) => { if (!n.alive) return; n.hp -= d; n.hpT = g.time; g.fx.p.emit({ pos: [n.x, n.y + 0.7, n.z], count: 7, frame: S.petal, blend: 'alpha', life: [0.5, 0.9], speed: [1.5, 4], dir: [0, 1, 0], spread: 1, gravity: 6, size: [0.2, 0.36], color: 0x8adcff, spin: 6 }); if (n.hp <= 0) g.wiltNode(n); };
   }
   setGoals(skip) { const g = this.goal, live = this.nodes.filter((n) => n.alive && n.surf && !(skip && skip.indexOf(n) >= 0)); this.nav.setGoals([{ surf: g.surf, x: g.x, z: g.z, d0: live.length ? LURE : 0 }, ...live.map((n) => ({ surf: n.surf, x: n.x, z: n.z }))]); }
   wiltNode(n) {
-    n.alive = false; n.hp = 0; this.fx.shock(n.x, n.y, n.z, 3.2, 0x8adcff, 0.5); this.fx.p.emit({ pos: [n.x, n.y + 0.8, n.z], count: 22, frame: S.petal, blend: 'add', life: [0.7, 1.4], speed: [2, 6], dir: [0, 1, 0], spread: 1, gravity: 5, size: [0.24, 0.44], color: 0x8adcff, spin: 7 }); this.audio.play('break', 1.5, 0.6);
+    n.alive = false; n.hp = 0; this.fx.p.emit({ pos: [n.x, n.y + 0.8, n.z], count: 22, frame: S.petal, blend: 'alpha', life: [0.7, 1.4], speed: [2, 6], dir: [0, 1, 0], spread: 1, gravity: 5, size: [0.24, 0.44], color: 0x8adcff, spin: 7 }); this.audio.play('break', 1.5, 0.6);
     this.setGoals(); this.navDirty = true; this.navT = 0; this.updateTactics();
   }
   /** between waves the ley lines push every trampled blossom up again */
-  bloomNodes() { let any = false; for (const n of this.nodes) if (!n.alive) { n.alive = true; n.hp = n.maxHp; any = true; this.fx.rune(n.x, n.y, n.z, 2.2, 0x6ad0ff, 1); this.fx.flare(n.x, n.y + 1, n.z, 3, 0x9ae4ff, 0.5); } if (any) { this.setGoals(); this.navDirty = true; this.navT = 0; this.updateTactics(); this.audio.play('link', 1.2, 0.6); } }
+  bloomNodes() { let any = false; for (const n of this.nodes) if (!n.alive) { n.alive = true; n.hp = n.maxHp; any = true; this.fx.bits(S.petal, n.x, n.y + 1, n.z, 8, 0x75bced); } if (any) { this.setGoals(); this.navDirty = true; this.navT = 0; this.updateTactics(); this.audio.play('link', 1.2, 0.6); } }
   nodeAt(x, z, y) { for (const n of this.nodes) if (Math.hypot(n.x - x, n.z - z) < 1.7 && (y === undefined || Math.abs(y - n.y) < 3)) return n; return null; }
   /** resonance: a core fires 12% faster for each different element among its neighbours (up to 3) */
   updateTactics() {
@@ -186,7 +203,7 @@ export class Game {
     this.wave++; this.phase = 'wave'; this.log.startWave(); this.waveT = 0; this.queue.length = 0;
     for (const g of this.def.waves[this.wave]) for (let i = 0; i < g.n; i++) this.queue.push({ t: (g.delay || 0) + i * g.gap + 0.6, g });
     this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * WAVE_GROW); this.audio.play('wave');
-    for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) { this.fx.rune(sp.x, sp.y, sp.z, 3, 0xa880ff, 1.4); this.fx.flare(sp.x, sp.y + 1.5, sp.z, 5, 0x9070ff, 0.5); }
+    for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) this.fx.steam(sp.x, sp.y, sp.z, 6, 1.3, 0x705b91);
     for (const p of this.pieces) p.fresh = false;
     this.hud();
   }
@@ -208,7 +225,7 @@ export class Game {
     if (this.ended) return; this.ended = true; this.phase = win ? 'won' : 'lost'; this.log.close(); const g = this.goal, rig = this.rig; this.cancelInput();
     const k = this.lamp / this.lampMax, stars = win ? (k >= 0.85 ? 3 : k >= 0.45 ? 2 : 1) : 0;
     if (!this.spectate) rig.fly(this.eng.uiTweens, { x: g.x, z: g.z - 3, dist: this.camHome.dist * 0.6 }, 1.8);
-    if (win) { this.audio.play('win'); for (let i = 0; i < 7; i++) this.eng.uiTweens.delay(i * 0.22, () => { const R = this.fx.rng, a = R.next() * TAU, r = R.range(1, 5), c = R.pick([0xffe080, 0x8ae8ff, 0xff9ac8, 0xb0ff90]); this.fx.flare(g.x + Math.cos(a) * r, g.y + R.range(3, 7), g.z + Math.sin(a) * r, 5, c, 0.5); this.fx.sparks(g.x + Math.cos(a) * r, g.y + 5, g.z + Math.sin(a) * r, 22, c, 9, 6); }); for (const e of this.enemies) if (!e.dead) e.die(); }
+    if (win) { this.audio.play('win'); for (let i = 0; i < 7; i++) this.eng.uiTweens.delay(i * 0.22, () => { const R = this.fx.rng, a = R.next() * TAU, r = R.range(1, 5), c = R.pick([0xffe080, 0x8ae8ff, 0xff9ac8, 0xb0ff90]); this.fx.sparks(g.x + Math.cos(a) * r, g.y + 5, g.z + Math.sin(a) * r, 22, c, 9, 6); }); for (const e of this.enemies) if (!e.dead) e.die(); }
     else { this.audio.play('lose'); this.fx.explosion(g.x, g.y + 1, g.z, 3, 0x6040c0, 0xc0b0ff); this.shake(1); this.eng.tweens.to(this.shrine.flame.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.6, { ease: N.Ease.backIn }); }
     this.eng.uiTweens.delay(win ? 2.2 : 1.8, () => { if (!this.disposed && this.hooks.end) this.hooks.end({ win, stars, lamp: this.lamp }); });
     this.hud();
@@ -218,7 +235,7 @@ export class Game {
   onKill(e, how) { this.log.kill(e, how); this.addMana(e.reward, e.pos.x, e.pos.y + e.height, e.pos.z, 'kill'); }
   lampHit(e) {
     if (this.ended) return; this.lamp = Math.max(0, this.lamp - e.T.dmg); this.shake(0.5); this.audio.play('lamp'); const g = this.goal;
-    this.fx.ring(g.x, g.y, g.z, 4, 0xff6080, 0.6); this.fx.flare(g.x, g.y + 3, g.z, 6, 0xff5070, 0.35); this.app.post.tint.setRGB(1.25, 0.8, 0.85); this.eng.uiTweens.to(this.app.post.tint, { r: 1, g: 1, b: 1 }, 0.5);
+    this.fx.bits(S.shard, g.x, g.y + 3, g.z, 8, 0xd95962);
     this.hud(); if (this.lamp <= 0) this.finish(false);
   }
 
@@ -234,10 +251,13 @@ export class Game {
     fx.reaction(type, P.x, P.y, P.z, d && d.el);
     if (type !== 'chargedTick' && type !== 'burnTick') { // 岩嶂 nearby crystallises a little of every reaction into mana
       let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }
-      if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.ribbons.beam([P.x, P.y + 0.8, P.z], [w.pos.x, wy, w.pos.z], { width: 0.14, color: 0xffc24a, life: 0.22 }); fx.p.emit({ pos: [w.pos.x, wy + 0.3, w.pos.z], count: 1, frame: S.hex, blend: 'alpha', life: [0.4, 0.4], size: [0.4, 0.4], grow: 3, color: 0xffb428, sEase: 1, fadeOut: 0.6 }); fx.p.emit({ pos: [w.pos.x, wy, w.pos.z], count: 4, frame: S.crystal, blend: 'alpha', life: [0.5, 0.8], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 0.7, gravity: 10, size: [0.16, 0.3], color: 0xffd070, spin: 7 }); this.addMana(3, w.pos.x, wy + 0.6, w.pos.z, 'bastion'); }
+      if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.ribbons.beam([P.x, P.y + 0.8, P.z], [w.pos.x, wy, w.pos.z], { width: 0.14, color: 0xffc24a, life: 0.22 }); fx.p.emit({ pos: [w.pos.x, wy + 0.3, w.pos.z], count: 1, frame: S.guard, blend: 'alpha', life: [0.4, 0.4], size: [0.4, 0.4], grow: 3, color: 0xffb428, sEase: 1, fadeOut: 0.6 }); fx.p.emit({ pos: [w.pos.x, wy, w.pos.z], count: 4, frame: S.crystal, blend: 'alpha', life: [0.5, 0.8], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 0.7, gravity: 10, size: [0.16, 0.3], color: 0xffd070, spin: 7 }); this.addMana(3, w.pos.x, wy + 0.6, w.pos.z, 'bastion'); }
     }
     switch (type) {
-      case 'vaporize': this.audio.play('hiss'); break;
+      case 'vaporize':
+        this.audio.play('hiss');
+        if (d.amount >= 0.5) this.ground.steam(P.x, P.y, P.z, 1.4, d.amount, false);
+        break;
       case 'melt': this.audio.play('hiss', 1.4); if (d && d.thaw) this.ground.land(P.x, P.y, P.z, 1.5, 'water', 2); break;   // the ice it stood in is now a puddle under it
       case 'frozen': break;
       case 'overload': {
@@ -252,8 +272,7 @@ export class Game {
         for (const o of this.enemies) { if (o === e || o.dead || n >= cap) continue; if (o.aura.g.water > 0 && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < reach) { n++; o.center(_v); this.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(B * 0.3, 'volt', { gauge: 0 }); } }
         break; }
       case 'shatter': { // the ice bursts: the one inside takes the blow, the splinters chill everyone around it (and freeze the wet ones)
-        this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stun(0.5); fx.spikes(P.x, P.y, P.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
-        fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 14, frame: S.crystal, blend: 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.4, drag: 1.5, gravity: 6, size: [0.2, 0.4], color: 0xd8f6ff, spin: 9 });
+        this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stun(0.5);
         for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z; if (dx * dx + dz * dz < 3 * 3) o.damage(B * 0.8, 'ice', { gauge: 1, src: e, dx, dz }); } break; }
       case 'swirl': {
         this.audio.play('gust'); const el = d.el;
@@ -262,8 +281,7 @@ export class Game {
         this.emit(P.x, P.y + 0.5, P.z, 3.4, el); break; }
       case 'crystal': { // a shard is struck off: a little mana, and the nearest thing you built wears it as a shield
         this.audio.play('coin'); e.damage(B * 0.8, 'stone', { gauge: 0 }); this.addMana(3, P.x, P.y + e.height + 0.4, P.z, 'crystal');
-        let best = null, bd = 7; for (const p of this.pieces) { if (!p.alive || p.temp || p.D.fling) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z) - (p.shield > 0 ? -2 : 0); if (dd < bd) { bd = dd; best = p; } }
-        if (best) { best.shield = Math.min(best.maxHp * 0.6, (best.shield || 0) + 40 * this.baseHp); best.shieldT = 12; best.shieldEl = d.el; e.center(_v); this.ribbons.beam([_v.x, _v.y, _v.z], [best.pos.x, best.pos.y + 0.8, best.pos.z], { width: 0.16, color: EL[d.el].color, life: 0.25 }); fx.p.emit({ pos: [best.pos.x, best.pos.y + 0.6, best.pos.z], count: 1, frame: S.hex, blend: 'add', life: [0.4, 0.4], size: [1, 1], grow: 2.6, color: EL[d.el].hi, sEase: 1, fadeOut: 0.6 }); }
+        this.crystal(P, d.el, 1);
         break; }
       case 'burning': this.audio.play('ignite'); break;
       case 'burnTick': { // wildfire: it leaps to anything nearby that carries flora
@@ -288,21 +306,50 @@ export class Game {
    * whirlwinds, a level's scenery (see evolve/exchange: release). The living are left out unless `all`: a blow deals with those it hits itself, an orb is for everyone.
    */
   emit(x, y, z, r, el, units = 0.5, src = null, all = false) { return this.exchange.release(x, y, z, r, el, units, src ?? this.log.who, all ? null : NOT_LIVING); }
-  /** two elements met on a piece or a bridge (on it, or in its heart): what they leave behind goes back into the world here */
+  /** A crystal locks the captured dose in a real shield. The next breach releases it where the carrier then stands. */
+  crystalTarget(P, el) {
+    let best = null, bd = 7;
+    for (const p of this.pieces) {
+      if (!p.alive || p.temp || p.D.fling || (p.shield > 0 && (p.shieldEl !== el || p.shieldUnits >= 4))) continue;
+      const d = p.pos.distanceTo(P) + (p.shield > 0 ? 2 : 0);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  crystal(P, el, units) {
+    const best = this.crystalTarget(P, el);
+    if (!best) return 0;
+    const stored = Math.min(units, 4 - (best.shieldUnits || 0));
+    best.shield = Math.min(best.maxHp * 0.6, (best.shield || 0) + 40 * this.baseHp);
+    best.shieldT = 12; best.shieldEl = el; best.shieldUnits = (best.shieldUnits || 0) + stored;
+    this.fx.transfer(el, P, best.pos);
+    return stored;
+  }
+  /** A single outlet for meetings on matter: terrain, pieces, timber and airborne cargo. */
   product(p, rx, d) {
-    const P = p.pos, fx = this.fx, big = d.amount >= 0.5; if (big) this.log.reaction(rx, P.x, P.z);
-    if (d.product === 'steam') { fx.steam(P.x, P.y + 0.6, P.z, big ? 4 : 2); if (big) this.audio.play('hiss', 1.1, 0.5); }
-    else if (d.product === 'seed') { if (big && this.seeds.length < 14) { this.seeds.push(new Seed(this, P.x + this.rng.range(-0.5, 0.5), P.y + 0.3, P.z + this.rng.range(-0.5, 0.5))); fx.reaction('bloom', P.x, P.y, P.z); this.audio.play('puff', 1.3); } }
-    else if (d.product === 'blast') { if (big) { this.audio.play('boom'); fx.reaction('overload', P.x, P.y, P.z); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 3.8, 5, 0.7); this.log.as(this.log.who, 'overload', () => this.area(P.x, P.y, P.z, 3.2, 'fire', this.reactBase * 1.5, { gauge: 0, air: true, dry: true })); } }
-    else if (big) { fx.reaction(rx, P.x, P.y, P.z); this.audio.play(rx === 'frozen' ? 'freeze' : rx === 'burning' ? 'ignite' : 'hiss', 1.3, 0.5); }
+    const P = p.pos, fx = this.fx, big = d.amount >= 0.5;
+    if (!big && d.product !== 'seed') return;
+    if (d.product === 'seed') {
+      if ((!big && !p.ground) || p.seedCd > 0 || this.seeds.length >= 14) return;
+      if (p.ground) p.seedCd = 2.6;
+      this.seeds.push(new Seed(this, P.x + this.rng.range(-0.5, 0.5), P.y + 0.3, P.z + this.rng.range(-0.5, 0.5)));
+      this.audio.play('puff', 1.3);
+    } else if (d.product === 'steam') {
+      this.ground.steam(P.x, P.y, P.z, p.r || 1.4, d.amount);
+      this.audio.play('hiss', 1.1, 0.5);
+    } else if (d.product === 'blast') {
+      this.audio.play('boom'); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 3.8, 5, 0.7);
+      this.log.as(undefined, 'overload', () => this.area(P.x, P.y, P.z, 3.2, 'fire', this.reactBase * 1.5, { gauge: 0, air: true, dry: true }));
+    } else this.audio.play(rx === 'frozen' ? 'freeze' : rx === 'burning' ? 'ignite' : 'hiss', 1.3, 0.5);
+    this.log.reaction(rx, P.x, P.z); fx.reaction(rx, P.x, P.y, P.z);
   }
   /** a piece has taken in enough to be something else ('turn'), or has lost the element it was ('spent'): it becomes `kind` where it stands */
   turn(p, kind, how) {
     const from = p.kind; p.become(kind); if (p.kind !== kind) return;   // (it turned again at once, and that has been told)
     this.log.renamed(p); this.navDirty = true; this.tacT = 0;
-    const P = p.pos, D = p.D, by = p.baseY, hi = D.el ? EL[D.el].hi : 0xfff0d0, c0 = D.el ? EL[D.el].color : 0xc8c4d0;
-    if (how === 'turn') { this.fx.rune(P.x, by, P.z, 2.2, hi, 0.9); this.fx.shock(P.x, by, P.z, 2.6, c0, 0.45); this.fx.flare(P.x, P.y + 0.8, P.z, 4, hi, 0.4); this.fx.sparks(P.x, P.y + 0.8, P.z, 16, hi, 7, 4); this.audio.play('upgrade', 1.15); this.audio.play('place_core', 1.2); }
-    else { this.fx.shock(P.x, by, P.z, 2.2, 0xc8c4d0, 0.45); this.fx.dust(P.x, P.y, P.z, 8, 0xc8c4d0, 0.8); this.audio.play('break', 1.5, 0.5); }
+    const P = p.pos, D = p.D, hi = D.el ? EL[D.el].hi : 0xfff0d0, c0 = D.el ? EL[D.el].color : 0xc8c4d0;
+    if (how === 'turn') { this.fx.bits(S.chip, P.x, P.y + 0.5, P.z, 7, c0, { colorEnd: hi, gravity: 4 }); this.audio.play('upgrade', 1.15); this.audio.play('place_core', 1.2); }
+    else { this.fx.dust(P.x, P.y, P.z, 8, 0xc8c4d0, 0.8); this.audio.play('break', 1.5, 0.5); }
     if (this.selected === p) this.setSelected(p);
     if (this.hooks.turned) this.hooks.turned(p, from, how);
   }
@@ -310,9 +357,8 @@ export class Game {
   orb(el, res) { if (this.mana < ORB.cost) { this.audio.play('deny'); return null; } return this.issue({ do: 'orb', el, x: res.x, y: res.y, z: res.z }); }
   /** an orb lands: it lets go of everything it holds, once, and is gone. From here on the element is the world's */
   castOrb({ el, x, y, z }) {
-    const e = EL[el], fx = this.fx, R = ORB.r; this.mana -= ORB.cost; this.log.orb(ORB.cost);
-    this.ribbons.beam([x + 1.5, y + 16, z - 3], [x, y + 0.3, z], { width: 0.5, color: e.color, life: 0.22 }); fx.shock(x, y, z, R * 1.15, e.hi, 0.5); fx.rune(x, y, z, R * 0.8, e.color, 0.9); fx.flare(x, y + 0.6, z, R * 1.8, e.hi, 0.3); fx.hit(el, x, y + 0.5, z, 1.6);
-    fx.p.emit({ pos: [x, y + 0.4, z], count: 18, frame: S.dot, life: [0.4, 0.8], speed: [R * 1.2, R * 2.4], ringOut: 0.2, drag: 2.4, size: [0.12, 0.26], color: e.hi });
+    const fx = this.fx, R = ORB.r; this.mana -= ORB.cost; this.log.orb(ORB.cost);
+    fx.fall(el, x, y, z, R * 0.65); fx.hit(el, x, y + 0.5, z, 1.25);
     this.audio.play('shot_' + el, 0.8); this.audio.play('place_core', 1.3);
     this.log.as('orb', undefined, () => {
       this.emit(x, y, z, R, el, ORB.units, 'orb', true);
@@ -345,7 +391,7 @@ export class Game {
       L.cost = L.cost0 + add; }
     nav.compute(); this.navDirty = false; this.navT = 0.25;
     if (this.spawns.some((sp) => { if (sp.fly) return false; const n = nav.node(sp.surf, sp.x, sp.z); return !(n >= 0 && nav.dist[n] < 1e8); })) this.noRouteT = (this.noRouteT || 0) + 0.25; else this.noRouteT = 0;
-    if (this.noRouteT > 7) { this.noRouteT = 0; const b = this.bridges.filter((q) => !q.alive && !q.restored).pop(); if (b) { b.restored = true; const nb = this.addBridge({ ...b.o, kind: 'stone' }); nb.mesh.material = M.riftBridgeMat(this); if (nb.mesh.children[0]) nb.mesh.children[0].visible = false; this.fx.flare(b.mid.x, b.mid.y + 1, b.mid.z, 8, 0x9070ff, 0.6); this.fx.ring(b.mid.x, b.mid.y, b.mid.z, 5, 0xb090ff, 0.7); this.audio.play('wave', 1.3); nav.compute(); } }
+    if (this.noRouteT > 7) { this.noRouteT = 0; const b = this.bridges.filter((q) => !q.alive && !q.restored).pop(); if (b) { b.restored = true; const nb = this.addBridge({ ...b.o, kind: 'stone' }); nb.mesh.material = M.riftBridgeMat(this); if (nb.mesh.children[0]) nb.mesh.children[0].visible = false; this.audio.play('wave', 1.3); nav.compute(); } }
   }
   navPointNear(x, z, y, rad = 1.3, tol = 1.5) {
     const nav = this.nav; for (const r of [0, 0.7, 1.4, 2.1]) { if (r > rad + 1e-3) break; for (const s of this.stage.walkSurfaces) for (let k = 0; k < (r ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * r, pz = z + Math.sin(k * 0.785) * r; if (nav.walkable(s, px, pz) && (y === null || Math.abs(s.heightAt(px, pz) - y) < tol)) return { surf: s, x: px, z: pz }; } }
@@ -359,7 +405,7 @@ export class Game {
     const top = b.pos.y + p.D.half[1];
     p.link = this.nav.addLink(A, Bp, { cost: Math.hypot(A.x - Bp.x, A.z - Bp.z) * 1.05, user: { width: 0.7, piece: p, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * Math.max(0, top - (y0 + y1) / 2) } });
     b.setMass(0); b.vel.set(0, 0, 0); b.ang.set(0, 0, 0); p.anchored = true; // a timber that has become a crossing is pinned to both banks: it carries weight (you can build on it) until it burns or is broken
-    this.navDirty = true; this.fx.ring(b.pos.x, top, b.pos.z, 2.4, 0xfff0b0, 0.5); this.fx.flare(b.pos.x, top + 0.5, b.pos.z, 3, 0xfff0b0, 0.4); this.audio.play('link'); return true;
+    this.navDirty = true; this.fx.dust(b.pos.x, top, b.pos.z); this.audio.play('link'); return true;
   }
   /** would a timber near here span a gap? reads the ground profile along each candidate heading → {yaw, x, z, y} of the tightest fit */
   bridgeSpan(x, z) {
@@ -454,7 +500,8 @@ export class Game {
     else if (hg) { res.x = hg.point.x; res.y = hg.point.y; res.z = hg.point.z; const lq = hg.surface === st.groundSurf ? st.liquidAt(res.x, res.z, res.y) : null; if (lq) res.y = lq.level; }
     else { res.why = 'void'; return res; }
     for (const p of this.pieces) { if (!p.alive || p.temp) continue; const d = this.exchange.dist(p, res.x, res.y, res.z); if (d > ORB.r) continue; const k = share(Math.max(0, d) / ORB.r), f = p.vessel.foresee(el, ORB.units * k); if (!f.took) continue;
-      res.hits.push({ p, share: k, turn: f.turn ? f.turn.to : f.spent ? p.D.from : null, level: f.level }); }
+      res.hits.push({ p, share: k, turn: f.turn ? f.turn.to : f.spent ? p.D.from : null, level: f.level, primer: primerOf(p.D, f) }); }
+    this.ground.preview(res, ORB.r, ORB.units);
     if (this.mana < ORB.cost) res.why = 'mana'; res.ok = !res.why; return res;
   }
   /** nothing is put down inside something else: slide the spot out of whatever solid is in the way (scenery, kegs, the shrine, other pieces), the way the piece itself would be shouldered aside */
@@ -495,7 +542,7 @@ export class Game {
   putDown(res) {
     const kind = res.kind, D = pieceDef(kind); this.mana -= D.cost;
     const p = new Piece(this, kind, { x: res.x, y: res.y + (res.quat ? 0.08 : 0.25), z: res.z }, res.yaw, res.quat ? { quat: res.quat } : undefined); this.pieces.push(p); this.navDirty = true; this.log.build(p);
-    const gy = res.y - (D.radius || D.half[1]); this.fx.ring(res.x, gy, res.z, 1.6, D.el ? EL[D.el].hi : 0xfff0d0, 0.45); this.fx.dust(res.x, gy, res.z, 6, 0xe0d8c0, 0.6); if (D.el) this.fx.rune(res.x, gy, res.z, 1.5, EL[D.el].color, 0.8);
+    const gy = res.y - (D.radius || D.half[1]); this.fx.dust(res.x, gy, res.z, 6, 0xe0d8c0, 0.6);
     p.fresh = this.phase === 'build'; this.audio.play(D.el ? 'place_core' : 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
   }
   /** free pre-placed piece (level set-pieces) */
@@ -523,7 +570,7 @@ export class Game {
     const sp = this.measureSpan(a, b), D = PIECES.plank, dx = b.x - a.x, dz = b.z - a.z, e = new THREE.Euler(0, Math.atan2(-dz, dx), Math.atan2(b.y - a.y, sp.d), 'YZX');
     this.mana -= sp.cost; const p = new Piece(this, 'plank', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + D.half[1] + 0.05, z: (a.z + b.z) / 2 }, 0, { quat: new THREE.Quaternion().setFromEuler(e), len: sp.len }); p.spent = sp.cost; this.log.build(p); p.fresh = this.phase === 'build'; this.pieces.push(p); this.navDirty = true;
     if (sp.gap) { p._triedLink = true; this.tryBridge(p); } // laid across a gap it is a crossing at once, resting on both banks
-    for (const q of [a, b]) { this.fx.dust(q.x, q.y, q.z, 4, 0xe0d8c0, 0.6); this.fx.ring(q.x, q.y, q.z, 1.1, 0xfff0d0, 0.4); } this.audio.play('place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
+    for (const q of [a, b]) { this.fx.dust(q.x, q.y, q.z, 4, 0xe0d8c0, 0.6); } this.audio.play('place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
   }
   hideSpanGhost() { const g = this.ghosts.plank; if (g) g.visible = false; }
 
@@ -580,7 +627,7 @@ export class Game {
   }
   launch(f) { this.flingVel(f, _v); this.issue({ do: 'fling', id: f.p.id, v: [_v.x, _v.y, _v.z], pow: f.pow }); }
   throwPiece(p, v, pow) {
-    const b = p.body; b.wake(); b.vel.set(v[0], v[1], v[2]); b.ang.set(v[2] * 0.8, 0, -v[0] * 0.8); p.flingCd = 1.4; this.audio.play('whoosh', 0.8 + pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 6); this.fx.ring(b.pos.x, b.pos.y - b.radius + 0.1, b.pos.z, 1.6, 0xfff0c0, 0.35); if (this.hooks.flung) this.hooks.flung();
+    const b = p.body; b.wake(); b.vel.set(v[0], v[1], v[2]); b.ang.set(v[2] * 0.8, 0, -v[0] * 0.8); p.flingCd = 1.4; this.audio.play('whoosh', 0.8 + pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 6); if (this.hooks.flung) this.hooks.flung();
   }
 
   // ── frame ──
@@ -606,7 +653,7 @@ export class Game {
       this.fx.ambient(this.def.theme.ambient, dt, rig.target);
       this.updateShrine(dt);
     }
-    this.ground.update(dt, realDt);
+    this.ground.update(dt, realDt); this.fx.update(dt);
     this.drawWorldUi(dt, realDt);
     if (dt > 0 && this.recorder) this.recorder.frame(dt);
     // grass benders
@@ -629,51 +676,48 @@ export class Game {
   }
   updateShrine(dt) {
     const s = this.shrine, k = this.lamp / this.lampMax, t = this.time; if (this.phase !== 'lost') { s.flame.position.y = 2.85 + Math.sin(t * 1.8) * 0.12; s.flame.rotation.y += dt * 0.9; const sc = 0.55 + 0.55 * k + Math.sin(t * 5) * 0.03; s.flame.scale.set(sc, sc, sc); }
-    s.ring.rotation.y -= dt * 0.6; s.ring.rotation.x = Math.sin(t * 0.7) * 0.35; s.ring.position.y = s.flame.position.y;
-    const g = this.goal; this.particles.sprite('add', g.x, g.y + 3.3, g.z, 3.4 + Math.sin(t * 3) * 0.25, S.glow, CYAN, 0.1 + 0.16 * k); this.particles.sprite('add', g.x, g.y + 0.62, g.z, 6.4, S.rune, CYAN, 0.5, t * 0.3, 1);
-    if (this.rng.chance(dt * 5)) this.fx.p.emit({ pos: [g.x, g.y + 3.2, g.z], count: 1, frame: S.star, life: [0.8, 1.6], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.7, radius: 0.5, size: [0.1, 0.22], color: 0xbff4ff, spin: 2 });
+    const g = this.goal;
+    if (this.fx.rng.chance(dt * 5)) this.fx.p.emit({ blend: 'alpha', pos: [g.x, g.y + 3.2, g.z], count: 1, frame: S.star, life: [0.8, 1.6], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.7, radius: 0.5, size: [0.1, 0.22], color: 0xbff4ff, spin: 2 });
     for (const sp of this.spawns) { if (sp.mesh.userData.spin) sp.mesh.userData.spin.rotation.z += dt * 0.9;
-      const act = this.phase === 'wave' ? this.spawnActive(sp, this.wave) : this.spawnActive(sp, this.wave + 1), a = act ? 0.55 + 0.2 * Math.sin(t * 4 + sp.x) : 0.14; this.particles.sprite('add', sp.x, sp.y + 1.5, sp.z, 4.4, S.glow, [0.5, 0.3, 1], a); this.particles.sprite('add', sp.x, sp.y + 0.2, sp.z, 4.6, S.rune, [0.6, 0.4, 1], a * 0.8, -t * 0.5, 1);
-      if (act && this.rng.chance(dt * 6)) this.fx.p.emit({ pos: [sp.x, sp.y + 0.3, sp.z], count: 1, frame: S.dot, life: [0.8, 1.5], speed: [0.5, 1.8], dir: [0, 1, 0], spread: 0.4, radius: 1.3, size: [0.08, 0.18], color: 0xb090ff }); }
+      const act = this.phase === 'wave' ? this.spawnActive(sp, this.wave) : this.spawnActive(sp, this.wave + 1);
+      if (act && this.fx.rng.chance(dt * 6)) this.fx.p.emit({ blend: 'alpha', pos: [sp.x, sp.y + 0.3, sp.z], count: 1, frame: S.dot, life: [0.8, 1.5], speed: [0.5, 1.8], dir: [0, 1, 0], spread: 0.4, radius: 1.3, size: [0.08, 0.18], color: 0xb090ff }); }
   }
-  /** in-world interface: markers, route preview, ghost, range rings, slingshot arc — all one-frame sprites */
+  /** in-world interface: markers, route preview, ghost, range marks, slingshot arc — all one-frame sprites */
   drawWorldUi(dt, realDt) {
     const cam = this.eng.camera, ps = this.particles, ic = this.iconSprites, t = this.eng.realTime; _right.setFromMatrixColumn(cam.matrixWorld, 0);
     for (const e of this.enemies) e.markers(_right);
     const tac = !!this.app.opt.tac, held = this.place && !orbOf(this.place.kind) ? pieceDef(this.place.kind) : null, holding = !!(held && (held.turret || held.seat));
     // tactical view: scenery that can explain itself wears a small marker; the one being read is lit
-    if (tac && !this.place) { const Kc = N.clamp(this.rig.dist / 40, 1, 2.4), bob = Math.sin(this.eng.realTime * 3) * 0.08; for (const [k, list, lift] of this.infoLists()) { if (!list || k === 'ley') continue; for (const o of list) { const x = o.x ?? (o.pos && o.pos.x), z = o.z ?? (o.pos && o.pos.z); if (x === undefined) continue; const y = (o.y ?? this.stage.yAt(x, z)) + lift + 1.5 + bob, on = this.infoShown === o; this.particles.sprite('alpha', x, y, z, (on ? 0.62 : 0.46) * Kc, S.ring, on ? [1, 0.95, 0.7] : [1, 1, 1], on ? 1 : 0.75); this.particles.sprite('alpha', x, y, z, (on ? 0.22 : 0.15) * Kc, S.dot, on ? [1, 0.95, 0.7] : [1, 1, 1], on ? 1 : 0.8); } } }
+    if (tac && !this.place) { const Kc = N.clamp(this.rig.dist / 40, 1, 2.4), bob = Math.sin(this.eng.realTime * 3) * 0.08; for (const [k, list, lift] of this.infoLists()) { if (!list || k === 'ley') continue; for (const o of list) { const x = o.x ?? (o.pos && o.pos.x), z = o.z ?? (o.pos && o.pos.z); if (x === undefined) continue; const y = (o.y ?? this.stage.yAt(x, z)) + lift + 1.5 + bob, on = this.infoShown === o; this.particles.sprite('alpha', x, y, z, (on ? 0.62 : 0.46) * Kc, S.chip, on ? [1, 0.95, 0.7] : [1, 1, 1], on ? 1 : 0.75); this.particles.sprite('alpha', x, y, z, (on ? 0.22 : 0.15) * Kc, S.dot, on ? [1, 0.95, 0.7] : [1, 1, 1], on ? 1 : 0.8); } } }
     for (const n of this.nodes) { const used = this.pieces.some((p) => p.node === n), near = holding && Math.hypot(this.ghostPos.x - n.x, this.ghostPos.z - n.z) < 6, fl = n.fl;
       // trampled: it lies flat and dark until the wave is over
       n.wilt = N.damp(n.wilt, n.alive ? 0 : 1, n.alive ? 3 : 7, realDt); { const w = n.wilt, sy = 1.1 * (1 - w * 0.72) * (1 + (n.alive && w > 0.02 ? Math.sin(w * Math.PI) * 0.25 : 0)); fl.group.scale.set(1.1 * (1 - w * 0.12), sy, 1.1 * (1 - w * 0.12)); }
-      if (!n.alive) { n.open = N.damp(n.open, 1, 6, realDt); const o = n.open; for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = 0.42 + o * 1.12; for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = 0.2 + o * 1.3; fl.orb.scale.setScalar(0.001); fl.halo.scale.setScalar(0.001); ps.sprite('add', n.x, n.y + 0.5, n.z, 3.2, S.rune, LEY, 0.08, t * 0.1, 1); continue; }
-      if (this.time - n.hpT < 4 || n.hp < n.maxHp) { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4), k = N.sat(n.hp / n.maxHp), m = 4, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R; for (let i = 0; i < m; i++) { const off = (i - (m - 1) / 2) * w, on = i < Math.ceil(k * m - 1e-6); this.markers.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7); this.markers.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, 1); } }
-      if (n.lured && (tac || this.place)) { const u = (t * 0.9) % 1; ps.sprite('alpha', n.x, n.y + 0.6, n.z, 2.2 + u * 1.6, S.ring, AMBER, 0.75 * (1 - u), 0, 1); ps.sprite('add', n.x, n.y + 0.62, n.z, 2.6, S.ring, AMBER, 0.35, -t * 0.6, 1); }   // the route runs through this one: they will come for it
-      if (!used && (holding || tac)) { for (let k = 0; k < 2; k++) ps.sprite('add', n.x, n.y + 2.9 + k * 0.5 + Math.sin(t * 5 - k * 0.8) * 0.12, n.z, 1.15, S.chev, LEY, 0.95, Math.PI); ps.sprite('add', n.x, n.y + 0.66, n.z, 3.4 + ((t * 1.6) % 1) * 2.2, S.shock, LEY, 0.8 * (1 - ((t * 1.6) % 1)), 0, 1); }
+      if (!n.alive) { n.open = N.damp(n.open, 1, 6, realDt); const o = n.open; for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = 0.42 + o * 1.12; for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = 0.2 + o * 1.3; fl.orb.scale.setScalar(0.001); continue; }
+      if (this.time - n.hpT < 4 || n.hp < n.maxHp) { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4), k = N.sat(n.hp / n.maxHp), m = 4, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R; for (let i = 0; i < m; i++) { const off = (i - (m - 1) / 2) * w, on = i < Math.ceil(k * m - 1e-6); this.markers.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.27 * K2, S.dot, MARK_INK, 0.7); this.markers.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, 1); } }
+      if (n.lured && (tac || this.place)) ps.sprite('alpha', n.x, n.y + 2.6, n.z, 0.85, S.chev, AMBER);
+      if (!used && (holding || tac)) { for (let k = 0; k < 2; k++) ps.sprite('alpha', n.x, n.y + 2.9 + k * 0.5 + Math.sin(t * 5 - k * 0.8) * 0.12, n.z, 1.15, S.chev, LEY, 0.95, Math.PI); }
       // the blossom: half-closed and breathing; it leans open as a core comes near and lies flat around one that is set on it
       n.open = N.damp(n.open, used ? 1 : near ? 0.38 : 0, 5, realDt); const o = n.open, br = Math.sin(t * 1.7 + n.x) * 0.05;
       for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = 0.42 + br + o * 1.02 + Math.sin(t * 2.3 + k * 1.1) * 0.03; for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = 0.2 + br * 0.6 + o * 1.18 + Math.sin(t * 2.6 + k * 1.7) * 0.03;
-      const os = Math.max(0.001, 1 - o * 1.4); fl.orb.scale.setScalar(os * (1 + Math.sin(t * 3) * 0.06)); fl.orb.position.y = 1.5 + Math.sin(t * 1.9 + n.z) * 0.1; fl.orb.rotation.y = t * 1.2; fl.halo.scale.setScalar(os); fl.halo.position.y = fl.orb.position.y; fl.halo.rotation.set(0.5 + Math.sin(t) * 0.3, t * 0.8, 0);
-      const a = used ? 1 : 0.8 + 0.2 * Math.sin(t * 2.4 + n.x); ps.sprite('add', n.x, n.y + 0.5, n.z, 3.6, S.rune, LEY, 0.34 * a, t * 0.3, 1); ps.sprite('add', n.x, n.y + 0.55, n.z, 4.2, S.glow, LEY, 0.14 * a, 0, 1);
-      if (!used) { ps.sprite('add', n.x, fl.orb.position.y * 1.1 + n.y, n.z, 1.5, S.flare, LEY, 0.5 * os); ps.sprite('add', n.x, fl.orb.position.y * 1.1 + n.y, n.z, 0.9, S.glow, LEY, 0.4 * os); }
-      for (let k = 0; k < 3; k++) { const u = (t * 0.45 + k / 3 + n.x) % 1, rr = used ? 1.2 : 0.55; ps.sprite('add', n.x + Math.sin(k * 2.1 + t) * rr, n.y + 0.3 + u * 2.4, n.z + Math.cos(k * 2.1 + t) * rr, 0.26, S.star, LEY, (1 - u) * 0.9, t); } }
-    if (this.links) for (const [p, q] of this.links) { const ca = ELRGB[p.el].hi, cb = ELRGB[q.el].hi; for (let i = 0; i < 6; i++) { const u = ((i + t * 1.5) % 6) / 6; ps.sprite('add', N.lerp(p.pos.x, q.pos.x, u), N.lerp(p.pos.y, q.pos.y, u) + 1.9 + Math.sin(u * Math.PI) * 0.5, N.lerp(p.pos.z, q.pos.z, u), 0.2, S.dot, u < 0.5 ? ca : cb, 0.75 * Math.sin(u * Math.PI)); }
+      const os = Math.max(0.001, 1 - o * 1.4); fl.orb.scale.setScalar(os * (1 + Math.sin(t * 3) * 0.06)); fl.orb.position.y = 1.5 + Math.sin(t * 1.9 + n.z) * 0.1; fl.orb.rotation.y = t * 1.2;
+      for (let k = 0; k < 3; k++) { const u = (t * 0.45 + k / 3 + n.x) % 1, rr = used ? 1.2 : 0.55; ps.sprite('alpha', n.x + Math.sin(k * 2.1 + t) * rr, n.y + 0.3 + u * 2.4, n.z + Math.cos(k * 2.1 + t) * rr, 0.26, S.star, LEY, (1 - u) * 0.9, t); } }
+    if (this.links) for (const [p, q] of this.links) { const ca = ELRGB[p.el].hi, cb = ELRGB[q.el].hi; for (let i = 0; i < 6; i++) { const u = ((i + t * 1.5) % 6) / 6; ps.sprite('alpha', N.lerp(p.pos.x, q.pos.x, u), N.lerp(p.pos.y, q.pos.y, u) + 1.9 + Math.sin(u * Math.PI) * 0.5, N.lerp(p.pos.z, q.pos.z, u), 0.2, S.dot, u < 0.5 ? ca : cb, 0.75 * Math.sin(u * Math.PI)); }
       // what the pair makes together, shown on the link (tactical view, or while you are choosing where the next one goes)
-      const rx = (tac || this.place || this.selected === p || this.selected === q) && pairReaction(p.el, q.el); if (rx) { const K2 = N.clamp(this.rig.dist / 44, 1, 2.2), mx = (p.pos.x + q.pos.x) / 2, my = (p.pos.y + q.pos.y) / 2 + 2.9, mz = (p.pos.z + q.pos.z) / 2; ps.sprite('alpha', mx, my, mz, 1.6 * K2, S.dot, RING_INK, 0.7); ic.sprite('alpha', mx, my, mz, 1.3 * K2, ICON[rx], WHITE, 1); } }
+      const rx = (tac || this.place || this.selected === p || this.selected === q) && pairReaction(p.el, q.el); if (rx) { const K2 = N.clamp(this.rig.dist / 44, 1, 2.2), mx = (p.pos.x + q.pos.x) / 2, my = (p.pos.y + q.pos.y) / 2 + 2.9, mz = (p.pos.z + q.pos.z) / 2; ps.sprite('alpha', mx, my, mz, 1.6 * K2, S.dot, MARK_INK, 0.7); ic.sprite('alpha', mx, my, mz, 1.3 * K2, ICON[rx], WHITE, 1); } }
     // floating mana gains
-    for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += realDt; const u = f.t / 0.9; if (u >= 1) { this.floaters.splice(i, 1); continue; } const y = f.y + N.Ease.cubicOut(u) * 1.6, a = Math.min(1, (1 - u) * 3), n = Math.min(4, 1 + Math.floor(f.n / 12)); for (let k = 0; k < n; k++) ps.sprite('add', f.x + _right.x * (k - (n - 1) / 2) * 0.36, y, f.z + _right.z * (k - (n - 1) / 2) * 0.36, 0.42, S.star, GOLD, a, u * 3); }
+    for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += realDt; const u = f.t / 0.9; if (u >= 1) { this.floaters.splice(i, 1); continue; } const y = f.y + N.Ease.cubicOut(u) * 1.6, a = Math.min(1, (1 - u) * 3), n = Math.min(4, 1 + Math.floor(f.n / 12)); for (let k = 0; k < n; k++) ps.sprite('alpha', f.x + _right.x * (k - (n - 1) / 2) * 0.36, y, f.z + _right.z * (k - (n - 1) / 2) * 0.36, 0.42, S.star, GOLD, a, u * 3); }
     // route preview while building
     if (this.phase === 'build' || this.place || this.phase === 'wave') {
       if (this.pathVer !== this.nav.version) { for (const n of this.nodes) n.lured = false; for (const sp of this.spawns) { sp.path = sp.fly ? null : this.tracePath(sp); if (sp.path && sp.path.stops) for (const n of sp.path.stops) n.lured = true; } this.pathVer = this.nav.version; }
       const nextW = this.phase === 'wave' ? this.wave : this.wave + 1;
       // the route shows in tactical view, and while a piece is in hand
-      if (tac || this.place) for (const sp of this.spawns) { if (!this.spawnActive(sp, nextW)) continue; if (!sp.path) { const g = this.goal, n = 30; for (let i = 0; i < n; i++) { const u = (i + (t * 1.2) % 1) / n, x = N.lerp(sp.x, g.x, u), z = N.lerp(sp.z, g.z, u); ps.sprite('add', x, Math.max(this.stage.yAt(x, z), g.y - 2) + 3.2, z, 0.3, S.dot, [0.75, 0.6, 1], 0.6 * Math.sin(u * Math.PI)); } continue; }
+      if (tac || this.place) for (const sp of this.spawns) { if (!this.spawnActive(sp, nextW)) continue; if (!sp.path) { const g = this.goal, n = 30; for (let i = 0; i < n; i++) { const u = (i + (t * 1.2) % 1) / n, x = N.lerp(sp.x, g.x, u), z = N.lerp(sp.z, g.z, u); ps.sprite('alpha', x, Math.max(this.stage.yAt(x, z), g.y - 2) + 3.2, z, 0.3, S.dot, [0.75, 0.6, 1], 0.6 * Math.sin(u * Math.PI)); } continue; }
         // a steady stream of ground arrows at even spacing (the path is resampled by arc length, so nothing pops or jumps), over a faint static thread
         const P = sp.path, n = P.length; if (n < 2) continue; let L = sp.pathLen; if (!L || L.src !== P) { L = sp.pathLen = new Float32Array(n); L.src = P; for (let i = 1; i < n; i++) L[i] = L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]); }
         const tot = L[n - 1], gap = 2.1, dim = 1; let seg = 1;
         for (let d = 0.25; d < tot; d += 0.56) { while (seg < n - 1 && L[seg] < d) seg++; const a = P[seg - 1], b = P[seg], k = (d - L[seg - 1]) / Math.max(1e-4, L[seg] - L[seg - 1]); ps.sprite('alpha', N.lerp(a[0], b[0], k), N.lerp(a[1], b[1], k) - 0.06, N.lerp(a[2], b[2], k), 0.3, S.dot, ROUTE, 0.6 * dim * Math.min(1, d / 2, (tot - d) / 2), 0, 1); }
         seg = 1; for (let d = (t * 2.0) % gap; d < tot; d += gap) { while (seg < n - 1 && L[seg] < d) seg++; const a = P[seg - 1], b = P[seg], k = (d - L[seg - 1]) / Math.max(1e-4, L[seg] - L[seg - 1]), x = N.lerp(a[0], b[0], k), y = N.lerp(a[1], b[1], k) - 0.04, z = N.lerp(a[2], b[2], k), fade = Math.min(1, d / 2.5, (tot - d) / 2.5), rot = Math.atan2(b[0] - a[0], -(b[2] - a[2]));
-          ps.sprite('alpha', x, y, z, 1.5, S.chev, ROUTE_INK, 0.55 * dim * fade, rot, 1); ps.sprite('add', x, y + 0.02, z, 1.9, S.glow, ROUTE_GLOW, 0.22 * dim * fade, 0, 1); ps.sprite('alpha', x, y + 0.04, z, 1.22, S.chev, ROUTE, 1 * dim * fade, rot, 1); } }
+          ps.sprite('alpha', x, y, z, 1.5, S.chev, ROUTE_INK, 0.55 * dim * fade, rot, 1); ps.sprite('alpha', x, y + 0.04, z, 1.22, S.chev, ROUTE, 1 * dim * fade, rot, 1); } }
       // incoming elements above the rifts
       const w = this.def.waves[nextW]; if (w && this.phase === 'build') for (const sp of this.spawns) { const i = this.spawns.indexOf(sp), els = []; for (const g of w) if ((g.sp || 0) % this.spawns.length === i) for (const el of [g.el, g.shield]) if (el && els.indexOf(el) < 0) els.push(el); els.forEach((el, k) => ic.sprite('alpha', sp.x + _right.x * (k - (els.length - 1) / 2) * 1.2, sp.y + 4.4 + Math.sin(t * 2 + k) * 0.15, sp.z, 1.1, ICON[el], WHITE, 0.95)); }
     }
@@ -682,75 +726,99 @@ export class Game {
     if (pl && (pl.cancel || !pl.res || pl.res.why === 'void' || pl.res.why === 'bounds')) { const g0 = this.ghosts[pl.kind]; if (g0) g0.visible = false; pl.shown = false; }
     else if (pl && pl.res.orb) { // an orb in hand: where it would land, how far it would reach, and what it would make of each piece within
       const r = pl.res, e = r.orb, K2 = N.clamp(this.rig.dist / 44, 1, 2.2), k = N.Ease.backOut(Math.min(1, (pl.t += realDt) / 0.22)), col = ELRGB[e], da = r.ok ? 1 : 0.45, x = r.x, y = r.y, z = r.z; pl.shown = false; this.ghostPos.set(x, y, z);
-      this.rangeRing(x, y, z, ORB.r * k, col.hi, t); ps.sprite('add', x, y + 0.5, z, ORB.r * 0.8, S.rune, col.c, 0.5 * da, t * 0.6, 1);
-      const oy = y + 3.2 + Math.sin(t * 5) * 0.12; ps.sprite('add', x, oy, z, 2.4 * K2 * k, S.glow, col.c, 0.6 * da); ps.sprite('alpha', x, oy, z, 1.4 * K2 * k, S.dot, RING_INK, 0.7); ic.sprite('alpha', x, oy, z, 1.2 * K2 * k, ICON[e], WHITE, da);
-      for (let i = 1; i < 6; i++) ps.sprite('add', x, y + 0.5 + (oy - y - 0.9) * (i / 6), z, 0.16 * K2, S.dot, col.hi, 0.7 * da);
-      for (const h of r.hits) { const p = h.p, P = p.pos, by = p.baseY + 0.16, rr = Math.max(0.9, p.footR) * 3.2, u = (t * 1.1 + p.id * 0.31) % 1, top = P.y + (p.D.turret ? 2.9 : p.halfH + 0.7), change = h.turn || h.level !== p.level, c2 = h.turn && pieceDef(h.turn).el ? ELRGB[pieceDef(h.turn).el].hi : col.hi;
-        ps.sprite('alpha', P.x, by, P.z, rr, S.ring, RING_INK, 0.5, t, 1); ps.sprite('add', P.x, by + 0.02, P.z, rr * (change ? 1.15 : 1), S.ring, change ? c2 : col.c, change ? 1 : 0.6, t, 1);
-        if (change) { ps.sprite('add', P.x, by + 0.04, P.z, rr * (0.6 + u * 0.7), S.shock, c2, 0.6 * (1 - u), 0, 1); for (let q = 0; q < 2; q++) ps.sprite('add', P.x, top + 0.5 + q * 0.42 + Math.sin(t * 6 - q) * 0.08, P.z, 0.95 * K2, S.chev, c2, 0.9, h.level < p.level || (h.turn && h.turn === p.D.from) ? 0 : Math.PI); } } }
+      this.rangeMarks(x, y, z, ORB.r * k, col.hi, true, true);
+      for (const path of r.paths || []) {
+        const { f, dx, dz, el } = path, c = ELRGB[el];
+        const px = f.x + dx, pz = f.z + dz, h = this.stage.yAt(px, pz);
+        const landed = h > -1e8, dy = landed ? h - f.y : 0, n = Math.ceil(Math.hypot(dx, dz) / 0.58);
+        for (let i = 1; i < n; i++) {
+          const u = i / n, tx = f.x + dx * u, tz = f.z + dz * u, ty = f.y + u * dy + 0.76 + 4 * u * (1 - u);
+          ps.sprite('alpha', tx, ty, tz, 0.45 * K2, S.chip, MARK_INK, da);
+          ps.sprite('alpha', tx, ty, tz, 0.29 * K2, S.chip, c.hi, da);
+        }
+        if (landed) {
+          ps.sprite('alpha', px, h + 0.98, pz, 1.25 * K2, S.dot, MARK_INK, 0.72 * da);
+          ic.sprite('alpha', px, h + 0.98, pz, K2, ICON[el], WHITE, da);
+        }
+      }
+      const oy = y + 3.2 + Math.sin(t * 5) * 0.12; ps.sprite('alpha', x, oy, z, 1.4 * K2 * k, S.dot, MARK_INK, 0.7); ic.sprite('alpha', x, oy, z, 1.2 * K2 * k, ICON[e], WHITE, da);
+      for (let i = 1; i < 6; i++) ps.sprite('alpha', x, y + 0.5 + (oy - y - 0.9) * (i / 6), z, 0.16 * K2, S.dot, col.hi, 0.7 * da);
+      for (const h of r.hits) { const p = h.p, P = p.pos, top = P.y + (p.D.turret ? 2.9 : p.halfH + 0.7), change = h.turn || h.level !== p.level, c2 = h.turn && pieceDef(h.turn).el ? ELRGB[pieceDef(h.turn).el].hi : col.hi;
+        if (!change) ps.sprite('alpha', P.x, top + 0.4, P.z, 0.64 * K2, S.chip, col.c, da);
+        if (change) { for (let q = 0; q < 2; q++) ps.sprite('alpha', P.x, top + 0.5 + q * 0.42 + Math.sin(t * 6 - q) * 0.08, P.z, 0.95 * K2, S.chev, c2, 0.9, h.level < p.level || (h.turn && h.turn === p.D.from) ? 0 : Math.PI); } } }
     else if (pl) {
       const r = pl.res, D = pieceDef(pl.kind), g = this.ghostFor(pl.kind), hy = D.radius || D.half[1]; pl.t += realDt;
       if (!pl.shown) { pl.shown = true; this.ghostPos.set(r.x, r.y, r.z); this.ghostYaw = r.yaw; } else { const k = 1 - Math.exp(-22 * realDt); this.ghostPos.x += (r.x - this.ghostPos.x) * k; this.ghostPos.y += (r.y - this.ghostPos.y) * k; this.ghostPos.z += (r.z - this.ghostPos.z) * k; this.ghostYaw = N.dampAngle(this.ghostYaw, r.yaw, 14, realDt); }
       g.visible = true; g.position.copy(this.ghostPos); g.position.y += 0.45 + Math.sin(t * 5) * 0.08; g.rotation.y = this.ghostYaw; const s = N.Ease.backOut(Math.min(1, pl.t / 0.22)) * (r.ok ? 1 : 0.86); g.scale.setScalar(s);
       // nowhere on the map is forbidden. A spot that will cost you (too steep, in the water, on the brink) is marked in amber; one you cannot pay for yet is only dimmed
-      const warn = r.ok && !!r.risk, col = warn ? AMBER : D.el ? ELRGB[D.el].hi : WHITE, gy = this.ghostPos.y - hy + 0.12, da = r.ok ? 1 : 0.4;
-      ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, (D.footR || 1) * 3.3, S.shock, warn ? AMBER : RING_INK, (warn ? 0.8 : 0.45) * da, 0, 1); if (warn) for (let k = 0; k < 2; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.6 + k * 0.42 + Math.sin(t * 9) * 0.06, this.ghostPos.z, 0.9, S.chev, AMBER, 0.95 * Math.abs(Math.sin(t * 6)), 0); ps.sprite('add', this.ghostPos.x, gy + 0.32, this.ghostPos.z, (D.footR || 1) * 3.2, S.ring, col, da, t * 1.5, 1);
-      if (D.turret && !r.node) for (const n of this.nodes) { const dd = Math.hypot(n.x - this.ghostPos.x, n.z - this.ghostPos.z); if (dd > 7 || dd < 1.7 || this.pieces.some((p) => p.node === n)) continue; const m = Math.ceil(dd / 0.7); for (let k = 1; k < m; k++) { const u = (k + (t * 2) % 1) / m; ps.sprite('add', N.lerp(this.ghostPos.x, n.x, u), N.lerp(gy, n.y, u) + 0.7, N.lerp(this.ghostPos.z, n.z, u), 0.26, S.star, LEY, 0.9 * (1 - dd / 7) * Math.sin(u * Math.PI), t * 3); } } // a trail of sparks toward a free ley node within reach
-      if (r.node && r.ok) { ps.sprite('add', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 3.2, S.star, LEY, 1, t * 2); ps.sprite('add', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 5, S.flare, LEY, 0.7); }
-      if (r.bridge && r.ok) ps.sprite('add', this.ghostPos.x, gy + 0.2, this.ghostPos.z, 2.2, S.star, GOLD, 0.9, t * 2);
+      const warn = r.ok && !!r.risk, gy = this.ghostPos.y - hy + 0.12, da = r.ok ? 1 : 0.4;
+      ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, (D.footR || 1) * 3.3, S.wash, warn ? AMBER : MARK_INK, (warn ? 0.8 : 0.45) * da, 0, 1); if (warn) for (let k = 0; k < 2; k++) ps.sprite('alpha', this.ghostPos.x, this.ghostPos.y + 2.6 + k * 0.42 + Math.sin(t * 9) * 0.06, this.ghostPos.z, 0.9, S.chev, AMBER, 0.95 * Math.abs(Math.sin(t * 6)), 0);
+      if (D.turret && !r.node) for (const n of this.nodes) { const dd = Math.hypot(n.x - this.ghostPos.x, n.z - this.ghostPos.z); if (dd > 7 || dd < 1.7 || this.pieces.some((p) => p.node === n)) continue; const m = Math.ceil(dd / 0.7); for (let k = 1; k < m; k++) { const u = (k + (t * 2) % 1) / m; ps.sprite('alpha', N.lerp(this.ghostPos.x, n.x, u), N.lerp(gy, n.y, u) + 0.7, N.lerp(this.ghostPos.z, n.z, u), 0.26, S.star, LEY, 0.9 * (1 - dd / 7) * Math.sin(u * Math.PI), t * 3); } } // a trail of sparks toward a free ley node within reach
+      if (r.node && r.ok) { ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 3.2, S.star, LEY, 1, t * 2); }
+      if (r.bridge && r.ok) ps.sprite('alpha', this.ghostPos.x, gy + 0.2, this.ghostPos.z, 2.2, S.star, GOLD, 0.9, t * 2);
       if (D.turret && r.ok && !r.risk) { // high-ground read-out: gold chevrons when this spot looks down on the route, red when it looks up at it
         let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 2) { const q = sp.path[i], d = Math.hypot(q[0] - this.ghostPos.x, q[2] - this.ghostPos.z); if (d < bd) { bd = d; py = q[1] - 0.62; } }
-        if (py !== null && bd < D.range + 4) { const dh = gy - py, n = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); for (let k = 0; k < n; k++) ps.sprite('add', this.ghostPos.x, this.ghostPos.y + 2.5 + k * 0.42 + Math.sin(t * 6 - k) * 0.05, this.ghostPos.z, 1.0, S.chev, dh > 0 ? GOLD : LOWC, 0.95, dh > 0 ? Math.PI : 0); } }
+        if (py !== null && bd < D.range + 4) { const dh = gy - py, n = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); for (let k = 0; k < n; k++) ps.sprite('alpha', this.ghostPos.x, this.ghostPos.y + 2.5 + k * 0.42 + Math.sin(t * 6 - k) * 0.05, this.ghostPos.z, 1.0, S.chev, dh > 0 ? GOLD : LOWC, 0.95, dh > 0 ? Math.PI : 0); } }
       if (D.turret && r.ok) for (const p of this.pieces) { if (!p.alive || !p.D.turret || p.el === D.el) continue; const dd = Math.hypot(p.pos.x - this.ghostPos.x, p.pos.z - this.ghostPos.z); if (dd > 4.4) continue;   // the pair this spot would make with each neighbour
-        const rx = pairReaction(D.el, p.el), K2 = N.clamp(this.rig.dist / 44, 1, 2.2), m = 6; for (let k = 1; k < m; k++) { const u = k / m; ps.sprite('add', N.lerp(this.ghostPos.x, p.pos.x, u), N.lerp(this.ghostPos.y, p.pos.y, u) + 1.9 + Math.sin(u * Math.PI) * 0.5, N.lerp(this.ghostPos.z, p.pos.z, u), 0.22, S.dot, u < 0.5 ? ELRGB[D.el].hi : ELRGB[p.el].hi, 0.9); }
-        if (rx) { const mx = (p.pos.x + this.ghostPos.x) / 2, my = (p.pos.y + this.ghostPos.y) / 2 + 3 + Math.sin(t * 4) * 0.08, mz = (p.pos.z + this.ghostPos.z) / 2; ps.sprite('alpha', mx, my, mz, 1.9 * K2, S.dot, RING_INK, 0.7); ic.sprite('alpha', mx, my, mz, 1.55 * K2, ICON[rx], WHITE, 1); } }
+        const rx = pairReaction(D.el, p.el), K2 = N.clamp(this.rig.dist / 44, 1, 2.2), m = 6; for (let k = 1; k < m; k++) { const u = k / m; ps.sprite('alpha', N.lerp(this.ghostPos.x, p.pos.x, u), N.lerp(this.ghostPos.y, p.pos.y, u) + 1.9 + Math.sin(u * Math.PI) * 0.5, N.lerp(this.ghostPos.z, p.pos.z, u), 0.22, S.dot, u < 0.5 ? ELRGB[D.el].hi : ELRGB[p.el].hi, 0.9); }
+        if (rx) { const mx = (p.pos.x + this.ghostPos.x) / 2, my = (p.pos.y + this.ghostPos.y) / 2 + 3 + Math.sin(t * 4) * 0.08, mz = (p.pos.z + this.ghostPos.z) / 2; ps.sprite('alpha', mx, my, mz, 1.9 * K2, S.dot, MARK_INK, 0.7); ic.sprite('alpha', mx, my, mz, 1.55 * K2, ICON[rx], WHITE, 1); } }
       if (D.dev === 'pylon' && r.ok) for (const p of this.pieces) { if (!p.alive || p.D.dev !== 'pylon') continue; const dd = Math.hypot(p.pos.x - this.ghostPos.x, p.pos.z - this.ghostPos.z); if (dd < Math.max(D.range, p.range) && dd > 0.6) this.ribbons.beam([this.ghostPos.x, this.ghostPos.y + 1.4, this.ghostPos.z], [p.pos.x, p.pos.y + 1.4, p.pos.z], { width: 0.12, color: 0xb884ff, life: 0.05 }); }
-      if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range + (r.node ? 1.5 : 0), r.node ? LEY : ELRGB[D.el].hi, t);
+      if (D.turret && r.ok) this.rangeMarks(this.ghostPos.x, gy, this.ghostPos.z, D.range + (r.node ? 1.5 : 0), r.node ? LEY : ELRGB[D.el].hi);
     }
     // timber being drawn
     const spn = this.span; if (spn && spn.d > 0.3) { const a = spn.a, b = spn.b, g = this.ghostFor('plank'), col = spn.ok ? (spn.risk ? AMBER : spn.gap ? GOLD : WHITE) : DIMC; g.visible = true; g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.45, (a.z + b.z) / 2); g.rotation.order = 'YZX'; g.rotation.set(0, Math.atan2(-(b.z - a.z), b.x - a.x), Math.atan2(b.y - a.y, spn.d)); g.scale.set(spn.len / (PIECES.plank.half[0] * 2), 1, 1);
-      for (const q of [a, b]) { ps.sprite('alpha', q.x, q.y + 0.5, q.z, 1.5, S.shock, RING_INK, 0.5, 0, 1); ps.sprite('add', q.x, q.y + 0.52, q.z, 1.4, S.ring, col, 1, t * 1.5, 1); } const m = Math.ceil(spn.d / 0.6); for (let k = 0; k <= m; k++) { const u = k / m; ps.sprite('alpha', N.lerp(a.x, b.x, u), N.lerp(a.y, b.y, u) + 1.0, N.lerp(a.z, b.z, u), 0.3, S.dot, col, 0.95); }
-      if (spn.gap && spn.ok) ps.sprite('add', (a.x + b.x) / 2, (a.y + b.y) / 2 + 1.3, (a.z + b.z) / 2, 2.2, S.star, GOLD, 0.95, t * 2); }
+      for (const q of [a, b]) { ps.sprite('alpha', q.x, q.y + 0.5, q.z, 1.5, S.chip, MARK_INK, 0.5, 0, 1); ps.sprite('alpha', q.x, q.y + 0.52, q.z, 1.4, S.chip, col, 1, 0, 1); } const m = Math.ceil(spn.d / 0.6); for (let k = 0; k <= m; k++) { const u = k / m; ps.sprite('alpha', N.lerp(a.x, b.x, u), N.lerp(a.y, b.y, u) + 1.0, N.lerp(a.z, b.z, u), 0.3, S.dot, col, 0.95); }
+      if (spn.gap && spn.ok) ps.sprite('alpha', (a.x + b.x) / 2, (a.y + b.y) / 2 + 1.3, (a.z + b.z) / 2, 2.2, S.star, GOLD, 0.95, t * 2); }
     // structure health: shown for a few seconds after it changes, while selected, and always once it is nearly gone
     { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4), now = this.time; for (const p of this.pieces) { if (!p.alive || p.temp || p.D.fling || p.hp >= p.maxHp && p !== this.selected) continue; const k = N.sat(p.hp / p.maxHp), low = k < 0.35; if (!(now - (p.hpT ?? -99) < 4 || p === this.selected || low)) continue;
         const n = 6, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R, P = p.pos, y = P.y + (p.D.turret ? 2.9 : p.D.half[1] + 0.9), bl = low ? 0.55 + 0.45 * Math.abs(Math.sin(t * 7)) : 1;
-        for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * w, on = i < Math.ceil(k * n - 1e-6); this.markers.sprite('alpha', P.x + _right.x * off, y, P.z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7 * bl); this.markers.sprite('alpha', P.x + _right.x * off, y, P.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, bl); } } }
+        for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * w, on = i < Math.ceil(k * n - 1e-6); this.markers.sprite('alpha', P.x + _right.x * off, y, P.z + _right.z * off, 0.27 * K2, S.dot, MARK_INK, 0.7 * bl); this.markers.sprite('alpha', P.x + _right.x * off, y, P.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, bl); } } }
     // crystal shields worn by what you built
-    for (const p of this.pieces) if (p.alive && p.shield > 0) { const P = p.pos, k = N.sat(p.shieldT / 2), c = ELRGB[p.shieldEl] ? ELRGB[p.shieldEl].hi : GOLD, r = Math.max(1.1, p.footR * 1.5) * 2.2; ps.sprite('add', P.x, P.y + 0.5, P.z, r, S.bubble, c, 0.5 * k); ps.sprite('add', P.x, P.y + 0.5, P.z, r * 0.8, S.hex, c, (0.45 + 0.2 * Math.sin(t * 4 + p.id)) * k, t * 0.6); }
-    // what the elements are doing to each piece: a boulder glows with what it carries; anything else wears a badge of what clings to it; and what is
+    for (const p of this.pieces) if (p.alive && p.shield > 0) ps.sprite('alpha', p.pos.x, p.pos.y + p.halfH + 0.38, p.pos.z, 0.9, S.guard, ELRGB[p.shieldEl].hi, N.sat(p.shieldT));
+    // what the elements are doing to each piece: a boulder is tinted by what it carries; anything else wears a badge of what clings to it; and what is
     // on its way to turning something (a seat filling, a block soaking, a bridge burning through) shows as pips filling up
-    { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4); for (const p of this.pieces) { if (!p.alive) continue; const P = p.pos, D = p.D, v = p.vessel, w = v.wears;
-        if (D.radius) { if (w) ps.sprite('add', P.x, P.y, P.z, (p.halfH * 2 + 1.3) * (1 + 0.06 * Math.sin(t * 3 + p.id)), S.glow, ELRGB[w].c, 0.2 + 0.25 * Math.min(1, v.on(w))); continue; }
-        if (D.turret && p.frost > 0.05) { const c = p.frost; ps.sprite('alpha', P.x, P.y + 0.3, P.z, 1.5 + c * 1.3, S.crystal, FROST, c * 0.8, P.x); ps.sprite('add', P.x, P.y - 0.4, P.z, 2.6, S.shock, FROST, c * 0.5, t * 0.3, 1); }   // frost on a core: it is slowed
-        if (w && w !== p.el && !(p.burns && w === 'fire')) { const y = P.y + (D.turret ? 3.1 : p.halfH + 0.8) + Math.sin(t * 2.4 + p.id) * 0.06, a = Math.min(1, v.on(w) * 2.5); ps.sprite('alpha', P.x, y, P.z, 0.66 * K2, S.dot, RING_INK, 0.65 * a); ic.sprite('alpha', P.x, y, P.z, 0.54 * K2, ICON[w], WHITE, a); }
+    { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4); for (const p of this.pieces) { if (!p.alive) continue; const P = p.pos, D = p.D, v = p.vessel, w = p.primer || v.wears;
+        if (D.radius) continue;
+        if (D.turret && p.frost > 0.05) { const c = p.frost; ps.sprite('alpha', P.x, P.y + 0.3, P.z, 1.5 + c * 1.3, S.crystal, FROST, c * 0.8, P.x); }   // frost on a core: it is slowed
+        if (w && w !== p.el && !(p.burns && w === 'fire')) { const y = P.y + (D.turret ? 3.1 : p.halfH + 0.8) + Math.sin(t * 2.4 + p.id) * 0.06, a = Math.min(1, (v.on(w) + v.inside(w)) * 2.5); ps.sprite('alpha', P.x, y, P.z, 0.66 * K2, S.dot, MARK_INK, 0.65 * a); ic.sprite('alpha', P.x, y, P.z, 0.54 * K2, ICON[w], WHITE, a); }
         const br = p.burns ? null : v.brewing; if (br && br.k > 0.02) this.pips(P.x, P.y + p.halfH + 0.5, P.z, br.turn.at > 2.5 ? 5 : 3, br.k, ELRGB[br.turn.el].hi, K2); }
       for (const b of this.bridges) if (b.alive && b.charred > 0.02) this.pips(b.mid.x, b.mid.y + 1.6, b.mid.z, 5, 1 - b.charred, HP_R, K2); }
     // selection
-    const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = sel.baseY + 0.12; ps.sprite('add', P.x, gy, P.z, sel.footR * 3.4, S.ring, WHITE, 0.8, t * 1.5, 1); if (sel.D.turret) this.rangeRing(P.x, gy, P.z, sel.range, ELRGB[sel.el].hi, t); }
+    const sel = this.selected; if (sel && sel.alive) { const P = sel.pos, gy = sel.baseY + 0.12; ps.sprite('alpha', P.x, P.y + sel.halfH + 1, P.z, 0.82, S.chev, WHITE); if (sel.D.turret) this.rangeMarks(P.x, gy, P.z, sel.range, ELRGB[sel.el].hi); }
     // tactical view: everyone's reach at once, and who holds high ground over the route
-    if (tac) for (const p of this.pieces) { if (!p.alive || !p.D.turret || p === sel) continue; const P = p.pos, by = p.baseY; ps.sprite('add', P.x, by + 0.55, P.z, p.range * 2, S.ring, ELRGB[p.el].c, 0.3, 0, 1);
-      let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 3) { const q = sp.path[i], d = Math.hypot(q[0] - P.x, q[2] - P.z); if (d < bd) { bd = d; py = q[1] - 0.62; } } if (py !== null && bd < p.range + 4) { const dh = by - py, m = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); if (m) ps.sprite('add', P.x, P.y + 2.7, P.z, 0.8, S.chev, dh > 0 ? GOLD : LOWC, 0.9, dh > 0 ? Math.PI : 0); } }
-    // put down since the last wave: still yours to take back at full price — a turning mint ring and a spark, in tactical view and while one is selected
-    if (this.phase === 'build' && (tac || (sel && sel.alive && sel.fresh))) for (const p of this.pieces) { if (!p.alive || !p.fresh || p.temp) continue; const P = p.pos, K2 = N.clamp(this.rig.dist / 44, 1, 2.2), by = P.y - (p.D.radius || p.D.half[1]) + 0.14, rr = (p.kind === 'plank' ? 1.2 : Math.max(0.6, p.footR)) * 3.6 * (0.7 + 0.3 * K2), u = (t * 0.8 + p.id * 0.37) % 1;
-      ps.sprite('alpha', P.x, by, P.z, rr, S.ring, RING_INK, 0.5, -t * 0.9, 1); ps.sprite('add', P.x, by + 0.02, P.z, rr, S.ring, MINT, 0.95, -t * 0.9, 1); ps.sprite('add', P.x, by + 0.04, P.z, rr * (0.7 + u * 0.5), S.shock, MINT, 0.5 * (1 - u), 0, 1); const my = P.y + (p.D.turret ? 2.4 : (p.D.radius || p.D.half[1]) + 0.9) + Math.sin(t * 3 + p.id) * 0.1; ps.sprite('alpha', P.x, my, P.z, 0.78 * K2, S.dot, RING_INK, 0.75); ps.sprite('alpha', P.x, my, P.z, 0.6 * K2, S.dot, MINT, 1); ps.sprite('alpha', P.x, my, P.z, 0.5 * K2, S.chev, RING_INK, 0.95, Math.PI); }
+    if (tac) for (const p of this.pieces) { if (!p.alive || !p.D.turret || p === sel) continue; const P = p.pos, by = p.baseY; this.rangeMarks(P.x, by, P.z, p.range, ELRGB[p.el].c, false);
+      let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 3) { const q = sp.path[i], d = Math.hypot(q[0] - P.x, q[2] - P.z); if (d < bd) { bd = d; py = q[1] - 0.62; } } if (py !== null && bd < p.range + 4) { const dh = by - py, m = Math.min(3, Math.floor(Math.abs(dh) / 1.1)); if (m) ps.sprite('alpha', P.x, P.y + 2.7, P.z, 0.8, S.chev, dh > 0 ? GOLD : LOWC, 0.9, dh > 0 ? Math.PI : 0); } }
+    // put down since the last wave: still yours to take back at full price — a mint marker, in tactical view and while one is selected
+    if (this.phase === 'build' && (tac || (sel && sel.alive && sel.fresh))) for (const p of this.pieces) { if (!p.alive || !p.fresh || p.temp) continue; const P = p.pos, K2 = N.clamp(this.rig.dist / 44, 1, 2.2);
+      const my = P.y + (p.D.turret ? 2.4 : (p.D.radius || p.D.half[1]) + 0.9) + Math.sin(t * 3 + p.id) * 0.1; ps.sprite('alpha', P.x, my, P.z, 0.78 * K2, S.dot, MARK_INK, 0.75); ps.sprite('alpha', P.x, my, P.z, 0.6 * K2, S.dot, MINT, 1); ps.sprite('alpha', P.x, my, P.z, 0.5 * K2, S.chev, MARK_INK, 0.95, Math.PI); }
     // flingable boulders glint; slingshot arc
-    for (const p of this.pieces) if (p.D.fling && !p.temp && p.alive && (p.flingCd || 0) <= 0 && (!this.fling || this.fling.p !== p)) ps.sprite('add', p.pos.x, p.pos.y - p.D.radius + 0.1, p.pos.z, 2.6 + Math.sin(t * 4 + p.id) * 0.2, S.ring, GOLD, 0.35, 0, 1);
+    for (const p of this.pieces) if (p.D.fling && !p.temp && p.alive && (p.flingCd || 0) <= 0 && (!this.fling || this.fling.p !== p)) ps.sprite('alpha', p.pos.x, p.pos.y + p.D.radius + 0.45, p.pos.z, 0.6, S.chev, GOLD, 0.85, Math.PI);
     const f = this.fling;
-    if (f) { if (!f.p.alive) this.fling = null; else { const b = f.p.body; this.flingVel(f, _v); const gy = b.pos.y - b.radius + 0.1; ps.sprite('add', b.pos.x, gy, b.pos.z, 2.4 + f.pow * 1.6, S.ring, GOLD, 0.9, t * 3, 1);
-      if (f.pow > 0) { for (let i = 1; i <= 14; i++) { const tt = i * 0.07, x = b.pos.x + _v.x * tt, y = b.pos.y + _v.y * tt - 12 * tt * tt, z = b.pos.z + _v.z * tt; if (y < this.stage.yAt(x, z) - 0.3) break; ps.sprite('add', x, y, z, 0.5 - i * 0.02, S.dot, GOLD, 0.95 - i * 0.05); }
-        const l = Math.hypot(_v.x, _v.z) || 1; for (let i = 1; i <= 4; i++) ps.sprite('add', b.pos.x - (_v.x / l) * i * 0.45 * (0.5 + f.pow), gy + 0.1, b.pos.z - (_v.z / l) * i * 0.45 * (0.5 + f.pow), 0.5 - i * 0.07, S.dot, WHITE, 0.7); } } }
+    if (f) { if (!f.p.alive) this.fling = null; else { const b = f.p.body; this.flingVel(f, _v); const gy = b.pos.y - b.radius + 0.1;
+      if (f.pow > 0) { for (let i = 1; i <= 14; i++) { const tt = i * 0.07, x = b.pos.x + _v.x * tt, y = b.pos.y + _v.y * tt - 12 * tt * tt, z = b.pos.z + _v.z * tt; if (y < this.stage.yAt(x, z) - 0.3) break; ps.sprite('alpha', x, y, z, 0.5 - i * 0.02, S.dot, GOLD, 0.95 - i * 0.05); }
+        const l = Math.hypot(_v.x, _v.z) || 1; for (let i = 1; i <= 4; i++) ps.sprite('alpha', b.pos.x - (_v.x / l) * i * 0.45 * (0.5 + f.pow), gy + 0.1, b.pos.z - (_v.z / l) * i * 0.45 * (0.5 + f.pow), 0.5 - i * 0.07, S.dot, WHITE, 0.7); } } }
   }
   /** a row of n pips over a point, the first k·n of them lit */
-  pips(x, y, z, n, k, col, K2) { const w = 0.24 * K2, full = Math.floor(k * n + 1e-6); for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * w; this.markers.sprite('alpha', x + _right.x * off, y, z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7); this.markers.sprite('alpha', x + _right.x * off, y, z + _right.z * off, 0.19 * K2, S.dot, i < full ? col : HP_OFF, 1); } }
-  /** reach of a core drawn on the terrain (it bulges downhill, pinches uphill). strong = the one being placed / selected; light = everyone else in tactical view */
-  rangeRing(x, y, z, r0, col, t, strong = true) {
-    const ps = this.particles, st = this.stage, n = Math.round(r0 * (strong ? 5 : 3)), K = N.clamp(this.rig.dist / 34, 1, 2.8); // marks keep their size on screen as the camera pulls back
-    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * (strong ? 0.22 : 0.1), ca = Math.cos(a), sa = Math.sin(a); let r = r0; for (let k = 0; k < 2; k++) { const h = st.yAt(x + ca * r, z + sa * r); r = r0 + (h > -1e8 ? heightReach(y - h) : 0); } const px = x + ca * r, pz = z + sa * r, h = st.yAt(px, pz), py = (h > -1e8 ? h : y) + 0.6;
-      if (strong) { ps.sprite('alpha', px, py, pz, 0.5 * K, S.dot, RING_INK, 0.55); ps.sprite('alpha', px, py, pz, 0.32 * K, S.dot, col, 1); ps.sprite('add', px, py, pz, 0.8 * K, S.glow, col, 0.3); } else { ps.sprite('alpha', px, py, pz, 0.34 * K, S.dot, RING_INK, 0.4); ps.sprite('alpha', px, py, pz, 0.22 * K, S.dot, col, 0.95); } }
-    if (strong) { ps.sprite('alpha', x, y + 0.08, z, r0 * 2, S.dot, col, 0.13, 0, 1); ps.sprite('add', x, y + 0.1, z, r0 * 2.2, S.glow, col, 0.16, 0, 1); }
+  pips(x, y, z, n, k, col, K2) { const w = 0.24 * K2, full = Math.floor(k * n + 1e-6); for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * w; this.markers.sprite('alpha', x + _right.x * off, y, z + _right.z * off, 0.27 * K2, S.dot, MARK_INK, 0.7); this.markers.sprite('alpha', x + _right.x * off, y, z + _right.z * off, 0.19 * K2, S.dot, i < full ? col : HP_OFF, 1); } }
+  /** Sparse survey marks. A core reaches further downhill. A blast has fixed reach. */
+  rangeMarks(x, y, z, r0, col, strong = true, flat = false, opacity = 1) {
+    const ps = this.particles, st = this.stage, n = strong && r0 > 5 ? 16 : 8;
+    const size = (strong ? 0.52 : 0.36) * N.clamp(this.rig.dist / 34, 1, 2.8);
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU, ca = Math.cos(a), sa = Math.sin(a);
+      let r = r0;
+      if (!flat) for (let k = 0; k < 2; k++) {
+        const h = st.yAt(x + ca * r, z + sa * r);
+        r = r0 + (h > -1e8 ? heightReach(y - h) : 0);
+      }
+      const px = x + ca * r, pz = z + sa * r, h = st.yAt(px, pz);
+      if (h < -1e8) continue;
+      ps.sprite('alpha', px, h + 0.61, pz, size * 1.6, S.chip, MARK_INK, 0.78 * opacity, Math.PI / 2 - a, 1);
+      ps.sprite('alpha', px, h + 0.63, pz, size, S.chip, col, opacity, Math.PI / 2 - a, 1);
+    }
   }
   dispose() {
-    this.disposed = true; this.cancelInput(); this.eng.timeScale = 1; for (const e of this.enemies) e.remove(); this.ground.clear(); this.stage.physics.clear(); this.stage.dispose(); this.particles.clear(); this.iconSprites.clear(); this.markers.clear(); this.ribbons.clear(); this.rig.heightFn = null; this.rig.bounds = null;
+    this.disposed = true; this.cancelInput(); this.eng.timeScale = 1; for (const e of this.enemies) e.remove(); this.ground.clear(); this.fx.dispose(); this.stage.physics.clear(); this.stage.dispose(); this.particles.clear(); this.iconSprites.clear(); this.markers.clear(); this.ribbons.clear(); this.rig.heightFn = null; this.rig.bounds = null;
     const A = this.atm.uniforms.uActors.value; for (const a of A) a.set(0, -999, 0, 0); this.atm.uniforms.uActorN.value = 0;
   }
 }

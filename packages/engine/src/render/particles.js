@@ -53,7 +53,7 @@ class Pool {
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order + (additive ? 1 : 0); this.mesh.matrixAutoUpdate = false;
     this.imm = []; this.immA = []; this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
   }
-  spawn() { if (this.n >= this.max) return this.P[(Math.random() * this.max) | 0]; return this.P[this.n++]; }
+  spawn() { return this.n < this.max ? this.P[this.n++] : null; }
   update(dt) {
     const P = this.P, pa = this.aPos.array, ca = this.aCol.array, ma = this.aMisc.array, va = this.aVel.array; let n = this.n;
     for (let i = 0; i < n; i++) {
@@ -80,8 +80,8 @@ class Pool {
 
 const _col = new THREE.Color();
 const rgb = (c) => { if (Array.isArray(c)) return c; _col.set(c); return [_col.r, _col.g, _col.b]; };
-export const SPR = { glow: 0, dot: 1, star: 2, smoke: 3, ring: 4, shard: 5, leaf: 6, drop: 7, flake: 8, flame: 9, streak: 10, petal: 11, rune: 12, flare: 13, bubble: 14, dust: 15,
-  chev: 16, shock: 17, hex: 18, crystal: 19, spiral: 20, arc: 21, fork: 22, wisp: 23, crown: 24, spark: 25, vine: 26, flower: 27, crack: 28, ripple: 29, chunk: 30, scorch: 31 };
+export const SPR = { mote: 0, dot: 1, star: 2, smoke: 3, wash: 4, shard: 5, leaf: 6, drop: 7, flake: 8, flame: 9, streak: 10, petal: 11, tuft: 12, vein: 13, chip: 14, dust: 15,
+  chev: 16, sheet: 17, guard: 18, crystal: 19, gust: 20, rush: 21, fork: 22, wisp: 23, crown: 24, spark: 25, vine: 26, flower: 27, crack: 28, glints: 29, chunk: 30, scorch: 31 };
 
 export class Particles {
   /** texMix: how much of the atlas's own colour shows through (0.5 for white shape sheets tinted per particle, 1 for full-colour icon sheets).
@@ -100,12 +100,11 @@ export class Particles {
     const c0 = rgb(o.color ?? 0xffffff), c1 = o.colorEnd !== undefined ? rgb(o.colorEnd) : c0, life = o.life ?? [0.5, 0.8], sp = o.speed ?? [0, 0], size = o.size ?? [0.3, 0.5];
     const dir = o.dir, spread = o.spread ?? 1, rad = o.radius ?? 0, frames = Array.isArray(o.frame) ? o.frame : null;
     for (let i = 0; i < n; i++) {
-      const p = pool.spawn();
+      const p = pool.spawn(); if (!p) break;
       // random unit vector
       let ux = r.range(-1, 1), uy = r.range(-1, 1), uz = r.range(-1, 1); const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
       let dx = ux, dy = uy, dz = uz;
       if (dir) { dx = dir[0] + ux * spread; dy = dir[1] + uy * spread; dz = dir[2] + uz * spread; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; }
-      if (o.ringOut) { const a = r.next() * TAU; dx = Math.cos(a); dz = Math.sin(a); dy = o.ringOut * r.range(0, 1); ux = dx; uy = 0; uz = dz; }
       const s = r.range(sp[0], sp[1]), rr = rad * Math.cbrt(r.next());
       p.x = px + ux * rr; p.y = py + uy * rr * (o.flatSpawn ? 0 : 1); p.z = pz + uz * rr;
       p.vx = dx * s + (o.vel ? o.vel[0] : 0); p.vy = dy * s + (o.vel ? o.vel[1] : 0); p.vz = dz * s + (o.vel ? o.vel[2] : 0);
@@ -125,11 +124,14 @@ export class Particles {
 }
 
 // ───────────────────────── ribbons (trails, lightning, beams) ─────────────────────────
+// Draw ink over the scene. Crossing arcs retain their hue even when many strikes coincide.
 const R_FRAG = /* glsl */ `
-${GLSL_BUDGET}
 varying vec2 vUv; varying vec4 vCol;
-void main(){ float e = 1.0 - abs(vUv.y * 2.0 - 1.0); float core = smoothstep(0.55, 0.95, e); float a = (smoothstep(0.0, 0.7, e) * 0.55 + core) * vCol.a;
-  gl_FragColor = ninLight((vCol.rgb + core * 0.6) * a); }`;
+void main(){
+  float e = 1.0 - abs(vUv.y * 2.0 - 1.0);
+  vec3 c = mix(vCol.rgb * 0.62, vCol.rgb, smoothstep(0.15, 0.82, e));
+  gl_FragColor = vec4(c, smoothstep(0.0, 0.45, e) * min(1.0, vCol.a));
+}`;
 const R_VERT = /* glsl */ `attribute vec4 aCol; varying vec2 vUv; varying vec4 vCol; void main(){ vUv = uv; vCol = aCol; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 
 /** Many camera-facing ribbons in a single dynamic mesh. */
@@ -141,7 +143,7 @@ export class Ribbons {
     for (const a of [this.pos, this.uv, this.col]) a.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.pos); g.setAttribute('uv', this.uv); g.setAttribute('aCol', this.col);
     this.idx = new THREE.BufferAttribute(new Uint16Array(maxVerts * 3), 1); this.idx.setUsage(THREE.DynamicDrawUsage); g.setIndex(this.idx); g.setDrawRange(0, 0);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: R_VERT, fragmentShader: R_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...LIGHT_BLEND }));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: R_VERT, fragmentShader: R_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; this.mesh.matrixAutoUpdate = false; this.rng = new RNG(5);
   }
   /** a trail that follows a moving point: call trail.push(x,y,z) each frame; fades when .dead = true */

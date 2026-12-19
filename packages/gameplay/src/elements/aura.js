@@ -3,7 +3,7 @@
 //
 // An Aura belongs to a host. The host is whatever can carry elements (an enemy, a hero, a barrel) and answers to this contract:
 //   onReaction(type, data)   a reaction fired on it. type: vaporize | melt | overload | superconduct | charged | chargedTick | frozen | thaw | shatter |
-//                            swirl | crystal | burning | burnTick | bloom | quicken | aggravate | spread. data: {src, el?, thaw?}
+//                            swirl | crystal | burning | burnTick | bloom | quicken | aggravate | spread. data: {src, el?, thaw?, amount?} (vaporize reports water consumed)
 //   creditNow()              who is acting right now (kept per element in `aura.by`, so a lingering aura remembers who laid it on)
 //   freezeBlocked()          true while it may not be frozen (just thawed)
 //   freezeResist?            multiplier on how long a freeze holds (default 1)
@@ -34,13 +34,13 @@ export class Aura {
         // melt: the ice does not vanish, it runs — what is left of the target is wet
         if (fr) { mult = 2; this._use('frozen', 2 * u); g.ice = Math.max(0, g.ice - u); h.onReaction('melt', { src, thaw: true }); if (g.frozen <= 0 && g.ice <= 0) this._add('water', 0.8); }
         else if (g.ice > 0) { mult = 2; this._use('ice', 2 * u); h.onReaction('melt', { src }); if (g.ice <= 0) this._add('water', 0.6); }
-        else if (g.water > 0) { mult = 1.5; this._use('water', 0.5 * u); h.onReaction('vaporize', { src }); }
+        else if (g.water > 0) { mult = 1.5; const amount = Math.min(g.water, 0.5 * u); this._use('water', amount); h.onReaction('vaporize', { src, amount }); }
         else if (g.volt > 0) { this._use('volt', u); h.onReaction('overload', { src }); }
         else if (g.flora > 0 || g.quicken > 0) { this._add('fire', u); if (!this.burning) { this.burning = true; this.burnT = 0; h.onReaction('burning', { src }); } }
         else this._add('fire', u);
         break;
       case 'water':
-        if (g.fire > 0) { mult = 2; this._use('fire', 2 * u); this.burning = false; h.onReaction('vaporize', { src }); }
+        if (g.fire > 0) { mult = 2; const amount = Math.min(u, g.fire / 2); this._use('fire', 2 * amount); this.burning = false; h.onReaction('vaporize', { src, amount }); }
         else if (g.ice > 0) { this._freeze(Math.min(g.ice, TAX * u)); this._use('ice', TAX * u); h.onReaction('frozen', { src }); }
         else if (g.flora > 0 || g.quicken > 0) { this._use(g.flora > 0 ? 'flora' : 'quicken', 0.5 * u); h.onReaction('bloom', { src }); }
         else { this._add('water', u); if (g.volt > 0 && !this.ec) { this.ec = true; h.onReaction('charged', { src }); } }

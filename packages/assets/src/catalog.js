@@ -74,11 +74,11 @@ export const CATALOG = [
   ...ELS.concat('phys').map((el) => ({ id: 'fx/hit-' + el, category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.hit(el, x, y + 1, z, 1.2) })),
   ...['vaporize', 'melt', 'overload', 'charged', 'superconduct', 'frozen', 'shatter', 'swirl', 'crystal', 'burning', 'bloom', 'burgeon', 'hyperbloom', 'quicken', 'aggravate', 'spread'].map((rx) => ({ id: 'fx/reaction-' + rx, category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.reaction(rx, x, y, z, 'fire') })),
   { id: 'fx/explosion', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.explosion(x, y + 0.5, z, 2.4) },
-  { id: 'fx/shock', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.shock(x, y, z, 4, 0x70d0ff) },
+  { id: 'fx/transfer', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.transfer('ice', { x: x - 2, y, z }, { x: x + 2, y, z }) },
   { id: 'fx/spikes', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.spikes(x, y, z, 2.4, 9, 0x8fe6ff, { h: 1.4 }) },
   { id: 'fx/whirl', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.whirl(x, y, z, 3, 16, 0x58e8b8, { speed: 12, h: 2.4, rise: 3 }) },
   { id: 'fx/splash', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.splash(x, y, z, 1.4) },
-  { id: 'fx/rune', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.rune(x, y, z, 2.4, 0xa880ff, 1.2) },
+  { id: 'fx/rain', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.fall('water', x, y, z, 2.4) },
   // ── sound effects ──
   ...['tap', 'deny', 'place', 'place_core', 'sell', 'upgrade', 'coin', 'link', 'wave', 'clear', 'win', 'lose', 'lamp', 'spawn', 'die', 'thud', 'knock', 'roll', 'break', 'boom', 'ignite', 'hiss', 'zap', 'freeze', 'shatter', 'splash', 'plip', 'puff', 'whoosh', 'gust', 'fall', 'heal', 'star', 'thunder', 'rumble', 'shot_fire', 'shot_water', 'shot_volt', 'shot_ice', 'shot_wind', 'shot_stone', 'shot_flora'].map((name) => ({ id: 'sfx/' + name, category: 'sfx', kind: 'sfx', name })),
   // ── music ──

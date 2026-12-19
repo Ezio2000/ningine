@@ -23,8 +23,8 @@ const atm = new N.Atmosphere(); atm.attach(eng.scene);
 | **Resources** | `resources/resources` | `ResourceCache`：按键共享贵重资源（贴图、材质、几何体），首次使用时生成；全局 `resources`、`sharedNoise()`、`sharedAtlas()` |
 | **Render** | `render/env` | `Atmosphere`：所有材质共享的一组 uniform——日光、半球光、阴影色、高度雾、风、云影、草的压弯体 |
 | | `render/toon` | 卡通材质：两段色阶 + 软明暗交界、边缘光、反向外扩描边、溶解、冰霜、受击闪白、三平面贴图、顶点摆动 |
-| | `render/textures` | 画贴图的工具：画布 → 贴图、分层手绘笔触 `paintTexture`、可平铺噪声、4×4 粒子图集 |
-| | `render/particles` | 实例化粒子池（加色 / 透明两池）、一帧即抛的世界空间精灵、拖尾 / 闪电 / 光束带 |
+| | `render/textures` | 画贴图的工具：画布 → 贴图、分层手绘笔触 `paintTexture`、可平铺噪声、4×8 粒子图集 |
+| | `render/particles` | 实例化粒子池（加色 / 透明两池）、一帧即抛的世界空间精灵、普通透明混合的拖尾 / 闪电 / 光束带 |
 | | `render/sky` `render/post` | 天穹与流动的云、可铺在脚下的云海层；泛光、调色、暗角、MSAA |
 | **Mesh** | `mesh/geom` `mesh/sdf` | 放样管、车削体、噪声软盒、团块；`SDFModel` 用圆锥胶囊与椭球做有机建模，surface nets 网格化并自动蒙皮 |
 | **Animation** | `animation/animator` | 程序骨骼动画：加权基础片段的缓入缓出混合、步幅同步、一次性叠加层、弹簧骨、受击冲量 |

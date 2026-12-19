@@ -38,7 +38,7 @@ const MATS = {
   // 滚石: a carrier. Nothing gets in, but what it has rolled through stays on it a long time
   rock: material('rock', { shuns: ['wind', 'stone'], hold: 2.5, fade: 0.06 }),
   // 木梁 / wooden bridges: a flame on dry timber grows and eats into it; four seconds of that and it gives way. Water (or frost) on it meets the fire first
-  wood: material('wood', { only: ['fire', 'water', 'ice'], hold: 1, fade: { fire: -0.5, _: 0.25 }, feeds: { fire: 1 }, store: 9, turns: [{ el: 'fire', at: 4, to: 'ash' }] }),
+  wood: material('wood', { only: ['fire', 'water', 'ice', 'volt'], hold: { _: 1, volt: 6 }, fade: { fire: -0.5, _: 0.25 }, feeds: { fire: 1 }, store: 9, turns: [{ el: 'fire', at: 4, to: 'ash' }] }),
   // a grown plant: it has become what it is for good, but its leaves still carry what lands on them
   plant: material('plant', { shuns: ['wind', 'stone'], hold: 1, fade: 0.25 }),
   // 岩嶂: stone through and through. Nothing drives that out
@@ -70,3 +70,34 @@ export const turnOf = (kind, el) => { const D = KINDS[kind], t = D && matOf(D).t
 /** the table every tower comes from, as the codex shows it: a row for each simple piece that turns, a column for each element */
 export const GRID = { rows: ['seat', 'block', 'bud'], cell: turnOf };
 export { PIECES };
+
+// The same selection for a live core and a dry-run of an orb. Ties follow the order on the player's hand.
+export function primerOf(D, layers) {
+  if (!D.turret || D.dev) return null;
+  let el = null, most = 0;
+  for (const e of ELS) {
+    if (e === D.el) continue;
+    const n = (layers.out[e] || 0) + (layers.in[e] || 0);
+    if (n >= 0.5 && n > most) { el = e; most = n; }
+  }
+  return el;
+}
+
+// A wet surface is a wire. Keep some charge at a junction so it can feed a fork, and at least enough
+// to stay live until the next round. The front cannot immediately run backwards into its own wake.
+export const conductive = (v) => !v.on('ice') && (v.on('water') > 0.15 || v.on('flora') > 0.15);
+export function current(v, next) {
+  if (!conductive(v) || !conductive(next) || next.on('volt') >= 0.05) return 0;
+  const u = v.on('volt'), reserve = Math.max(u / 4, v.m.fade('volt') * 0.5 + 0.1);
+  return Math.max(0, u - reserve);
+}
+
+// Only the advancing side of a boundary pays. Each new contact goes through the usual vessel, so a front can
+// change its own path (freeze a conductor, thaw a new one, burn up the roots, run out of fuel at a fork).
+export function crossing(el, v, next) {
+  if (el === 'volt') return current(v, next);
+  if (el === 'ice' && next.on('water') > 0.15) return 0.5;
+  if (el === 'water' && next.on('flora') > 0.15) return 0.5;
+  if (el === 'fire' && (next.on('flora') || next.on('water') || next.on('ice') || next.on('volt'))) return 0.5;
+  return 0;
+}

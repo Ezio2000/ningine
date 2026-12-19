@@ -43,6 +43,7 @@ const CHECKS = {
     orb('fire', -6, 8); want('8 inside: still level', g.pieceById(s).level, 1); orb('fire', -6, 8); want('12 inside: level', g.pieceById(s).level, 2); want.ok('hit points follow', g.pieceById(s).maxHp > hp0 * 1.29); orb('fire', -6, 8); orb('fire', -6, 8); want('20 inside: level', g.pieceById(s).level, 3); orb('fire', -6, 8); want('it holds no more than', V(s).inside('fire'), 20);
     orb('water', 0, 8); want('a bud that drank', kindOf(u), 'honey'); orb('volt', 0, 13); orb('stone', 0, 13); want('a bud and lightning', kindOf(u2), 'bud'); want.ok('it takes none of it', V(u2).empty); orb('ice', 0, 13); want('a bud in frost', kindOf(u2), 'rime');
     orb('ice', -9, 13); want('a boulder stays a boulder', kindOf(bo), 'boulder'); want('but carries', V(bo).wears, 'ice'); wait(0.1); want('and shows it', g.pieceById(bo).carry, 'ice'); want('it is still only stone', g.pieceById(bo).el, null); want('nothing got in', V(bo).keeps, null);
+    g.ground.clear(); // Isolate the soak test from the neighbouring ice and spreading grass fire.
     // stone has to be kept wet: one orb is not enough, a few are; a block that carries something stays a block
     const b = put('block', -3, 13), b2 = put('block', 3, 13); wait(0.5); const top = put('seat', 3, 13, 0, 1.7); wait(0.8); want.ok('a seat stands on the second block', g.pieceById(top).baseY > g.pieceById(b2).pos.y && Math.hypot(g.pieceById(top).pos.x - g.pieceById(b2).pos.x, g.pieceById(top).pos.z - g.pieceById(b2).pos.z) < 0.6);
     orb('water', -3, 13); wait(3); want('a block, one orb', kindOf(b), 'block'); want.ok('something has sunk in', V(b).inside('water') > 0.5, V(b).inside('water'));
@@ -79,6 +80,112 @@ const CHECKS = {
     // a seat in a puddle fills from it; a finished core standing in fire does not
     const s = put('seat', -12, 14), c = put('ice', -12, 8); wait(0.5); G.land(-12, y(-12, 14), 14, 1.5, 'water', 6); wait(6); want('a seat in a puddle', kindOf(s), 'water');
     G.land(-12, y(-12, 8), 8, 1.5, 'fire', 6); wait(3); want('an ice core in a patch of fire', kindOf(c), 'ice'); want('loses nothing', g.pieceById(c).vessel.inside('ice'), 4);
+    return want.bad;
+  },
+  'four touching puddles relay a finite charge; freezing severs the route and stone breaks the ice': () => {
+    const g = world(), G = g.ground, want = checker(), y = (x) => g.stage.yAt(x, 8);
+    const pools = [-6, -3.75, -1.5, 0.75].map((x) => G.land(x, y(x), 8, 1.25, 'water', 4));
+    const tick = () => { G.update(0.5); g.exchange.step(0.5); };
+    pools[0].apply('volt', 5, 'orb');
+    const total = () => pools.reduce((s, f) => s + f.v.on('volt'), 0);
+    for (let i = 1; i < pools.length; i++) {
+      const before = total(); tick();
+      want('pulse ' + i, pools[i].type, 'shock');
+      if (i + 1 < pools.length) want('one boundary at a time', pools[i + 1].type, 'puddle');
+      want.ok('no amplification', total() < before, total());
+    }
+    for (const f of pools) f.v.draw('volt', Infinity);
+    pools[1].apply('ice', 1, 'orb'); pools[0].apply('volt', 4, 'orb'); tick();
+    want('no charge through ice', pools[1].v.on('volt'), 0);
+    want('cold took the neighbouring pool', pools[2].type, 'ice'); want('stops at the next boundary', pools[3].type, 'puddle');
+    tick(); want('the next pool froze too', pools[3].type, 'ice'); want('the far bank stayed uncharged', pools[3].v.on('volt'), 0);
+    const f = pools[2]; g.emit(f.x, f.y, f.z, 0.6, 'stone', 1);
+    want('ice broke without refreezing itself', f.v.on('ice'), 0);
+    want.ok('shards registered', g.log.react.shatter?.n > 0);
+    G.clear();
+    const rock = g.pieceById(put('boulder', -6, 8));
+    const road = G.land(-6, y(-6), 8, 1.4, 'ice', 3);
+    rock.body.vel.set(4, 0, 0); rock.wade(0.01);
+    want('a moving body shatters the surface', road.v.on('ice'), 0);
+    want.ok('the boulder picked up fragments', rock.vessel.on('ice') > 0);
+    return want.bad;
+  },
+  'wind lifts a real dose, predicts its destination, accepts lightning en route and deposits it once': () => {
+    const g = world(), G = g.ground, want = checker(), y = g.stage.yAt(-6, 8);
+    g.exchange.wind.x = g.exchange.wind.z = 0;
+    const f = G.land(-6, y, 8, 1.25, 'water', 4), aim = { orb: 'wind', x: -7, y, z: 8 };
+    const before = __g.stateHash(); G.preview(aim, 2.4, 4);
+    want('prediction does not spend the puddle', __g.stateHash(), before); want('one path', aim.paths.length, 1);
+    const dest = f.x + aim.paths[0].dx;
+    g.emit(-7, y, 8, 2.4, 'wind', 4);
+    want('emptied at takeoff', f.v.on('water'), 0); want('one cloud', G.clouds.length, 1);
+    const c = G.clouds[0]; want('carried dose', c.v.on('water'), 4); G.update(0.4);
+    // A shot centred in the air, beyond the reach of the ground.
+    g.emit(c.x, c.pos.y, c.z, 0.3, 'volt', 2);
+    want('lightning caught midair', c.v.on('volt'), 2); want('ground still bare', G.list.length, 0);
+    G.update(0.5); const landed = G.at(dest, 8);
+    want('predicted landing', landed?.type, 'shock'); want('whole dose', landed?.v.on('water'), 4);
+    want('spent in the air', G.clouds.length, 0); want.ok('removed from the exchange', c._out);
+    G.update(0.1); want.ok('not repeated', landed?.v.on('water') < 4);
+    return want.bad;
+  },
+  'boiling, rain and interception form a lossy cycle, including steam from living targets': () => {
+    const g = world(), G = g.ground, want = checker(), y = g.stage.yAt(6, 8);
+    const boil = () => { G.land(6, y, 8, 1.3, 'water', 4); G.land(6, y, 8, 1.3, 'fire', 4); return G.clouds[0]; };
+    const a = boil(); want('half the water returns', a.v.on('water'), 2);
+    G.update(2.5); want('rain', G.at(6, 8)?.type, 'puddle'); want('less water than boiled', G.at(6, 8)?.v.on('water'), 2);
+    G.clear(); const b = boil(); g.emit(6, b.pos.y, 8, 0.3, 'ice', 1); G.update(0.3);
+    want('frost brings it down early', G.at(6, 8)?.type, 'ice');
+    G.clear(); const c = boil(); g.emit(6, c.pos.y, 8, 0.3, 'fire', 4); G.update(3);
+    want('reheated vapour cannot store overflow fire', G.list.length + G.clouds.length, 0);
+    const e = g.spawnEnemy({ t: 'brute', sp: 0 }); e.pos.set(6, y, 8); e.spawnT = 1;
+    e.applyElement('water', 2); e.applyElement('fire', 1);
+    want('the aura contributes the water actually consumed', G.clouds[0]?.v.on('water'), 0.25);
+    return want.bad;
+  },
+  'stone banks a dose in a shield, which releases it at the bearer on impact': () => {
+    const g = world(), want = checker(), G = g.ground, p = g.pieceById(put('seat', 0, 8));
+    const f = G.land(-4, g.stage.yAt(-4, 8), 8, 1, 'water', 3);
+    g.emit(f.x, f.y, f.z, 0.8, 'stone', 2);
+    want('withdrawn', f.v.on('water'), 1); want('shield carries water', p.shieldEl, 'water'); want('stored', p.shieldUnits, 2);
+    const hp = p.hp; p.damage(p.shield); want('absorbed', p.hp, hp);
+    want('no second payout', p.shieldUnits, 0); want('water at the seat', G.at(0, 8)?.v.on('water'), 2);
+    want('the seat did not absorb its own payout', p.vessel.sum, 0);
+    return want.bad;
+  },
+  'a lightning core spends its second element on the next real shot and can set up its own reaction': () => {
+    const g = world(), want = checker(), p = g.pieceById(put('volt', 0, 8));
+    const sc = g.project(p.pos), aim = g.aimOrb(sc.x, sc.y, 'water');
+    want('preview', aim.hits.find((h) => h.p === p)?.primer, 'water'); want('not spent yet', p.primer, null);
+    p.take('water', 4, 'orb', 'release'); const v = p.vessel, before = v.sum;
+    const e = g.spawnEnemy({ t: 'brute', sp: 0 }); e.pos.set(3, g.stage.yAt(3, 8), 8); e.spawnT = 1;
+    g.phase = 'wave'; p.cd = 0; p.fire();
+    want('spent one', before - v.sum, 1); want('core preserved', v.inside('volt'), 4);
+    want.ok('water before lightning', e.aura.ec && g.log.react.charged?.n > 0, JSON.stringify(e.aura.g));
+    want('next shot can draw from the interior', p.primer, 'water'); p.load(); p.load(); want('no unlimited coating', p.primer, null);
+    return want.bad;
+  },
+  'reaction art is bounded, depth tested and independent of simulation randomness': () => {
+    const g = world(), want = checker(), fx = g.fx, y = g.stage.yAt(0, 8);
+    fx.clear(); g.particles.clear(); const before = __g.stateHash();
+    for (let i = 0; i < 30; i++) fx.reaction('frozen', 0, y, 8);
+    fx.update(0.25); const m = fx.facets.mesh;
+    want('one seam', m.count, 7); want('depth test', m.material.depthTest, true); want('opaque', m.material.transparent, false);
+    for (let i = 0; i < 80; i++) fx.reaction('shatter', i * 2, y, 8);
+    fx.update(0.1); want.ok('bounded solid debris', m.count <= 192 && m.count > 7, m.count);
+    want('no additive particles', g.particles.add.n, 0); want('effects did not change the fight', __g.stateHash(), before);
+    fx.update(3); want('all retired', m.count, 0);
+    return want.bad;
+  },
+  'a wet bridge passes a charge to a walker, but dry and frozen timber do not conduct': () => {
+    const g = world(2), want = checker(), b = g.bridges[0];
+    const e = g.spawnEnemy({ t: 'brute', sp: 0 });
+    e.pos.set(b.mid.x, b.topAt(0.5), b.mid.z); e.spawnT = 1;
+    want('dry bridge rejects charge', b.take('volt', 3), 0);
+    b.take('water', 1); b.take('volt', 3); g.exchange.step(0.5);
+    want.ok('walking on charged wood', e.aura.ec && g.log.react.charged?.n > 0);
+    b.take('ice', 1); want('ice interrupts', b.take('volt', 2), 0);
+    const offers = []; b.offers(offers); want('no current through frozen wood', offers.includes('volt'), false);
     return want.bad;
   },
   'physics carries the elements: a boulder rolled through fire brings it to a wooden bridge, which burns through and drops what stood on it; a river freezes over': () => {
@@ -134,7 +241,9 @@ const CHECKS = {
 const BATTLE = `(() => {
   const script = [[5, { do: 'build', kind: 'seat', x: -4, z: 6 }], [6, { do: 'build', kind: 'seat', x: 2, z: 6 }], [7, { do: 'build', kind: 'boulder', x: -8, z: 12 }], [8, { do: 'build', kind: 'seat', x: -1, z: 3 }], [9, { do: 'build', kind: 'block', x: 5, z: 3 }], [10, { do: 'build', kind: 'bud', x: -3, z: 1 }], [11, { do: 'build', kind: 'bud', x: 6, z: 7 }],
     [30, { do: 'orb', el: 'fire', x: -4, z: 6 }], [34, { do: 'orb', el: 'volt', x: 2, z: 6 }], [38, { do: 'orb', el: 'water', x: -1, z: 3 }], [42, { do: 'orb', el: 'flora', x: -3, z: 1 }], [46, { do: 'orb', el: 'water', x: 5, z: 3 }], [50, { do: 'orb', el: 'fire', x: -8, z: 12 }], [60, { do: 'wave' }],
-    [200, { do: 'orb', el: 'fire', x: -4, z: 6 }], [260, { do: 'orb', el: 'water', x: 6, z: 7 }], [400, { do: 'fling', n: 2, v: [6, 5, -14], pow: 0.8 }], [500, { do: 'orb', el: 'ice', x: -2, z: -6 }], [700, { do: 'orb', el: 'fire', x: -4, z: 6 }], [900, { do: 'orb', el: 'water', x: 5, z: 3 }], [1000, { do: 'sell', n: 4 }]];
+    [200, { do: 'orb', el: 'fire', x: -4, z: 6 }], [260, { do: 'orb', el: 'water', x: 6, z: 7 }], [400, { do: 'fling', n: 2, v: [6, 5, -14], pow: 0.8 }], [500, { do: 'orb', el: 'ice', x: -2, z: -6 }], [700, { do: 'orb', el: 'fire', x: -4, z: 6 }], [900, { do: 'orb', el: 'water', x: 5, z: 3 }], [1000, { do: 'sell', n: 4 }],
+    [1080, { do: 'orb', el: 'water', x: 9, z: 10 }], [1100, { do: 'orb', el: 'wind', x: 10, z: 10 }], [1120, { do: 'orb', el: 'volt', x: 7, z: 10 }],
+    [1440, { do: 'orb', el: 'water', x: 9, z: 10 }], [1480, { do: 'orb', el: 'fire', x: 9, z: 10 }]];
   const play = (deeds, frames, replayed) => { const a = __g; a.eng.stop(); const g = a.openWorld(a.def(1), {}); a.ui.bind(g); g.intro(true); g.mana = 3000; const log = [], ids = []; g.recorder = { deed: (c) => log.push([f, c]), frame() {} };
     let f = 0, k = 0, err = null; a.eng.skipRender = true;
     try { for (; f < frames; f++) { while (k < deeds.length && deeds[k][0] === f) { let c = deeds[k++][1]; if (replayed) { g.perform(c); continue; } c = { ...c }; if (c.n !== undefined) { c.id = ids[c.n]; delete c.n; } if (c.do === 'build') c = { ...c, y: g.stage.yAt(c.x, c.z) + 0.9, yaw: 0 }; else if (c.do === 'orb') c = { ...c, y: g.stage.yAt(c.x, c.z) }; const p = g.issue(c); if (c.do === 'build') ids.push(p.id); } a.eng.step(1 / 60); } } catch (e) { err = e.stack.slice(0, 600); }
@@ -142,7 +251,7 @@ const BATTLE = `(() => {
   const A = play(script, 1500), B = play(script, 1500), C = play(A.log, 1500, true), bad = [];
   if (A.err) bad.push(A.err); if (A.hash !== B.hash) bad.push('the same battle played twice differs: #' + A.hash + ' / #' + B.hash); if (A.hash !== C.hash) bad.push('the battle replayed from its deeds differs: #' + A.hash + ' / #' + C.hash + (C.err ? ' ' + C.err : ''));
   if (!A.kinds.some((k) => k.startsWith('fire'))) bad.push('no fire core: ' + A.kinds); if (!A.kinds.includes('volt')) bad.push('no lightning core: ' + A.kinds); if (!A.kinds.includes('thorn')) bad.push('no thorn: ' + A.kinds);
-  if (!A.units.length) bad.push('nothing dealt any damage'); if (A.kills < 5) bad.push('only ' + A.kills + ' kills'); if (A.orbs !== 11 || A.log.filter((d) => d[1].do === 'orb').length !== 11) bad.push('orb deeds not recorded: ' + A.orbs);
+  if (!A.units.length) bad.push('nothing dealt any damage'); if (A.kills < 5) bad.push('only ' + A.kills + ' kills'); if (A.orbs !== 16 || A.log.filter((d) => d[1].do === 'orb').length !== 16) bad.push('orb deeds not recorded: ' + A.orbs);
   window.__battle = { hash: A.hash, kinds: A.kinds, kills: A.kills, rx: A.rx }; return bad;
 })()`;
 

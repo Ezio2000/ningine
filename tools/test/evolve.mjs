@@ -127,4 +127,41 @@ test('a thing that is not round, and the ground that is everywhere', () => {
   assert.deepEqual(ground.got, [['contact', -20, 0.5]], 'what rolls on the ground leaves its mark there');
 });
 
+test('drawing is finite and spending a core can lower its level or empty it; previews own their layers', () => {
+  const h = thing(lamp('volt')), v = h.v;
+  v.take('volt', 10); v.take('water', 4);
+  const dry = v.foresee('water', 2);
+  near(dry.out.water, 1); near(dry.in.water, 2.5); dry.out.water = 0;
+  near(v.draw('water', 2), 1); near(v.draw('water', 3), 0); near(v.draw('water', 1, true), 1);
+  near(v.inside('water'), 0.5); near(v.inside('volt'), 10);
+  near(v.draw('volt', 3, true), 3); assert.equal(v.level, 1);
+  near(v.draw('volt', Infinity, true), 7); assert.equal(h.kind, 'cup');
+  near(v.draw('volt', -1, true), 0); assert.equal(h.log.filter((s) => s === 'spent').length, 1);
+});
+
+test('a contact front travels one edge per round in either insertion order; the parent alone takes releases and supplies', () => {
+  for (const reversed of [false, true]) {
+    const ex = new Exchange(), nodes = [0, 1, 2].map((x) => ({
+      pos: { x, y: 0, z: 0 }, reach: 0.51, contactOnly: true, stock: x === 0 ? 2 : 0,
+      offers(a) { if (this.stock) a.push('water', this.stock); },
+      gives(b) { return b.pos.x > x; },
+      take(el, u, src, how) { assert.equal(how, 'contact'); this.stock += u; return u; },
+      gave(el, u) { this.stock -= u; },
+    }));
+    for (const a of reversed ? nodes.slice().reverse() : nodes) ex.add(a);
+    ex.supply({ el: 'water', every: 0.5, units: 4 });
+    assert.equal(ex.release(0, 0, 0, 4, 'water', 2), 0);
+    ex.step(0.5); assert.deepEqual(nodes.map((n) => n.stock), [0, 2, 0]);
+    ex.step(0.5); assert.deepEqual(nodes.map((n) => n.stock), [0, 0, 2]);
+  }
+});
+
+test('an offer can be spent only once even when several neighbours touch the giver', () => {
+  const ex = new Exchange(), pos = { x: 1, y: 1, z: 1 };
+  let left = 1.25, total = 0;
+  ex.add({ pos, offers(a) { a.push('fire', 1); }, portion() { return left; }, gave(el, got) { left -= got; } });
+  for (let i = 0; i < 4; i++) ex.add({ pos, take(el, got) { total += got; return got; } });
+  ex.step(0.5); near(total, 1.25); near(left, 0);
+});
+
 console.log(`evolve: all ${n} tests passed`);
