@@ -26,7 +26,7 @@ const GIVE = 0.5;
 const PATCH_RX = { shock: 'charged', steam: 'vaporize' };
 /** how far a wet patch carries lightning to the next wet thing; how fast a cloud goes with a full wind */
 const CONDUCT = 2.6, DRIFT = 2.2;
-const CAP = 30, MAX_R = 2.7, SCORCH = 22, SEEDS = 14;
+const CAP = 26, MAX_R = 2.7, SCORCH = 22, SEEDS = 14;
 /** a meeting that uses up more than this is an event (it is logged, and shown in full); a splash of a shot is not */
 const LOUD = 0.6;
 let NEXT = 1;
@@ -96,7 +96,7 @@ export class Ground {
     if (units < 1 && !(o && o.sure)) return null;
     if (!over) over = this.turfAt(x, z) ? 'turf' : 'soil';
     const M = TERRAIN[over]; if (!M.takes(el) || !(M.hold(el) > 0) || (over === 'pond' && !POND_KEEPS[el])) return null;   // nothing of this would lie here
-    if (this.list.length >= CAP) { let old = null; for (const f of this.list) if (!f.floe && (!old || f.v.sum < old.v.sum)) old = f; if (old) old.v.clear(); }
+    { let live = 0, old = null; for (const f of this.list) { const sum = f.v.sum; if (!(sum > 0)) continue; live++; if (!f.floe && (!old || sum < old.v.sum)) old = f; } if (live >= CAP) { if (!old || (o && o.fresh)) return null; old.v.clear(); } }   // the ground holds so much and no more: what creeps stops there, what lands takes the place of the faintest
     const f = new Patch(this, x, y, z, Math.min(r, (o && o.max) || MAX_R), s, over); if (!f.v.take(el, units, true) || !f.type) return null;
     this.shape(f); this.list.push(f); g.exchange.add(f); return f;
   }

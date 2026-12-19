@@ -86,7 +86,7 @@ export const SPR = { puff: 0, dot: 1, star: 2, smoke: 3, splat: 4, shard: 5, lea
 export class Particles {
   /** texMix: how much of the atlas's own colour shows through (0.5 for white shape sheets tinted per particle, 1 for full-colour icon sheets).
    *  order: draw order of the translucent pool, the additive one follows it. Effects use 5–6 and ribbons 7; markers that must stay readable go above */
-  constructor(atm, atlas, { maxAdd = 2600, maxAlpha = 1800, texMix = 0.5, order = 5 } = {}) {
+  constructor(atm, atlas, { maxAdd = 1400, maxAlpha = 3600, texMix = 0.5, order = 5 } = {}) {   // most of what is drawn is matter (the alpha pool); only what burns is in the additive one
     this.add = new Pool(atm, atlas, maxAdd, true, texMix, order); this.alpha = new Pool(atm, atlas, maxAlpha, false, texMix, order);
     this.group = new THREE.Group(); this.group.add(this.alpha.mesh, this.add.mesh); this.rng = new RNG(77);
   }

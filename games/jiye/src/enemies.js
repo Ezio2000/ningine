@@ -61,8 +61,12 @@ export class Enemy {
       return units;
     });
   }
-  /** one that has been set on fire sets light to what it brushes against (timber, a seat) — though not to its own kind: the aura's wildfire does that. One that is fire by nature keeps it to itself */
-  offers(O) { if (!this.dead && this.innate !== 'fire' && this.aura.g.fire > 0.3) O.push('fire', 0.5); }
+  /**
+   * It passes on what clings to it, like anything else: one that is on fire sets light to the timber it brushes against, one that waded the river
+   * wets the seat it stops at and tramples out the fire it walks through, one that carries a charge makes the next puddle live. (Not to its own kind:
+   * the aura's own rules do that. And what it is by nature it keeps to itself.)
+   */
+  offers(O) { if (this.dead) return; const g = this.aura.g; for (let i = 0; i < CARRY.length; i++) { const el = CARRY[i]; if (el !== this.innate && g[el] > 0.3) O.push(el, 0.5); } }
   gives(b) { return !b.creature; }
   groundY() { const h = this.surf ? this.surf.heightAt(this.pos.x, this.pos.z) : N.NO_GROUND; return h > -1e8 ? h : (this.game.stage.ground.below(this.pos.x, this.pos.y + 0.5, this.pos.z, 1), this.game.stage.ground.y); }
   get cx() { return this.pos.x; } get cz() { return this.pos.z; }
@@ -331,4 +335,6 @@ export class Enemy {
   }
 }
 const _list3 = [0, 0, 0], WHITE = [1, 1, 1], PIP_G = [0.55, 0.95, 0.5], PIP_Y = [1, 0.85, 0.3], PIP_R = [1, 0.35, 0.3], PIP_OFF = [0.12, 0.1, 0.18];
+/** the elements a creature can carry from one thing to the next */
+const CARRY = ['fire', 'water', 'volt', 'ice', 'flora'];
 const SH = { stone: [1, 0.76, 0.3], fire: [1, 0.45, 0.2], water: [0.25, 0.65, 1], volt: [0.72, 0.5, 1], ice: [0.55, 0.9, 1], flora: [0.6, 0.85, 0.2] };
