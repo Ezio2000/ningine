@@ -2,7 +2,8 @@
 // and there are three ways an element moves through it:
 //
 //   release   a source lets go of a set amount at a point, once (a thrown orb, a shot landing, a blast): whatever is within reach takes its share
-//   contact   things that touch pass on what clings to them (贴近传递) — and what the wind carries reaches further downwind (顺风扩散)
+//   contact   things that touch pass on what clings to them (贴近传递) — and each element has its own way of reaching further: what the wind
+//             carries goes downwind (顺风扩散), what a thing conducts crosses to the next thing that conducts it (传导)
 //   supply    the world itself keeps giving, steadily or now and then, to whatever it reaches (rain, a river, a killing cold)
 //
 // The exchange knows no element and no material: it only finds who is near whom and hands amounts over. What a thing does with what it is handed
@@ -16,6 +17,7 @@
 //   offers(out)                   push [el, units, …] of what it passes on to whatever touches it, each round
 //   gives(node) → bool            will it pass anything to this one?
 //   gave(el, taken, node)         something it offered was taken
+//   conducts(el) → metres         how far beyond itself it carries this element to another that conducts it too (wet things, lightning)
 /** the share of a release that arrives at k = distance / reach: all of it close in, a quarter at the rim */
 export const share = (k) => (k <= 0.4 ? 1 : 1 - 0.75 * Math.min(1, (k - 0.4) / 0.6));
 
@@ -30,6 +32,8 @@ export class Exchange {
   remove(node) { node._out = true; this._dirty = true; }
   /** distance from a node's surface to a point */
   dist(n, x, y, z) { if (n.distTo) return n.distTo(x, y, z); const p = n.pos, dx = p.x - x, dy = p.y - y, dz = p.z - z; return Math.sqrt(dx * dx + dy * dy + dz * dz) - (n.reach || 0); }
+  /** how far downwind the wind shifts something it carries (a spark off a fire): {x, z} in metres, for `el` */
+  lean(el, out = {}) { const k = (this.carried[el] || 0) * this.drift; out.x = this.wind.x * k; out.z = this.wind.z * k; return out; }
   /** the gap between two nodes (negative: they overlap) */
   gap(a, b) { if (a.distTo) return a.distTo(b.pos.x, b.pos.y, b.pos.z) - (b.reach || 0); if (b.distTo) return b.distTo(a.pos.x, a.pos.y, a.pos.z) - (a.reach || 0); const p = a.pos, q = b.pos, dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z; return Math.sqrt(dx * dx + dy * dy + dz * dz) - (a.reach || 0) - (b.reach || 0); }
 
@@ -57,13 +61,22 @@ export class Exchange {
       for (let i = 0, len = N.length; i < len; i++) { const b = N[i]; if (b._out || !b.take) continue; const k = s.reach ? s.reach(b) : 1; if (k > 0) b.take(s.el, s.units * k, s.by ?? s, 'supply', s); }
     }
     this.t -= dt; if (this.t > 0) return; this.t += this.period;
-    const O = [], w = this.wind, wl = Math.hypot(w.x, w.z), far = wl * this.drift;
+    const O = [], w = this.wind, C = this.carried, drift = this.drift;
     for (let i = 0, len = N.length; i < len; i++) {
       const a = N[i]; if (a._out || !a.offers) continue; O.length = 0; a.offers(O); if (!O.length) continue;
       for (let j = 0; j < len; j++) {
-        const b = N[j]; if (b === a || b._out || !b.take || (a.gives && !a.gives(b))) continue; const gap = this.gap(a, b); if (gap > far) continue;
-        let down = 0; if (gap > 0) { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 1; down = Math.max(0, (dx * w.x + dz * w.z) / d) * this.drift; }   // how much of the gap the wind bridges
-        for (let k = 0; k < O.length; k += 2) { const el = O[k]; if (gap > down * (this.carried[el] || 0)) continue; const got = b.take(el, O[k + 1], a, 'contact', a); if (got > 0 && a.gave) a.gave(el, got, b); if (a._out) break; }
+        const b = N[j]; if (b === a || b._out || !b.take || (a.gives && !a.gives(b))) continue; const gap = this.gap(a, b);
+        let down = -1;   // how much of the gap the wind bridges (worked out only if something needs it)
+        for (let k = 0; k < O.length; k += 2) {
+          const el = O[k];
+          if (gap > 0) { // not touching: is there a way across for this element?
+            let far = 0; const c = C[el] || 0;
+            if (c > 0) { if (down < 0) { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 1; down = Math.max(0, (dx * w.x + dz * w.z) / d) * drift; } far = down * c; }
+            if (gap > far && a.conducts && b.conducts) far += Math.min(a.conducts(el), b.conducts(el));
+            if (gap > far) continue;
+          }
+          const got = b.take(el, O[k + 1], a, 'contact', a); if (got > 0 && a.gave) a.gave(el, got, b); if (a._out) break;
+        }
         if (a._out) break;
       }
     }

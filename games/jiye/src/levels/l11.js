@@ -32,7 +32,7 @@ export default {
     S.addInstanced(M.pillarMesh(g, 3.6, 0), pil, { collider: [0.5, 1.8, 0.5], block: 0.8 });
     for (const [x, z] of [[-12.2, -24], [12.2, -24], [-12.2, -10], [12.2, -10], [-12.2, 0], [12.2, 0], [-12.2, 10], [12.2, 10], [-12.2, 19], [12.2, 19], [-3.4, 18.4], [3.4, 18.4], [-4.5, -17.2], [4.5, -17.2], [0, 8.2]]) S.addProp(M.lantern(g, 0xffc878, 1.9), { x, z, y: 0, collider: [0.3, 0.95, 0.3], block: 0.55 });
     S.addTrees('bush', 10, { rect: [-13, -29, 26, 54], minDist: 4, opt: { leaf: [0x3a8a5a, 0x6cc070, 0xd8f08a] }, where: (x, z, y) => y < 0.3 && wallD(x, z) > 0.9 && wallD(x, z) < 1.6 && Math.abs(x) > 3 });
-    S.updaters.push(() => { const t = S.eng.time; for (const [x, z] of [[-12.2, -10], [12.2, -10], [-12.2, 10], [12.2, 10], [0, 8.2], [-3.4, 18.4], [3.4, 18.4]]) g.particles.sprite('add', x, 1.6, z, 3.2 + Math.sin(t * 5 + x + z) * 0.25, N.SPR.glow, [1, 0.72, 0.36], 0.22); });
+    S.updaters.push(() => { const t = S.eng.time; for (const [x, z] of [[-12.2, -10], [12.2, -10], [-12.2, 10], [12.2, 10], [0, 8.2], [-3.4, 18.4], [3.4, 18.4]]) g.particles.sprite('add', x, 1.6 + Math.sin(t * 9 + x) * 0.03, z, 0.55 + Math.sin(t * 13 + x + z) * 0.06, N.SPR.flame, [1, 0.72, 0.36], 0.9); });   // each lamp is its flame, no more
   },
   nodes: [[-4.5, -9], [4.5, 0], [0, 13]],
   init(g) { gates(g, [...DA.map((x) => ({ x, z: ZA })), ...DB.map((x) => ({ x, z: ZB }))], { max: 3 }); },

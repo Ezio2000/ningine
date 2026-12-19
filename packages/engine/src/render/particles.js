@@ -80,8 +80,8 @@ class Pool {
 
 const _col = new THREE.Color();
 const rgb = (c) => { if (Array.isArray(c)) return c; _col.set(c); return [_col.r, _col.g, _col.b]; };
-export const SPR = { glow: 0, dot: 1, star: 2, smoke: 3, ring: 4, shard: 5, leaf: 6, drop: 7, flake: 8, flame: 9, streak: 10, petal: 11, rune: 12, flare: 13, bubble: 14, dust: 15,
-  chev: 16, shock: 17, hex: 18, crystal: 19, spiral: 20, arc: 21, fork: 22, wisp: 23, crown: 24, spark: 25, vine: 26, flower: 27, crack: 28, ripple: 29, chunk: 30, scorch: 31 };
+export const SPR = { puff: 0, dot: 1, star: 2, smoke: 3, splat: 4, shard: 5, leaf: 6, drop: 7, flake: 8, flame: 9, streak: 10, petal: 11, frost: 12, gust: 13, bubble: 14, dust: 15,
+  chev: 16, sprout: 17, facet: 18, crystal: 19, spiral: 20, arc: 21, fork: 22, wisp: 23, crown: 24, spark: 25, vine: 26, flower: 27, crack: 28, ripple: 29, chunk: 30, scorch: 31 };
 
 export class Particles {
   /** texMix: how much of the atlas's own colour shows through (0.5 for white shape sheets tinted per particle, 1 for full-colour icon sheets).

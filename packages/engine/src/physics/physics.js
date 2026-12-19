@@ -152,8 +152,9 @@ export class PhysicsWorld {
     if (found) a.grounded = true;
   }
   _sphereSphere(a, b) {
-    const dx = a.pos.x - b.pos.x, dy = a.pos.y - b.pos.y, dz = a.pos.z - b.pos.z, d = Math.hypot(dx, dy, dz) || 1e-6, pen = a.radius + b.radius - d; if (pen <= 0) return;
-    const nx = dx / d, ny = dy / d, nz = dz / d; this._contact(a, b, a.pos.x - nx * a.radius, a.pos.y - ny * a.radius, a.pos.z - nz * a.radius, nx, ny, nz, pen); if (ny > 0.5) a.grounded = true; if (ny < -0.5) b.grounded = true;
+    const dx = a.pos.x - b.pos.x, dy = a.pos.y - b.pos.y, dz = a.pos.z - b.pos.z, d = Math.hypot(dx, dy, dz), pen = a.radius + b.radius - d; if (pen <= 0) return;
+    const far = d > 1e-6, nx = far ? dx / d : 0, ny = far ? dy / d : 1, nz = far ? dz / d : 0;   // (two spheres in the very same place have no line between them: one is pushed up out of the other)
+    this._contact(a, b, a.pos.x - nx * a.radius, a.pos.y - ny * a.radius, a.pos.z - nz * a.radius, nx, ny, nz, pen); if (ny > 0.5) a.grounded = true; if (ny < -0.5) b.grounded = true;
   }
   _sphereBox(s, bx, flip) {
     bx.toLocal(s.pos.x, s.pos.y, s.pos.z, _t3); const h = bx.half;

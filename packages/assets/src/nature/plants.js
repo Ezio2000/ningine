@@ -1,7 +1,7 @@
 // Plants — flowers and lily pads, the bloom seed, the ley blossom, giant mushrooms, and the rooted helper plants.
 import * as N from 'ningine';
 const { THREE } = N;
-import { TAU, noise, G, shadeY, ringGeo } from '../craft.js';
+import { TAU, noise, G, shadeY, orbitGeo } from '../craft.js';
 import { glowMat, mat, withOutline } from '../materials/materials.js';
 const pnoise = new N.Noise(303);
 export function flowerGeometry(petal = 0xffffff, core = 0xffd24a, stem = 0x4f9a4a, { r = 0.2, h = 0.34, petals = 5 } = {}) {
@@ -38,7 +38,7 @@ export function leyBlossom(ctx) {
   const bm = withOutline(new THREE.Mesh(base, mat(ctx, 'leyBase', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x40b8ff, rim: 0.4, outline: 0.012 })))); bm.receiveShadow = true; group.add(bm);
   const orbGeo = G('leyOrb', () => { const g = N.facet(new THREE.OctahedronGeometry(0.24, 0).deleteAttribute('uv')); N.xform(g, { s: [0.8, 1.35, 0.8] }); N.paint(g, () => 0xe8fcff); N.glow(g, 1); return g; });
   const orb = new THREE.Mesh(orbGeo, mat(ctx, 'leyOrb', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x7ad8ff, glowAll: 0.9, rim: 0.8, rimColor: 0xffffff }))); orb.position.y = 1.45; group.add(orb);
-  const halo = new THREE.Mesh(ringGeo(0.4, 0.02), mat(ctx, 'leyHalo', () => N.toon(ctx.atm, { color: 0x9ae4ff, emissive: 0x7ad8ff, glowAll: 0.7, rim: 0 }))); halo.position.y = 1.45; group.add(halo);
+  const halo = new THREE.Mesh(orbitGeo(0.4, 3, 0.05), mat(ctx, 'leyHalo', () => N.toon(ctx.atm, { color: 0x9ae4ff, emissive: 0x7ad8ff, glowAll: 0.7, rim: 0 }))); halo.position.y = 1.45; group.add(halo);
   return { group, outer, inner, orb, halo };
 }
 export function mushroomGeo(seed = 1, h = 2.4, capR = 1.4, colors = [0x5a3a9a, 0xff8ad8]) {

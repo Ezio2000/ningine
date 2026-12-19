@@ -2,21 +2,24 @@
 // A vessel has a surface and an inside, and a material that says how the two behave. One road leads through it:
 //
 //   量变   an element arrives and clings to the surface, more of it each time, up to what the material holds
-//   反应   where it meets another element it reacts (elements/reactions.js: meeting) — the two use each other up, or one becomes the other,
-//          and what they leave behind (steam, meltwater, a seed) is handed to the host to put back into the world
+//   反应   where it meets another element it reacts (elements/reactions.js: meeting) — the two use each other up, one becomes the other,
+//          one throws the other wider, or binds it. What a meeting leaves is an element again: it stays here and meets what else lies here,
+//          or — if this matter cannot carry it — it is handed to the host to put back into the world (so is a seed, a blast, a scatter, a crystal)
 //   渗透   what the surface cannot hold goes inside, if the material lets it; what lies on the surface keeps sinking in
 //   质变   enough of one element inside, and the thing is something else (material.turns); a thing that has become an element lives on its store
-//          of it, grows by it (steps) and falls back when it is gone (spent)
+//          of it, grows by it (steps) and falls back when it is gone (spent). What else it keeps inside is its temper: it gives that along with its own
 //
 // The host is whatever the vessel belongs to. It is told, and decides what that means in its world — all optional:
-//   onReact(rx, {el, with, amount, product, inside}, vessel)   two elements met on it (inside: in its heart rather than on its surface)
+//   onReact(rx, {el, with, amount, product, inside}, vessel)   two elements met on it (inside: in its heart rather than on its surface).
+//                                      product: what they left that does not stay here — an element, or 'seed' | 'blast' | 'scatter' | 'crystal'
+//                                      (a scatter or a crystal is of the element `with`, and `amount` of it)
 //   onTurn({el, at, to}, vessel)       enough has gathered: become `to` (and give the vessel its new material: vessel.become)
 //   canTurn(turn, vessel) → bool       a last word on whether it may
 //   onSpent(vessel)                    nothing is left of what it was (material.spent says what it falls back to)
 //   onStep(level, was, vessel)         it passed one of its material's steps, up or down
 import { meeting } from '../elements/reactions.js';
 
-const EPS = 1e-4, DEPTH = 4;
+const EPS = 1e-4, DEPTH = 4, TEMPER = 0.5;
 const top = (o) => { let b = null, v = EPS; for (const e in o) if (o[e] > v) { v = o[e]; b = e; } return b; };
 
 export class Vessel {
@@ -28,6 +31,8 @@ export class Vessel {
   get wears() { return top(this.out); }
   get keeps() { return top(this.in); }
   get bare() { return !top(this.out); }
+  /** what a thing that has become an element keeps inside besides its own, if it is enough to tell (null: nothing) */
+  get temper() { const own = this.m.own; if (!own) return null; let b = null, v = TEMPER; for (const e in this.in) if (e !== own && this.in[e] >= v) { v = this.in[e]; b = e; } return b; }
   get empty() { return !top(this.out) && !top(this.in); }
   /** everything it carries, as one number (for a state hash) */
   get sum() { let s = 0; for (const e in this.out) s += this.out[e]; for (const e in this.in) s += this.in[e]; return s; }
@@ -61,20 +66,22 @@ export class Vessel {
   }
   /** `u` of `el` meets everything in `layer` → what is left of it. What a meeting leaves in place is noted in Y (element, amount, …) and laid down afterwards */
   _meet(layer, el, u, Y, inside) {
-    const h = this.host;
+    const h = this.host, M = this.m;
     for (const y in layer) {
-      const have = layer[y]; if (!(have > EPS) || y === el) continue; if (!(u > 0)) break; const R = meeting(el, y); if (!R) continue; let amount;
+      const have = layer[y]; if (!(have > EPS) || y === el) continue; if (!(u > 0)) break; const R = meeting(el, y); if (!R) continue; let amount, product = R.product || null;
       if (R.turns) {
         if (R.a === el) { layer[y] = 0; u += have; amount = have; }          // what lay there becomes what has come
         else if (R.both) { Y.push(y, u); amount = u; u = 0; }                // what has come becomes what lay there
         else continue;
       } else {
+        if ((R.moves || R.fixes) && (inside || R.a !== el)) continue;        // wind and stone act as they arrive, and only on what lies open to them
         const mine = R.a === el, A = mine ? u : have, B = mine ? have : u, n = Math.min(A, B / R.per), ub = n * R.per;
         if (mine) { u -= n; layer[y] = have - ub; } else { layer[y] = have - n; u -= ub; }
         if (layer[y] < EPS) layer[y] = 0; if (u < EPS) u = 0;
-        if (R.leaves) Y.push(R.leaves, ub); amount = ub;
+        if (R.leaves) { if (M.takes(R.leaves)) Y.push(R.leaves, ub); else product = R.leaves; }   // it stays if this matter can carry it; else it is the world's
+        amount = ub;
       }
-      if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product: R.product || null, inside }, this);
+      if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product, inside }, this);
     }
     return u;
   }
@@ -112,12 +119,13 @@ export class Vessel {
   /** nothing clings to it and nothing is inside (the material stays) */
   clear() { this.out = {}; this.in = {}; this.level = 1; this._turned = null; }
   /**
-   * What would `units` of `el` do to it now? Nothing is changed. → {took, turn, spent, level, reacts}
-   * turn: the first threshold it would cross ({el, at, to}); spent: it would fall back; level: where its steps would stand; reacts: the meetings on the way
+   * What would `units` of `el` do to it now? Nothing is changed. → {took, turn, spent, level, reacts, temper}
+   * turn: the first threshold it would cross ({el, at, to}); spent: it would fall back; level: where its steps would stand; reacts: the meetings on the way;
+   * temper: what it would then keep besides its own element (if it stays what it is)
    */
   foresee(el, units) {
-    const rec = { took: 0, turn: null, spent: false, level: this.level, reacts: [] }, real = this.host;
+    const rec = { took: 0, turn: null, spent: false, level: this.level, reacts: [], temper: null }, real = this.host;
     const v = new Vessel({ onTurn: (t) => { if (!rec.turn && !rec.spent) rec.turn = t; }, onSpent: () => { if (!rec.turn) rec.spent = true; }, onStep: (lv) => { rec.level = lv; }, onReact: (rx) => { rec.reacts.push(rx); }, canTurn: real && real.canTurn ? (t) => real.canTurn(t, this) : null }, this.m);
-    Object.assign(v.out, this.out); Object.assign(v.in, this.in); v.level = this.level; rec.took = v.take(el, units); return rec;
+    Object.assign(v.out, this.out); Object.assign(v.in, this.in); v.level = this.level; rec.took = v.take(el, units); if (!rec.turn && !rec.spent) rec.temper = v.temper; return rec;
   }
 }

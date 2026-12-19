@@ -1,10 +1,10 @@
-// Elemental cores — carved pedestal, element head (or device head), floating crystal and rings.
+// Elemental cores — carved pedestal, element head (or device head), a floating crystal and the shards that circle it.
 import * as N from 'ningine';
 const { THREE } = N;
-import { TAU, noise, G, shadeY, ringGeo } from '../craft.js';
+import { TAU, noise, G, shadeY, bandGeo, orbitGeo } from '../craft.js';
 import { EL } from '../themes/elements.js';
 import { mat, plainMat, withOutline } from '../materials/materials.js';
-// ── elemental core turret: carved pedestal + element head + floating crystal + rings ──
+// ── elemental core turret: carved pedestal + element head + floating crystal + two orbits of shards ──
 function pedestalGeo() {
   return G('pedestal', () => {
     const prof = N.smoothPts([[0.0, 0], [0.62, 0], [0.66, 0.1], [0.52, 0.2], [0.4, 0.34], [0.34, 0.6], [0.36, 0.85], [0.5, 1.0], [0.56, 1.1], [0.46, 1.18], [0.0, 1.2]], 3);
@@ -85,8 +85,8 @@ function devHeadGeo(dev) {
 export function seatMesh(ctx) {
   const group = new THREE.Group(), ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
   const pale = () => N.toon(ctx.atm, { color: 0xe8e4ff, emissive: 0xcfc8ff, glowAll: 0.4, rim: 0 });
-  const band = new THREE.Mesh(ringGeo(0.4, 0.04), mat(ctx, 'ringseat', pale)); band.position.y = 0.66; group.add(band);
-  const halo = new THREE.Mesh(ringGeo(0.5, 0.02), mat(ctx, 'ringseat', pale)); halo.position.y = 1.62; halo.rotation.x = 0.28; group.add(halo);
+  const band = new THREE.Mesh(bandGeo(0.4, 0.04), mat(ctx, 'ringseat', pale)); band.position.y = 0.66; group.add(band);
+  const halo = new THREE.Mesh(orbitGeo(0.42, 4, 0.07), mat(ctx, 'ringseat', pale)); halo.position.y = 1.62; halo.rotation.x = 0.18; group.add(halo);   // an empty cradle: a few pale shards hang where a crystal will be
   return group;
 }
 /** returns {group, crystal, rings[], head, ped} */
@@ -95,7 +95,9 @@ export function coreMesh(ctx, el, dev = null) {
   const ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
   const head = withOutline(new THREE.Mesh(dev ? devHeadGeo(dev) : headGeo(el), mat(ctx, 'head' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.6, rimColor: e.hi, outline: 0.015, spec: 0.5 })))); head.castShadow = true; group.add(head);
   const crystal = new THREE.Mesh(crystalGeo(el), mat(ctx, 'cry' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.7, rimColor: e.hi, spec: 0.9 }))); crystal.position.y = 2.2; if (dev) crystal.scale.setScalar(0.62); group.add(crystal);
-  const band = new THREE.Mesh(ringGeo(0.4, 0.04), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); band.position.y = 0.66; group.add(band);
-  const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(ringGeo(0.5 + i * 0.16, 0.02), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
-  return { group, crystal, rings, head, ped };
+  const band = new THREE.Mesh(bandGeo(0.4, 0.04), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); band.position.y = 0.66; group.add(band);
+  const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(orbitGeo(0.5 + i * 0.16, 3 + i, 0.075), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
+  return { group, crystal, rings, head, ped, band };
 }
+/** a core that carries a second element shows it: the outer orbit of shards and the band at its waist take that element's colour (null: back to its own) */
+export function temperCore(ctx, core, el, temper) { const k = temper || el, e = EL[k], m = mat(ctx, 'ring' + k, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 })); core.rings[1].material = m; core.band.material = m; }

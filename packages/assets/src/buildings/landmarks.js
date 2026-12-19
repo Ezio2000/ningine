@@ -1,7 +1,7 @@
 // Landmarks — the lamp shrine, the spawn rift, and scenery with a silhouette: windmill, stone lantern, ruin arch.
 import * as N from 'ningine';
 const { THREE } = N;
-import { TAU, noise, shadeY, ringGeo } from '../craft.js';
+import { TAU, noise, shadeY, orbitGeo } from '../craft.js';
 import { glowMat, mat, plainMat, stoneMat, withOutline } from '../materials/materials.js';
 const pnoise = new N.Noise(303);
 const shadeP = (lo, hi, y0, y1) => { const a = new THREE.Color(lo), b = new THREE.Color(hi), c = new THREE.Color(); return (x, y) => c.copy(a).lerp(b, N.sat((y - y0) / (y1 - y0))); };
@@ -17,7 +17,7 @@ export function shrineMesh(ctx) {
   const am = withOutline(new THREE.Mesh(N.merge(arms), plainMat(ctx, 'gold', { spec: 0.8, rim: 0.6 }))); am.castShadow = true; group.add(am);
   let fl = new THREE.OctahedronGeometry(0.55, 1); fl.deleteAttribute('uv'); fl.scale(0.8, 1.25, 0.8); fl = N.facet(fl); N.paint(fl, shadeY(0x2a9cf0, 0xa8f0ff, -0.6, 0.6)); N.glow(fl, (x, y) => 0.25 + 0.3 * N.sat(y + 0.5));
   const flame = new THREE.Mesh(fl, mat(ctx, 'lampflame', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x58c8ff, rim: 0.8, rimColor: 0xe8fbff, spec: 0.7 }))); flame.position.y = 2.85; group.add(flame);
-  const ring = new THREE.Mesh(ringGeo(1.0, 0.035), glowMat(ctx, 0xfff0b0, 'lampring')); ring.position.y = 2.85; group.add(ring);
+  const ring = new THREE.Mesh(orbitGeo(1.0, 5, 0.12), glowMat(ctx, 0xfff0b0, 'lampring')); ring.position.y = 2.85; group.add(ring);
   const dais = N.lathe([[0, 0.52], [1.72, 0.52], [1.78, 0.46], [1.78, 0.36], [2.12, 0.34], [2.18, 0.28], [2.18, 0.18], [2.52, 0.16], [2.58, 0.1], [2.58, -0.4], [0, -0.4]], 20);
   N.paint(dais, (x, y, z) => { const r = Math.hypot(x, z), c = new THREE.Color(0xcfcbe4).multiplyScalar(0.84 + 0.16 * N.sat(y * 2)); if (y > 0.5 && r > 1.2 && r < 1.34) c.set(0x9ae8ff); else if ((y > 0.3 && y < 0.38) || (y > 0.12 && y < 0.2)) c.set(0xe0b450); return c; }); N.glow(dais, (x, y, z) => { const r = Math.hypot(x, z); return y > 0.5 && r > 1.2 && r < 1.34 ? 0.7 : 0; });
   const dm = withOutline(new THREE.Mesh(dais, mat(ctx, 'dais', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x8ae8ff, rim: 0.4, rimColor: 0xcfe8ff, spec: 0.3, outline: 0.02, outlineColor: 0x4a4a78 })))); dm.position.y = -0.5; dm.receiveShadow = true; group.add(dm);

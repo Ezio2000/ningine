@@ -48,7 +48,7 @@ export function kegs(game, list) {
   }
   const blow = (kg) => game.log.as(kg, undefined, () => {
     if (kg.gone) return; kg.gone = true; kg.fuse = 0; kg.mesh.visible = false; stg.physics.remove(kg.body); kg.body.removed = false;
-    game.fx.explosion(kg.x, kg.y + 0.6, kg.z, 4.2, 0xff8038, 0xfff0b0); game.fx.shock(kg.x, kg.y, kg.z, 5, 0xffc880, 0.5); game.fx.embers(kg.x, kg.y + 0.8, kg.z, 18, 0xffc060, 7); game.fx.decal(S.scorch, kg.x, kg.y, kg.z, 4.4, 0x201410, 6); game.ground.land(kg.x, kg.y, kg.z, 2.3, 'fire', 3);
+    game.fx.explosion(kg.x, kg.y + 0.6, kg.z, 4.2, 0xff8038, 0xfff0b0); game.fx.spray(kg.x, kg.y + 0.8, kg.z, 12, S.shard, 0x8a5a38, { speed: [4, 10], gravity: 16, size: [0.2, 0.5], spin: 10 }); game.fx.embers(kg.x, kg.y + 0.8, kg.z, 18, 0xffc060, 7); game.fx.decal(S.scorch, kg.x, kg.y, kg.z, 4.4, 0x201410, 6); game.ground.land(kg.x, kg.y, kg.z, 2.3, 'fire', 3);
     game.audio.play('boom'); game.shake(0.6);
     game.area(kg.x, kg.y + 0.5, kg.z, 4.2, 'fire', game.reactBase * 1.8, { gauge: 2, src: kg, air: true }); stg.physics.explode(kg.x, kg.y - 0.2, kg.z, 4.6, 6.5, 0.8);
     for (const e of game.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - kg.x, dz = e.pos.z - kg.z, d = Math.hypot(dx, dz); if (d < 4.2) e.knock((dx / (d || 1)) * 5, 6.5, (dz / (d || 1)) * 5); }
@@ -62,11 +62,11 @@ export function kegs(game, list) {
   game.tickers.push((dt) => {
     if (game.phase !== lastPhase) { lastPhase = game.phase; if (game.phase === 'build') out.forEach((kg, i) => { if (!kg.gone) return; kg.gone = false; kg.mesh.visible = true; stg.physics.add(kg.body); kg.mesh.scale.setScalar(0.01); game.eng.tweens.to(kg.mesh.scale, { x: 1, y: 1, z: 1 }, 0.45, { ease: N.Ease.backOut, delay: 0.3 + i * 0.12 }); }); }
     for (const kg of out) {
-      if (kg.gone) continue; if (kg.fuse > 0) { kg.fuse -= dt; kg.mesh.scale.setScalar(1 + Math.sin(game.time * 60) * 0.06); game.particles.sprite('add', kg.x, kg.y + 1.2, kg.z, 1.6, S.flare, [1, 0.7, 0.3], 0.9); groundRing(game, kg.x, kg.z, 4.2, [1, 0.45, 0.2], 1, game.time * 2); if (kg.fuse <= 0) blow(kg); continue; }
+      if (kg.gone) continue; if (kg.fuse > 0) { kg.fuse -= dt; kg.mesh.scale.setScalar(1 + Math.sin(game.time * 60) * 0.06); if (game.fx.rng.chance(dt * 60)) game.fx.sparks(kg.x, kg.y + 1.2, kg.z, 2, 0xffd080, 4, 6); groundRing(game, kg.x, kg.z, 4.2, [1, 0.45, 0.2], 1, game.time * 2); if (kg.fuse <= 0) blow(kg); continue; }
       // who is standing in the blast? the keg beckons: the more there are, the harder it throbs
       let near = 0; if (game.phase === 'wave') for (const e of game.enemies) { if (e.dead || e.spawnT < 0.5) continue; if (Math.hypot(e.pos.x - kg.x, e.pos.z - kg.z) < 3.9 && Math.abs(e.pos.y - kg.y) < 3) near++; }
-      kg.near = N.damp(kg.near || 0, Math.min(1, near / 3), 6, dt); if (kg.near > 0.02 || game.app.opt.tac) { const tt = game.eng.realTime, k = kg.near, u = (tt * (1.1 + k)) % 1, s = 1 + Math.sin(tt * (7 + k * 6)) * 0.05 * k; kg.mesh.scale.set(s, 2 - s, s);
-        groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.4 + 0.6 * k, tt * 0.25); if (k > 0.02) { game.particles.sprite('add', kg.x, kg.y + 0.52, kg.z, 2 + u * 6.4, S.shock, [1, 0.55, 0.2], 0.7 * k * (1 - u), 0, 1); game.particles.sprite('add', kg.x, kg.y + 1.9 + Math.sin(tt * 6) * 0.12, kg.z, 0.9 + 0.3 * k, S.flame, [1, 0.72, 0.3], 0.5 + 0.5 * k); game.particles.sprite('add', kg.x, kg.y + 1.9, kg.z, 2, S.glow, [1, 0.5, 0.2], 0.35 * k); } }
+      kg.near = N.damp(kg.near || 0, Math.min(1, near / 3), 6, dt); if (kg.near > 0.02 || game.app.opt.tac) { const tt = game.eng.realTime, k = kg.near, s = 1 + Math.sin(tt * (7 + k * 6)) * 0.05 * k; kg.mesh.scale.set(s, 2 - s, s);
+        groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.4 + 0.6 * k, tt * 0.25); if (k > 0.02) game.particles.sprite('add', kg.x, kg.y + 1.9 + Math.sin(tt * 6) * 0.12, kg.z, 0.9 + 0.3 * k, S.flame, [1, 0.72, 0.3], 0.5 + 0.5 * k); }
       if (game.rng.chance(dt * 1.6)) game.fx.p.emit({ pos: [kg.x, kg.y + 1.2, kg.z], count: 1, frame: S.spark, blend: 'add', life: [0.4, 0.7], speed: [0.5, 1.4], dir: [0, 1, 0], spread: 0.6, size: [0.08, 0.14], color: 0xffb060 });
       if (!(kg.near > 0.02 || game.app.opt.tac) && game.place && !game.place.cancel && game.place.kind === '@fire') groundRing(game, kg.x, kg.z, 4.2, [1, 0.62, 0.25], 0.6, game.eng.realTime * 0.25);   // blast reach while a fire orb is in hand
     }
@@ -92,8 +92,8 @@ export function stormBoughs(game, list, { cd = 11, reach = 6.5 } = {}) {
   stg.nav.rebuildBase();
   const fire = (b) => {
     b.cd = cd; b.pulse = 1; const top = [b.x, b.y + 3.4, b.z]; let n = 0;
-    for (const e of game.enemies) { if (e.dead || Math.hypot(e.pos.x - b.x, e.pos.z - b.z) > reach + e.radius) continue; if (n++ < 7) game.ribbons.bolt(top, [e.pos.x, e.pos.y + e.height * 0.5, e.pos.z], { width: 0.42, color: 0xe8d0ff, life: 0.3, jag: 0.9, forks: 1 }); }
-    game.fx.shock(b.x, b.y, b.z, reach, EL.volt.hi, 0.5); game.fx.flare(b.x, b.y + 3.2, b.z, 7, EL.volt.color, 0.35); game.fx.forks(b.x, b.y + 3.2, b.z, 6, EL.volt.hi, 1.4, 1.2); game.audio.play('thunder', 1.3); game.audio.play('shot_volt'); game.shake(0.35);
+    for (const e of game.enemies) { if (e.dead || Math.hypot(e.pos.x - b.x, e.pos.z - b.z) > reach + e.radius) continue; if (n++ < 7) game.ribbons.bolt(top, [e.pos.x, e.pos.y + e.height * 0.5, e.pos.z], { width: 0.3, color: 0xe8d0ff, life: 0.28, jag: 0.9, forks: 1 }); }
+    game.fx.crawl(b.x, b.y, b.z, reach, 6, EL.volt.hi, 0.1); game.fx.spray(b.x, b.y + 3.2, b.z, 16, S.petal, 0xf08ae0, { speed: [2, 6], gravity: 4, drag: 1, size: [0.16, 0.3], life: [0.7, 1.3] }); game.fx.forks(b.x, b.y + 3.2, b.z, 6, EL.volt.hi, 1.4, 1.2); game.audio.play('thunder', 1.3); game.audio.play('shot_volt'); game.shake(0.35);
     game.eng.tweens.delay(0.06, () => game.area(b.x, b.y + 1, b.z, reach, 'volt', game.reactBase * 1.7, { gauge: 1.5, src: b, air: true }));
   };
   game.touchables.push({ list: out, lift: 2.6, reach: 50, act: (b) => { if (b.cd > cd * 0.4 || game.phase !== 'wave') game.audio.play('tap', 0.7); else fire(b); } });
@@ -104,9 +104,8 @@ export function stormBoughs(game, list, { cd = 11, reach = 6.5 } = {}) {
       // a full bough lets go by itself: at once on a crowd, after a moment on a straggler. A tap only hurries it.
       if (b.cd <= 0 && game.phase === 'wave') { let n = 0; for (const e of game.enemies) if (!e.dead && e.spawnT > 0.5 && Math.hypot(e.pos.x - b.x, e.pos.z - b.z) < reach * 0.85) n++; b.wait = n ? (b.wait || 0) + dt : 0; if (n >= 3 || (n && b.wait > 1.4)) { b.wait = 0; fire(b); } }
       const k = 1 - N.sat(b.cd / cd), ready = b.cd <= 0, s = 1 + b.pulse * 0.12; b.mesh.scale.set(s, 1 + b.pulse * 0.06, s);
-      game.particles.sprite('add', b.x, b.y + 4.1 + Math.sin(t * 2 + b.x) * 0.12, b.z, ready ? 1.5 + Math.sin(t * 6) * 0.15 : 0.5 + k * 0.6, S.glow, V, ready ? 0.95 : 0.35);
       game.particles.sprite('add', b.x, b.y + 4.1 + Math.sin(t * 2 + b.x) * 0.12, b.z, ready ? 0.7 : 0.3 + k * 0.3, S.star, HI, ready ? 1 : 0.5, t * 1.5);
-      game.particles.sprite('add', b.x, b.y + 0.5, b.z, reach * 2, S.ring, V, ready ? 0.16 + Math.sin(t * 3) * 0.05 : 0.04, 0, 1);
+      if (ready && (game.app.opt.tac || game.phase === 'wave')) groundRing(game, b.x, b.z, reach, V, 0.35, t * 0.2);
       for (let i = 0; i < 8; i++) game.particles.sprite('alpha', b.x + Math.cos((i / 8) * TAU - Math.PI / 2) * 0.62, b.y + 4.1 + Math.sin((i / 8) * TAU - Math.PI / 2) * -0.62, b.z, 0.14, S.dot, i / 8 < k ? HI : [0.2, 0.14, 0.3], ready ? 0 : 0.85);
       if (ready && game.rng.chance(dt * 5)) game.fx.arcs(b.x, b.y + 3.2, b.z, 1.1, 1, EL.volt.hi, 0.1, 0.14);
     }
@@ -116,16 +115,16 @@ export function stormBoughs(game, list, { cd = 11, reach = 6.5 } = {}) {
 
 /** 03 · wind currents: standing updrafts on the terraces. Whatever walks or rolls into one is thrown skyward; a gust carries it downwind, and a wind core feeds the current. */
 export function updrafts(game, list) {
-  const stg = game.stage, W = rgb(EL.wind.color), WH = rgb(EL.wind.hi);
-  const out = list.map((v) => { const y = stg.yAt(v.x, v.z), r = v.r ?? 1.7; return game.exchange.add({ x: v.x, z: v.z, y, r, surge: 0, pos: { x: v.x, y, z: v.z }, reach: r, take(el, units) { if (el !== 'wind') return 0; if (this.surge <= 0) { game.fx.shock(this.x, this.y, this.z, this.r * 2.2, EL.wind.hi, 0.5); game.audio.play('whoosh', 1.2); } this.surge = 5; return units; } }); });   // wind that reaches a current feeds it
+  const stg = game.stage, WH = rgb(EL.wind.hi);
+  const out = list.map((v) => { const y = stg.yAt(v.x, v.z), r = v.r ?? 1.7; return game.exchange.add({ x: v.x, z: v.z, y, r, surge: 0, pos: { x: v.x, y, z: v.z }, reach: r, take(el, units) { if (el !== 'wind') return 0; if (this.surge <= 0) { game.fx.kick(this.x, this.y, this.z, this.r * 2, 0xe0ecdc, 10); game.audio.play('whoosh', 1.2); } this.surge = 5; return units; } }); });   // wind that reaches a current feeds it
   game.tickers.push((dt) => {
     const t = game.time, gk = game.gust ? game.gust.k : 0, gd = game.gust ? game.gust.dir : null;
     for (const v of out) {
       if (v.surge > 0) v.surge -= dt; const k = v.surge > 0 ? 1 : 0, r = v.r * (1 + k * 0.6);
-      game.particles.sprite('add', v.x, v.y + 0.55, v.z, r * 2.3, S.spiral, W, 0.5 + k * 0.3, -t * (2.4 + k * 3), 1); game.particles.sprite('alpha', v.x, v.y + 0.5, v.z, r * 2, S.ring, WH, 0.5, 0, 1);
-      if (game.rng.chance(dt * (16 + k * 22))) { const a = game.rng.next() * TAU, rr = game.rng.range(0.1, r); game.fx.p.emit({ pos: [v.x + Math.cos(a) * rr, v.y + 0.2, v.z + Math.sin(a) * rr], count: 1, frame: game.rng.chance(0.75) ? S.streak : S.leaf, blend: 'add', life: [0.6, 1], vel: [gd ? gd[0] * gk * 5 : 0, 7 + k * 5, gd ? gd[1] * gk * 5 : 0], size: [0.1, 0.2], stretch: 0.16, color: 0xdcfff0, alpha: 0.7, fadeIn: 0.15, fadeOut: 0.4 }); }
+      game.particles.sprite('alpha', v.x, v.y + 0.55, v.z, r * 2.3, S.spiral, WH, 0.42 + k * 0.25, -t * (2.4 + k * 3), 1);
+      if (game.rng.chance(dt * (16 + k * 22))) { const a = game.rng.next() * TAU, rr = game.rng.range(0.1, r); game.fx.p.emit({ pos: [v.x + Math.cos(a) * rr, v.y + 0.2, v.z + Math.sin(a) * rr], count: 1, frame: game.rng.chance(0.75) ? S.streak : S.leaf, blend: 'alpha', life: [0.6, 1], vel: [gd ? gd[0] * gk * 5 : 0, 7 + k * 5, gd ? gd[1] * gk * 5 : 0], size: [0.1, 0.2], stretch: 0.16, color: 0xf0fff8, alpha: 0.8, fadeIn: 0.15, fadeOut: 0.4 }); }
       const up = 10.5 + k * 4.5, n = toss(game, 'updraft', v.x, v.y, v.z, r, up, gk > 0.4 ? 6.5 : 1.6 + k * 2.5, gk > 0.4 ? gd : null);
-      if (n) { game.fx.whirl(v.x, v.y, v.z, r, 8, EL.wind.color, { speed: 9, h: 3, rise: 6 }); game.audio.play('whoosh', 1.5); }
+      if (n) { game.fx.whirl(v.x, v.y, v.z, r, 8, 0xe8fff4, { speed: 9, h: 3, rise: 6 }); game.audio.play('whoosh', 1.5); }
     }
   });
   game.updrafts = out; return out;
@@ -153,7 +152,7 @@ export function sheerCold(game, { braziers = [], burn = 24, reach = 5 } = {}) {
       offers(O) { if (this.lit > 0) O.push('fire', 0.5); } }));
   }
   stg.nav.rebuildBase();
-  const light = (b) => { b.lit = burn; b.out = 0; game.fx.explosion(b.x, b.y + 1.5, b.z, 1.2, 0xff8038, 0xfff0b0); game.fx.shock(b.x, b.y, b.z, reach, 0xffb060, 0.6); game.audio.play('ignite'); };
+  const light = (b) => { b.lit = burn; b.out = 0; game.fx.explosion(b.x, b.y + 1.5, b.z, 1.2, 0xff8038, 0xfff0b0); game.fx.puff(b.x, b.y + 0.3, b.z, 8, 1.6, 0xffffff, 0.3, 0.5); game.audio.play('ignite'); };
   game.touchables.push({ list: out, lift: 1.4, reach: 48, act: (b) => { if (b.lit < burn - 1) light(b); } });
   const warmAt = (p) => { if (p.el === 'fire') return true; for (const b of out) if (b.lit > 0 && Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < reach) return true; for (const q of game.pieces) if (q !== p && q.alive && q.el === 'fire' && Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z) < 3.6) return true; return false; };
   game.exchange.supply({ el: 'ice', units: 0.5, every: 2, by: 'cold', reach: (n) => (n.vessel && n.D && game.phase === 'wave' && !warmAt(n) ? 1 : 0) });   // the cold: for pieces only, and only while a fight is on
@@ -162,10 +161,10 @@ export function sheerCold(game, { braziers = [], burn = 24, reach = 5 } = {}) {
     for (const b of out) {
       if (b.lit > 0) {
         if (wave) b.lit -= dt; if (b.lit <= 0) b.out = 9; const k = N.sat(b.lit / 5);
-        if (game.rng.chance(dt * 26)) game.fx.p.emit({ pos: [b.x, b.y + 1.45, b.z], count: 1, frame: S.flame, life: [0.4, 0.8], speed: [0.8, 2.4 * (0.5 + k * 0.5)], dir: [0, 1, 0], spread: 0.25, radius: 0.3, size: [0.5, 1.0], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 });
-        game.particles.sprite('add', b.x, b.y + 1.9, b.z, 4.5 + Math.sin(t * 9) * 0.3, S.glow, WARM, 0.35 * k + 0.1); game.particles.sprite('alpha', b.x, b.y + 0.5, b.z, reach * 2, S.ring, WARM, 0.5 * k, 0, 1); game.particles.sprite('add', b.x, b.y + 0.48, b.z, reach * 2, S.glow, WARM, 0.07, 0, 1);
+        if (game.rng.chance(dt * 26)) game.fx.flame({ pos: [b.x, b.y + 1.45, b.z], count: 1, life: [0.4, 0.8], speed: [0.8, 2.4 * (0.5 + k * 0.5)], dir: [0, 1, 0], spread: 0.25, radius: 0.3, size: [0.5, 1.0], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 });
+        groundRing(game, b.x, b.z, reach, WARM, 0.5 * k, t * 0.1);
         if (b.lit < 5 && Math.sin(t * 10) > 0) game.particles.sprite('alpha', b.x, b.y + 2.9, b.z, 0.55 * K, S.flame, [1, 0.5, 0.2], 0.9);
-      } else { if (wave) { b.out = (b.out ?? 0) - dt; if (b.out <= 0) { light(b); continue; } } game.particles.sprite('alpha', b.x, b.y + 2.5 + Math.sin(t * 3) * 0.1, b.z, 0.62 * K, S.flame, [0.75, 0.88, 1], 0.85); game.particles.sprite('alpha', b.x, b.y + 2.5 + Math.sin(t * 3) * 0.1, b.z, 0.95 * K, S.ring, ICE, 0.6); }
+      } else { if (wave) { b.out = (b.out ?? 0) - dt; if (b.out <= 0) { light(b); continue; } } game.particles.sprite('alpha', b.x, b.y + 2.5 + Math.sin(t * 3) * 0.1, b.z, 0.62 * K, S.flame, [0.75, 0.88, 1], 0.85); game.particles.sprite('alpha', b.x, b.y + 2.5 + Math.sin(t * 3) * 0.1, b.z, 0.95 * K, S.frost, ICE, 0.6); }
     }
   });
   game.cold = { braziers: out, light }; return out;
@@ -173,7 +172,7 @@ export function sheerCold(game, { braziers = [], burn = 24, reach = 5 } = {}) {
 
 /** 06 · fuel vents: the caldera exhales when the lava rises. A flaring vent overdrives every core beside it — and scorches whoever walks past. The best ground is the most dangerous. */
 export function fuelVents(game, list, { reach = 3.8 } = {}) {
-  const stg = game.stage, out = [], F = rgb(0xff8030), FH = rgb(0xffd880);
+  const stg = game.stage, out = [], F = rgb(0xff8030);
   const build = (seed) => { const rng = new N.RNG(seed), g = N.facet(N.blob(0.9, 2, stg.noise, 0.3, 1.4, [1.15, 0.5, 1.15], seed)), c = new THREE.Color(); N.paint(g, (x, y, z) => { const k = N.sat(1.4 - Math.hypot(x, z) * 1.5) * N.sat(y * 3); return c.set(0x2c2430).lerp(new THREE.Color(0xff7a28), k); }); N.glow(g, (x, y, z) => N.sat(1.3 - Math.hypot(x, z) * 1.5) * N.sat(y * 3)); rng.next(); return g; };
   const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xff7020, rim: 0.3, outline: 0.02, outlineColor: 0x18121a });
   for (const v of list) { const y = stg.yAt(v.x, v.z), mesh = new THREE.Mesh(build((v.x * 5 + v.z) | 0), mat); N.addOutline(mesh); mesh.position.set(v.x, y - 0.05, v.z); mesh.rotation.y = v.x; stg.root.add(mesh); out.push({ x: v.x, y, z: v.z, mesh, k: 0, t: 0, env: 'vent' }); }
@@ -181,9 +180,9 @@ export function fuelVents(game, list, { reach = 3.8 } = {}) {
     const t = game.time, ph = game.tide ? game.tide.phase : 'low', on = ph === 'high' || ph === 'rise';
     for (const v of out) {
       v.k = N.damp(v.k, on ? 1 : 0, 2.5, dt); const k = v.k;
-      game.particles.sprite('add', v.x, v.y + 0.5, v.z, reach * 2, S.ring, F, 0.1 + k * 0.4, 0, 1); game.particles.sprite('add', v.x, v.y + 0.48, v.z, 2.4 + k * 1.6, S.rune, FH, 0.25 + k * 0.5, t * 0.5, 1);
+      if (k > 0.05) groundRing(game, v.x, v.z, reach, F, 0.25 + k * 0.5, t * 0.2); game.particles.sprite('alpha', v.x, v.y + 0.48, v.z, 2.2 + k * 1.2, S.scorch, [0.1, 0.06, 0.05], 0.5, v.x, 1);
       if (game.rng.chance(dt * (3 + k * 40))) game.fx.p.emit({ pos: [v.x, v.y + 0.4, v.z], count: 1, frame: k > 0.5 ? S.flame : S.spark, blend: k > 0.5 ? undefined : 'add', life: [0.4, 0.9], speed: [1 + k * 5, 2 + k * 8], dir: [0, 1, 0], spread: 0.16, radius: 0.2, size: [0.3 + k * 0.5, 0.5 + k * 0.8], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -2 });
-      if (k < 0.5) continue; game.particles.sprite('add', v.x, v.y + 2, v.z, 5, S.glow, F, 0.25 + Math.sin(t * 8) * 0.05);
+      if (k < 0.5) continue; if (game.fx.rng.chance(dt * 4)) game.fx.smoke(v.x, v.y + 2.4, v.z, 1, 1.1, 0x2a2428);
       for (const p of game.pieces) if (p.alive && p.D.turret && Math.hypot(p.pos.x - v.x, p.pos.z - v.z) < reach) { p.boost = Math.max(p.boost || 0, 0.4); if (game.rng.chance(dt * 4)) game.ribbons.bolt([v.x, v.y + 0.6, v.z], [p.pos.x, p.pos.y + 0.6, p.pos.z], { width: 0.12, color: 0xffb050, life: 0.18, jag: 0.25, forks: 0 }); }
       v.t -= dt; if (v.t <= 0) { v.t = 1.1; game.area(v.x, v.y + 0.5, v.z, 2.3, 'fire', 7 * game.dmgScale, { gauge: 1, src: v, silent: true }); }
     }
@@ -213,10 +212,10 @@ export function springCaps(game, list) {
       if (m.live > 0) m.live -= dt; if (m.burnt > 0) m.burnt -= dt; m.sq = N.damp(m.sq, 0, 9, dt);
       const dead = m.burnt > 0, live = m.live > 0, sy = (dead ? 0.45 : 1) * (1 - m.sq * 0.5) + (live ? Math.sin(t * 9) * 0.05 : 0), sxz = (dead ? 0.85 : 1) * (1 + m.sq * 0.3); m.mesh.scale.set(N.damp(m.mesh.scale.x, sxz, 12, dt), N.damp(m.mesh.scale.y, sy, 12, dt), N.damp(m.mesh.scale.z, sxz, 12, dt));
       if (dead) { if (game.rng.chance(dt * 3)) game.fx.steam(m.x, m.y + 0.5, m.z, 1, 0.6, 0x504840); game.particles.sprite('alpha', m.x, m.y + 0.5, m.z, 3, S.scorch, [0.12, 0.1, 0.08], 0.6, m.x, 1); continue; }
-      game.particles.sprite('add', m.x, m.y + 0.5, m.z, m.r * 2.3, S.ring, live ? V : G, live ? 0.8 : 0.35, 0, 1);
-      if (live) { game.particles.sprite('add', m.x, m.y + 1.1, m.z, 3.4 + Math.sin(t * 12) * 0.3, S.glow, V, 0.4); if (game.rng.chance(dt * 7)) game.fx.arcs(m.x, m.y + 0.9, m.z, 1.2, 1, EL.volt.hi, 0.1, 0.14); }
+      if (live || game.app.opt.tac) groundRing(game, m.x, m.z, m.r * 1.1, live ? V : G, live ? 0.8 : 0.4, t * 0.3);
+      if (live) { if (game.rng.chance(dt * 7)) game.fx.arcs(m.x, m.y + 0.9, m.z, 1.2, 1, EL.volt.hi, 0.1, 0.14); }
       const n = toss(game, 'cap', m.x, m.y, m.z, m.r, live ? 14 : 6.5, live ? 7.5 : 1.2, live ? m.out : null);
-      if (n) { m.sq = 1; game.audio.play('thud', live ? 1.6 : 1.2); game.fx.shock(m.x, m.y, m.z, m.r * 1.6, live ? EL.volt.hi : EL.flora.hi, 0.35); game.fx.p.emit({ pos: [m.x, m.y + 0.8, m.z], count: 6, frame: S.leaf, life: [0.5, 0.9], speed: [2, 5], dir: [0, 1, 0], spread: 0.8, gravity: 8, size: [0.14, 0.26], color: live ? 0xe8d0ff : 0xa8ffd0, spin: 6 }); }
+      if (n) { m.sq = 1; game.audio.play('thud', live ? 1.6 : 1.2); game.fx.kick(m.x, m.y, m.z, m.r * 1.6, 0xd8e4c8, 8); game.fx.p.emit({ pos: [m.x, m.y + 0.8, m.z], count: 6, frame: S.leaf, blend: 'alpha', life: [0.5, 0.9], speed: [2, 5], dir: [0, 1, 0], spread: 0.8, gravity: 8, size: [0.14, 0.26], color: live ? 0xe8d0ff : 0xa8ffd0, spin: 6 }); }
     }
   });
   game.caps = out; return out;
@@ -236,10 +235,10 @@ export function wardStones(game, list, { cd = 13 } = {}) {
   for (const w of list) {
     const bed = stg.yAt(w.x, w.z), lq = stg.liquidAt(w.x, w.z, bed), y = lq ? lq.level : bed, mesh = new THREE.Mesh(build((w.x * 9 + w.z) | 0), mat); N.addOutline(mesh); mesh.position.set(w.x, y, w.z); mesh.castShadow = true; stg.root.add(mesh);
     stg.blockers.push({ x: w.x, z: w.z, r: 0.8, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.5, 1.8, 0.5], mass: 0, pos: [w.x, y + 1.2, w.z], user: { kind: 'prop' } }));
-    const ws = { x: w.x, y, z: w.z, top: y + 3.1, mesh, cd: 0, t: 0, pulse: 0, hit() { this.t = 0; this.cd = cd; this.pulse = 1; game.fx.shock(this.x, this.y, this.z, 7.5, EL.volt.hi, 0.6); } }; out.push(ws);
+    const ws = { x: w.x, y, z: w.z, top: y + 3.1, mesh, cd: 0, t: 0, pulse: 0, hit() { this.t = 0; this.cd = cd; this.pulse = 1; game.fx.kick(this.x, this.y, this.z, 7.5, 0xd8d0e8, 26); game.fx.crawl(this.x, this.y, this.z, 7.5, 10, EL.volt.hi, 0.12); } }; out.push(ws);
   }
   stg.nav.rebuildBase();
-  const call = (w) => { const st = game.storm; w.t = 6; st.lure = w; st.pending = null; st.t = Math.min(st.t, 1.5); game.audio.play('shot_volt', 0.8); game.fx.rune(w.x, w.y, w.z, 7.5, EL.volt.color, 1.4); };
+  const call = (w) => { const st = game.storm; w.t = 6; st.lure = w; st.pending = null; st.t = Math.min(st.t, 1.5); game.audio.play('shot_volt', 0.8); game.fx.arcs(w.x, w.top, w.z, 1.6, 4, EL.volt.hi, 0.08, 0.25); };
   game.touchables.push({ list: out, lift: 2, reach: 48, act: (w) => { if (w.cd > 0 || w.t > 0 || !game.storm || game.phase !== 'wave') game.audio.play('tap', 0.7); else call(w); } });
   game.tickers.push((dt) => {
     const t = game.time, K = N.clamp(game.rig.dist / 34, 1, 2.6);
@@ -248,9 +247,9 @@ export function wardStones(game, list, { cd = 13 } = {}) {
       // a ready stone calls the storm down by itself once a group is under it
       if (w.cd <= 0 && w.t <= 0 && game.phase === 'wave' && game.storm && !(game.storm.lure && game.storm.lure.t > 0)) { let n = 0; for (const e of game.enemies) if (!e.dead && e.spawnT > 0.5 && Math.hypot(e.pos.x - w.x, e.pos.z - w.z) < 5.5) n++; w.wait = n ? (w.wait || 0) + dt : 0; if (n >= 3 || (n && w.wait > 2)) { w.wait = 0; call(w); } }
       const ready = w.cd <= 0 && w.t <= 0, k = 1 - N.sat(w.cd / cd);
-      game.particles.sprite('add', w.x, w.y + 3.7, w.z, (ready ? 1.2 + Math.sin(t * 5 + w.x) * 0.12 : w.t > 0 ? 2.2 + Math.sin(t * 30) * 0.4 : 0.4 + k * 0.5) * (0.7 + K * 0.3), S.glow, V, ready ? 0.9 : w.t > 0 ? 1 : 0.35);
+      if (w.t > 0 && game.fx.rng.chance(dt * 16)) game.fx.arcs(w.x, w.top, w.z, 1.2, 1, EL.volt.hi, 0.06, 0.12);
       game.particles.sprite('add', w.x, w.y + 3.7, w.z, (ready || w.t > 0 ? 0.6 : 0.3) * K, S.fork, HI, ready || w.t > 0 ? 1 : 0.45, 0);
-      game.particles.sprite('add', w.x, w.y + 0.3, w.z, 15, S.ring, V, w.t > 0 ? 0.5 : ready && game.phase === 'wave' ? 0.12 : 0.03, 0, 1);
+      if (w.t > 0 || (ready && game.phase === 'wave' && game.app.opt.tac)) groundRing(game, w.x, w.z, 7.5, V, w.t > 0 ? 0.8 : 0.35, t * 0.15);
       if (w.t > 0 && game.rng.chance(dt * 12)) game.fx.arcs(w.x, w.y + 2.6, w.z, 1, 1, EL.volt.hi, 0.1, 0.14);
       if (!ready && w.t <= 0) for (let i = 0; i < 8; i++) game.particles.sprite('alpha', w.x + Math.cos((i / 8) * TAU - Math.PI / 2) * 0.55 * K, w.y + 3.7 - Math.sin((i / 8) * TAU - Math.PI / 2) * 0.55 * K, w.z, 0.13 * K, S.dot, i / 8 < k ? HI : [0.2, 0.14, 0.3], 0.85);
     }
@@ -284,12 +283,12 @@ export function prisms(game, list, { cd = 16, dur = 2.6 } = {}) {
       const E = p.el ? EL[p.el] : WHITE, col = rgb(E.color), hi = rgb(E.hi); if (p.cd > 0 && p.on <= 0) p.cd -= dt;
       if (p.cd <= 0 && p.on <= 0 && game.phase === 'wave') { const n = onLine(p); p.wait = n ? (p.wait || 0) + dt : 0; if (n >= 3 || (n && p.wait > 1.6)) { p.wait = 0; beam(p); } }
       const ready = p.cd <= 0 && p.on <= 0, k = 1 - N.sat(p.cd / cd);
-      game.particles.sprite('add', p.x, p.y + 2.45, p.z, ready ? 2.4 + Math.sin(t * 4 + p.x) * 0.2 : 1.2, S.glow, col, ready ? 0.7 : 0.3); game.particles.sprite('add', p.x, p.y + 2.45, p.z, (ready ? 0.7 : 0.35) * K, S.star, hi, ready ? 1 : 0.5, t);
+      game.particles.sprite('alpha', p.x, p.y + 2.45, p.z, (ready ? 0.7 : 0.35) * K, S.star, hi, ready ? 1 : 0.5, t);
       for (let i = 1; i < 7; i++) { const u = (i / 7 + (ready ? t * 0.12 : 0)) % 1; game.particles.sprite('add', p.x + p.ux * p.L * u, N.lerp(p.y, p.by, u) + 0.6, p.z + p.uz * p.L * u, 0.5, S.dot, col, ready ? 0.3 * Math.sin(u * Math.PI) : 0.06, 0, 1); }
       if (!ready && p.on <= 0) for (let i = 0; i < 8; i++) game.particles.sprite('alpha', p.x + Math.cos((i / 8) * TAU - Math.PI / 2) * 0.55 * K, p.y + 3.6 - Math.sin((i / 8) * TAU - Math.PI / 2) * 0.55 * K, p.z, 0.13 * K, S.dot, i / 8 < k ? hi : [0.25, 0.2, 0.15], 0.85);
       if (p.on <= 0) continue; p.on -= dt; const a = [p.x, p.y + 2.45, p.z], b = [p.bx, p.by + 0.7, p.bz], w = 1 + Math.sin(t * 40) * 0.15;
       p.rb = (p.rb || 0) - dt; if (p.rb <= 0) { p.rb = 0.07; game.ribbons.bolt(a, b, { width: 0.75 * w, color: E.color, life: 0.12, jag: 0.05, forks: 0 }); game.ribbons.bolt(a, b, { width: 0.28, color: 0xffffff, life: 0.12, jag: 0.03, forks: 0 }); }
-      game.particles.sprite('add', p.bx, p.by + 0.5, p.bz, 3.4 * w, S.flare, col, 0.8); if (game.rng.chance(dt * 30)) { const u = game.rng.next(); game.fx.p.emit({ pos: [p.x + p.ux * p.L * u, N.lerp(p.y + 2.4, p.by + 0.7, u), p.z + p.uz * p.L * u], count: 1, frame: S.spark, blend: 'add', life: [0.3, 0.6], speed: [1, 3], dir: [0, 1, 0], spread: 1, size: [0.1, 0.2], color: E.hi }); }
+      if (game.fx.rng.chance(dt * 24)) game.fx.hit(p.el || 'phys', p.bx, p.by + 0.6, p.bz, 0.5); if (game.rng.chance(dt * 30)) { const u = game.rng.next(); game.fx.p.emit({ pos: [p.x + p.ux * p.L * u, N.lerp(p.y + 2.4, p.by + 0.7, u), p.z + p.uz * p.L * u], count: 1, frame: S.spark, blend: 'add', life: [0.3, 0.6], speed: [1, 3], dir: [0, 1, 0], spread: 1, size: [0.1, 0.2], color: E.hi }); }
       p.tick -= dt; if (p.tick > 0) continue; p.tick = 0.3;
       for (const e of game.enemies) { if (e.dead) continue; const rx = e.pos.x - p.x, rz = e.pos.z - p.z, u = N.sat((rx * p.ux + rz * p.uz) / p.L), d = Math.hypot(p.x + p.ux * p.L * u - e.pos.x, p.z + p.uz * p.L * u - e.pos.z); if (d > 1.5 + e.radius || Math.abs(e.pos.y - N.lerp(p.y, p.by, u)) > 3) continue; e.damage(game.reactBase * 0.8, p.el || 'phys', { gauge: 1, src: p }); if (!p.el) game.fx.sparks(e.pos.x, e.pos.y + 1, e.pos.z, 4, 0xfff0c0, 5); }
     }
@@ -302,15 +301,14 @@ export function darkMire(game, list, { clear = 24, reach = 7 } = {}) {
   const stg = game.stage, out = list.map((m) => ({ x: m.x, z: m.z, y: stg.yAt(m.x, m.z), r: m.r ?? 3, off: 0, k: 1 })), INK = [0.34, 0.08, 0.55], VIO = [0.85, 0.35, 1], GOLD = [1, 0.85, 0.5];
   game.tickers.push((dt) => {
     const t = game.time;
-    for (const c of game.resonators || []) if (c.pulse > 0.9) for (const m of out) if (Math.hypot(c.x - m.x, c.z - m.z) < reach && m.off < clear - 1) { if (m.off <= 0) { game.fx.shock(m.x, m.y, m.z, m.r * 1.4, 0xffe8a0, 0.6); game.fx.steam(m.x, m.y + 0.4, m.z, 8, 1.4, 0x6a4a9a); game.audio.play('shatter', 1.4); } m.off = clear; }
+    for (const c of game.resonators || []) if (c.pulse > 0.9) for (const m of out) if (Math.hypot(c.x - m.x, c.z - m.z) < reach && m.off < clear - 1) { if (m.off <= 0) { game.fx.kick(m.x, m.y, m.z, m.r * 1.4, 0x6a4a9a, 10); game.fx.steam(m.x, m.y + 0.4, m.z, 8, 1.4, 0x6a4a9a); game.audio.play('shatter', 1.4); } m.off = clear; }
     for (const m of out) {
       if (m.off > 0 && game.phase === 'wave') m.off -= dt; m.k = N.damp(m.k, m.off > 0 ? 0 : 1, 3, dt); const k = m.k;
       if (k > 0.02) {
         for (let i = 0; i < 5; i++) { const a = i * 2.4 + m.x, rr = i ? m.r * 0.45 : 0; game.particles.sprite('alpha', m.x + Math.cos(a) * rr, m.y + 0.45, m.z + Math.sin(a) * rr, m.r * (i ? 1.25 : 2) * (1 + Math.sin(t * 0.8 + i) * 0.05), S.scorch, INK, 0.8 * k, a + t * 0.05, 1); }
-        game.particles.sprite('add', m.x, m.y + 0.5, m.z, m.r * 2.5, S.ring, VIO, 0.75 * k, 0, 1); game.particles.sprite('add', m.x, m.y + 0.52, m.z, m.r * 2.2, S.spiral, VIO, (0.22 + Math.sin(t * 2 + m.x) * 0.06) * k, t * 0.25, 1);
+        game.particles.sprite('alpha', m.x, m.y + 0.5, m.z, m.r * 2.5, S.splat, [0.16, 0.08, 0.26], 0.75 * k, m.x, 1); game.particles.sprite('alpha', m.x, m.y + 0.52, m.z, m.r * 2.2, S.spiral, VIO, (0.3 + Math.sin(t * 2 + m.x) * 0.08) * k, t * 0.25, 1);
         if (game.rng.chance(dt * 6 * k)) { const a = game.rng.next() * TAU, rr = game.rng.range(0, m.r * 0.8); game.fx.p.emit({ pos: [m.x + Math.cos(a) * rr, m.y + 0.4, m.z + Math.sin(a) * rr], count: 1, frame: game.rng.chance(0.5) ? S.bubble : S.wisp, blend: 'alpha', life: [0.8, 1.5], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.3, size: [0.2, 0.5], grow: 1.5, color: 0x5a2a9a, alpha: 0.7, fadeIn: 0.2, fadeOut: 0.5 }); }
-      } else if (m.off > 0 && m.off < 5 && Math.sin(t * 8) > 0) game.particles.sprite('add', m.x, m.y + 0.5, m.z, m.r * 2.5, S.ring, VIO, 0.3, 0, 1);
-      if (m.off > 0) game.particles.sprite('add', m.x, m.y + 0.5, m.z, m.r * 1.6, S.rune, GOLD, 0.25 * (1 - k), t * 0.3, 1);
+      } else if (m.off > 0 && m.off < 5 && Math.sin(t * 8) > 0) game.particles.sprite('alpha', m.x, m.y + 0.5, m.z, m.r * 2.5, S.splat, [0.16, 0.08, 0.26], 0.3, m.x, 1);
     }
     for (const p of game.pieces) {
       if (!p.alive || !(p.D.turret || p.D.dev)) continue; let s = 0; for (const m of out) if (m.k > 0.5 && Math.hypot(p.pos.x - m.x, p.pos.z - m.z) < m.r + 1.6) s = 1;

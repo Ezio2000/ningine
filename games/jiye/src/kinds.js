@@ -5,11 +5,12 @@
 //   石垒 block   → a device that reshapes the ground; with stone, the wall 岩嶂   (DEVICES)
 //   灵芽 bud     → a plant                                              (PLANTS)
 //   滚石 boulder and 木梁 plank become nothing else: a boulder carries whatever it rolled through, a timber burns
+//   晶石 shard is never bought: it is what stone makes of an element it finds lying about (GEM)
 // A simple piece brings the body; the tables say what each element makes of it. A kind that came of another remembers which (`from`):
 // that is what it falls back to when its element is driven out of it again.
 export const ELS = ['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora'];
 /** every kind of piece, in the order it is shown: the simple ones, then the cores, devices and plants they turn into */
-export const ROSTER = ['seat', 'block', 'bud', 'boulder', 'plank', 'fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora', 'jet', 'fountain', 'pylon', 'lantern', 'bellows', 'bastion', 'pod', 'ember', 'honey', 'rime', 'puff', 'thorn'];
+export const ROSTER = ['seat', 'block', 'bud', 'boulder', 'plank', 'shard', 'fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora', 'jet', 'fountain', 'pylon', 'lantern', 'bellows', 'bastion', 'pod', 'ember', 'honey', 'rime', 'puff', 'thorn'];
 export const K = 1.15; // world scale of every piece (bodies and meshes together)
 /** a body at world scale */
 export const body = (mass, half, footR, radius) => ({ mass, ...(half ? { half: half.map((v) => v * K) } : {}), ...(radius ? { radius: radius * K } : {}), footR: footR * K });
@@ -22,6 +23,9 @@ export const PIECES = {
   seat: { cost: 25, hp: 260, ...body(3.2, [0.56, 0.62, 0.56], 0.85), icon: 'seat', seat: true, mat: 'seat' },
   bud: { cost: 10, hp: 80, ...body(1.6, [0.36, 0.5, 0.36], 0.55), icon: 'seed', plant: 'bud', mat: 'bud' },
 };
+
+/** 晶石: an element bound in stone — a small boulder that is full of it. Not for sale: stone makes one of whatever element it lands on */
+export const GEM = { cost: 0, hp: 9999, ...body(3, null, 0.5, 0.5), icon: 'boulder', fling: true, gem: true, mat: 'gem' };
 
 /** what each element makes of a seat: a core */
 export const CORES = {
@@ -53,7 +57,7 @@ export const PLANTS = {
 };
 
 /** every kind there is: the simple pieces as they are, and what the tables make of them */
-export const KINDS = { ...PIECES };
+export const KINDS = { ...PIECES, shard: GEM };
 const shape = (D) => ({ mass: D.mass, half: D.half, footR: D.footR });
 for (const el of ELS) {
   const S = PIECES.seat, B = PIECES.block, U = PIECES.bud;
