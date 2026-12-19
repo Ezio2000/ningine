@@ -293,6 +293,7 @@ export class UI {
     const v = p.vessel, M = v.m, n = EL_NAME; let tx = '', e = null;
     if (M.own) { e = M.own; const next = M.steps[v.level - 1]; tx = `${n[e]} ${v.inside(e).toFixed(1)}${next ? ' / ' + next : ''}`; }
     else { const b = v.brewing; if (b && b.k > 0.02) { e = b.turn.el; tx = `${n[e]} ${(b.k * b.turn.at).toFixed(1)} / ${b.turn.at}  →  ${pieceInfo(b.turn.to).name || '烧毁'}`; } else if (v.wears) { e = v.wears; tx = `沾着${n[e]}`; } }
+    const tp = p.temper; if (tp) tx += `  ·  淬${n[tp]} ${v.inside(tp).toFixed(1)}`;
     const w = M.own && v.wears && v.wears !== M.own ? v.wears : null; if (w) tx += `  ·  沾着${n[w]}`;
     if (tx !== this._stk) { this._stk = tx; this.stk.textContent = tx; this.stk.classList.toggle('on', !!tx); this.stk.style.setProperty('--c', e ? EL[e].css : 'rgba(255,255,255,.3)'); }
   }
@@ -307,7 +308,7 @@ export class UI {
     const k = g.phase === 'build' && g.wave >= 0 ? N.sat(g.buildT / g.buildMax) : g.phase === 'wave' ? 0 : 1; this.waveArc.style.strokeDashoffset = (188.5 * (1 - k)).toFixed(1);
   }
   /** what the orb in hand would do where it is held, in a few words: the first piece it would turn, or raise, or else just its name */
-  orbSays(r) { const n = EL_NAME[r.orb] + '珠'; for (const h of r.hits) if (h.turn) return `${pieceInfo(h.p.kind).name} → ${pieceInfo(h.turn).name}`; for (const h of r.hits) if (h.level !== h.p.level) return `${pieceInfo(h.p.kind).name} ${h.level > h.p.level ? '升到' : '降到'} ${h.level} 级`; return r.hits.length ? `${n} · 还不够` : n; }
+  orbSays(r) { const n = EL_NAME[r.orb] + '珠'; for (const h of r.hits) if (h.turn) return `${pieceInfo(h.p.kind).name} → ${pieceInfo(h.turn).name}`; for (const h of r.hits) if (h.level !== h.p.level) return `${pieceInfo(h.p.kind).name} ${h.level > h.p.level ? '升到' : '降到'} ${h.level} 级`; for (const h of r.hits) if (h.temper) return `${pieceInfo(h.p.kind).name} 淬入${EL_NAME[h.temper]}`; return r.hits.length ? `${n} · 还不够` : n; }
   // ── overlays ──
   pause(on) { this.pauseV.classList.toggle('on', on); if (on) this.hideHint(); }
   settings(on) { this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }
@@ -328,7 +329,7 @@ export class UI {
     for (const e of ELS) { const c = badgeCanvas(e, 56); c.style.cssText = 'width:26px;height:26px'; tb.appendChild(c); }
     for (const r of GRID.rows) { const h = th.piece(r, 192); h.style.cssText = 'width:42px;height:42px'; tb.appendChild(h);
       for (const e of ELS) { const k = GRID.cell(r, e), c = el('', tb); c.style.cssText = 'width:100%;aspect-ratio:1;border-radius:9px;background:rgba(10,12,30,.45);border:1px solid rgba(255,255,255,.1);display:grid;place-items:center;overflow:hidden'; if (!k) { c.style.opacity = 0.35; continue; } const p = th.piece(k, 192); p.style.cssText = 'width:118%;height:118%'; c.appendChild(p); } }
-    EVOLUTION_INFO.forEach((r, i) => { const d = row(i + 1, false), p = el('pic', d); p.style.setProperty('--c', '#b0508a'); p.appendChild(glyphCanvas(['fuse', 'spark', 'burst', 'next', 'flora'][i] || 'star', 132, '#ffd6ee')); const t = el('tx', d); el('', t, 'b').textContent = r[0]; t.appendChild(document.createTextNode(r[1].replace('{orb}', ORB.cost))); });
+    EVOLUTION_INFO.forEach((r, i) => { const d = row(i + 1, false), p = el('pic', d); p.style.setProperty('--c', '#b0508a'); p.appendChild(glyphCanvas(['fuse', 'spark', 'burst', 'next', 'frost', 'gem', 'flora'][i] || 'star', 132, '#ffd6ee')); const t = el('tx', d); el('', t, 'b').textContent = r[0]; t.appendChild(document.createTextNode(r[1].replace('{orb}', ORB.cost))); });
   }
   result(res, hasNext) {
     const v = this.resultV; this.hideHint(); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = '';

@@ -66,7 +66,7 @@ npx serve dist       # 或任意静态服务器
 npm run dev          # 未压缩 + sourcemap，监听改动
 npm run preview      # 另外打包素材预览 → dist/preview/
 npm run check        # 只做分层检查
-npm test             # 元素演化规则单测 + 回归测试（bot 打完十一关，对比战局指纹）+ 演化测试 + 素材测试（需要 playwright）
+npm test             # 元素演化规则单测 + 表现守则 + 回归测试（bot 打完十一关，对比战局指纹）+ 演化测试 + 素材测试（需要 playwright）
 ```
 
 工具的完整说明见 [`tools/README.md`](tools/README.md)。

@@ -7,7 +7,8 @@ export const EL = {
   wind: { color: 0x58e8b8, hi: 0xd0fff0, dark: 0x1a8a78, css: '#58e8b8' },
   stone: { color: 0xffc24a, hi: 0xfff0b0, dark: 0xa86a10, css: '#ffc24a' },
   flora: { color: 0x96d838, hi: 0xe0ff90, dark: 0x3a7a18, css: '#96d838' },
+  steam: { color: 0xe6eef4, hi: 0xffffff, dark: 0x8a98a8, css: '#e6eef4' },   // what fire leaves of water: it has a look, but no orb and no core
   phys: { color: 0xe8e8f0, hi: 0xffffff, dark: 0x808090, css: '#e8e8f0' },
 };
 // atlas cell of each glyph in the icon atlas (see icons/icons.js)
-export const ICON = { fire: 0, water: 1, volt: 2, ice: 3, wind: 4, stone: 5, flora: 6, vaporize: 7, melt: 7, overload: 8, charged: 9, superconduct: 9, frozen: 10, shatter: 10, swirl: 11, crystal: 12, burning: 13, bloom: 14, burgeon: 14, hyperbloom: 14, quicken: 15, aggravate: 15, spread: 15 };
+export const ICON = { fire: 0, water: 1, volt: 2, ice: 3, wind: 4, stone: 5, flora: 6, steam: 7, vaporize: 7, condense: 1, melt: 7, overload: 8, charged: 9, superconduct: 9, frozen: 10, shatter: 10, swirl: 11, crystal: 12, burning: 13, bloom: 14, burgeon: 14, hyperbloom: 14, quicken: 15, aggravate: 15, spread: 15 };

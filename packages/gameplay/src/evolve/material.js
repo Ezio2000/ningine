@@ -7,6 +7,7 @@
 //   pour    the share of a surplus that goes inside at once (0: it runs off, 1: all of it)             渗透 · the way in
 //   seep    what sinks from the surface into the inside a second, and is gone from the surface
 //   feeds   what an element lying on the surface drives into the inside a second without getting any less (fire eating into wood)
+//   creep   how readily an element lying on it moves onto more of the same matter beside it, 0..1 (fire over turf, frost over open water)
 //   store   how much the inside holds of each element
 //   leak    what the inside loses a second
 //   proof   an amount that arrives all at once and is smaller than this does not touch it at all (a splash beads off a finished core)
@@ -22,7 +23,7 @@ const per = (v, d) => { if (v === undefined || v === null) return () => d; if (t
 export class Material {
   constructor(name, d = {}) {
     this.name = name; this.def = d;
-    this.hold = per(d.hold, 1); this.fade = per(d.fade, 0.2); this.pour = per(d.pour, 0); this.seep = per(d.seep, 0); this.feeds = per(d.feeds, 0); this.leak = per(d.leak, 0);
+    this.hold = per(d.hold, 1); this.fade = per(d.fade, 0.2); this.pour = per(d.pour, 0); this.seep = per(d.seep, 0); this.feeds = per(d.feeds, 0); this.leak = per(d.leak, 0); this.creep = per(d.creep, 0);
     this.store = d.store ?? 0; this.proof = d.proof ?? 0; this.own = d.own ?? null; this.turns = d.turns || NONE; this.steps = d.steps || NONE; this.spent = d.spent ?? null;
     this.only = d.only ? new Set(d.only) : null; this.shuns = d.shuns ? new Set(d.shuns) : null;
   }
