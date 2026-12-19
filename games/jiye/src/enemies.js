@@ -64,9 +64,11 @@ export class Enemy {
   /**
    * It passes on what clings to it, like anything else: one that is on fire sets light to the timber it brushes against, one that waded the river
    * wets the seat it stops at and tramples out the fire it walks through, one that carries a charge makes the next puddle live. (Not to its own kind:
-   * the aura's own rules do that. And what it is by nature it keeps to itself.)
+   * the aura's own rules do that. And what it is by nature it keeps to itself.) Whatever it hands on is gone from it.
    */
-  offers(O) { if (this.dead) return; const g = this.aura.g; for (let i = 0; i < CARRY.length; i++) { const el = CARRY[i]; if (el !== this.innate && g[el] > 0.3) O.push(el, 0.5); } }
+  offers(O) { if (this.dead) return; const g = this.aura.g; for (let i = 0; i < CARRY.length; i++) { const el = CARRY[i]; if (el !== this.innate && g[el] > 0.3) O.push(el, el === 'fire' && this.aura.burning ? 0.5 : Math.min(0.5, g[el])); } }
+  /** what it passed on it no longer carries — except the fire of one that is burning, which feeds on what else it carries */
+  gave(el, got) { if (el === 'fire' && this.aura.burning) return 0; const lost = Math.min(this.aura.g[el], got); this.aura.shed(el, lost); return lost; }
   gives(b) { return !b.creature; }
   groundY() { const h = this.surf ? this.surf.heightAt(this.pos.x, this.pos.z) : N.NO_GROUND; return h > -1e8 ? h : (this.game.stage.ground.below(this.pos.x, this.pos.y + 0.5, this.pos.z, 1), this.game.stage.ground.y); }
   get cx() { return this.pos.x; } get cz() { return this.pos.z; }

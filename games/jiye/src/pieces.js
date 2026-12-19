@@ -45,15 +45,15 @@ export class Piece {
   /** frost clinging to it, 0..1: it slows whatever is not ice itself */
   get frost() { return this.el === 'ice' ? 0 : Math.min(1, this.vessel.on('ice') / this.vessel.m.hold('ice')); }
   /** what a boulder carries it hands over whole; anything else passes on what clings to it by halves — too little at a time to touch a finished core */
-  offers(O) { const o = this.vessel.out, u = this.D.radius ? 1 : 0.5; for (const el in o) if (o[el] > 0.25) O.push(el, u); }
+  offers(O) { const o = this.vessel.out, u = this.D.radius ? 1 : 0.5; for (const el in o) if (o[el] > 0.25) O.push(el, el === 'fire' && this.burns ? u : Math.min(u, o[el])); }
   /** a wet piece carries lightning on to the next wet thing */
   conducts(el) { return el === 'volt' && this.vessel.on('water') > 0.25 ? 1.5 : 0; }
   /** 淬: what a core or a device keeps inside besides its own element. Everything it does carries that along (enemies.js: applyElement; game.js: area) */
   get temper() { return this.D.turret ? this.vessel.temper : null; }
   /** to the ground only what is rolling over it (or burning on it); to the living only fire from burning timber — a boulder hits them hard enough as it is */
   gives(b) { if (b.creature) return this.burns; if (!b.terrain) return true; const bd = this.body; return this.D.radius ? bd.grounded && bd.speed > 3 : this.burns; }
-  /** what it gave it no longer has — except a flame on timber, which is fed from within */
-  gave(el, got, b) { if (el === 'fire' && this.burns) return; const o = this.vessel.out; o[el] = Math.max(0, o[el] - got * (b.terrain ? 0.3 : 1)); }
+  /** what it gave it no longer has, all of it — except a flame on timber, which is fed from within and loses nothing by lighting something else */
+  gave(el, got) { if (el === 'fire' && this.burns) return 0; const o = this.vessel.out, lost = Math.min(o[el], got); o[el] -= lost; return lost; }
   /** is it standing in the level's water (or lava)? */
   soaksIn(kind) { if (!(this.body.inFluid > 0.2)) return false; const lq = this.game.stage.liquidAt(this.body.pos.x, this.body.pos.z); return !!lq && lq.kind === kind; }
   // ── what its vessel tells it ──

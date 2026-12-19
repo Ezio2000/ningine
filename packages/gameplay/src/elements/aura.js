@@ -22,6 +22,8 @@ export class Aura {
   /** strongest visible aura elements, for markers */
   list(out) { out.length = 0; const g = this.g; if (this.superT > 0) out.push('superconduct'); if (g.frozen > 0) out.push('ice'); for (const e of ['fire', 'water', 'volt', 'ice', 'flora']) if (g[e] > 0 && !(e === 'ice' && g.frozen > 0)) out.push(e); if (g.quicken > 0) out.push('quicken'); return out; }
   _add(el, u) { const g = this.g, v = TAX * u; if (g[el] <= 0) this.rate[el] = decayRate(u); if (v > g[el]) { g[el] = v; this.by[el] = this.host.creditNow(); } }
+  /** `amt` of what it carries of `el` has gone elsewhere (it was passed on to something it touched) */
+  shed(el, amt) { if (amt > 0 && this.g[el] > 0) this._use(el, amt); }
   _use(el, amt) { const g = this.g; g[el] -= amt; if (g[el] <= 0.001) { g[el] = 0; if (el === this.innate) this.innateCd = 2.5; if (el === 'frozen') this.host.onReaction('thaw', {}); } }
   /**
    * Apply element `el` with gauge `u`. Returns damage multiplier (amplifying reactions) and fires host.onReaction(type, data).

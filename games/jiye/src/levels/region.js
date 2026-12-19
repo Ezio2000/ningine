@@ -149,7 +149,7 @@ export function sheerCold(game, { braziers = [], burn = 24, reach = 5 } = {}) {
     stg.blockers.push({ x: b.x, z: b.z, r: 0.7, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.5, 0.7, 0.5], mass: 0, pos: [b.x, y + 0.7, b.z], user: { kind: 'prop' } }));
     out.push(game.exchange.add({ x: b.x, y, z: b.z, mesh, lit: 0, id: 'brazier' + out.length, env: 'brazier', pos: { x: b.x, y: y + 0.9, z: b.z }, reach: 1.6,
       take(el, units) { if (el === 'fire') { if (this.lit >= burn - 1) return 0; light(this); } else if ((el === 'water' || el === 'ice') && this.lit > 0) { this.lit = Math.max(0, this.lit - 6); game.fx.steam(this.x, this.y + 1.6, this.z, 4); } else return 0; return units; },
-      offers(O) { if (this.lit > 0) O.push('fire', 0.5); } }));
+      offers(O) { if (this.lit > 0) O.push('fire', 0.5); }, gave() { return 0; } }));   // (a brazier burns its own coal: lighting something costs it nothing)
   }
   stg.nav.rebuildBase();
   const light = (b) => { b.lit = burn; b.out = 0; game.fx.explosion(b.x, b.y + 1.5, b.z, 1.2, 0xff8038, 0xfff0b0); game.fx.puff(b.x, b.y + 0.3, b.z, 8, 1.6, 0xffffff, 0.3, 0.5); game.audio.play('ignite'); };

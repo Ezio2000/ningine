@@ -45,15 +45,15 @@ class Patch {
   get wet() { const o = this.v.out; return o.ice > 0.05 ? false : this.over === 'pond' || o.water > 0.15 || o.steam > 0.15; }
   conducts(el) { return el === 'volt' && this.wet ? CONDUCT : 0; }
   onReact(rx, d) { this.G.react(this, rx, d); }
-  offers(O) { const o = this.v.out; for (const el in o) if (o[el] > 0.15) O.push(el, GIVE); }
+  offers(O) { const o = this.v.out; for (const el in o) if (o[el] > 0.15) O.push(el, Math.min(GIVE, o[el])); }   // (never more than lies there)
   gives(b) { return !b.terrain && !b.wades; }   // (not to the ground it lies on; and a boulder helps itself as it rolls through)
   /** what a thing takes from a patch is gone from the patch (what the living take is too little to count) */
-  gave(el, got, b) { if (!b.creature) this.v.out[el] = Math.max(0, this.v.out[el] - got); }
+  gave(el, got, b) { if (b.creature) return 0; const o = this.v.out, lost = Math.min(o[el], got); o[el] -= lost; return lost; }
   /**
    * A patch takes from the patch it touches, half of what that offers: puddles even out, a fire eats into the wet beside it. What both of them
    * conduct does not seep, it runs: half of all the other has crosses at once, so a charge spreads through connected water and thins as it goes
    */
-  take(el, units, src, how) { if (how !== 'contact' || !src.ground) return 0; const G = this.G, run = this.conducts(el) > 0 && src.conducts(el) > 0; G.hush++; const got = this.v.take(el, run ? Math.max(units, src.v.on(el) * 0.5) : units * 0.5); G.hush--; return got; }
+  take(el, units, src, how) { if (how !== 'contact' || !src.ground) return 0; const G = this.G, run = this.conducts(el) > 0 && src.conducts(el) > 0; G.hush++; const got = this.v.take(el, run ? Math.max(units, src.v.on(el) * 0.5) : units * 0.5); G.hush--; return got; }   // (→ what it took, which is what the other loses)
 }
 
 export class Ground {
@@ -68,7 +68,7 @@ export class Ground {
     if (rel) return this.land(x, y, z, N.clamp(at.r * 0.62, 0.8, 2.6), el, units, { reach: at.r }) ? units : 0;
     // by contact: what rolls or burns on the ground leaves its mark there. Sparks land a little downwind; burning timber is enough to set turf alight
     const w = this.g.exchange.lean(el, _lean); x += w.x; z += w.z;
-    return this.land(x, y, z, Math.min(1.2, (at.reach || 1) * 1.1), el, units, { reach: at.reach || 1, sure: el === 'fire' && !!at.burns }) ? units : 0;
+    return this.land(x, y, z, Math.min(1.2, (at.reach || 1) * 1.1), el, units, { reach: at.reach || 1, sure: el === 'fire' && !!at.burns, one: true }) ? units : 0;   // (one: it was handed over once, so it lands once)
   }
   /** the patch under a point (optionally only of one type) */
   at(x, z, y, type) { for (const f of this.list) if ((!type || f.type === type) && Math.hypot(f.x - x, f.z - z) < f.r && (y === undefined || Math.abs(f.y - y) < 1.6)) return f; return null; }
@@ -82,7 +82,8 @@ export class Ground {
   /**
    * `units` of an element reach the ground at (x,y,z). Every patch within reach takes it; where none lies yet, a new one of radius r is laid —
    * if the ground there can carry it, and there is enough of it to stay (a splash under 1 dries off bare ground; o.sure: it stays anyway).
-   * o.fresh: it is only for ground that carries nothing yet (an element creeping on). → the patch it ended up on, or null
+   * o.fresh: it is only for ground that carries nothing yet (an element creeping on). o.one: it is an amount handed over, not a splash: only the
+   * patch it lands on takes it (or the new one), not every patch within reach. → the patch it ended up on, or null
    */
   land(x, y, z, r, el, units, o = null) {
     const g = this.g, st = g.stage; if (y === undefined || y === null) y = st.yAt(x, z); if (y < -1e8 || !(units > 0)) return null;
@@ -91,8 +92,8 @@ export class Ground {
     const s = st.ground.below(x, y + 0.6, z, 1.2); if (!s) return null; y = st.ground.y; let over = null;
     if (s === st.groundSurf) { const lq = st.liquidAt(x, z, y); if (lq) { if (lq.kind !== 'water') return null; over = 'pond'; y = lq.level; } }   // open water is its own thing (and lava takes nothing)
     let on = null;
-    for (let i = 0, L = this.list, n = L.length; i < n; i++) { const f = L[i]; if (Math.abs(f.y - y) > reach + 2.2) continue; const d = Math.hypot(f.x - x, f.z - z); if (d > f.r + reach * 0.75) continue; if (!(o && o.fresh)) f.v.take(el, units); if (!on && d < Math.max(f.r, r) * 0.8 && Math.abs(f.y - y) < 1.6) on = f; }   // (only those that lay here before: what this throws up is not struck again)
-    if (on) { if (o && o.fresh) return null; if (on.v.on(el) > 0.05 && on.r < MAX_R) { on.r = Math.min((o && o.max) || MAX_R, Math.max(on.r, r) + 0.12); this.shape(on); } return on; }
+    for (let i = 0, L = this.list, n = L.length; i < n; i++) { const f = L[i]; if (Math.abs(f.y - y) > reach + 2.2) continue; const d = Math.hypot(f.x - x, f.z - z); if (d > f.r + reach * 0.75) continue; if (!(o && (o.fresh || o.one))) f.v.take(el, units); if (!on && d < Math.max(f.r, r) * 0.8 && Math.abs(f.y - y) < 1.6) on = f; }   // (only those that lay here before: what this throws up is not struck again)
+    if (on) { if (o && o.fresh) return null; if (o && o.one && !on.v.take(el, units)) return null; if (on.v.on(el) > 0.05 && on.r < MAX_R) { on.r = Math.min((o && o.max) || MAX_R, Math.max(on.r, r) + 0.12); this.shape(on); } return on; }
     if (units < 1 && !(o && o.sure)) return null;
     if (!over) over = this.turfAt(x, z) ? 'turf' : 'soil';
     const M = TERRAIN[over]; if (!M.takes(el) || !(M.hold(el) > 0) || (over === 'pond' && !POND_KEEPS[el])) return null;   // nothing of this would lie here

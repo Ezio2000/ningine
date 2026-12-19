@@ -14,12 +14,19 @@
 //   pos {x,y,z}, reach            where it is and how far it extends
 //   distTo(x, y, z)               distance from its surface to a point, for things that are not round (a beam, a bridge, the ground itself)
 //   take(el, units, src, how, at) → what it took. how: 'release' | 'contact' | 'supply'; at: {x,y,z,r} of a release, or the node that gave
-//   offers(out)                   push [el, units, …] of what it passes on to whatever touches it, each round
+//   offers(out)                   push [el, units, …] of what it lets go of each round — in all, not to each: those that touch it share it
 //   gives(node) → bool            will it pass anything to this one?
-//   gave(el, taken, node)         something it offered was taken
+//   gave(el, taken, node) → lost  something it offered was taken. → how much of it the giver is out (nothing returned: all of it). That much is
+//                                 gone from the offer for the rest of the round; 0 is for what giving does not lessen (a flame fed from within)
+//
+// Contact keeps count: what the takers of one round get out of an offer is never more than the offer, unless the giver says it lost less. So an
+// amount that is passed on is neither doubled by having two neighbours nor made out of nothing — a giver offers no more than it has, and takes
+// off itself what `gave` tells it. Release and supply are sources, and do not: everything in reach takes its share.
 //   conducts(el) → metres         how far beyond itself it carries this element to another that conducts it too (wet things, lightning)
 /** the share of a release that arrives at k = distance / reach: all of it close in, a quarter at the rim */
 export const share = (k) => (k <= 0.4 ? 1 : 1 - 0.75 * Math.min(1, (k - 0.4) / 0.6));
+
+const EPS = 1e-4;
 
 export class Exchange {
   /**
@@ -75,7 +82,10 @@ export class Exchange {
             if (gap > far && a.conducts && b.conducts) far += Math.min(a.conducts(el), b.conducts(el));
             if (gap > far) continue;
           }
-          const got = b.take(el, O[k + 1], a, 'contact', a); if (got > 0 && a.gave) a.gave(el, got, b); if (a._out) break;
+          const left = O[k + 1]; if (!(left > EPS)) continue;   // the others have had all of it
+          const got = b.take(el, left, a, 'contact', a);
+          if (got > 0) { const lost = a.gave ? a.gave(el, got, b) : got; O[k + 1] = left - (typeof lost === 'number' ? Math.min(lost, got) : got); }
+          if (a._out) break;
         }
         if (a._out) break;
       }

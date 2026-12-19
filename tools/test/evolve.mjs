@@ -132,13 +132,31 @@ test('release: a set amount at a point, shared by distance', () => {
 
 test('contact: what clings is passed on to what touches, and the wind carries fire further', () => {
   const ex = new Exchange({ period: 0.5, carried: { fire: 1 }, drift: 3 }), gave = [];
-  const hot = ex.add(node(0, 0, soil, { offers: (O) => { if (hot.v.on('fire') > 0.2) O.push('fire', 1); if (hot.v.on('water') > 0.2) O.push('water', 0.5); }, gave: (el, got, to) => gave.push(el + '>' + to.kind) }));
+  const hot = ex.add(node(0, 0, soil, { offers: (O) => { if (hot.v.on('fire') > 0.2) O.push('fire', 1); if (hot.v.on('water') > 0.2) O.push('water', 0.5); }, gave: (el, got, to) => { gave.push(el + '>' + to.kind); return 0; } }));   // (a hearth: lighting something costs it nothing)
   const touching = ex.add(node(0.8, 0, wood)), near2 = ex.add(node(2.5, 0, wood)), behind = ex.add(node(-2.5, 0, wood));
   hot.v.take('fire', 3); ex.step(0.4); assert.equal(touching.v.on('fire'), 0, 'not before the round is due'); ex.step(0.2);
   near(touching.v.on('fire'), 1); assert.equal(near2.v.on('fire'), 0); assert.deepEqual(gave, ['fire>wood']);
   ex.wind.x = 1; ex.step(0.5); assert.ok(near2.v.on('fire') > 0, 'downwind it jumps the gap'); assert.equal(behind.v.on('fire'), 0, 'upwind it does not');
   hot.gives = (b) => b !== touching; touching.v.clear(); ex.step(0.5); assert.equal(touching.v.on('fire'), 0);
   ex.remove(near2); near2.v.clear(); ex.step(0.5); assert.equal(near2.v.on('fire'), 0); assert.ok(!ex.nodes.includes(near2));
+});
+
+test('contact keeps count: what is passed on is shared, never doubled, and never more than there was', () => {
+  const total = (...ns) => ns.reduce((s, n) => s + n.v.sum, 0);
+  // a carrier that offers no more than clings to it, and is out what was taken
+  const carrier = (ex, x, z, give) => { const c = ex.add(node(x, z, soil, { offers: (O) => { const v = c.v.on('water'); if (v > 0.05) O.push('water', Math.min(give, v)); }, gave: (el, got) => { c.v.out[el] -= got; } })); return c; };
+  let ex = new Exchange({ period: 0.5 }), wet = carrier(ex, 0, 0, 0.5), a = ex.add(node(0.8, 0, soil)), b = ex.add(node(-0.8, 0, soil)), c = ex.add(node(0, 0.8, soil));
+  wet.v.take('water', 3); ex.step(0.5); near(total(wet, a, b, c), 3, 'three neighbours do not make three times the water'); near(wet.v.on('water'), 2.5); near(a.v.on('water') + b.v.on('water') + c.v.on('water'), 0.5);
+  for (let i = 0; i < 20; i++) ex.step(0.5); near(total(wet, a, b, c), 3, 'and it never becomes more, however long they touch'); assert.ok(wet.v.on('water') <= 0.05 + 1e-9, 'until it is all handed on');
+  // the last of it: less is left than a round would give
+  ex = new Exchange({ period: 0.5 }); wet = carrier(ex, 0, 0, 0.5); a = ex.add(node(0.8, 0, soil)); b = ex.add(node(-0.8, 0, soil)); wet.v.take('water', 0.3); ex.step(0.5);
+  near(total(wet, a, b), 0.3, 'what is left is all there is to give'); near(wet.v.on('water'), 0);
+  // a giver that keeps no account of its own is still held to its offer; one that says it lost nothing is a source, and gives each its fill
+  ex = new Exchange({ period: 0.5 }); const tap = ex.add(node(0, 0, soil, { offers: (O) => O.push('water', 0.5) })); a = ex.add(node(0.8, 0, soil)); b = ex.add(node(-0.8, 0, soil)); ex.step(0.5);
+  near(a.v.on('water') + b.v.on('water'), 0.5); tap.gave = () => 0; ex.step(0.5); near(a.v.on('water') + b.v.on('water'), 1.5);
+  // one that takes only part leaves the rest for the next
+  ex = new Exchange({ period: 0.5 }); wet = carrier(ex, 0, 0, 1); const sip = ex.add(node(0.8, 0, soil)); sip.take = (el, u) => sip.v.take(el, u * 0.25); b = ex.add(node(-0.8, 0, soil)); wet.v.take('water', 2); ex.step(0.5);
+  near(sip.v.on('water'), 0.25); near(b.v.on('water'), 0.75); near(total(wet, sip, b), 2);
 });
 
 test('conduction: what a thing conducts crosses to the next thing that conducts it', () => {

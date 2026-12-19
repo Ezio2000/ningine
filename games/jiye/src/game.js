@@ -46,6 +46,8 @@ class Bridge {
   distTo(x, y, z) { const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, Math.max(0, Math.abs(y - N.lerp(this.ya, this.yb, t)) - 1.2), a.z + dz * t - z) - this.width * 0.5; }
   take(el, units, src, how) { if (!this.alive) return 0; const g = this.game, sure = how === 'supply'; if (sure) g.hush++; const got = this.vessel.take(el, units, sure); if (sure) g.hush--; return got; }
   offers(O) { if (this.alive && this.vessel.on('fire') > 0.25) O.push('fire', 0.5); }
+  /** a flame on timber is fed from within: it loses nothing by lighting something else */
+  gave() { return 0; }
   /** what meets on its timbers goes back into the world like anything else (steam off a doused deck, a fire the wind tears loose) */
   onReact(rx, d) { this.game.product(this, rx, d); }
   get burns() { return true; }
