@@ -4,9 +4,9 @@ import * as N from 'ningine';
 import { Stage } from './stage.js';
 import { Enemy } from './enemies.js';
 import * as M from '@ningine/assets';
-import { Deeds, Exchange, Vessel, share, areaDamage, pickTarget, expose, pairReaction, heightReach } from '@ningine/gameplay';
+import { Deeds, Exchange, share, areaDamage, pickTarget, expose, pairReaction, heightReach } from '@ningine/gameplay';
 import { Piece, PIECES, Seed, pieceDef, pieceLook } from './pieces.js';
-import { ORB, matOf, orbOf } from './evolution.js';
+import { MATTER, SOURCES, ORB, matOf, orbOf } from './evolution.js';
 import { Ground } from './ground.js';
 import { BattleLog } from './battlelog.js';
 import { MECH_INFO } from './codex.js';
@@ -30,7 +30,7 @@ class Bridge {
     const sag = this.kind === 'wood' ? -full * 0.035 : full * 0.05; this.mid = new THREE.Vector3((o.a[0] + o.b[0]) / 2, (ya + yb) / 2, (o.a[1] + o.b[1]) / 2);
     this.link = game.nav.addLink(this.a, this.b, { cost: len * (o.costMul ?? 1.1), oneWay: !!o.oneWay, user: { width: this.width * 0.5, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * sag + 0.1 } });
     this.burning = false; this.alive = true; this.env = 'bridge'; this.id = 'bridge' + game.bridges.length; this.pos = this.mid; this.reach = 0;
-    if (this.kind === 'wood') { this.vessel = new Vessel(this, TIMBER); game.exchange.add(this); }   // a stone one is no part of the exchange: nothing the elements do touches it
+    game.exchange.add(this, this.kind === 'wood' ? TIMBER : MATTER.masonry);
     // the deck is solid: things can be built on it, boulders roll across it. a few boxes follow the sag / arch
     this.ya = ya; this.yb = yb; this.sag = sag; this.ux = dx / len; this.uz = dz / len; this.pitch = Math.abs(yb - ya) / len; this.decks = []; this.link.user.bridge = this;
     const n = Math.max(2, Math.ceil(full / 3.2)), e = new THREE.Euler(0, 0, 0, 'YZX');
@@ -44,22 +44,13 @@ class Bridge {
   near(x, y, z, r) { if (!this.alive) return false; const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < r + this.width * 0.5 && Math.abs(y - this.mid.y) < r + 2.5; }
   // ── in the exchange ──
   distTo(x, y, z) { const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, Math.max(0, Math.abs(y - N.lerp(this.ya, this.yb, t)) - 1.2), a.z + dz * t - z) - this.width * 0.5; }
-  take(el, units, src, how) { if (!this.alive) return 0; const g = this.game, sure = how === 'supply'; if (sure) g.hush++; const got = this.vessel.take(el, units, sure); if (sure) g.hush--; return got; }
-  offers(O) { if (this.alive && this.vessel.on('fire') > 0.25) O.push('fire', 0.5); }
-  /** a flame on timber is fed from within: it loses nothing by lighting something else */
-  gave() { return 0; }
-  /** what meets on its timbers goes back into the world like anything else (steam off a doused deck, a fire the wind tears loose) */
-  onReact(rx, d) { this.game.product(this, rx, d); }
-  get burns() { return true; }
   get baseY() { return this.mid.y; }
   /** how much of the fire has got into it, 0..1 */
   get charred() { return this.vessel ? N.sat(this.vessel.inside('fire') / ASH) : 0; }
   onTurn(t) { if (t.to === 'ash') this.collapse(); }
   update(dt) {
-    if (!this.alive || !this.vessel) return; const g = this.game, a = this.a, b = this.b; this.vessel.update(dt); if (!this.alive) return;
+    if (!this.alive) return; const g = this.game, a = this.a, b = this.b;
     const lit = this.vessel.on('fire') > 0.05; if (lit !== this.burning) { this.burning = lit; if (lit) g.audio.play('ignite'); else g.fx.smoke(this.mid.x, this.mid.y + 0.4, this.mid.z, 6, 1.2, 0x4a4448); }
-    // a burning bridge sheds sparks at both its feet, a little downwind: enough to melt what is frozen there and feed what already burns
-    if (lit && (this.sparkT = (this.sparkT || 0) - dt) <= 0) { this.sparkT = 1; const w = g.exchange.lean('fire'); for (const [q, yq] of [[a, this.ya], [b, this.yb]]) g.emit(q.x + w.x, yq, q.z + w.z, 1.8, 'fire', 0.5, this); }
     if (lit && g.rng.chance(dt * 40)) { const t = g.rng.next(), w = g.rng.range(-0.5, 0.5) * this.width; g.fx.flame({ pos: [N.lerp(a.x, b.x, t), this.mid.y + 0.3, N.lerp(a.z, b.z, t) + w], count: 1, life: [0.4, 0.8], speed: [0.6, 2.2], dir: [0, 1, 0], spread: 0.3, size: [0.6, 1.2], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 }); }
   }
   collapse() {
@@ -88,8 +79,6 @@ const FROST = [0.82, 0.96, 1], DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22]
 const CARRIED = { fire: 1, steam: 1 };
 /** how many crystals may lie about at once (more than that, and stone just grinds the element away) */
 const GEMS = 10;
-/** a shot deals with those it hits itself: what it lets go of besides is for everything that is not alive */
-const NOT_LIVING = { skip: (n) => n.creature };
 /** how far out of its way (in path cost) an enemy will go to trample a ley blossom before the lamp */
 const LURE = 12;
 /** overall toughness of enemies, and how much each wave adds */
@@ -97,16 +86,32 @@ const HARD = 1.3, WAVE_GROW = 0.15;
 export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, markers: app.markers, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
-    this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false; this.hush = 0;
+    this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false;
     this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * 0.22; this.hpScale *= HARD; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + ((def.tier ?? def.id) - 1) * 0.16);
     this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.touchables = []; this.nodes = []; this.tacT = 0;
     this.log = new BattleLog(this); this.recorder = null; this.spectate = false;   // spectate: a replay is running; the view is free, the battle is not
     const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.fx = new FX(this); this.fx.wetAt = (x, z, y) => { const lq = st.liquidAt(x, z); return !!lq && y < lq.level + 0.5 && !st.crustAt(x, z); };
     // the exchange: every element in this world passes through it, and there is no other way for one to reach anything — orbs, shots, weather, what
     // things leave on each other. Pieces, bridges, creatures, seeds, whirlwinds and a level's scenery are its nodes; so is the ground
-    const ex = (this.exchange = new Exchange({ period: 0.5, carried: CARRIED, drift: 2.5 })); this.ground = ex.add(new Ground(this));
-    // what the land itself keeps giving: whatever stands in its water is kept wet, whatever stands in its lava is kept burning
-    ex.supply({ el: 'water', units: 1, every: 0.9, by: 'terrain', reach: (n) => (n.soaksIn && n.soaksIn('water') ? 1 : 0) }); ex.supply({ el: 'fire', units: 1, every: 0.5, by: 'lava', reach: (n) => (n.soaksIn && n.soaksIn('lava') ? 1 : 0) });
+    const ex = this.exchange = new Exchange({
+      period: 0.5, carried: CARRIED, drift: 2.5,
+      run: (src, fn) => this.log.as(src, src?.rx, fn),
+      impulse: (el, u, at) => {
+        if (el !== 'wind') return;
+        const { x, y, z, r } = at;
+        this.stage.physics.explode(x, y - 0.3, z, r + 1.2, u * 1.125, 0.7);
+        this.audio.play('gust');
+      },
+      product: (node, rx, d) => this.product(node, rx, d),
+    });
+    this.ground = new Ground(this);
+    ex.site = (at, el, units) => this.ground.site(at, el, units);
+    const immersed = (n, kind) => {
+      const { x, z } = n.pos, fluid = this.stage.liquidAt(x, z, ex.base(n));
+      return fluid?.kind === kind && fluid.depth > 0.12 ? 1 : 0;
+    };
+    ex.supply({ source: SOURCES.river, every: 0.9, by: 'terrain', reach: (n) => immersed(n, 'water') });
+    ex.supply({ source: SOURCES.lava, every: 0.5, by: 'lava', reach: (n) => immersed(n, 'lava') });
     // goal + shrine
     const gs = def.goal.s !== undefined ? st.walkSurfaces[def.goal.s] : this.surfAt(def.goal.x, def.goal.z);
     this.goal = { x: def.goal.x, z: def.goal.z, surf: gs, y: gs.heightAt(def.goal.x, def.goal.z) };
@@ -232,26 +237,21 @@ export class Game {
 
   // ── elemental reactions → world ──
   react(e, type, d) {
-    if (type === 'thaw') { e.thawT = this.time + 3; return; }
     // a reaction belongs to whoever struck last; one that keeps ticking, to whoever laid its trigger
-    const by = e.aura.by, who = type === 'chargedTick' ? by.volt || by.water : type === 'burnTick' ? by.fire || by.flora : undefined; e.amp = type;
+    const by = e.aura.by, who = type === 'chargedTick' ? by.volt || by.water : type === 'burnTick' ? by.fire || by.flora : undefined;
     this.log.as(who, this.log.reaction(type, e.pos.x, e.pos.z), () => this.runReaction(e, type, d));
   }
   runReaction(e, type, d) {
     const P = e.pos, B = this.reactBase, fx = this.fx;
-    fx.reaction(type, P.x, P.y, P.z, d && d.el);
+    fx.reaction(type, P.x, P.y, P.z, d?.with);
     if (type !== 'chargedTick' && type !== 'burnTick') { // 岩嶂 nearby crystallises a little of every reaction into mana
       let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }
       if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.fly(P.x, P.y + 0.8, P.z, w.pos.x, wy, w.pos.z, 4, S.facet, 0xffc24a); fx.p.emit({ pos: [w.pos.x, wy, w.pos.z], count: 4, frame: S.crystal, blend: 'alpha', delay: [0.3, 0.36], life: [0.5, 0.8], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 0.7, gravity: 10, size: [0.16, 0.3], color: 0xffd070, spin: 7 }); this.addMana(3, w.pos.x, wy + 0.6, w.pos.z, 'bastion'); }
     }
     switch (type) {
       case 'vaporize': this.audio.play('hiss'); break;
-      case 'melt': this.audio.play('hiss', 1.4); if (d && d.thaw) this.ground.land(P.x, P.y, P.z, 1.5, 'water', 2); break;   // the ice it stood in is now a puddle under it
+      case 'melt': this.audio.play('hiss', 1.4); break;
       case 'frozen': break;
-      case 'overload': {
-        this.audio.play('boom'); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 4.2, 5.5, 0.7);
-        for (const o of this.enemies) { if (o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, dd = Math.hypot(dx, dz); if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); o.stun(0.5); o.hitShield(2.5); } }   // the blast also cracks shields, whatever they are made of
-        this.area(P.x, P.y, P.z, 3.2, 'fire', B * 1.9, { gauge: 0, air: true }); break; }
       case 'superconduct': this.audio.play('shatter', 1.3); for (const o of this.enemies) if (!o.dead && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 3.6) { o.aura.superT = 12; o.hitShield(1); } this.area(P.x, P.y, P.z, 3.4, 'ice', B * 0.7, { gauge: 0, air: true }); break;
       case 'charged': this.audio.play('zap'); e.damage(B * 0.7, 'volt', { gauge: 0, silent: true }); break;
       case 'chargedTick': {
@@ -262,70 +262,88 @@ export class Game {
       case 'shatter': { // the ice bursts: the one inside takes the blow, the splinters chill everyone around it (and freeze the wet ones)
         this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stun(0.5); fx.spikes(P.x, P.y, P.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
         fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 14, frame: S.crystal, blend: 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.4, drag: 1.5, gravity: 6, size: [0.2, 0.4], color: 0xd8f6ff, spin: 9 });
-        for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z; if (dx * dx + dz * dz < 3 * 3) o.damage(B * 0.8, 'ice', { gauge: 1, src: e, dx, dz }); } break; }
+        for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z; if (dx * dx + dz * dz < 3 * 3) o.damage(B * 0.8, 'ice', { gauge: 0, src: e, dx, dz }); }
+        this.exchange.release(P.x, P.y, P.z, 3, d.cargo, e, e); break; }
       case 'swirl': {
-        this.audio.play('gust'); const el = d.el;
-        for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = P.x - o.pos.x, dz = P.z - o.pos.z, dd = Math.hypot(dx, dz); if (dd < 3.8) { expose(o, el, this.time + 6); o.damage(B * 0.7, el, { gauge: 1, src: e, dx: -dx, dz: -dz }); o.knock((dx / (dd || 1)) * 2.5, 0, (dz / (dd || 1)) * 2.5); } }
+        this.audio.play('gust'); const el = d.with;
+        for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = P.x - o.pos.x, dz = P.z - o.pos.z, dd = Math.hypot(dx, dz); if (dd < 3.8) { expose(o, el, this.time + 6); o.damage(B * 0.7, el, { gauge: 0, src: e, dx: -dx, dz: -dz }); o.knock((dx / (dd || 1)) * 2.5, 0, (dz / (dd || 1)) * 2.5); } }
         expose(e, el, this.time + 6);   // everyone the gust reached takes more of that element for a while
-        this.emit(P.x, P.y + 0.5, P.z, 3.4, el); break; }
+        break; }
       case 'crystal': { // a shard is struck off: a little mana, and the nearest thing you built wears it as a shield
         this.audio.play('coin'); e.damage(B * 0.8, 'stone', { gauge: 0 }); this.addMana(3, P.x, P.y + e.height + 0.4, P.z, 'crystal');
         let best = null, bd = 7; for (const p of this.pieces) { if (!p.alive || p.temp || p.D.fling) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z) - (p.shield > 0 ? -2 : 0); if (dd < bd) { bd = dd; best = p; } }
-        if (best) { best.shield = Math.min(best.maxHp * 0.6, (best.shield || 0) + 40 * this.baseHp); best.shieldT = 12; best.shieldEl = d.el; e.center(_v); this.fly(_v.x, _v.y, _v.z, best.pos.x, best.pos.y + 0.8, best.pos.z, 6, S.facet, EL[d.el].color); }
+        if (best) { best.shield = Math.min(best.maxHp * 0.6, (best.shield || 0) + 40 * this.baseHp); best.shieldT = 12; best.shieldEl = d.with; e.center(_v); this.fly(_v.x, _v.y, _v.z, best.pos.x, best.pos.y + 0.8, best.pos.z, 6, S.facet, EL[d.with].color); }
         break; }
       case 'burning': this.audio.play('ignite'); break;
-      case 'burnTick': { // wildfire: it leaps to anything nearby that carries flora
-        e.damage(B * 0.42, 'fire', { gauge: 0, silent: true }); this.emit(P.x, P.y + 0.4, P.z, 1.2, 'fire');
-        for (const o of this.enemies) { if (o === e || o.dead || o.aura.burning || !(o.aura.g.flora > 0 || o.aura.g.quicken > 0)) continue; if (Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 2.4) { o.applyElement('fire', 1, e); e.center(_v); const ax = _v.x, ay = _v.y, az = _v.z; o.center(_v); this.fly(ax, ay, az, _v.x, _v.y, _v.z, 5, S.flame, 0xffa040, true); } } break; }
-      case 'bloom': this.audio.play('puff', 1.3); if (this.seeds.length < 14) this.seeds.push(new Seed(this, P.x + this.rng.range(-0.4, 0.4), P.y + 0.3, P.z + this.rng.range(-0.4, 0.4))); break;
+      case 'burnTick': e.damage(B * 0.42, 'fire', { gauge: 0, silent: true }); break;
       case 'quicken': this.audio.play('zap', 1.6); break;
       case 'aggravate': { // the charge in it answers: a second bolt forks off to the next one
         e.damage(B * 1.5, 'volt', { gauge: 0 }); let best = null, bd = 6; for (const o of this.enemies) { if (o === e || o.dead) continue; const dd = Math.hypot(o.pos.x - P.x, o.pos.z - P.z); if (dd < bd) { bd = dd; best = o; } }
-        if (best) { e.center(_v); const a = [_v.x, _v.y, _v.z]; best.center(_v); this.ribbons.bolt(a, [_v.x, _v.y, _v.z], { width: 0.24, color: 0xd8ff9a, life: 0.2, jag: 0.5, forks: 1 }); best.damage(B * 0.9, 'volt', { gauge: 1, src: e }); fx.hit('volt', _v.x, _v.y, _v.z, 0.8); } break; }
+        if (best) { e.center(_v); const a = [_v.x, _v.y, _v.z]; best.center(_v); this.ribbons.bolt(a, [_v.x, _v.y, _v.z], { width: 0.24, color: 0xd8ff9a, life: 0.2, jag: 0.5, forks: 1 }); best.damage(B * 0.9, 'volt', { gauge: 0, src: e }); fx.hit('volt', _v.x, _v.y, _v.z, 0.8); } break; }
       case 'spread': { // thorns burst out of it
         e.damage(B * 1.5, 'flora', { gauge: 0 }); fx.spikes(P.x, P.y, P.z, 1.5, 6, 0xa8e850, { frame: S.vine, h: 1.2, life: 0.7 });
-        for (const o of this.enemies) { if (o === e || o.dead) continue; if (Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 2.6) { o.damage(B * 0.7, 'flora', { gauge: 1, src: e }); o.hinder(0.6, 1); } } break; }
+        for (const o of this.enemies) { if (o === e || o.dead) continue; if (Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 2.6) { o.damage(B * 0.7, 'flora', { gauge: 0, src: e }); o.hinder(0.6, 1); } } break; }
     }
     if (this.hooks.reaction) this.hooks.reaction(type);
   }
   /** a few bits of something cross from one point to another (a shard to the wall that drew it, a flame to the next thing that burns) */
   fly(x0, y0, z0, x1, y1, z1, n, frame, color, lit = false) { const T = 0.3; for (let i = 0; i < n; i++) { const d = i * 0.03; this.fx.p.emit({ pos: [x0, y0, z0], count: 1, frame, blend: lit ? 'add' : 'alpha', radius: 0.25, life: [T, T], vel: [(x1 - x0) / T, (y1 - y0) / T + 2.4, (z1 - z0) / T], gravity: 2 * 2.4 / T, size: [0.16, 0.3], color, spin: 6, fadeIn: 0.1, fadeOut: 0.15, delay: [d, d] }); } }
-  /**
-   * elemental area damage; o: {gauge, src, flat, air, units, dry}. What it deals the living it deals itself; what is left over is let go for
-   * everything else (dry: nothing is) — and with it a little of the source's temper, if it has one
-   */
-  area(x, y, z, r, el, dmg, o = {}) { areaDamage(this.enemies, x, y, z, r, el, dmg, o); if (o.dry) return; this.emit(x, y, z, r, el, o.units ?? 0.5, o.src); const tp = o.src && o.src.temper; if (tp) this.emit(x, y, z, r, tp, 0.5, o.src); }
-  // ── elemental evolution: one exchange for everything ──
-  /**
-   * `units` of an element are let go at a point and reach r. Every node of the exchange within takes its share: the ground, pieces, bridges, seeds,
-   * whirlwinds, a level's scenery (see evolve/exchange: release). The living are left out unless `all`: a blow deals with those it hits itself, an orb is for everyone.
-   */
-  emit(x, y, z, r, el, units = 0.5, src = null, all = false) { return this.exchange.release(x, y, z, r, el, units, src ?? this.log.who, all ? null : NOT_LIVING); }
-  /**
-   * Two elements met on a piece or a bridge (on it, or in its heart). What they left that the thing cannot keep goes back into the world here —
-   * and from here on it is the exchange's again: steam off a doused core scalds whoever stands by it, fire torn off a beam lands on its neighbours.
-   */
-  product(p, rx, d) {
-    const P = p.pos, fx = this.fx, loud = d.amount >= 0.5, big = d.amount > 0.6 && !this.hush, pr = d.product, by = p.baseY; if (big) this.log.reaction(rx, P.x, P.z);   // (what the weather does it does quietly: no entry in the log, no flourish)
-    if (pr === 'seed') { if (loud && this.seeds.length < 14) { this.seeds.push(new Seed(this, P.x + this.rng.range(-0.5, 0.5), P.y + 0.3, P.z + this.rng.range(-0.5, 0.5))); fx.reaction('bloom', P.x, P.y, P.z); this.audio.play('puff', 1.3); } }
-    else if (pr === 'blast') { if (loud) { this.audio.play('boom'); fx.reaction('overload', P.x, P.y, P.z); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 3.8, 5, 0.7); this.log.as(this.log.who, 'overload', () => this.area(P.x, P.y, P.z, 3.2, 'fire', this.reactBase * 1.5, { gauge: 0, air: true, dry: true })); } }
-    else if (pr === 'scatter') { fx.reaction('swirl', P.x, by, P.z, d.with); this.audio.play('gust', 1.2, 0.6); this.exchange.release(P.x, P.y, P.z, (p.reach || 1) + 2.6, d.with, Math.min(2, d.amount * 0.5), this.log.who, { skip: (n) => n === p }); }
-    else if (pr === 'crystal') this.crystal(P.x + this.rng.range(-0.6, 0.6), P.y + (p.halfH || 0.5), P.z + this.rng.range(-0.6, 0.6), d.with, d.amount);
-    else if (pr) { // an element this thing cannot carry: it leaves it, for whatever stands round
-      if (pr === 'steam') { fx.steam(P.x, P.y + 0.6, P.z, big ? 7 : 2, big ? 1.1 : 0.8); if (big) this.audio.play('hiss', 1.1, 0.5); }
-      this.exchange.release(P.x, by, P.z, (p.reach || 1) + 1.2, pr, d.amount, this.log.who, { skip: (n) => n === p });
-    }
-    else if (big) { fx.reaction(rx, P.x, P.y, P.z); this.audio.play(rx === 'frozen' ? 'freeze' : rx === 'burning' ? 'ignite' : 'hiss', 1.3, 0.5); }
+  /** Element delivery and damage are independent. Reactions of this delivery alone
+   * can amplify its blow. Damage, including every secondary hit, has no implicit cargo. */
+  impact(cargo, deliver) {
+    if (!cargo?.length) return;
+    const previous = this.boosts, boosts = this.boosts = new Map();
+    try { for (const part of cargo) if (part.units > 0) deliver(part); }
+    finally { this.boosts = previous; }
+    return boosts;
   }
-  /**
-   * Stone has bound `amount` of an element that lay somewhere into a crystal: a small boulder full of it, to roll or to sling, that leaves it on
-   * whatever it touches and crumbles when it is empty. (Too little to hold together, or too many lying about already: the element is simply gone)
-   */
-  crystal(x, y, z, el, amount) {
-    const D = pieceDef('shard'); this.fx.reaction('crystal', x, y - 0.3, z, el); this.audio.play('coin', 0.8, 0.6);
-    if (amount < 1 || !matOf(D).takes(el)) return null; let n = 0; for (const q of this.pieces) if (q.alive && q.D.gem) n++; if (n >= GEMS) return null;
-    const a = this.rng.next() * TAU, p = new Piece(this, 'shard', { x: x + Math.cos(a) * 0.4, y: y + D.radius + 0.15 + n * 0.05, z: z + Math.sin(a) * 0.4 }, a);   // (never two in the very same place)
-    p.spent = 0; p.vessel.take(el, amount); p.body.vel.set(this.rng.range(-1.5, 1.5), 4, this.rng.range(-1.5, 1.5)); p.body.wake();
+  strike(target, dmg, el, o) {
+    const boosts = this.impact(o.cargo, (part) => this.exchange.deliver(target, part, o.src));
+    target.damage(dmg, el, { ...o, boost: boosts?.get(target) });
+  }
+  area(x, y, z, r, el, dmg, o = {}) {
+    const boosts = this.impact(o.cargo, (part) => this.exchange.release(x, y, z, r, part, o.src));
+    areaDamage(this.enemies, x, y, z, r, el, dmg, { ...o, boosts });
+  }
+  /** Every vessel returns products to the world here. No host can multiply a product. */
+  product(p, rx, d) {
+    const { x, y, z } = p.pos, fx = this.fx, big = d.amount > 0.6;
+    if (this.boosts && (rx === 'melt' || rx === 'vaporize')) {
+      const strong = rx === 'melt' ? d.el === 'fire' : d.el === 'water';
+      this.boosts.set(p, { rx, mult: strong ? 2 : 1.5 });
+    }
+    if (!p.onReact && big) { this.log.reaction(rx, x, z); fx.reaction(rx, x, y, z, d.with); }
+    switch (d.product) {
+      case 'seed':
+        if (this.seeds.length < 14) {
+          this.seeds.push(new Seed(this, x + this.rng.range(-0.5, 0.5), y + 0.3, z + this.rng.range(-0.5, 0.5), d.cargo));
+          this.audio.play('puff', 1.3);
+        }
+        break;
+      case 'blast':
+        if (d.amount < 0.1) break;
+        this.audio.play('boom'); this.stage.physics.explode(x, y - 0.3, z, 4.2, 5.5, 0.7);
+        this.log.as(p, 'overload', () => {
+          for (const o of this.enemies) {
+            if (o.dead) continue;
+            const dx = o.pos.x - x, dz = o.pos.z - z, dd = Math.hypot(dx, dz);
+            if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); o.stun(0.5); o.hitShield(2.5); }
+          }
+          this.area(x, y, z, 3.2, 'fire', this.reactBase * 1.9, { gauge: 0 });
+        });
+        break;
+      case 'scatter': this.ground.strew(p, d.cargo); break;
+      case 'crystal': this.crystal(x, y + (p.halfH || 0.3), z, d.cargo); break;
+      default:
+        if (d.cargo) this.exchange.release(x, y, z, (p.reach || 1) + 1.2, d.cargo, p, p);
+    }
+  }
+  crystal(x, y, z, part) {
+    const D = pieceDef('shard');
+    if (part.units < 1 || !matOf(D).takes(part.el)) return null;
+    let n = 0; for (const q of this.pieces) if (q.alive && q.D.gem) n++; if (n >= GEMS) return null;
+    const a = this.rng.next() * TAU, p = new Piece(this, 'shard', { x: x + Math.cos(a) * 0.4, y: y + D.radius + 0.15 + n * 0.05, z: z + Math.sin(a) * 0.4 }, a);
+    p.spent = 0; this.exchange.deliver(p, part, this.log.who); p.body.vel.set(this.rng.range(-1.5, 1.5), 4, this.rng.range(-1.5, 1.5)); p.body.wake();
     this.pieces.push(p); return p;
   }
   /** a piece has taken in enough to be something else ('turn'), or has lost the element it was ('spent'): it becomes `kind` where it stands */
@@ -342,12 +360,10 @@ export class Game {
   orb(el, res) { if (this.mana < ORB.cost) { this.audio.play('deny'); return null; } return this.issue({ do: 'orb', el, x: res.x, y: res.y, z: res.z }); }
   /** an orb lands: it lets go of everything it holds, once, and is gone. From here on the element is the world's */
   castOrb({ el, x, y, z }) {
+    if (!SOURCES.orb[el]) return false;
     const R = ORB.r; this.mana -= ORB.cost; this.log.orb(ORB.cost);
     this.fx.orb(el, x, y, z, R); this.audio.play('shot_' + el, 0.8); this.audio.play('place_core', 1.3);
-    this.log.as('orb', undefined, () => {
-      this.emit(x, y, z, R, el, ORB.units, 'orb', true);
-      if (el === 'wind') { this.stage.physics.explode(x, y - 0.3, z, R + 1.2, 4.5, 0.7); for (const o of this.enemies) { if (o.dead || o.T.boss) continue; const dx = o.pos.x - x, dz = o.pos.z - z, d = Math.hypot(dx, dz); if (d < R + o.radius && Math.abs(o.pos.y - y) < 4) o.knock((dx / (d || 1)) * 7, 4.5, (dz / (d || 1)) * 7); } this.audio.play('gust'); }
-    });
+    this.exchange.release(x, y, z, R, SOURCES.orb[el], 'orb');
     this.hud(); if (this.hooks.orbed) this.hooks.orbed(el, x, y, z); return true;
   }
   /** nearest-to-the-lamp enemy in reach. With `y` (the shooter's base height) reach follows the high-ground rule */

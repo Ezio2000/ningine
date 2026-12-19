@@ -17,6 +17,10 @@ if (!existsSync(join(root, 'game.js'))) { console.error(`no build at ${root}: ru
 const HELPERS = `
   window.world = (level = 1) => { const a = __g; a.eng.stop(); const g = a.openWorld(a.def(level), {}); a.ui.bind(g); g.intro(true); g.mana = 1000; return g; };
   window.checker = () => { const bad = []; const want = (what, got, exp) => { if (got !== exp) bad.push(what + ': ' + got + ', expected ' + exp); }; want.ok = (what, cond, note) => { if (!cond) bad.push(what + (note !== undefined ? ': ' + note : '')); }; want.bad = bad; return want; };
+  window.portion = (el, u) => __g.evolution.SOURCES.orb[el].produce(u / __g.evolution.ORB.units);
+  window.emit = (x, y, z, r, el, u) => __g.game.exchange.release(x, y, z, r, portion(el, u), 'test');
+  window.land = (x, y, z, r, el, u) => __g.game.ground.land(x, y, z, r, portion(el, u), 'test');
+  window.feed = (n, el, u) => __g.game.exchange.deliver(n, portion(el, u), 'test');
   window.kindOf = (id) => { const p = __g.game.pieceById(id); return p ? p.kind : null; };
   window.wait = (sec) => { const err = ff(sec); if (err) throw new Error(err); };
   window.patches = () => __g.game.ground.list.map((f) => f.type);
@@ -45,12 +49,13 @@ const CHECKS = {
     orb('fire', -6, 8); want('8 inside: still level', g.pieceById(s).level, 1); orb('fire', -6, 8); want('12 inside: level', g.pieceById(s).level, 2); want.ok('hit points follow', g.pieceById(s).maxHp > hp0 * 1.29); orb('fire', -6, 8); orb('fire', -6, 8); want('20 inside: level', g.pieceById(s).level, 3); orb('fire', -6, 8); want('it holds no more than', V(s).inside('fire'), 20);
     orb('water', 0, 8); want('a bud that drank', kindOf(u), 'honey'); orb('volt', 0, 13); orb('stone', 0, 13); want('a bud and lightning', kindOf(u2), 'bud'); want.ok('it takes none of it', V(u2).empty); orb('ice', 0, 13); want('a bud in frost', kindOf(u2), 'rime');
     orb('ice', -9, 13); want('a boulder stays a boulder', kindOf(bo), 'boulder'); want('but carries', V(bo).wears, 'ice'); wait(0.1); want('and shows it', g.pieceById(bo).carry, 'ice'); want('it is still only stone', g.pieceById(bo).el, null); want('nothing got in', V(bo).keeps, null);
-    // stone has to be kept wet: one orb is not enough, a few are; a block that carries something stays a block
-    g.ground.clear(); wait(0.2); for (const q of g.pieces) q.vessel.out = {};   // (the frost of a moment ago would get to the stone first: that is another test)
+    // stone has to be kept wet: one orb is not enough, a few are; supporting weight does not change how the stone drinks
+    g.ground.clear(); wait(0.2); for (const q of g.pieces) q.vessel.clear();   // (the frost of a moment ago would get to the stone first: that is another test)
     const b = put('block', -3, 13), b2 = put('block', 3, 13); wait(0.5); const top = put('seat', 3, 13, 0, 1.7); wait(0.8); want.ok('a seat stands on the second block', g.pieceById(top).baseY > g.pieceById(b2).pos.y && Math.hypot(g.pieceById(top).pos.x - g.pieceById(b2).pos.x, g.pieceById(top).pos.z - g.pieceById(b2).pos.z) < 0.6);
     orb('water', -3, 13); wait(3); want('a block, one orb', kindOf(b), 'block'); want.ok('something has sunk in', V(b).inside('water') > 0.5, V(b).inside('water'));
     for (let i = 0; i < 4 && kindOf(b) === 'block'; i++) { orb('water', -3, 13); wait(4); } want('a block kept wet', kindOf(b), 'fountain'); want('the fountain is a device', g.pieceById(b).D.dev, 'fountain');
-    g.pieceById(b2).vessel.fill('water', 5); wait(0.5); orb('water', 3, 13); wait(1); want('a block that carries something', kindOf(b2), 'block'); g.pieceById(top).destroy(false); wait(0.3); want('and once it is free', kindOf(b2), 'fountain');
+    for (let i = 0; i < 5 && kindOf(b2) === 'block'; i++) { feed(g.pieceById(b2), 'water', 2); wait(4); }
+    want('a load-bearing block has the same threshold', kindOf(b2), 'fountain');
     want.ok('orbs in the log', g.log.orbs > 8); want('what they cost', g.log.mana.orbs, 30 * g.log.orbs);
     return want.bad;
   },
@@ -58,7 +63,7 @@ const CHECKS = {
     const g = world(), want = checker(), V = (id) => g.pieceById(id).vessel;
     const f = put('fire', -6, 8), w = put('water', 0, 8), fl = put('flora', 6, 8), v = put('volt', -6, 14), jet = put('jet', 0, 14); wait(0.6);
     want('a core set down ready-made', V(f).inside('fire'), 4); want('its material lives on', V(f).m.own, 'fire'); want('a device falls back to', V(jet).m.spent, 'block');
-    for (let i = 0; i < 12; i++) g.emit(-6, g.stage.yAt(-6, 8), 8, 2, 'water', 0.5); want('splashes bead off a finished core', V(f).inside('fire'), 4); want.ok('they do not even wet it', V(f).bare);
+    for (let i = 0; i < 12; i++) emit(-6, g.stage.yAt(-6, 8), 8, 2, 'water', 0.5); want('splashes bead off a finished core', V(f).inside('fire'), 4); want.ok('they do not even wet it', V(f).bare);
     const seen = [kindOf(f)]; for (let i = 0; i < 8 && kindOf(f) !== 'water'; i++) { orb('water', -6, 8); wait(0.3); if (seen[seen.length - 1] !== kindOf(f)) seen.push(kindOf(f)); } want('fire core under water', seen.join('>'), 'fire>seat>water');
     orb('ice', 0, 8); orb('ice', 0, 8); wait(0.2); want('a water core frozen through', kindOf(w), 'ice'); want.ok('keeps what it held, as ice', V(w).inside('ice') >= 4, V(w).inside('ice'));
     for (let i = 0; i < 9 && kindOf(w) === 'ice'; i++) { orb('fire', 0, 8); wait(1); } want.ok('and melted through again (slowly: the fire has its own meltwater to get past each time)', kindOf(w) === 'seat' || kindOf(w) === 'water', kindOf(w));
@@ -71,17 +76,17 @@ const CHECKS = {
   'the ground carries elements: fire travels on turf and leaves it scorched, puddles freeze, ice melts to water, water and fire leave steam': () => {
     const g = world(), want = checker(), G = g.ground, y = (x, z) => g.stage.yAt(x, z), at = (x, z) => G.at(x, z, y(x, z));
     want.ok('grass grows here', g.stage.grassAt(-6, 8) && G.turfAt(-6, 8)); want.ok('not in the river', !g.stage.grassAt(1.5, -4));
-    g.emit(-6, y(-6, 8), 8, 2, 'fire', 0.5); want('a splash does not stay on bare ground', G.list.length, 0);
+    emit(-6, y(-6, 8), 8, 2, 'fire', 0.5); want('a splash does not stay on bare ground', G.list.length, 0);
     orb('fire', -6, 8); want('a fire orb on turf', at(-6, 8) && at(-6, 8).type, 'fire'); want('it lies on', at(-6, 8).over, 'turf'); wait(2); want.ok('the fire has crept on', G.list.filter((f) => f.type === 'fire').length > 1, patches()); const n1 = G.list.length;
     wait(14); want.ok('and burnt out', !G.list.some((f) => f.type === 'fire'), patches()); want.ok('the turf there is scorched', !G.turfAt(-6, 8)); want.ok('but grass is grass', g.stage.grassAt(-6, 8)); want.ok('it never ran wild', n1 < 12, n1);
-    orb('water', 6, 8); want('a puddle', at(6, 8).type, 'puddle'); g.emit(6, y(6, 8), 8, 2, 'volt', 0.5); want('lightning in it', at(6, 8).type, 'shock');
-    wait(3); g.emit(6, y(6, 8), 8, 2, 'ice', 0.5); want('frost on it', at(6, 8).type, 'ice'); want.ok('all of the water froze', !(at(6, 8).v.on('water') > 0));
-    g.emit(6, y(6, 8), 8, 2, 'fire', 0.5); wait(0.1); const p = at(6, 8); want.ok('a small fire leaves meltwater', p && p.v.on('water') > 0.5, p && JSON.stringify(p.v.out));
+    orb('water', 6, 8); want('a puddle', at(6, 8).type, 'puddle'); emit(6, y(6, 8), 8, 2, 'volt', 0.5); want('lightning in it', at(6, 8).type, 'shock');
+    wait(3); emit(6, y(6, 8), 8, 2, 'ice', 0.5); want('frost on it', at(6, 8).type, 'ice'); want.ok('all of the water froze', !(at(6, 8).v.on('water') > 0));
+    emit(6, y(6, 8), 8, 2, 'fire', 0.5); wait(0.1); const p = at(6, 8); want.ok('a small fire leaves meltwater', p && p.v.on('water') > 0.5, p && JSON.stringify(p.v.out));
     orb('water', 6, 14); orb('fire', 6, 14); const cl = at(6, 14); want.ok('fire in a puddle: the steam lies there', !!cl && cl.v.on('steam') > 1, cl && JSON.stringify(cl.v.out)); wait(12); want.ok('and thins away', !G.list.some((f) => f.v.on('steam') > 0.05), patches());
     orb('flora', 12, 8); want('undergrowth', at(12, 8).type, 'growth'); const s0 = g.seeds.length; orb('water', 12, 8); want.ok('water on it sprouts a seed', g.seeds.length > s0);
     // a seat in a puddle fills from it; a finished core standing in fire does not
-    const s = put('seat', -12, 14), c = put('ice', -12, 8); wait(0.5); G.land(-12, y(-12, 14), 14, 1.5, 'water', 6); wait(6); want('a seat in a puddle', kindOf(s), 'water');
-    G.land(-12, y(-12, 8), 8, 1.5, 'fire', 6); wait(3); want('an ice core in a patch of fire', kindOf(c), 'ice'); want('loses nothing', g.pieceById(c).vessel.inside('ice'), 4);
+    const s = put('seat', -12, 14), c = put('ice', -12, 8); wait(0.5); land(-12, y(-12, 14), 14, 1.5, 'water', 6); wait(6); want('a seat in a puddle', kindOf(s), 'water');
+    land(-12, y(-12, 8), 8, 1.5, 'fire', 6); wait(3); want('an ice core in a patch of fire', kindOf(c), 'ice'); want('loses nothing', g.pieceById(c).vessel.inside('ice'), 4);
     return want.bad;
   },
   'four laws, no special cases: steam scalds and rains, wind strews, stone binds, current runs through the wet, frost creeps over a river, a core keeps a temper': () => {
@@ -89,18 +94,20 @@ const CHECKS = {
     const foe = (x, z) => { const e = g.spawnEnemy({ t: 'brute', sp: 0 }); e.pos.x = x; e.pos.z = z; e.pos.y = y(x, z); e.vel.set(0, 0, 0); e.spawnT = 1; e.stunT = 99; return e; };
     // 相遇: what fire and water leave is an element again
     orb('water', 6, 14); orb('fire', 6, 14); const cl = at(6, 14); want('fire in a puddle', cl && cl.type, 'steam'); const e = foe(6, 14), h0 = e.hp; wait(1.2); want.ok('whoever stands in the steam is scalded', e.hp < h0, e.hp + ' of ' + h0); want.ok('and slowed', e.dsT > 0); e.hp = 0; e.die();
-    const c0 = rx('condense'); g.emit(6, y(6, 14), 14, 2, 'ice', 1); want.ok('frost wrings the water back out of it', cl.v.on('water') > 1 && rx('condense') > c0, JSON.stringify(cl.v.out)); g.emit(6, y(6, 14), 14, 2, 'ice', 1); wait(0.1); want('and then freezes that', cl.type, 'ice');
+    const c0 = rx('condense'); emit(6, y(6, 14), 14, 2, 'ice', 1); want.ok('frost wrings the water back out of it', cl.v.on('water') > 1 && rx('condense') > c0, JSON.stringify(cl.v.out)); emit(6, y(6, 14), 14, 2, 'ice', 1); wait(0.1); want('and then freezes that', cl.type, 'ice');
     // wind does not lie on the ground: it throws what lies there wider
-    G.clear(); wait(0.1); orb('fire', -6, 14); const n0 = G.list.length, s0 = rx('swirl'), bystander = foe(-8.5, 14); orb('wind', -6, 14); want.ok('wind on a fire strews it', G.list.length >= n0 + 2, G.list.length + ' from ' + n0); want.ok('that is a swirl', rx('swirl') > s0); want.ok('and whoever stands near catches some', bystander.aura.g.fire > 0, JSON.stringify(bystander.aura.g)); want.ok('no wind is left lying', !G.list.some((f) => f.v.on('wind') > 0)); bystander.hp = 0; bystander.die();
+    G.clear(); wait(0.1); orb('fire', -6, 14); const n0 = G.list.length, s0 = rx('swirl'), bystander = foe(-8.5, 14); orb('wind', -6, 14); want.ok('wind on a fire strews it', G.list.length >= n0 + 2, G.list.length + ' from ' + n0); want.ok('that is a swirl', rx('swirl') > s0); want.ok('and whoever stands near catches some', bystander.aura.g.fire > 0, JSON.stringify(bystander.aura.g)); want.ok('no wind is left lying', !G.list.some((f) => f.v.on('wind') > 0)); const scattered = G.list.reduce((sum, f) => sum + f.v.on('fire'), bystander.vessel.on('fire'));
+    want.ok('one fire budget across all wind landings', scattered <= 4 + 1e-6, scattered);
+    bystander.hp = 0; bystander.die();
     // stone does not either: it binds what lies there into a crystal — a boulder full of it
     G.clear(); wait(15); orb('ice', 10, 14); orb('stone', 10, 14); wait(0.3); const gem = g.pieces.find((p) => p.kind === 'shard'); want.ok('stone on a sheet of ice makes a crystal', !!gem); want.ok('the ice is in the crystal now', !at(10, 14), patches());
     if (gem) { want('it carries', gem.vessel.wears, 'ice'); want.ok('it can be slung', gem.D.fling && !gem.temp); want('it cost nothing', g.refund(gem), 0); wait(0.5); want('and shows it', gem.carry, 'ice'); gem.vessel.clear(); wait(1.3); want.ok('empty, it crumbles', !gem.alive); }
     // 传递: lightning runs through whatever is wet — from puddle to puddle, not to dry ground
-    G.clear(); wait(0.1); const A = G.land(-12, y(-12, 8), 8, 1.2, 'water', 4), B = G.land(-8.4, y(-8.4, 8), 8, 1.2, 'water', 4), D = G.land(-12, y(-12, 11.6), 11.6, 1.2, 'flora', 4); want.ok('three patches, apart', A && B && D && A !== B && G.list.length === 3, patches());
-    g.emit(-12, y(-12, 8), 8, 1, 'volt', 3); want.ok('lightning in the first puddle only', A.v.on('volt') > 1 && !(B.v.on('volt') > 0)); wait(0.6); want.ok('it crosses the gap to the next puddle', B.v.on('volt') > 0 || B.type === 'shock', JSON.stringify(B.v.out)); want.ok('but not to the undergrowth', !(D.v.on('volt') > 0), JSON.stringify(D.v.out));
+    G.clear(); wait(0.1); const A = land(-12, y(-12, 8), 8, 1.2, 'water', 4), B = land(-8.4, y(-8.4, 8), 8, 1.2, 'water', 4), D = land(-12, y(-12, 11.6), 11.6, 1.2, 'flora', 4); want.ok('three patches, apart', A && B && D && A !== B && G.list.length === 3, patches());
+    emit(-12, y(-12, 8), 8, 1, 'volt', 3); want.ok('lightning in the first puddle only', A.v.on('volt') > 1 && !(B.v.on('volt') > 0)); wait(0.6); want.ok('it crosses the gap to the next puddle', B.v.on('volt') > 0 || B.type === 'shock', JSON.stringify(B.v.out)); want.ok('but not to the undergrowth', !(D.v.on('volt') > 0), JSON.stringify(D.v.out));
     // …and the living carry too: a creature that is wet wets what it stands against, one that carries a charge makes the puddle it walks into live
-    G.clear(); wait(0.1); const cup = put('seat', -12, 14); wait(0.5); const wetOne = foe(-10.9, 14); wetOne.aura.apply('water', 2); wait(2.2); want.ok('a wet creature wets the seat it stands at', g.pieceById(cup).vessel.sum > 0.9 || kindOf(cup) === 'water', JSON.stringify(g.pieceById(cup).vessel.out)); wetOne.hp = 0; wetOne.die();
-    const pud = G.land(-6, y(-6, 8), 8, 1.4, 'water', 4), live = foe(-6, 8); live.aura.apply('volt', 2); wait(0.6); want.ok('a charged creature makes the puddle under it live', pud.v.on('volt') > 0 || rx('charged') > 0, JSON.stringify(pud.v.out)); live.hp = 0; live.die();
+    G.clear(); wait(0.1); const cup = put('seat', -12, 14); wait(0.5); const wetOne = foe(-10.9, 14); feed(wetOne, 'water', 2); wait(2.2); want.ok('a wet creature wets the seat it stands at', g.pieceById(cup).vessel.sum > 0.9 || kindOf(cup) === 'water', JSON.stringify(g.pieceById(cup).vessel.out)); wetOne.hp = 0; wetOne.die();
+    const pud = land(-6, y(-6, 8), 8, 1.4, 'water', 4), live = foe(-6, 8); feed(live, 'volt', 2); wait(0.6); want.ok('a charged creature makes the puddle under it live', pud.v.on('volt') > 0 || rx('charged') > 0, JSON.stringify(pud.v.out)); live.hp = 0; live.die();
     // 蔓延: frost on open water spreads by itself
     G.clear(); wait(0.1); let wx = null, wz = null; for (let z = -8; z < 2 && wx === null; z += 0.5) for (let x = -12; x < 12; x += 0.5) { const l = st.liquidAt(x, z, st.yAt(x, z)); if (l && l.kind === 'water' && l.depth > 0.9) { wx = x; wz = z; break; } }
     want.ok('deep water', wx !== null); orb('ice', wx, wz); want('one floe', G.list.filter((f) => f.floe || f.over === 'pond').length, 1); wait(2.5); want.ok('more floes', G.list.filter((f) => f.floe).length >= 2, patches()); let vx = null, vz = null; for (let z = -8; z < 2 && vx === null; z += 0.5) for (let x = -12; x < 12; x += 0.5) { const l = st.liquidAt(x, z, st.yAt(x, z)); if (l && l.kind === 'water' && l.depth > 0.9 && Math.hypot(x - wx, z - wz) > 9) { vx = x; vz = z; break; } }
@@ -108,8 +115,34 @@ const CHECKS = {
     // 淬: a core keeps a second element that does not fight its own, and gives both
     const c = put('water', 0, 14); wait(0.5); const core = g.pieceById(c); want('a plain core', core.temper, null); const aim = g.project(core.pos), says = g.placementAt(aim.x, aim.y, '@volt').hits.find((h) => h.p === core); want('the orb in hand says what it would do', says && says.temper, 'volt');
     orb('volt', 0, 14); wait(0.1); want('lightning in a water core is its temper', core.temper, 'volt'); want('it is still a water core', core.kind, 'water'); want.ok('all its water is still there', core.vessel.inside('water') >= 4);
-    const t = foe(2.5, 14), q0 = rx('charged'); t.applyElement('water', 1, core); want.ok('what it lays on carries both', t.aura.g.water > 0 && t.aura.g.volt > 0, JSON.stringify(t.aura.g)); want.ok('and they react on whoever it hits', rx('charged') > q0); t.hp = 0; t.die();
+    const t = foe(2.5, 14), q0 = rx('charged'); const before = core.vessel.inside('volt');
+    g.strike(t, 1, 'water', { src: core, cargo: core.vessel.discharge() });
+    want('a shot spends temper once', core.vessel.inside('volt'), before - 0.5); want.ok('what it lays on carries both', t.aura.g.water > 0 && t.aura.g.volt > 0, JSON.stringify(t.aura.g)); want.ok('and they react on whoever it hits', rx('charged') > q0); t.hp = 0; t.die();
     const s1 = g.seeds.length; orb('flora', 0, 14); wait(0.2); want.ok('green in a water core does fight it: seeds', g.seeds.length > s1 || rx('bloom') > 0); want('and lightning is still its temper', core.temper, 'volt');
+    return want.bad;
+  },
+  'an innate element is a single deposit. Contact spends it and neither damage nor a name refills it': () => {
+    const g = world(), want = checker(), x = -6, z = 14, y = g.stage.yAt(x, z);
+    const a = g.spawnEnemy({ t: 'nib', el: 'water' }), b = g.spawnEnemy({ t: 'nib' });
+    a.pos.set(x, y, z); b.pos.set(x + 0.5, y, z); a.spawnT = b.spawnT = 1;
+    want('one initial portion', a.vessel.sum, 1); want('same surface', a.aura.g, a.vessel.out);
+    g.exchange.step(0.5);
+    want.ok('wet neighbour, drier donor', b.vessel.on('water') > 0 && a.vessel.sum < 1);
+    want.ok('no duplication', a.vessel.sum + b.vessel.sum <= 1);
+    a.vessel.clear(); b.vessel.clear();
+    g.area(x, y, z, 2, 'fire', 1, { gauge: 4, src: 'orb' });
+    g.strike(a, 1, 'water', { gauge: 4, src: a });
+    for (let i = 0; i < 10; i++) { g.exchange.step(0.5); a.aura.update(0.5); }
+    want('damage and spawn colour give nothing', a.vessel.sum + b.vessel.sum, 0);
+    want('no free patch', g.ground.at(x, z, y), null);
+    feed(a, 'water', 1); feed(b, 'water', 1); feed(a, 'fire', 1); feed(b, 'fire', 1);
+    want('both vaporize alike', a.vessel.on('steam'), b.vessel.on('steam'));
+    want('steam is paid for', a.vessel.on('steam'), 1);
+    const hpA = a.hp, hpB = b.hp;
+    g.exchange.deliver(a, portion('fire', 0.5), 'test', 'direct');
+    g.exchange.deliver(b, portion('fire', 0.5), 'test', 'supply');
+    want.ok('fire exposure', a.hp < hpA);
+    want.ok('delivery method grants no additional damage', Math.abs((hpA - a.hp) - (hpB - b.hp)) < 1e-6);
     return want.bad;
   },
   'physics carries the elements: a boulder rolled through fire brings it to a wooden bridge, which burns through and drops what stood on it; a river freezes over': () => {
@@ -119,10 +152,10 @@ const CHECKS = {
     // onto the bridge: a burning boulder and a block set on the deck
     want('the bridge is timber', B.vessel.m.name, 'wood'); const mx = (B.a.x + B.b.x) / 2, mz = (B.a.z + B.b.z) / 2, top = B.topAt(0.5);
     const blk = g.build('block', { x: mx, y: top + 0.95, z: mz + 2, yaw: 0 }), hot = g.build('boulder', { x: mx, y: top + 0.95, z: mz - 1, yaw: 0 }); wait(1); want.ok('the block stands on the deck', Math.abs(blk.baseY - top) < 0.6, blk.baseY - top);
-    hot.vessel.take('fire', 2.5); wait(1.2); want.ok('the bridge has caught', B.vessel.on('fire') > 0.3, B.vessel.on('fire')); want.ok('and is still up', B.alive && B.link.enabled); const y0 = blk.pos.y;
+    feed(hot, 'fire', 2.5); wait(1.2); want.ok('the bridge has caught', B.vessel.on('fire') > 0.3, B.vessel.on('fire')); want.ok('and is still up', B.alive && B.link.enabled); const y0 = blk.pos.y;
     wait(6); want.ok('burnt through', !B.alive); want.ok('nobody crosses it now', !B.link.enabled); want.ok('what stood on it fell', !blk.alive || blk.pos.y < y0 - 2, blk.alive ? blk.pos.y - y0 : 'gone');
     // water on the other one puts it out, and the char stays
-    const C = g.bridges[1]; C.take('fire', 1); wait(1.5); want.ok('the second bridge burns', C.burning); C.take('water', 2); wait(0.2); want.ok('doused', !C.burning && C.alive); want.ok('but weakened for good', C.charred > 0.2 && C.charred < 1, C.charred); const ch = C.charred; wait(3); want('it does not heal', C.charred, ch);
+    const C = g.bridges[1]; feed(C, 'fire', 1); wait(1.5); want.ok('the second bridge burns', C.burning); feed(C, 'water', 2); wait(0.2); want.ok('doused', !C.burning && C.alive); want.ok('but weakened for good', C.charred > 0.2 && C.charred < 1, C.charred); const ch = C.charred; wait(3); want('it does not heal', C.charred, ch);
     // the river
     let wz = null; for (let z = -12; z < 3 && wz === null; z += 0.5) { const l = st.liquidAt(2, z, st.yAt(2, z)); if (l && l.depth > 0.98) wz = z; } want.ok('deep water', wz !== null); want.ok('no way through it', !g.nav.walkable(st.groundSurf, 2, wz));
     orb('fire', 2, wz); want('fire does not stay on water', G.list.filter((f) => Math.hypot(f.x - 2, f.z - wz) < 1).length, 0); orb('ice', 2, wz); wait(0.6); const fl = G.at(2, wz); want('frost does', fl && fl.over, 'pond'); want.ok('the ice carries', !!st.crustAt(2, wz) && g.nav.walkable(st.groundSurf, 2, wz));
@@ -134,15 +167,20 @@ const CHECKS = {
     let g = world(1), want = checker(), st = g.stage; const V = (id) => g.pieceById(id).vessel, wet = (x0, x1, z0, z1, kind, min) => { for (let z = z0; z <= z1; z += 0.5) for (let x = x0; x <= x1; x += 0.5) { const y = st.yAt(x, z), l = st.liquidAt(x, z, y); if (l && l.kind === kind && l.depth > min && l.depth < min + 0.35) return [x, z]; } return null; };
     want.ok('no side doors', !('elementHooks' in g) && !('fields' in g) && !g.exchange.on && !__g.evolution.RIDER && !__g.hand);
     // the river is a supply: a seat set in a ford fills by itself, a core there is fed (or drained) — and is not broken by the water as well
-    const ford = wet(-12, 12, -8, 2, 'water', 0.45); want.ok('a ford', !!ford); const s = put('seat', ford[0], ford[1]), w = put('water', ford[0] + 2.4, ford[1]); wait(1); const hp = g.pieceById(w) && g.pieceById(w).hp, p0 = g.pieceById(s);
+    const ford = wet(-12, 12, -8, 2, 'water', 0.45); want.ok('a ford', !!ford); const surface = st.liquidAt(ford[0], ford[1], st.yAt(...ford)).level;
+    const wide = g.exchange.add({ pos: { x: ford[0], y: surface + 0.5, z: ford[1] }, reach: 3 }, __g.evolution.MATTER.flesh);
+    g.exchange.step(0.9); want('a wide footprint above the water does not drink', wide.vessel.sum, 0);
+    wide.baseY = surface - 0.3; g.exchange.step(0.9); want('a submerged base drinks', wide.vessel.on('water'), 1);
+    g.exchange.remove(wide);
+    const s = put('seat', ford[0], ford[1]), w = put('water', ford[0] + 2.4, ford[1]); wait(1); const hp = g.pieceById(w) && g.pieceById(w).hp, p0 = g.pieceById(s);
     want.ok('no shims left on a piece', !p0.ignite && !p0.douse && !('rider' in p0) && !p0.D.form && !('flammable' in p0.D)); wait(9);
     if (g.pieceById(s)) want('a seat standing in the river', kindOf(s), 'water'); if (g.pieceById(w)) { want.ok('a water core in the river grows', V(w).inside('water') > 6, V(w).inside('water')); want.ok('and takes no harm from standing there', g.pieceById(w).hp >= hp, g.pieceById(w).hp + ' < ' + hp); }
     // creatures wade through the same supply
     const e = g.spawnEnemy({ t: 'nib', sp: 0 }); e.pos.x = ford[0] - 2; e.pos.z = ford[1]; e.spawnT = 1; wait(1.5); want.ok('a creature in the ford is wet', e.dead || e.aura.g.water > 0, JSON.stringify(e.aura.g)); e.hp = 0; e.die();
     // scenery is told like everything else: fire creeping up to a keg (no blast, no orb, only a patch beside it) sets it off
-    const kg = g.kegs[0]; want.ok('a keg', kg && !kg.gone); g.ground.land(kg.x + 1.1, kg.y, kg.z, 1.3, 'fire', 3); wait(2.2); want.ok('a patch of fire beside a keg lights it', kg.gone);
+    const kg = g.kegs[0]; want.ok('a keg', kg && !kg.gone); land(kg.x + 1.1, kg.y, kg.z, 1.3, 'fire', 3); wait(2.2); want.ok('a patch of fire beside a keg lights it', kg.gone);
     // a seed is a node too: one that lies in fire bursts
-    wait(8); orb('water', 6, 8); orb('flora', 6, 8); want.ok('a seed', g.seeds.length > 0); const n0 = (g.log.react.burgeon || { n: 0 }).n; g.ground.land(6, st.yAt(6, 8), 8, 2, 'fire', 3); wait(1.2); want.ok('fire on the ground under a seed', (g.log.react.burgeon || { n: 0 }).n > n0);
+    wait(8); orb('water', 6, 8); orb('flora', 6, 8); want.ok('a seed', g.seeds.length > 0); const n0 = (g.log.react.burgeon || { n: 0 }).n; land(6, st.yAt(6, 8), 8, 2, 'fire', 3); wait(1.2); want.ok('fire on the ground under a seed', (g.log.react.burgeon || { n: 0 }).n > n0);
     // frost on a core slows it, wherever it came from
     const c = put('volt', -6, 14); wait(0.5); want('a dry core', g.pieceById(c).frost, 0); orb('ice', -6, 14); want.ok('an ice orb on a core frosts it', g.pieceById(c).frost > 0.9, g.pieceById(c).frost); wait(12); want.ok('and the frost wears off', g.pieceById(c).frost < 0.1, g.pieceById(c).frost);
     // lava is a supply of fire
@@ -150,8 +188,21 @@ const CHECKS = {
       want.ok('timber in lava burns away', !g.pieceById(pl)); want.ok('a seat in lava is a fire core (if it is still there)', !g.pieceById(se) || kindOf(se) === 'fire', kindOf(se)); want.ok('a creature in lava burns', el.dead || el.hp < h0); }
     // the killing cold is a supply too, and the frozen lake a sheet over the ground
     g = world(5); st = g.stage; const B = g.cold.braziers[0], cold = put('volt', -8, 0), bare = put('seat', -10, 2), warm = put('volt', B.x + 2, B.z), hot = put('fire', -10, -4), wc = put('water', -8, 4); wait(0.5); g.startWave();
-    const F = (id) => (g.pieceById(id) ? g.pieceById(id).frost : -1); let most = 0; for (let i = 0; i < 20; i++) { wait(2); B.lit = Math.max(B.lit, 10); most = Math.max(most, F(cold)); if (g.phase === 'build') g.startWave(); }   // (the cold only bites while a fight is on)
-    want.ok('out in the cold a core frosts over', most > 0.5, most); want('beside a lit brazier it does not', F(warm), 0); want('a fire core does not', F(hot), 0); if (g.pieceById(bare)) want('an empty seat in the cold', kindOf(bare), 'ice'); if (g.pieceById(wc)) want('a water core in the cold', kindOf(wc), 'ice');
+    // The cold only falls during a wave. Give this fixture ten uninterrupted
+    // pulses so a quick clear cannot turn a scheduled pulse into build time.
+    for (const spawn of g.queue) spawn.t += 45;
+    const F = (id) => g.pieceById(id)?.frost;
+    let most = 0;
+    for (let i = 0; i < 10; i++) {
+      if (B.lit < 10) g.cold.light(B);
+      wait(4);
+      most = Math.max(most, F(cold));
+      want('beside a lit brazier it does not', F(warm), 0);
+      want('a fire core does not', F(hot), 0);
+    }
+    want.ok('out in the cold a core frosts over', most > 0.5, most);
+    want('an empty seat in the cold', kindOf(bare), 'ice');
+    want('a water core in the cold', kindOf(wc), 'ice');
     const n1 = g.ground.list.length; orb('fire', 1, 1); orb('water', 1, 3); want('nothing lies on the frozen lake', g.ground.list.filter((f) => Math.hypot(f.x - 1, f.z - 2) < 4).length, 0); want.ok('but fire there went to the ice', !g.nav.walkable(st.groundSurf, 1, 1) || g.navDirty); void n1;
     return want.bad;
   },

@@ -3,16 +3,16 @@
 // What a piece shows of the elements is matter, too: drips off a wet one, rime on a cold one, flames where it burns — never a light laid over it.
 import * as N from 'ningine';
 import * as M from '@ningine/assets';
-import { Ballistic, Homing, Zone, Vessel } from '@ningine/gameplay';
+import { Ballistic, Homing, Zone } from '@ningine/gameplay';
 const EL = M.EL;
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 
 import { PIECES, ROSTER, K } from './kinds.js';
-import { pieceDef, matOf } from './evolution.js';
+import { pieceDef, matOf, MATTER, SOURCES } from './evolution.js';
 export { PIECES, ROSTER, K, pieceDef };
-/** how much of its element a piece that starts out already turned has inside (a seat that has just become a core has this much) */
-const BORN = 4;
+// Divide one discharge between successive hits or pulses.
+const split = (cargo, remaining) => cargo.map((part) => part.split(part.units / remaining));
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
 /** what a kind looks like: the bare mesh, the parts of a core that move, how far the mesh hangs below the body's middle. One place for the world, the ghost and the card art */
@@ -32,36 +32,19 @@ export class Piece {
     this.cd = 0.6; this.t = game.rng.next() * 10; this.burning = false; this.link = null; this.anchored = false; this.recoil = 0; this.spent = D.cost; this.kineticMul = 1; this.settleT = 0; this.life = o.life ?? Infinity; this.temp = !!o.temp; this.len = o.len || 0;
     const q = o.quat ? o.quat.clone() : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     this.body = this.makeBody([pos.x, pos.y, pos.z], q); game.stage.physics.add(this.body);
-    this.vessel = new Vessel(this, matOf(D)); this.carry = null; if (D.from && D.el && D.mat !== 'plant') this.vessel.fill(D.el, o.charge ?? BORN);   // one that is set down already turned
-    this.mesh = new THREE.Group(); this.dress(); game.stage.root.add(this.mesh); this.sync(); this.popIn(); game.exchange.add(this);
+    this.carry = null;
+    this.mesh = new THREE.Group(); this.dress(); game.stage.root.add(this.mesh); this.sync(); this.popIn(); game.exchange.add(this, matOf(D));
+    const own = this.vessel.m.own;
+    if (own) game.exchange.deliver(this, SOURCES.initial[own].produce(), this);
   }
   // ── in the exchange: a piece takes what reaches it, and passes on what clings to it ──
   get reach() { return this.footR; }
   distTo(x, y, z) { return this.game.stage.physics.pointDist(this.body, x, y, z, _n3); }
-  /** what reaches it goes to its vessel. Weather and standing water are sure to stick; anything else has to be more than a finished core shrugs off */
-  take(el, units, src, how) { if (!this.alive) return 0; const g = this.game, sure = how === 'supply'; if (sure) g.hush++; const got = this.vessel.take(el, units, sure); if (sure) g.hush--; return got; }
-  /** is it made of something fire feeds on? */
-  get burns() { return this.vessel.m.feeds('fire') > 0; }
-  /** frost clinging to it, 0..1: it slows whatever is not ice itself */
-  get frost() { return this.el === 'ice' ? 0 : Math.min(1, this.vessel.on('ice') / this.vessel.m.hold('ice')); }
-  /** what a boulder carries it hands over whole; anything else passes on what clings to it by halves — too little at a time to touch a finished core */
-  offers(O) { const o = this.vessel.out, u = this.D.radius ? 1 : 0.5; for (const el in o) if (o[el] > 0.25) O.push(el, el === 'fire' && this.burns ? u : Math.min(u, o[el])); }
-  /** a wet piece carries lightning on to the next wet thing */
-  conducts(el) { return el === 'volt' && this.vessel.on('water') > 0.25 ? 1.5 : 0; }
-  /** 淬: what a core or a device keeps inside besides its own element. Everything it does carries that along (enemies.js: applyElement; game.js: area) */
-  get temper() { return this.D.turret ? this.vessel.temper : null; }
-  /** to the ground only what is rolling over it (or burning on it); to the living only fire from burning timber — a boulder hits them hard enough as it is */
-  gives(b) { if (b.creature) return this.burns; if (!b.terrain) return true; const bd = this.body; return this.D.radius ? bd.grounded && bd.speed > 3 : this.burns; }
-  /** what it gave it no longer has, all of it — except a flame on timber, which is fed from within and loses nothing by lighting something else */
-  gave(el, got) { if (el === 'fire' && this.burns) return 0; const o = this.vessel.out, lost = Math.min(o[el], got); o[el] -= lost; return lost; }
-  /** is it standing in the level's water (or lava)? */
-  soaksIn(kind) { if (!(this.body.inFluid > 0.2)) return false; const lq = this.game.stage.liquidAt(this.body.pos.x, this.body.pos.z); return !!lq && lq.kind === kind; }
-  // ── what its vessel tells it ──
-  onReact(rx, d) { this.game.product(this, rx, d); }
-  /** a block that carries something stays a block; what a core throws is only ever a boulder */
-  canTurn(t) { if (this.temp) return false; if (this.kind !== 'block') return true; const top = this.body.topY(), P = this.pos; for (const q of this.game.pieces) if (q !== this && q.alive && Math.abs(q.pos.x - P.x) < 1 && Math.abs(q.pos.z - P.z) < 1 && q.baseY > top - 0.4 && q.baseY < top + 0.6) return false; return true; }
+  get burns() { return this.vessel.m.turn('fire')?.to === 'ash'; }
+  get frost() { return Math.min(1, this.vessel.on('ice') / (this.vessel.m.hold('ice') || 1)); }
+  get temper() { return this.vessel.temper; }
   onTurn(t) { if (t.to === 'ash') { this.destroy(true); return; } this.game.turn(this, t.to, 'turn'); }
-  onSpent() { this.game.turn(this, this.D.from, 'spent'); }
+  onSpent() { if (this.alive) this.game.turn(this, this.vessel.m.spent, 'spent'); }
   onStep(lv, was) { this.setLevel(lv, was); }
   /** a rigid body for what it is now */
   makeBody(pos, quat) {
@@ -111,7 +94,7 @@ export class Piece {
   get dmg() { return this.D.dmg * (1 + (this.level - 1) * 0.6) * this.game.dmgScale * (this.node ? 1.35 : 1); }
   damage(n, src) { if (!this.alive) return; const g = this.game; if (this.shield > 0) { const a = Math.min(this.shield, n); this.shield -= a; n -= a; this.recoil = 0.5; g.fx.spray(this.pos.x, this.pos.y + 0.6, this.pos.z, 4, S.facet, 0xffd070, { speed: [1.5, 3.5], size: [0.14, 0.26], spin: 8 }); if (n <= 0) return; }
     this.hp -= n; this.recoil = 1; this.hpT = g.time;
-    if (this.D.wall && src && src.damage && !src.dead && g.time - (this.thornT || 0) > 0.6) { this.thornT = g.time; src.damage(12 * g.hpScale, 'stone', { gauge: 1, src: this, silent: true }); g.fx.hit('stone', src.pos.x, src.pos.y + 0.7, src.pos.z, 0.7); } // 岩嶂 bites back
+    if (this.D.wall && src && src.damage && !src.dead && g.time - (this.thornT || 0) > 0.6) { this.thornT = g.time; g.strike(src, 12 * g.hpScale, 'stone', { cargo: this.vessel.discharge(), gauge: 1, src: this, silent: true }); g.fx.hit('stone', src.pos.x, src.pos.y + 0.7, src.pos.z, 0.7); } // 岩嶂 bites back
     if (this.hp <= 0) this.destroy(true); }
   destroy(violent = false) {
     if (!this.alive) return; this.alive = false; const g = this.game, P = this.body.pos; g.log.lose(this); g.exchange.remove(this); g.stage.physics.remove(this.body); { const r = this.body.radius + 2.5; for (const o of g.stage.physics.bodies) if (o.invMass > 0 && o.sleeping && o.pos.distanceToSquared(P) < r * r) o.wake(); } if (this.link) { g.nav.setLinkEnabled(this.link, false); this.link = null; }
@@ -119,7 +102,7 @@ export class Piece {
     g.fx.p.emit({ pos: [P.x, P.y, P.z], count: 12, frame: S.shard, blend: 'alpha', life: [0.6, 1.1], speed: [2, 6], dir: [0, 1, 0], spread: 1, gravity: 18, size: [0.2, 0.5], color: this.kind === 'plank' ? 0x9a6a40 : 0xa8a8b8, spin: 9 });
     if (violent) g.audio.play('break');
     if (this.D.turret && violent) { // a shattered core gives back what it held: its element bursts out of it, for whatever is near to take
-      const e = EL[this.el]; g.fx.explosion(P.x, P.y, P.z, 1.8, e.color, e.hi); g.area(P.x, P.y, P.z, 3.2, this.el, 20 * g.dmgScale, { gauge: 2, src: this, units: Math.min(4, this.vessel.inside(this.el)) }); }
+      const e = EL[this.el]; g.fx.explosion(P.x, P.y, P.z, 1.8, e.color, e.hi); g.area(P.x, P.y, P.z, 3.2, this.el, 20 * g.dmgScale, { gauge: 2, src: this, cargo: [this.vessel.withdraw(this.el, 4, true)] }); }
     const m = this.mesh; g.eng.tweens.to(m.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.22, { ease: N.Ease.backIn, onDone: () => m.removeFromParent() });
   }
   update(dt) {
@@ -135,28 +118,16 @@ export class Piece {
     const still = b.sleeping || b.speed < 0.25;
     if (still !== this._still) { this._still = still; g.navDirty = true; if (!still && this.link && !this.anchored) { g.nav.setLinkEnabled(this.link, false); this.link = null; } }
     if (still && this.kind === 'plank' && !this.link && !this._triedLink) { this._triedLink = true; g.tryBridge(this); } if (!still) { this._triedLink = false; this.flat = false; }
-    this.vessel.update(dt); if (!this.alive) return;   // (it may have burnt through just now)
-    if (this.D !== D) return;                          // …or become something else: the new thing starts next frame
     if (this.burns) this.updateBurn(dt);
-    if (D.radius) { this.wade(dt); const w = this.vessel.wears; if (w !== this.carry) this.wear(w); if (D.gem && !w && this.t > 1) { this.destroy(false); return; } }   // a crystal with nothing left in it crumbles
+    if (D.radius) { const w = this.vessel.wears; if (w !== this.carry) this.wear(w); if (D.gem && !w && this.t > 1) { this.destroy(false); return; } }   // a crystal with nothing left in it crumbles
     this.shed(dt);
     if (this.burstT > 0) this.burstT -= dt;
     if (D.plant) return this.updatePlant(dt);
     if (D.turret) this.updateTurret(dt);
   }
-  /**
-   * Loose stone takes what it rolls through from the patch under it itself: the moment it enters one (the exchange's rounds are too slow for
-   * something this quick), and every half second while it stays. This is its contact with the ground — patches hand a boulder nothing besides (`wades`).
-   */
-  get wades() { return !!this.D.radius; }
-  wade(dt) {
-    const b = this.body, v = this.vessel, f = this.game.ground.at(b.pos.x, b.pos.z, b.pos.y - this.halfH + 0.3); this.wadeT = (this.wadeT || 0) - dt; if (!f) { this.wadeIn = null; return; }
-    if (f === this.wadeIn && this.wadeT > 0) return; this.wadeIn = f; this.wadeT = 0.5;
-    const o = f.v.out; for (const el in o) if (o[el] > 0.15) { const had = v.on(el); v.take(el, Math.min(o[el], 1.5)); o[el] = Math.max(0, o[el] - Math.max(0, v.on(el) - had)); }   // what it picked up is gone from the patch
-  }
   /** what clings to a piece shows as that matter coming off it: drips, rime, licks of flame, sparks, leaves */
   shed(dt) {
-    const g = this.game, o = this.vessel.out, b = this.body, rng = g.fx.rng; let any = false;   // (a look only: it draws nothing from the battle's own random numbers) for (const el in o) if (o[el] > 0.2) { any = true; break; } if (!any) return;
+    const g = this.game, o = this.vessel.out, b = this.body, rng = g.fx.rng;
     const hx = b.half ? b.half[0] : b.radius, hy = this.halfH, hz = b.half ? b.half[2] : b.radius, top = b.pos.y + hy + (this.D.turret ? 1.4 : 0);
     for (const el in o) { const v = o[el]; if (!(v > 0.2) || el === this.el || (el === 'fire' && this.burns) || !rng.chance(dt * (2 + 5 * Math.min(1, v)))) continue; const x = b.pos.x + rng.range(-hx, hx), z = b.pos.z + rng.range(-hz, hz), y = rng.range(b.pos.y - hy * 0.2, top);
       if (el === 'water') g.fx.p.emit({ pos: [x, y, z], count: 1, frame: S.drop, blend: 'alpha', life: [0.4, 0.6], vel: [0, -0.5, 0], gravity: 9, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
@@ -171,10 +142,13 @@ export class Piece {
   wear(el) { this.carry = el; this.dress(); }
   /** a boulder that carries an element strikes an enemy (called by the enemy it hit): some of it bursts out, and stays on the ground there */
   onHitEnemy(e, energy) {
-    const el = this.carry; if (!el || this.burstT > 0) return; this.burstT = 0.7; const g = this.game, P = this.body.pos, r = 1.6 + this.D.radius, o = this.vessel.out;
+    const el = this.vessel.wears;
+    if (!el || this.burstT > 0) return;
+    this.burstT = 0.7;
+    const g = this.game, P = this.body.pos, r = 1.6 + this.footR;
     g.fx.hit(el, P.x, P.y, P.z, 1.4); g.fx.kick(P.x, e.pos.y, P.z, r * 1.1);
-    g.area(P.x, e.pos.y + 0.4, P.z, r, el, (10 + Math.min(20, energy)) * g.dmgScale, { gauge: 1, src: this, air: true });
-    if (!e.fly) g.ground.land(P.x, e.pos.y, P.z, 1.5, el, 2, { max: 2 }); o[el] = Math.max(0, o[el] - 1);
+    g.area(P.x, e.pos.y + 0.4, P.z, r, el, (10 + Math.min(20, energy)) * g.dmgScale,
+      { gauge: 1, src: this, cargo: [this.vessel.withdraw(el, 2)] });
   }
   /** timber: the flame on it is its vessel's affair; here is what shows of it — and how much of the beam is left */
   updateBurn(dt) {
@@ -208,23 +182,25 @@ export class Piece {
     const R = this.range, muzzle = _c.set(b.pos.x, b.pos.y + 1.6 * K, b.pos.z);
     const tgt = g.pickTarget(b.pos.x, b.pos.z, R, this.el, this.baseY); if (!tgt) return;
     this.cd = this.D.cd / (1 + (this.level - 1) * 0.12); this.recoil = 1; g.audio.play('shot_' + this.el, 0.9 + g.rng.next() * 0.2);
-    const P = tgt.pos, dmg = this.dmg;
+    const P = tgt.pos, dmg = this.dmg, cargo = this.vessel.discharge();
     switch (this.el) {
-      case 'fire': g.projectiles.push(new Lob(g, muzzle, tgt, { el: 'fire', dmg, radius: 2.3, src: this, color: e.color, hi: e.hi, speed: 13, size: 0.55 })); g.fx.embers(muzzle.x, muzzle.y, muzzle.z, 5, e.hi, 3); g.fx.flame({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 4, life: [0.25, 0.45], speed: [0.5, 2], dir: [0, 1, 0], spread: 0.8, size: [0.4, 0.7], grow: 0.3, color: e.hi, colorEnd: e.dark }); break;
-      case 'flora': g.projectiles.push(new Lob(g, muzzle, tgt, { el: 'flora', dmg, radius: 2.1, src: this, color: e.color, hi: e.hi, speed: 12, size: 0.4, spore: true })); g.fx.p.emit({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 4, frame: [S.leaf, S.petal], blend: 'alpha', life: [0.4, 0.7], speed: [1, 3], dir: [0, 1, 0], spread: 0.9, gravity: 4, size: [0.14, 0.24], color: e.color, spin: 7 }); break;
-      case 'water': g.projectiles.push(new Bolt(g, muzzle, tgt, { el: 'water', dmg, src: this, color: e.color, hi: e.hi, speed: 20, splash: 1.5, puddle: true })); g.fx.p.emit({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 1, frame: S.crown, blend: 'alpha', life: [0.22, 0.22], size: [0.3, 0.3], grow: 3, color: e.hi, sEase: 1, fadeOut: 0.6 }); g.fx.drops(muzzle.x, muzzle.y, muzzle.z, 3, 0.5); break;
+      case 'fire': g.projectiles.push(new Lob(g, muzzle, tgt, { el: 'fire', dmg, cargo, radius: 2.3, src: this, color: e.color, hi: e.hi, speed: 13, size: 0.55 })); g.fx.embers(muzzle.x, muzzle.y, muzzle.z, 5, e.hi, 3); g.fx.flame({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 4, life: [0.25, 0.45], speed: [0.5, 2], dir: [0, 1, 0], spread: 0.8, size: [0.4, 0.7], grow: 0.3, color: e.hi, colorEnd: e.dark }); break;
+      case 'flora': g.projectiles.push(new Lob(g, muzzle, tgt, { el: 'flora', dmg, cargo, radius: 2.1, src: this, color: e.color, hi: e.hi, speed: 12, size: 0.4, spore: true })); g.fx.p.emit({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 4, frame: [S.leaf, S.petal], blend: 'alpha', life: [0.4, 0.7], speed: [1, 3], dir: [0, 1, 0], spread: 0.9, gravity: 4, size: [0.14, 0.24], color: e.color, spin: 7 }); break;
+      case 'water': g.projectiles.push(new Bolt(g, muzzle, tgt, { el: 'water', dmg, cargo, src: this, color: e.color, hi: e.hi, speed: 20, splash: 1.5 })); g.fx.p.emit({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 1, frame: S.crown, blend: 'alpha', life: [0.22, 0.22], size: [0.3, 0.3], grow: 3, color: e.hi, sEase: 1, fadeOut: 0.6 }); g.fx.drops(muzzle.x, muzzle.y, muzzle.z, 3, 0.5); break;
       case 'volt': { // chain lightning — jumps further through wet targets
         let from = [muzzle.x, muzzle.y + 0.6, muzzle.z], cur = tgt, hit = new Set(), jumps = 2 + this.level;
-        for (let i = 0; i < jumps && cur; i++) { hit.add(cur); cur.center(_v); g.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.24 - i * 0.03, color: e.color, life: 0.2, jag: 0.55, forks: i === 0 ? 2 : 1 }); g.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.08, color: 0xffffff, life: 0.12, jag: 0.3, forks: 0 }); g.fx.hit('volt', _v.x, _v.y, _v.z, 0.9); if (i === 0) g.fx.sparks(from[0], from[1], from[2], 5, e.hi, 5, 4); g.emit(_v.x, _v.y, _v.z, 1.8, 'volt'); cur.damage(dmg * Math.pow(0.82, i), 'volt', { gauge: 1, src: this, dx: _v.x - from[0], dz: _v.z - from[2] }); from = [_v.x, _v.y, _v.z];
-          let best = null, bd = 1e9; for (const o of g.enemies) { if (o.dead || hit.has(o)) continue; const d = Math.hypot(o.pos.x - cur.pos.x, o.pos.z - cur.pos.z), reach = o.aura.g.water > 0 || cur.aura.g.water > 0 || o.aura.g.quicken > 0 ? 6.5 : 3.8; if (d < reach && d < bd) { bd = d; best = o; } } cur = best; }
+        for (let i = 0; i < jumps && cur; i++) { hit.add(cur); cur.center(_v); g.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.24 - i * 0.03, color: e.color, life: 0.2, jag: 0.55, forks: i === 0 ? 2 : 1 }); g.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.08, color: 0xffffff, life: 0.12, jag: 0.3, forks: 0 }); g.fx.hit('volt', _v.x, _v.y, _v.z, 0.9); if (i === 0) g.fx.sparks(from[0], from[1], from[2], 5, e.hi, 5, 4); g.strike(cur, dmg * Math.pow(0.82, i), 'volt', { cargo: split(cargo, jumps - i), gauge: 1, src: this, dx: _v.x - from[0], dz: _v.z - from[2] }); from = [_v.x, _v.y, _v.z];
+          let best = null, bd = 1e9; for (const o of g.enemies) { if (o.dead || hit.has(o)) continue; const d = Math.hypot(o.pos.x - cur.pos.x, o.pos.z - cur.pos.z), reach = o.aura.g.water > 0 || cur.aura.g.water > 0 || o.aura.quickened ? 6.5 : 3.8; if (d < reach && d < bd) { bd = d; best = o; } } cur = best; }
         break; }
       case 'ice': { // frost nova around the core
         const gy = b.pos.y - this.D.half[1], fx = g.fx; fx.spikes(b.pos.x, gy, b.pos.z, R * 0.42, 7, e.color, { h: 1.2, colorEnd: 0x58b8f0, life: 0.7 }); fx.spikes(b.pos.x, gy, b.pos.z, R * 0.8, 12, e.color, { h: 0.9, colorEnd: 0x58b8f0, delay: 0.1, life: 0.7 });
         fx.decal(S.frost, b.pos.x, gy, b.pos.z, R * 1.7, 0xe4f6ff, 1.5, { alpha: 0.5, grow: 1.2 }); fx.m({ pos: [b.pos.x, gy + 0.4, b.pos.z], count: 20, frame: [S.flake, S.star], life: [0.5, 0.9], speed: [R * 0.9, R * 1.7], ringOut: 0.1, drag: 2.2, size: [0.18, 0.4], color: e.hi, spin: 4 }); fx.m({ pos: [b.pos.x, gy + 0.3, b.pos.z], count: 8, frame: S.puff, life: [0.7, 1.1], speed: [R * 0.5, R * 1.1], ringOut: 0.05, drag: 2, size: [0.7, 1.1], grow: 1.7, color: 0xcfeaf6, alpha: 0.28 });
-        g.area(b.pos.x, gy, b.pos.z, R, 'ice', dmg, { gauge: 1, src: this, flat: true }); break; }
-      case 'wind': { g.projectiles.push(new Vortex(g, P.x, P.y, P.z, { dmg, src: this, radius: 4.2 + this.level * 0.4 })); const dx = P.x - muzzle.x, dy = P.y + 1 - muzzle.y, dz = P.z - muzzle.z; g.fx.m({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 12, frame: S.streak, radius: 0.3, life: [0.22, 0.32], vel: [dx / 0.3, dy / 0.3, dz / 0.3], speed: [0, 2], size: [0.12, 0.22], stretch: 0.12, color: e.hi, alpha: 0.8 }); break; }
+        g.area(b.pos.x, gy, b.pos.z, R, 'ice', dmg, { cargo, gauge: 1, src: this, flat: true }); break; }
+      case 'wind': { g.projectiles.push(new Vortex(g, P.x, P.y, P.z, { dmg, cargo, src: this, radius: 4.2 + this.level * 0.4 })); const dx = P.x - muzzle.x, dy = P.y + 1 - muzzle.y, dz = P.z - muzzle.z; g.fx.m({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 12, frame: S.streak, radius: 0.3, life: [0.22, 0.32], vel: [dx / 0.3, dy / 0.3, dz / 0.3], speed: [0, 2], size: [0.12, 0.22], stretch: 0.12, color: e.hi, alpha: 0.8 }); break; }
       case 'stone': { // hurls a real rigid boulder
-        const pc = new Piece(g, 'boulder', { x: muzzle.x, y: muzzle.y + 0.9, z: muzzle.z }, 0, { life: 7, temp: true }); pc.by = this; pc.el = 'stone'; pc.kineticMul = 1.1 + this.level * 0.25; pc.body.mass = 4; g.pieces.push(pc); if (this.temper) pc.vessel.take(this.temper, 2);   // what it throws carries its temper
+        const pc = new Piece(g, 'boulder', { x: muzzle.x, y: muzzle.y + 0.9, z: muzzle.z }, 0, { life: 7, temp: true }); pc.by = this; pc.kineticMul = 1.1 + this.level * 0.25; pc.body.mass = 4; g.pieces.push(pc);
+        pc.cargo = [cargo[0]];
+        for (const part of cargo.slice(1)) g.exchange.deliver(pc, part, this);
         const d = Math.hypot(P.x - muzzle.x, P.z - muzzle.z), tt = N.clamp(d / 13, 0.45, 1.1), lead = tgt.moveSpeed * tt * 0.8, tx = P.x + Math.sin(tgt.yaw) * lead, tz = P.z + Math.cos(tgt.yaw) * lead;
         pc.body.vel.set((tx - muzzle.x) / tt, (P.y + 0.6 - muzzle.y - 0.9) / tt + 0.5 * 24 * tt, (tz - muzzle.z) / tt); pc.body.ang.set(g.rng.range(-4, 4), 0, g.rng.range(-4, 4)); pc.body.wake();
         g.fx.dust(muzzle.x, muzzle.y, muzzle.z, 4, 0xe0c890, 0.6); g.fx.spray(muzzle.x, muzzle.y + 0.6, muzzle.z, 5, S.chunk, 0xc8a868, { speed: [1.5, 3.5], size: [0.1, 0.22] }); break; }
@@ -250,14 +226,16 @@ Piece.prototype.updatePlant = function (dt) {
     if (g.rng.chance(dt * 1.5)) fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 1, frame: S.dot, blend: 'alpha', life: [1, 1.8], speed: [0.2, 0.6], dir: [0.4, 1, 0], spread: 0.6, size: [0.06, 0.1], color: 0xffffff });
     if (!wave || !near(D.reach).length) return; const R = 4.4;
     fx.kick(P.x, gy, P.z, R, 0xe4f0e4); fx.whirl(P.x, gy, P.z, R * 0.8, 16, 0xe8fff4, { speed: 12, h: 2.4, rise: 4 }); fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 26, frame: S.dot, blend: 'alpha', life: [0.8, 1.6], speed: [3, 9], dir: [0, 0.5, 0], spread: 1, drag: 2, size: [0.08, 0.16], color: 0xffffff }); g.audio.play('gust'); g.audio.play('whoosh', 1.4);
-    g.area(P.x, gy + 0.5, P.z, R, 'wind', D.dmg * g.dmgScale, { gauge: 1, src: this, air: true }); g.stage.physics.explode(P.x, gy - 0.3, P.z, R, 5, 0.7);
+    g.area(P.x, gy + 0.5, P.z, R, 'wind', D.dmg * g.dmgScale, { cargo: this.vessel.discharge(), gauge: 1, src: this, air: true }); g.stage.physics.explode(P.x, gy - 0.3, P.z, R, 5, 0.7);
     for (const e of g.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - P.x, dz = e.pos.z - P.z, d = Math.hypot(dx, dz); if (d < R + e.radius && Math.abs(e.pos.y - gy) < 4) { e.knock((dx / (d || 1)) * 10, 6, (dz / (d || 1)) * 10); e.stun(1.5); } }
     g.log.lose(this, 'used'); this.destroy(false); return;
   }
   if (k !== 'thorn') {
     if (g.rng.chance(dt * 5)) fx.p.emit(k === 'ember' ? { pos: [P.x, P.y + 0.9, P.z], count: 1, frame: S.flame, life: [0.4, 0.7], speed: [0.5, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.25, 0.45], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -2 } : { pos: [P.x, P.y + 0.5, P.z], count: 1, frame: S.wisp, blend: 'alpha', life: [0.8, 1.4], speed: [0.2, 0.6], dir: [0, 0.3, 0], spread: 1, radius: D.reach * 0.6, size: [0.4, 0.8], grow: 1.2, color: 0xd8f4ff, alpha: 0.45, fadeIn: 0.2, fadeOut: 0.5 }); }
   if (!wave) return; this.pt -= dt; if (this.pt > 0) return; this.pt = D.every; const hit = near(D.reach); if (!hit.length) return; this.pulse = 0.6;
-  for (const o of hit) { o.damage(D.dmg * g.dmgScale, k === 'thorn' ? 'phys' : this.el, { gauge: 1, src: this, silent: k === 'thorn' }); if (k === 'thorn') { o.aura.apply('flora', 0.5); o.hinder(0.7, 0.8); if (g.rng.chance(0.5)) fx.spray(o.pos.x, o.pos.y + 0.3, o.pos.z, 2, S.leaf, 0x7ab838, { speed: [1, 2.5], gravity: 5, size: [0.1, 0.18] }); } else if (k === 'rime') { o.hinder(0.6, 1.1); } }
+  const cargo = this.vessel.discharge();
+  let remaining = hit.length;
+  for (const o of hit) { g.strike(o, D.dmg * g.dmgScale, k === 'thorn' ? 'phys' : this.el, { cargo: split(cargo, remaining--), gauge: 1, src: this, silent: k === 'thorn' }); if (k === 'thorn') { o.hinder(0.7, 0.8); if (g.rng.chance(0.5)) fx.spray(o.pos.x, o.pos.y + 0.3, o.pos.z, 2, S.leaf, 0x7ab838, { speed: [1, 2.5], gravity: 5, size: [0.1, 0.18] }); } else if (k === 'rime') { o.hinder(0.6, 1.1); } }
   if (k !== 'thorn') fx.hit(this.el, P.x, P.y + 0.6, P.z, 0.7); else if (D.wear) { this.hp -= D.wear; this.hpT = g.time; if (this.hp <= 0) { g.log.lose(this, 'used'); this.destroy(false); } }
 };
 Piece.prototype.updateDevice = function (dt) {
@@ -269,46 +247,51 @@ Piece.prototype.updateDevice = function (dt) {
       if (rng.chance(dt * 30)) { const a = rng.next() * TAU, v = rng.range(1.6, 2.8); fx.p.emit({ pos: [P.x + Math.cos(a) * 0.4, P.y + 1.55, P.z + Math.sin(a) * 0.4], count: 1, frame: S.drop, blend: 'alpha', life: [0.55, 0.8], vel: [Math.cos(a) * v, 4.6, Math.sin(a) * v], gravity: 13, size: [0.12, 0.22], color: 0x58b4ff, stretch: 0.06 }); }
       if (rng.chance(dt * 14)) { const a = rng.next() * TAU, r = R * Math.sqrt(rng.next()), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, y = g.stage.yAt(x, z); if (y > -1e8 && Math.abs(y - gy) < 2) fx.m({ pos: [x, y + 0.5, z], count: 1, frame: S.crown, life: [0.25, 0.25], size: [0.16, 0.16], grow: 3, color: 0xbfe2ff, alpha: 0.8, sEase: 1, fadeOut: 0.6 }); }   // its spray comes down all over the ground it keeps wet
       if (this.cd > 0) return; this.cd = D.cd; let any = false;
-      for (const o of g.enemies) if (inField(o, R)) { any = true; o.applyElement('water', 1, this); o.hinder(0.85, 1.3, true); if (wave) o.damage(this.dmg, 'water', { gauge: 0, src: this, silent: true }); if (rng.chance(0.5)) fx.splash(o.pos.x, o.pos.y + 0.1, o.pos.z, 0.5); }
-      g.emit(P.x, gy + 0.4, P.z, R, 'water'); g.ground.land(P.x, gy, P.z, R * 0.7, 'water', 1, { max: R * 0.85 }); /* it keeps the ground around it wet */ if (any) fx.drops(P.x, P.y + 1.5, P.z, 6, 1.1); break; }
+      for (const o of g.enemies) if (inField(o, R)) { any = true; o.hinder(0.85, 1.3, true); if (rng.chance(0.5)) fx.splash(o.pos.x, o.pos.y + 0.1, o.pos.z, 0.5); }
+      g.area(P.x, gy + 0.4, P.z, R, 'water', wave ? this.dmg : 0, { cargo: this.vessel.discharge(), src: this, gauge: 0 });
+      if (any) fx.drops(P.x, P.y + 1.5, P.z, 6, 1.1); break; }
     case 'lantern': { // 霜灯: a pool of cold that chills and slows
       if (rng.chance(dt * 22)) { const a = rng.next() * TAU, r = R * Math.sqrt(rng.next()); fx.p.emit({ pos: [P.x + Math.cos(a) * r, gy + rng.range(1.5, 3), P.z + Math.sin(a) * r], count: 1, frame: S.flake, life: [1, 1.6], vel: [0.3, -1.4, 0.2], size: [0.12, 0.24], color: 0xffffff, spin: 2, fadeIn: 0.2 }); }
       if (rng.chance(dt * 3)) { const a = rng.next() * TAU, r = R * Math.sqrt(rng.next()), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, y = g.stage.yAt(x, z); if (y > -1e8 && Math.abs(y - gy) < 2) fx.decal(S.frost, x, y + 0.4, z, rng.range(0.9, 1.6), 0xeaf8ff, 2.2, { alpha: 0.55, grow: 1.2, fadeIn: 0.3 }); }   // rime keeps forming on the ground it chills
       if (this.cd > 0) return; this.cd = D.cd; let any = false;
-      for (const o of g.enemies) if (inField(o, R)) { any = true; o.applyElement('ice', 1, this); o.hinder(0.68 / Math.sqrt(lvK), 1.4, true); if (wave) o.damage(this.dmg, 'ice', { gauge: 0, src: this, silent: true }); }
-      g.emit(P.x, gy + 0.4, P.z, R, 'ice'); if (any) fx.m({ pos: [P.x, gy + 0.3, P.z], count: 5, frame: S.puff, radius: R * 0.7, flatSpawn: true, life: [0.9, 1.4], speed: [0.1, 0.5], size: [0.8, 1.3], grow: 1.5, color: 0xcfeaf6, alpha: 0.26 }); break; }
+      for (const o of g.enemies) if (inField(o, R)) { any = true; o.hinder(0.68 / Math.sqrt(lvK), 1.4, true); }
+      g.area(P.x, gy + 0.4, P.z, R, 'ice', wave ? this.dmg : 0, { cargo: this.vessel.discharge(), src: this, gauge: 0 });
+      if (any) fx.m({ pos: [P.x, gy + 0.3, P.z], count: 5, frame: S.puff, radius: R * 0.7, flatSpawn: true, life: [0.9, 1.4], speed: [0.1, 0.5], size: [0.8, 1.3], grow: 1.5, color: 0xcfeaf6, alpha: 0.26 }); break; }
     case 'jet': { // 喷焰口: a sustained cone of flame
       const tgt = wave ? g.pickTarget(P.x, P.z, R, 'fire', gy) : null; aimAt(tgt); if (!tgt) return;
       const sx = Math.sin(this.aim), sz = Math.cos(this.aim), mx = P.x + sx * 1.1, my = P.y + 1.0, mz = P.z + sz * 1.1, vy = (tgt.pos.y + 0.7 - my) * 1.6;
       if (rng.chance(dt * 70)) fx.flame({ pos: [mx, my, mz], count: 2, life: [0.3, 0.5], vel: [sx * R * 2.3, vy + 0.4, sz * R * 2.3], speed: [0, 1.6], drag: 1.4, size: [0.3, 0.55], grow: 2.8, color: e.hi, colorEnd: 0xb02000 });
       if (rng.chance(dt * 16)) fx.embers(mx + sx * R * 0.5, my, mz + sz * R * 0.5, 1, 0xffc060, 3); if (rng.chance(dt * 5)) fx.smoke(mx + sx * R * 0.8, my + 0.4, mz + sz * R * 0.8, 1, 0.8, 0x2a2428);
       if (this.cd > 0) return; this.cd = D.cd; this.recoil = 0.3; if (rng.chance(0.25)) g.audio.play('ignite', 1.3, 0.5);
-      for (const o of g.enemies) { if (!inField(o, R)) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, d = Math.hypot(dx, dz) || 1; if ((dx * sx + dz * sz) / d > 0.76 || d < 1.4) o.damage(this.dmg, 'fire', { gauge: 1, src: this, silent: true, dx: sx, dz: sz }); }
-      this.puff = ((this.puff || 0) + 1) % 4; g.emit(P.x + sx * R * 0.6, tgt.pos.y + 0.5, P.z + sz * R * 0.6, 1.7, 'fire', this.puff ? 0.5 : 1); break; }   // every fourth lick is enough to set turf alight
+      const cargo = this.vessel.discharge();
+      for (const o of g.enemies) { if (!inField(o, R)) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, d = Math.hypot(dx, dz) || 1; if ((dx * sx + dz * sz) / d > 0.76 || d < 1.4) g.strike(o, this.dmg, 'fire', { cargo: split(cargo, 2), gauge: 1, src: this, silent: true, dx: sx, dz: sz }); }
+      for (const part of cargo) g.exchange.release(P.x + sx * R * 0.6, tgt.pos.y + 0.5, P.z + sz * R * 0.6, 1.7, part, this);
+      break; }
     case 'bellows': { // 风箱: a gust that throws enemies and loose bodies back — aim it at an edge
       const tgt = wave ? g.pickTarget(P.x, P.z, R, 'wind', gy) : null; aimAt(tgt);
       if (!tgt || this.cd > 0) return; this.cd = D.cd / lvK; this.recoil = 1; g.audio.play('gust', 1.1);
       const sx = Math.sin(this.aim), sz = Math.cos(this.aim), mx = P.x + sx * 1.1, my = P.y + 1.1, mz = P.z + sz * 1.1;
       fx.m({ pos: [mx, my, mz], count: 16, frame: S.streak, radius: 0.5, life: [0.3, 0.5], vel: [sx * R * 2.6, 0.4, sz * R * 2.6], speed: [0, 3], drag: 1.2, size: [0.14, 0.26], stretch: 0.2, color: 0xe8fff4, alpha: 0.85 });
       fx.p.emit({ pos: [mx, my, mz], count: 5, frame: S.arc, blend: 'alpha', radius: 0.4, life: [0.35, 0.5], vel: [sx * R * 2, 0.2, sz * R * 2], drag: 1, size: [0.6, 1], grow: 2.2, color: 0xb8ffe4, spin: 5, fadeOut: 0.6 }); fx.dust(mx, gy, mz, 5, 0xd8e8d8, 0.7);
-      for (const o of g.enemies) { if (!inField(o, R)) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, d = Math.hypot(dx, dz) || 1; if ((dx * sx + dz * sz) / d < 0.7 && d > 1.4) continue; const k = (1.15 - 0.5 * d / R) * lvK; o.damage(this.dmg, 'wind', { gauge: 1, src: this, dx: sx, dz: sz }); o.knock(sx * 11 * k, 3.4, sz * 11 * k); }
+      const cargo = this.vessel.discharge();
+      for (const o of g.enemies) { if (!inField(o, R)) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, d = Math.hypot(dx, dz) || 1; if ((dx * sx + dz * sz) / d < 0.7 && d > 1.4) continue; const k = (1.15 - 0.5 * d / R) * lvK; g.strike(o, this.dmg, 'wind', { cargo: split(cargo, 2), gauge: 1, src: this, dx: sx, dz: sz }); o.knock(sx * 11 * k, 3.4, sz * 11 * k); }
       for (const q of g.stage.physics.bodies) { if (q.invMass === 0 || q === b) continue; const dx = q.pos.x - P.x, dz = q.pos.z - P.z, d = Math.hypot(dx, dz) || 1; if (d > R || Math.abs(q.pos.y - P.y) > 3 || (dx * sx + dz * sz) / d < 0.7) continue; if (q.user && q.user.D && q.user.D.turret) continue; q.wake(); const k = 9 / Math.max(1, q.mass * 0.4); q.vel.x += sx * k; q.vel.z += sz * k; q.vel.y += 1.6; }
       break; }
     case 'pylon': { // 雷桩: two of them within reach string a live wire between them
-      const fire = this.cd <= 0; if (fire) this.cd = D.cd; this.arcT = (this.arcT || 0) - dt; const draw = this.arcT <= 0; if (draw) this.arcT = 0.09; let linked = false; const ty = 2.2 * K - D.half[1], top = [P.x, P.y + ty, P.z];
+      let cargo; const fire = this.cd <= 0; if (fire) this.cd = D.cd; this.arcT = (this.arcT || 0) - dt; const draw = this.arcT <= 0; if (draw) this.arcT = 0.09; let linked = false; const ty = 2.2 * K - D.half[1], top = [P.x, P.y + ty, P.z];
       for (const o of g.pieces) { if (o === this || !o.alive || o.D.dev !== 'pylon') continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, d = Math.hypot(dx, dz); if (d > Math.max(R, o.range) || d < 0.6 || Math.abs(o.pos.y - P.y) > 6) continue; linked = true; if (o.id < this.id) continue; // each pair is run by its older rod
         const ot = [o.pos.x, o.pos.y + ty, o.pos.z]; if (draw) g.ribbons.bolt(top, ot, { width: wave ? 0.16 : 0.07, color: e.color, life: 0.12, jag: 0.26, forks: 0 });   // the wire itself: a thread when idle, live when there is something to strike
         if (!fire || !wave) continue; const dm = (this.dmg + o.dmg) / 2;
         for (const en of g.enemies) { if (en.dead || en.spawnT < 0.3) continue; const t = N.sat(((en.pos.x - P.x) * dx + (en.pos.z - P.z) * dz) / (d * d)), wy = N.lerp(P.y, o.pos.y, t) - D.half[1]; if (Math.hypot(en.pos.x - (P.x + dx * t), en.pos.z - (P.z + dz * t)) > 0.95 + en.radius || Math.abs(en.pos.y - wy) > 3.2) continue;
-          en.damage(dm, 'volt', { gauge: 1, src: this }); en.center(_v); fx.forks(_v.x, _v.y, _v.z, 2, 0xb088ff, 0.9, 0.5); g.ribbons.bolt([P.x + dx * t, wy + ty + D.half[1], P.z + dz * t], [_v.x, _v.y, _v.z], { width: 0.14, color: e.hi, life: 0.12, jag: 0.3, forks: 0 }); } }
+          cargo ??= this.vessel.discharge(); g.strike(en, dm, 'volt', { cargo: split(cargo, 2), gauge: 1, src: this }); en.center(_v); fx.forks(_v.x, _v.y, _v.z, 2, 0xb088ff, 0.9, 0.5); g.ribbons.bolt([P.x + dx * t, wy + ty + D.half[1], P.z + dz * t], [_v.x, _v.y, _v.z], { width: 0.14, color: e.hi, life: 0.12, jag: 0.3, forks: 0 }); } }
       this.linked = linked; if (rng.chance(dt * (linked ? 6 : 2))) fx.sparks(P.x, P.y + ty, P.z, 2, e.hi, 4, 2);
-      if (!linked && fire && wave) { const tgt = g.pickTarget(P.x, P.z, 2.8, 'volt', gy); if (tgt) { tgt.center(_v); g.ribbons.bolt(top, [_v.x, _v.y, _v.z], { width: 0.16, color: e.color, life: 0.16, jag: 0.4, forks: 0 }); tgt.damage(this.dmg * 0.5, 'volt', { gauge: 1, src: this }); fx.hit('volt', _v.x, _v.y, _v.z, 0.6); } }
+      if (!linked && fire && wave) { const tgt = g.pickTarget(P.x, P.z, 2.8, 'volt', gy); if (tgt) { tgt.center(_v); g.ribbons.bolt(top, [_v.x, _v.y, _v.z], { width: 0.16, color: e.color, life: 0.16, jag: 0.4, forks: 0 }); g.strike(tgt, this.dmg * 0.5, 'volt', { cargo: this.vessel.discharge(), gauge: 1, src: this }); fx.hit('volt', _v.x, _v.y, _v.z, 0.6); } }
       break; }
     case 'pod': { // 孢囊: lobs seed-mines that wait for fire or lightning (or simply ripen and burst)
       if (rng.chance(dt * 3)) fx.p.emit({ pos: [P.x, P.y + 1.6, P.z], count: 1, frame: S.dot, radius: 0.6, life: [0.8, 1.4], speed: [0.2, 0.6], gravity: -0.5, size: [0.05, 0.1], color: 0xf4ff9a, fadeIn: 0.2 });
       if (this.cd > 0 || !wave) return; let mine = 0; for (const s of g.seeds) if (!s.dead && s.owner === this) mine++; if (mine >= 1 + this.level || g.seeds.length >= 16) { this.cd = 0.5; return; }
       const tgt = g.pickTarget(P.x, P.z, R, 'flora', gy); if (!tgt) { this.cd = 0.5; return; } this.cd = D.cd / lvK; this.recoil = 1; g.audio.play('puff', 0.8);
-      const lead = tgt.moveSpeed * 0.9, tx = tgt.pos.x + Math.sin(tgt.yaw) * lead, tz = tgt.pos.z + Math.cos(tgt.yaw) * lead, d = Math.hypot(tx - P.x, tz - P.z), tt = N.clamp(d / 8, 0.5, 1), s = new Seed(g, P.x, P.y + 1.3, P.z); s.owner = this;
+      const lead = tgt.moveSpeed * 0.9, tx = tgt.pos.x + Math.sin(tgt.yaw) * lead, tz = tgt.pos.z + Math.cos(tgt.yaw) * lead, d = Math.hypot(tx - P.x, tz - P.z), tt = N.clamp(d / 8, 0.5, 1), s = new Seed(g, P.x, P.y + 1.3, P.z, ...this.vessel.discharge()); s.owner = this;
       s.body.vel.set((tx - P.x) / tt, (tgt.pos.y - P.y - 1.9) / tt + 12 * tt, (tz - P.z) / tt); g.seeds.push(s);
       fx.p.emit({ pos: [P.x, P.y + 1.7, P.z], count: 6, frame: [S.leaf, S.petal], blend: 'alpha', life: [0.5, 0.9], speed: [1, 3], dir: [0, 1, 0], spread: 0.8, gravity: 5, size: [0.14, 0.26], color: e.color, spin: 7 }); break; }
   }
@@ -325,26 +308,29 @@ class Lob extends Ballistic { // ballistic arc with trail; explodes on arrival
     if (u >= 1) { this.dead = true; this.trail.dead = true; const p = this.to;
       if (o.spore) { g.fx.spikes(p.x, p.y, p.z, o.radius * 0.55, 5, 0x7ab838, { frame: S.vine, h: 1.1, life: 0.9, stagger: 0.2 }); g.fx.spikes(p.x, p.y, p.z, o.radius * 0.9, 6, 0x8ac838, { frame: S.sprout, h: 0.7, life: 0.8, delay: 0.1, stagger: 0.2 }); g.fx.m({ pos: [p.x, p.y + 0.5, p.z], count: 3, frame: S.flower, radius: o.radius * 0.5, life: [0.5, 0.7], size: [0.2, 0.3], grow: 3.4, color: o.hi, colorEnd: o.color, sEase: 1, spin: 2, fadeOut: 0.5, delay: [0, 0.25] }); g.fx.m({ pos: [p.x, p.y + 0.5, p.z], count: 12, frame: S.dot, radius: o.radius * 0.8, life: [1, 1.8], speed: [0.1, 0.6], gravity: -0.5, size: [0.05, 0.11], color: 0xf4ff9a, fadeIn: 0.2 }); g.fx.p.emit({ pos: [p.x, p.y + 0.4, p.z], count: 14, frame: [S.leaf, S.dot, S.petal], blend: 'alpha', life: [0.7, 1.3], speed: [1, 3.5], ringOut: 0.6, drag: 2, gravity: 2, size: [0.16, 0.34], color: o.color, colorEnd: o.hi, spin: 6 }); g.audio.play('puff'); }
       else { g.fx.explosion(p.x, p.y, p.z, o.radius * 0.6, o.color, o.hi); g.fx.flame({ pos: [p.x, p.y + 0.15, p.z], count: 10, radius: o.radius * 0.6, flatSpawn: true, life: [0.4, 0.7], speed: [0.4, 1.6], dir: [0, 1, 0], spread: 0.3, size: [0.35, 0.7], grow: 0.3, color: o.hi, colorEnd: 0xb02000, gravity: -2.5, delay: [0.15, 0.75] }); g.stage.physics.explode(p.x, p.y, p.z, o.radius, 1.6, 0.5); g.audio.play('boom', 1.1); g.shake(0.12); }
-      g.area(p.x, p.y, p.z, o.radius, o.el, o.dmg, { gauge: 1, src: o.src, air: true }); if (o.el === 'fire') g.ground.land(p.x, p.y, p.z, o.radius * 0.62, 'fire', 2); }
+      g.area(p.x, p.y, p.z, o.radius, o.el, o.dmg, { gauge: 1, src: o.src, cargo: o.cargo }); }
   }
 }
 class Bolt extends Homing { // fast homing orb
   constructor(g, from, tgt, o) { super(from, tgt, o); this.g = g; this.o = o; this.trail = g.ribbons.trail({ width: 0.16, color: o.color, length: 7, alpha: 0.6 }); }
   update(dt) {
     const g = this.g, o = this.o, t = this.tgt, _v = this.aim, d = this.dir;
-    if (this.step(dt)) { this.dead = true; this.trail.dead = true; if (!t.dead) t.damage(o.dmg, o.el, { gauge: 1, src: o.src, dx: d.x, dz: d.z }); g.fx.hit(o.el, _v.x, _v.y, _v.z, 0.8); g.audio.play('plip', 0.9 + g.rng.next() * 0.4);
-      if (o.splash) for (const e of g.enemies) if (e !== t && !e.dead && Math.hypot(e.pos.x - t.pos.x, e.pos.z - t.pos.z) < o.splash) e.applyElement(o.el, 1, o.src); g.emit(_v.x, _v.y, _v.z, 1.5, o.el);
-      if (o.puddle && !t.fly && !t.airborne && o.src && g.time > (o.src.puddleT || 0)) { o.src.puddleT = g.time + 2.8; g.ground.land(t.pos.x, t.pos.y, t.pos.z, 1.5, 'water', 2, { max: 2.0 }); }
+    if (this.step(dt)) { this.dead = true; this.trail.dead = true; const boosts = g.impact(o.cargo, (part) => g.exchange.release(_v.x, _v.y, _v.z, o.splash || 1.5, part, o.src));
+      if (!t.dead) t.damage(o.dmg, o.el, { gauge: 1, src: o.src, dx: d.x, dz: d.z, boost: boosts?.get(t) });
+      g.fx.hit(o.el, _v.x, _v.y, _v.z, 0.8); g.audio.play('plip', 0.9 + g.rng.next() * 0.4);
       return; }
     this.trail.push(this.p.x, this.p.y, this.p.z); if (o.el === 'water' && g.rng.chance(dt * 45)) g.fx.p.emit({ pos: [this.p.x, this.p.y, this.p.z], count: 1, frame: S.drop, blend: 'alpha', life: [0.3, 0.55], speed: [0.2, 1], gravity: 9, size: [0.08, 0.16], color: o.hi, stretch: 0.05 }); g.particles.sprite('alpha', this.p.x, this.p.y, this.p.z, 0.7, o.el === 'water' ? S.bubble : S.leaf, COLS(o.hi), 0.95, o.el === 'water' ? 0 : this.t * 9);
   }
 }
-/** the elements a whirl can take on */
-const SWIRLS = { fire: 1, water: 1, ice: 1, volt: 1 };
-class Vortex extends Zone { // pulls enemies & loose bodies inward, swirls, then bursts outward. It stands in the exchange while it lasts, and takes on the first element that reaches it
-  constructor(g, x, y, z, o) { super(x, y, z, o, 2.4, 0.75); this.g = g; this.o = o; this.id = 'vx' + g.nextId++; this.by = g.log.creditOf(o.src); this.el = null; this.pos = { x, y, z }; this.reach = o.radius * 0.8; g.exchange.add(this); g.audio.play('whoosh'); const tp = o.src && o.src.temper; if (tp) this.take(tp, 1); }   // a tempered core's whirl is born with its temper in it
-  /** embers make a fire-whirl, a puddle a rain-spout, an ice sheet a blizzard, a live puddle a storm — whatever it spins over, or is thrown into it */
-  take(el, units) { if (this.el || this.dead || !SWIRLS[el]) return 0; const g = this.g; this.el = el; g.fx.reaction('swirl', this.x, this.y, this.z, el); g.log.reaction('swirl', this.x, this.z); return units; }
+class Vortex extends Zone {
+  constructor(g, x, y, z, o) {
+    super(x, y, z, o, 2.4, 0.75);
+    this.g = g; this.o = o; this.id = 'vx' + g.nextId++; this.by = g.log.creditOf(o.src);
+    this.pos = { x, y, z }; this.reach = o.radius * 0.8; g.exchange.add(this, MATTER.vortex); g.audio.play('whoosh');
+    this.wind = o.cargo[0]; this.pulses = 4;
+    for (const part of o.cargo.slice(1)) g.exchange.deliver(this, part, o.src);
+  }
+  get el() { return this.vessel.wears; }
   update(dt) {
     const g = this.g, o = this.o, R = o.radius, u = this.age(dt), c = EL[this.el || 'wind'];
     if (g.rng.chance(dt * 70)) { const a = g.rng.next() * TAU, r = R * g.rng.range(0.3, 1); g.fx.m({ pos: [this.x + Math.cos(a) * r, this.y + g.rng.range(0.2, 2.5), this.z + Math.sin(a) * r], count: 1, frame: S.streak, life: [0.3, 0.5], vel: [-Math.sin(a) * 9 - Math.cos(a) * 3, 1.5, Math.cos(a) * 9 - Math.sin(a) * 3], size: [0.12, 0.2], stretch: 0.2, color: 0xe8fff4, alpha: 0.8 }); }
@@ -353,8 +339,11 @@ class Vortex extends Zone { // pulls enemies & loose bodies inward, swirls, then
     for (const e of g.enemies) { if (e.dead) continue; const dx = this.x - e.pos.x, dz = this.z - e.pos.z, d = Math.hypot(dx, dz); if (d > R || d < 0.05) continue; const k = (e.T.boss ? 2 : 13) / Math.max(0.7, Math.sqrt(e.mass)); e.vel.x += ((dx / d) * k - (dz / d) * k * 0.5) * dt; e.vel.z += ((dz / d) * k + (dx / d) * k * 0.5) * dt; if (e.fly) e.vel.y -= 4 * dt; }
     for (const b of g.stage.physics.bodies) { if (b.invMass === 0) continue; const dx = this.x - b.pos.x, dz = this.z - b.pos.z, d = Math.hypot(dx, dz); if (d > R + 1 || d < 0.1) continue; b.wake(); const k = 16 / Math.max(1, b.mass * 0.5); b.vel.x += ((dx / d) * k - (dz / d) * k * 0.6) * dt; b.vel.z += ((dz / d) * k + (dx / d) * k * 0.6) * dt; b.vel.y += 5 * dt / Math.max(1, b.mass * 0.4); }
     if (this.due(dt)) {
-      g.area(this.x, this.y, this.z, R, 'wind', o.dmg, { gauge: 1, src: o.src, air: true });
-      if (this.el) { for (const e of g.enemies) { if (e.dead) continue; if (Math.hypot(e.pos.x - this.x, e.pos.z - this.z) < R + e.radius && Math.abs(e.pos.y - this.y) < 5) e.damage(o.dmg * 0.7, this.el, { gauge: 1, src: this }); } } }
+      const cargo = [this.wind.split(this.wind.units / this.pulses--)], el = this.el;
+      if (el) cargo.push(this.vessel.withdraw(el, 0.5));
+      g.area(this.x, this.y, this.z, R, 'wind', o.dmg, { cargo, gauge: 1, src: this });
+      if (el) g.area(this.x, this.y, this.z, R, el, o.dmg * 0.7, { gauge: 0, src: this });
+    }
     if (this.el && g.rng.chance(dt * 30)) { const a = g.rng.next() * TAU, r = R * g.rng.range(0.2, 0.9); g.fx.p.emit({ pos: [this.x + Math.cos(a) * r, this.y + g.rng.range(0.3, 2.6), this.z + Math.sin(a) * r], count: 1, frame: g.fx.bit(this.el), blend: this.el === 'fire' || this.el === 'volt' ? 'add' : 'alpha', life: [0.35, 0.6], vel: [-Math.sin(a) * 8, 2, Math.cos(a) * 8], size: [0.25, 0.5], color: c.hi, colorEnd: c.color, spin: 4 }); }
     if (this.over) { this.dead = true; g.exchange.remove(this); g.fx.kick(this.x, this.y, this.z, R * 1.2, 0xe0e8dc); g.fx.whirl(this.x, this.y, this.z, R, 14, 0xe8fff4, { speed: 12, h: 2.4, rise: 3 }); g.stage.physics.explode(this.x, this.y - 0.5, this.z, R, 4, 0.7); for (const e of g.enemies) { if (e.dead) continue; const dx = e.pos.x - this.x, dz = e.pos.z - this.z, d = Math.hypot(dx, dz); if (d < R) e.knock((dx / (d || 1)) * 7, 4.5, (dz / (d || 1)) * 7); } g.audio.play('gust'); }
   }
@@ -364,18 +353,23 @@ function COLS(hex) { _cc.set(hex); _ca[0] = _cc.r; _ca[1] = _cc.g; _ca[2] = _cc.
 
 /** Bloom seed: a rolling rigid body that bursts. It stands in the exchange: fire that reaches it → burgeon, lightning → hyperbloom */
 export class Seed {
-  constructor(g, x, y, z) {
+  constructor(g, x, y, z, ...cargo) {
+    this.cargo = cargo;
     this.g = g; this.t = 0; this.dead = false; this.id = g.nextId++; this.by = g.log.who;   // whoever made it bloom (or lobbed it) answers for the burst
     this.body = new N.Body({ shape: 'sphere', radius: 0.34, mass: 0.7, pos: [x, y + 0.6, z], friction: 0.8, restitution: 0.45, angDamp: 0.3, buoyancy: 1.2, user: { seed: this, ghost: true } });
-    this.body.vel.set(g.rng.range(-2, 2), 4.5, g.rng.range(-2, 2)); g.stage.physics.add(this.body); this.pos = this.body.pos; this.reach = 0.9; g.exchange.add(this); this.mesh = M.seedMesh(g); g.stage.root.add(this.mesh); this.mesh.scale.setScalar(0.01); g.eng.tweens.to(this.mesh.scale, { x: 1, y: 1, z: 1 }, 0.35, { ease: N.Ease.backOut });
+    this.body.vel.set(g.rng.range(-2, 2), 4.5, g.rng.range(-2, 2)); g.stage.physics.add(this.body); this.pos = this.body.pos; this.reach = 0.9; g.exchange.add(this, MATTER.seed); this.mesh = M.seedMesh(g); g.stage.root.add(this.mesh); this.mesh.scale.setScalar(0.01); g.eng.tweens.to(this.mesh.scale, { x: 1, y: 1, z: 1 }, 0.35, { ease: N.Ease.backOut });
   }
+  get baseY() { return this.pos.y - this.body.radius; }
   update(dt) { this.t += dt; this.mesh.position.copy(this.body.pos); this.mesh.quaternion.copy(this.body.quat); const k = 1 + Math.max(0, this.t - 4.5) * 0.25 * (1 + Math.sin(this.t * 22) * 0.3); this.mesh.scale.setScalar(Math.min(k, 1.6) * Math.min(1, this.t * 3 + 0.05)); if (this.t > 6 || this.body.removed) this.pop('bloom'); }
-  take(el, units) { if (this.dead || this.t < 0.25 || (el !== 'fire' && el !== 'volt')) return 0; this.pop(el === 'fire' ? 'burgeon' : 'hyperbloom'); return units; }
+  onTurn(t) {
+    this.cargo.push(this.vessel.withdraw(t.el, Infinity, true));
+    this.pop(t.to);
+  }
   pop(type) { if (this.dead) return; this.dead = true; this.g.exchange.remove(this); const g = this.g, P = this.body.pos; if (type !== 'bloom') g.log.reaction(type, P.x, P.z); g.log.as(this, type, () => this.burst(type)); }
   burst(type) { const g = this.g, P = this.body.pos, B = g.reactBase; g.stage.physics.remove(this.body); this.mesh.removeFromParent();
-    if (type === 'burgeon') { g.fx.reaction('burgeon', P.x, P.y, P.z); g.area(P.x, P.y, P.z, 3.6, 'flora', B * 3.0, { gauge: 0, src: this, air: true }); g.stage.physics.explode(P.x, P.y - 0.3, P.z, 4.5, 6, 0.8); for (const e of g.enemies) { if (e.dead) continue; const dx = e.pos.x - P.x, dz = e.pos.z - P.z, d = Math.hypot(dx, dz); if (d < 3.6) e.knock((dx / (d || 1)) * 6, 5, (dz / (d || 1)) * 6); } g.ground.land(P.x, P.y, P.z, 1.9, 'fire', 2.5); g.audio.play('boom', 0.8); }
-    else if (type === 'hyperbloom') { g.fx.reaction('hyperbloom', P.x, P.y, P.z); const t = g.pickTarget(P.x, P.z, 14, 'flora'); if (t) g.projectiles.push(new Bolt(g, P.clone(), t, { el: 'flora', dmg: B * 3.4, src: this, color: 0xb8f060, hi: 0xe8ffb0, speed: 17, rx: 'hyperbloom' })); g.audio.play('zap', 1.4); }
-    else { g.fx.reaction('bloom', P.x, P.y, P.z); g.fx.kick(P.x, P.y - 0.3, P.z, 2.2, 0xc8e0a0, 6); g.area(P.x, P.y, P.z, 2.2, 'flora', B * 1.2, { gauge: 0, src: this, air: true }); g.audio.play('puff'); }
+    if (type === 'burgeon') { g.fx.reaction('burgeon', P.x, P.y, P.z); g.area(P.x, P.y, P.z, 3.6, 'flora', B * 3.0, { cargo: this.cargo, gauge: 0, src: this, air: true }); g.stage.physics.explode(P.x, P.y - 0.3, P.z, 4.5, 6, 0.8); for (const e of g.enemies) { if (e.dead) continue; const dx = e.pos.x - P.x, dz = e.pos.z - P.z, d = Math.hypot(dx, dz); if (d < 3.6) e.knock((dx / (d || 1)) * 6, 5, (dz / (d || 1)) * 6); } g.audio.play('boom', 0.8); }
+    else if (type === 'hyperbloom') { g.fx.reaction('hyperbloom', P.x, P.y, P.z); const t = g.pickTarget(P.x, P.z, 14, 'flora'); if (t) g.projectiles.push(new Bolt(g, P.clone(), t, { el: 'flora', dmg: B * 3.4, cargo: this.cargo, src: this, color: 0xb8f060, hi: 0xe8ffb0, speed: 17, rx: 'hyperbloom' })); g.audio.play('zap', 1.4); }
+    else { g.fx.reaction('bloom', P.x, P.y, P.z); g.fx.kick(P.x, P.y - 0.3, P.z, 2.2, 0xc8e0a0, 6); g.area(P.x, P.y, P.z, 2.2, 'flora', B * 1.2, { cargo: this.cargo, gauge: 0, src: this, air: true }); g.audio.play('puff'); }
   }
 }
 export { Lob, Bolt, Vortex };

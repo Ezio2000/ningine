@@ -15,5 +15,5 @@ export const shieldWear = (shieldEl, el, amount, kinetic, gauge) => (kinetic ? (
  */
 export function areaDamage(targets, x, y, z, r, el, dmg, o = {}) {
   const E = targets;
-  for (let i = 0; i < E.length; i++) { const e = E[i]; if (e.dead) continue; const dx = e.pos.x - x, dz = e.pos.z - z, rr = r + e.radius; if (dx * dx + dz * dz > rr * rr) continue; const dy = e.pos.y + e.height * 0.5 - y; if (Math.abs(dy) > (o.flat ? 3.6 : r + 2.2)) continue; e.damage(dmg, el, { gauge: o.gauge ?? 1, src: o.src, dx, dz }); }
+  for (let i = 0; i < E.length; i++) { const e = E[i]; if (e.dead) continue; const dx = e.pos.x - x, dz = e.pos.z - z, rr = r + e.radius; if (dx * dx + dz * dz > rr * rr) continue; const dy = e.pos.y + e.height * 0.5 - y; if (Math.abs(dy) > (o.flat ? 3.6 : r + 2.2)) continue; e.damage(dmg, el, { gauge: o.gauge ?? 1, src: o.src, boost: o.boosts?.get(e), dx, dz }); }
 }

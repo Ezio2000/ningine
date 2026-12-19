@@ -1,6 +1,8 @@
 // Level mechanics — world systems that make each land play differently: gusts, storms, thin ice, lava tides, resonant crystals, a boss.
 // Whatever here gives an element or answers to one does it through the game's exchange (a supply, a release, a node, a sheet over the ground) —
 // never by reaching into a piece or a creature itself.
+import { MATTER, SOURCES } from '../evolution.js';
+import { Vessel } from '@ningine/gameplay';
 import * as N from 'ningine';
 import { EL } from '@ningine/assets';
 import { Enemy } from '../enemies.js';
@@ -44,12 +46,11 @@ export function gusts(game, { period = 16, dur = 5, strength = 10, dirs = [[1, 0
 /** 04 · storm: rain keeps everything wet — creatures, ground and pieces alike; lightning seeks the tallest thing you built and supercharges it */
 export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
   const st = { t: first, pending: null }, post = game.app.post;
-  // the rain is a supply of the exchange: it falls on the living (a little), on the ground, and on everything built — a fire core left out in it is an empty seat before long, and then a water core
-  game.exchange.supply({ el: 'water', units: 1, every: wetEvery, first: 0.1, by: st, reach: (n) => (n.creature ? 0.5 : 1) });
+  game.exchange.supply({ source: SOURCES.rain, every: wetEvery, first: 0.1, by: st });
   const strikeAt = () => {
     if (st.lure && st.lure.t > 0) return { x: st.lure.x, z: st.lure.z, y: st.lure.top, ward: st.lure };
     let best = null, bh = 2.6;
-    for (const p of game.pieces) { if (!p.alive || p.temp) continue; const h = p.elevation() + (p.D.dev === 'pylon' ? 5 : p.D.turret ? 2.4 : p.halfH * 2); if (h > bh) { bh = h; best = p; } }
+    for (const p of game.pieces) { if (!p.alive) continue; const h = p.elevation() + Math.max(p.halfH * 2, p.vessel.m.attraction('volt')); if (h > bh) { bh = h; best = p; } }
     if (best && game.rng.chance(0.8)) return { x: best.pos.x, z: best.pos.z, y: best.body.topY() + (best.D.turret ? 1.6 : 0), rod: best };
     const live = game.enemies.filter((e) => !e.dead); if (live.length && game.rng.chance(0.6)) { const e = game.rng.pick(live); return { x: e.pos.x + game.rng.range(-2, 2), z: e.pos.z + game.rng.range(-2, 2) }; }
     return { x: game.rng.range(-game.stage.W / 2 + 3, game.stage.W / 2 - 3), z: game.rng.range(-game.stage.D / 2 + 6, game.stage.D / 2 - 8) };
@@ -63,7 +64,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
       const top = [p.x + game.rng.range(-5, 5), p.y + 46, p.z - 10]; game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.9, color: 0xe8dcff, life: 0.34, jag: 2.2, forks: 3 }); game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.4, color: 0xffffff, life: 0.3, jag: 1.4, forks: 0 });
       game.fx.kick(p.x, p.y, p.z, 5, 0xd8d0e8, 18); game.fx.crawl(p.x, p.y, p.z, 5, 7, 0xd8c8ff, 0.12); game.fx.stain('volt', p.x, p.y, p.z, 2.4, 5); game.fx.smoke(p.x, p.y + 0.5, p.z, 4, 1.2, 0x4a4458); game.fx.sparks(p.x, p.y + 0.5, p.z, 26, 0xf0e8ff, 12, 10); game.audio.play('thunder'); game.shake(0.7);
       post.tint.setRGB(1.12, 1.1, 1.22); game.eng.uiTweens.to(post.tint, { r: 1, g: 1, b: 1 }, 0.6);
-      game.area(p.x, p.y - (p.rod ? p.rod.elevation() + 1.5 : p.ward ? 2.2 : 0), p.z, p.ward ? 7.5 : 5, 'volt', game.reactBase * (p.ward ? 2.2 : 1.8), { gauge: 2, air: true, src: st });
+      game.area(p.x, p.y - (p.rod ? p.rod.elevation() + 1.5 : p.ward ? 2.2 : 0), p.z, p.ward ? 7.5 : 5, 'volt', game.reactBase * (p.ward ? 2.2 : 1.8), { cargo: [SOURCES.lightning.produce()], gauge: 2, air: true, src: st });
       if (p.ward) { p.ward.hit(); return; }
       if (p.rod) { for (const q of game.pieces) if (q.alive && q.D.turret && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 3.2) { q.boost = 8; game.fx.arcs(q.pos.x, q.pos.y + 1.4, q.pos.z, 1.2, 3, 0xe8dcff, 0.08, 0.2); } }
       else for (const q of game.pieces) if (q.alive && !q.temp && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 2.4) q.damage(70, st);
@@ -78,7 +79,11 @@ export function thinIce(game, { onIce, level, holeLife = 7 }) {
   const stg = game.stage, wo = stg.waters[0], holes = [], U = wo.mesh.material.uniforms.uHoles.value; wo.solid = true; stg.physics.fluid = null;
   stg.groundSurf.frictionAt = (x, z) => (onIce(x, z) && stg.slopeAt(x, z) < 0.12 && !holes.some((h) => Math.hypot(x - h.x, z - h.z) < h.r) ? 0.1 : 1);
   game.navStampers.push((g, nav) => { for (const h of holes) nav.stamp(stg.groundSurf, h.x, h.z, h.r + 0.4, 40, null); });
-  game.ground.sheet({ covers: onIce, land: (x, z, r, el) => { if (el === 'fire') game.meltAt(x, z, Math.min(2.6, r * 0.85)); } });
+  game.ground.sheet({ covers: onIce, site(x, y, z, r) {
+    const node = { pos: { x, y, z }, onTurn() { game.meltAt(x, z, Math.min(2.6, r * 0.85)); } };
+    node.vessel = new Vessel(node, MATTER.sheet);
+    return node;
+  } });
   game.meltAt = (x, z, r) => {
     if (!onIce(x, z)) return; for (const h of holes) if (Math.hypot(h.x - x, h.z - z) < h.r * 0.7) { h.t = holeLife; h.R = Math.max(h.R, r); return; }
     if (holes.length >= 6) return; holes.push({ x, z, r: 0.2, R: r, t: holeLife }); game.navDirty = true; game.audio.play('shatter', 0.7); game.fx.splash(x, level, z, 1.6);
@@ -120,15 +125,16 @@ export function resonators(game, list) {
     const e = EL[c.el], y = stg.yAt(c.x, c.z), g = M.crystalGeometry(c.seed ?? (c.x * 7 + c.z) | 0, { n: 6, h: 3.4, colors: [e.dark, e.hi] });
     N.glow(g, (x, yy) => 0.25 + 0.5 * N.sat(yy / 3));
     const mesh = new THREE.Mesh(g, N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.9, rimColor: 0xffffff, spec: 0.9, outline: 0.02, outlineColor: e.dark })); N.addOutline(mesh); mesh.position.set(c.x, y - 0.15, c.z); mesh.rotation.y = c.x; mesh.castShadow = true; stg.root.add(mesh);
-    const r = { ...c, y, mesh, cd: 0, id: 'reso' + out.length, env: 'crystal', pulse: 0, col: rgb(e.color), pos: { x: c.x, y: y + 1, z: c.z }, reach: 1.4, take(el2, units) { if (el2 === this.el || el2 === 'phys') return 0; fire(this, el2); return units; } };
-    game.exchange.add(r);   // any element but its own that reaches it sets it ringing
+    const r = { ...c, y, mesh, cd: 0, id: 'reso' + out.length, env: 'crystal', baseY: y, pulse: 0, col: rgb(e.color), pos: { x: c.x, y: y + 1, z: c.z }, reach: 1.4,
+      onReceive(el) { fire(this, el); } };
+    game.exchange.add(r, MATTER.crystal(c.el));   // any element but its own that reaches it sets it ringing
     r.body = stg.physics.add(new N.Body({ shape: 'box', half: [0.7, 1.5, 0.7], mass: 0, pos: [c.x, y + 1.4, c.z], user: { kind: 'reso', crystal: r } })); stg.blockers.push({ x: c.x, z: c.z, r: 1.1, s: null }); out.push(r);
   }
   stg.nav.rebuildBase();
   const fire = (r, why) => {
     if (r.cd > 0) return; r.cd = 3.2; r.pulse = 1; const e = EL[r.el];
     game.fx.kick(r.x, r.y, r.z, 5.5, 0xd8d0e0, 16); game.fx.m({ pos: [r.x, r.y + 1.2, r.z], count: 22, frame: game.fx.bit(r.el), blend: r.el === 'fire' || r.el === 'volt' ? 'add' : 'alpha', life: [0.4, 0.7], speed: [5.5 * 2.2, 5.5 * 3.2], ringOut: 0.15, drag: 3.2, size: [0.2, 0.38], color: e.hi, colorEnd: e.color, spin: 5 }); game.fx.spray(r.x, r.y + 2.4, r.z, 8, S.shard, e.hi, { speed: [2, 5], size: [0.14, 0.3] }); game.fx.hit(r.el, r.x, r.y + 1.5, r.z, 2.2); game.audio.play('shatter', 0.6); game.audio.play('shot_' + r.el, 0.7);
-    game.eng.tweens.delay(0.08, () => game.area(r.x, r.y, r.z, 5.5, r.el, game.reactBase * 1.5, { gauge: 1.5, src: r, air: true }));
+    game.eng.tweens.delay(0.08, () => game.area(r.x, r.y, r.z, 5.5, r.el, game.reactBase * 1.5, { cargo: r.vessel.discharge(), gauge: 1.5, src: r, air: true }));
   };
   const prevImp = stg.physics.onImpact;
   stg.physics.onImpact = (a, b, jn, p, n, vn) => { if (prevImp) prevImp(a, b, jn, p, n, vn); const u = (a.user && a.user.crystal) || (b && b.user && b.user.crystal); if (u && jn > 6) fire(u, 'hit'); };
@@ -143,7 +149,7 @@ export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora']
     const boss = game.enemies.find((e) => e.T.boss && !e.dead); if (!boss) return;
     st.ward -= dt; st.stomp -= dt;
     if (st.ward <= 0 && boss.shield <= 0) {
-      st.ward = wardEvery; const el = cycle[st.i++ % cycle.length]; boss.shieldEl = el; boss.shieldMax = boss.shield = 7; boss.innate = null; const P = boss.pos, e = EL[el];
+      st.ward = wardEvery; const el = cycle[st.i++ % cycle.length]; boss.shieldEl = el; boss.shieldMax = boss.shield = 7; const P = boss.pos, e = EL[el];
       game.fx.gather(P.x, P.y + 0.4, P.z, 5, 26, game.fx.bit(el), e.color, { lit: el === 'fire' || el === 'volt', lift: 2.4, h: 3, life: 0.55, size: [0.24, 0.44] }); game.fx.kick(P.x, P.y, P.z, 4, 0xd0c8d8, 12); game.audio.play('freeze', 0.5); boss.anim.fire('cast');
       for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU + st.i; const m = new Enemy(game, k === 0 ? 'dash' : 'nib', { x: P.x + Math.cos(a) * 2.6, z: P.z + Math.sin(a) * 2.6, surf: boss.surf }, { el, hpMul: 1.3 }); game.enemies.push(m); }
     }

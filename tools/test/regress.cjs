@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
 const { createServer } = require('node:http');
 const { readFileSync, writeFileSync, existsSync } = require('node:fs');
 const { join, resolve } = require('node:path');
+const { availableParallelism } = require('node:os');
 
 const here = __dirname, args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
 const root = resolve(opt('dist', join(here, '../../dist'))), GOLDEN = join(here, 'golden.json'), update = args.includes('--update'), secs = +opt('secs', 400);
@@ -19,12 +20,22 @@ const golden = existsSync(GOLDEN) ? JSON.parse(readFileSync(GOLDEN, 'utf8')) : {
 const srv = createServer((q, r) => { const u = q.url.split('?')[0], p = join(root, u === '/' ? 'index.html' : u); if (!existsSync(p)) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(readFileSync(p)); }).listen(0);
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const url = `http://localhost:${srv.address().port}/`;
+const workers = Math.min(6, availableParallelism());
+const ready = { timeout: 180000 };
 
 async function play(level) {
   const pg = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }), errs = [];
   pg.on('pageerror', (e) => errs.push(e.message.slice(0, 300)));
+  // Stop the real-time loop before the first draw. Otherwise loading several
+  // levels at once can stall on software rendering before autoplay even starts.
+  await pg.addInitScript(() => {
+    requestAnimationFrame(function stopLoop() {
+      if (window.__g) window.__g.eng.stop();
+      else requestAnimationFrame(stopLoop);
+    });
+  });
   try {
-    await pg.goto(`${url}?level=${level}&fast`); await pg.waitForFunction('window.__g && __g.game && !__g.busy && !__g.attract', null, { timeout: 60000 });
+    await pg.goto(`${url}?level=${level}&fast`); await pg.waitForFunction('window.__g && __g.game && !__g.busy && !__g.attract', null, ready);
     await pg.addScriptTag({ path: join(here, '../debug/sim.js') });
     // a fresh world with every clock at zero, so the run does not depend on how long the page took to load
     await pg.evaluate(`(() => { const a = __g; a.eng.stop(); const g = a.openWorld(a.game.def, {}); a.ui.bind(g); g.intro(true); })()`);
@@ -33,9 +44,9 @@ async function play(level) {
   } catch (e) { return { error: (errs.join(' | ') || e.message).slice(0, 400) }; } finally { await pg.close(); }
 }
 
-const count = await (async () => { const pg = await browser.newPage(); await pg.goto(url); await pg.waitForFunction('window.__g && __g.levels', null, { timeout: 60000 }); const ids = await pg.evaluate('__g.levels.map((l) => l.id)'); await pg.close(); return ids; })();
+const count = await (async () => { const pg = await browser.newPage(); await pg.goto(url); await pg.waitForFunction('window.__g && __g.levels', null, ready); const ids = await pg.evaluate('__g.levels.map((l) => l.id)'); await pg.close(); return ids; })();
 const levels = opt('levels') ? opt('levels').split(',').map(Number) : count, got = {};
-for (let i = 0; i < levels.length; i += 6) await Promise.all(levels.slice(i, i + 6).map(async (lv) => { got[lv] = await play(lv); }));
+for (let i = 0; i < levels.length; i += workers) await Promise.all(levels.slice(i, i + workers).map(async (lv) => { got[lv] = await play(lv); }));
 const version = browser.version(); await browser.close(); srv.close();
 
 let failed = 0;

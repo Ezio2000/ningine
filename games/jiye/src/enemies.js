@@ -1,5 +1,6 @@
 // Enemies — free-roaming agents: flow-field steering, knockback/ballistic motor, rigid-body coupling, elemental auras.
-// A creature stands in the world's exchange like everything else: what reaches it there goes onto its aura (the vessel of the living).
+// The aura only displays the vessel's contents and tracks combat effects.
+import { MATTER, SOURCES } from './evolution.js';
 import * as N from 'ningine';
 import { makeCreature, EL, ICON } from '@ningine/assets';
 import { Aura, heightDamage, shieldWear, stun, hinder, knock, separation, walkStep, GRAVITY } from '@ningine/gameplay';
@@ -8,11 +9,11 @@ const { THREE } = N;
 export const ETYPES = {
   nib: { rig: 'nib', hp: 60, speed: 1.75, radius: 0.5, mass: 1, reward: 6, scale: 1.6, atk: 9, dmg: 1, height: 1.7 },
   dash: { rig: 'dash', hp: 42, speed: 3.3, radius: 0.55, mass: 0.8, reward: 7, scale: 1.55, atk: 6, dmg: 1, height: 1.2 },
-  brute: { rig: 'brute', hp: 460, speed: 1.05, radius: 1.0, mass: 7, reward: 26, scale: 1.9, atk: 60, dmg: 3, height: 2.7, smasher: true },
+  brute: { matter: MATTER.hide, rig: 'brute', hp: 460, speed: 1.05, radius: 1.0, mass: 7, reward: 26, scale: 1.9, atk: 60, dmg: 3, height: 2.7, smasher: true },
   ray: { rig: 'ray', hp: 64, speed: 2.5, radius: 0.75, mass: 0.7, reward: 9, scale: 1.5, atk: 0, dmg: 1, height: 0.9, fly: 3.4 },
   shell: { rig: 'shell', hp: 240, speed: 1.15, radius: 0.9, mass: 4, reward: 18, scale: 1.75, atk: 26, dmg: 2, height: 1.65, shield: 5 },
   hex: { rig: 'hex', hp: 130, speed: 1.35, radius: 0.55, mass: 1, reward: 16, scale: 1.65, atk: 0, dmg: 2, height: 2.2, healer: true },
-  boss: { rig: 'warden', hp: 4200, speed: 0.8, radius: 1.8, mass: 40, reward: 250, scale: 3.4, atk: 200, dmg: 20, height: 4.6, smasher: true, boss: true },
+  boss: { matter: MATTER.shell, rig: 'warden', hp: 4200, speed: 0.8, radius: 1.8, mass: 40, reward: 250, scale: 3.4, atk: 200, dmg: 20, height: 4.6, smasher: true, boss: true },
 };
 const _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _n = new THREE.Vector3(), _nrm = [0, 0, 0], _list = [], _q = new THREE.Quaternion(), _e = new THREE.Euler(), _up = new THREE.Vector3(0, 1, 0), _v = new THREE.Vector3(), _sep = { x: 0, z: 0 }, _step = { x: 0, z: 0 };
 const G = GRAVITY;
@@ -21,55 +22,52 @@ export class Enemy {
   constructor(game, kind, spawn, o = {}) {
     const T = (this.T = ETYPES[kind]); this.game = game; this.kind = kind; this.id = game.nextId++;
     this.maxHp = this.hp = T.hp * (o.hpMul ?? 1) * game.hpScale; this.speed = T.speed * (o.speedMul ?? 1); this.radius = T.radius; this.mass = T.mass; this.reward = Math.round(T.reward * (o.rewardMul ?? 1));
-    this.innate = o.el || null; this.aura = new Aura(this); if (this.innate) { this.aura.innate = this.innate; this.aura.g[this.innate] = 1; }
+    const innate = o.el;
     this.shieldEl = T.shield ? (o.shield || 'stone') : (o.shield || null); this.shieldMax = this.shield = this.shieldEl ? (T.shield || 4) * (o.shieldMul ?? 1) : 0;
-    const tint = this.innate ? EL[this.innate].color : undefined;
-    const c = (this.c = makeCreature(game.atm, T.rig, { scale: T.scale * (o.scale ?? 1), tint, tintAmt: 0.5, glow: this.innate ? EL[this.innate].hi : undefined }));
+    const tint = innate ? EL[innate].color : undefined;
+    const c = (this.c = makeCreature(game.atm, T.rig, { scale: T.scale * (o.scale ?? 1), tint, tintAmt: 0.5, glow: innate ? EL[innate].hi : undefined }));
     this.scale = T.scale * (o.scale ?? 1); this.group = c.group; this.anim = c.anim; this.mat = c.mat; game.stage.root.add(this.group);
     this.surf = spawn.surf || game.stage.walkSurfaces[0]; this.pos = new THREE.Vector3(spawn.x + game.rng.range(-0.8, 0.8), 0, spawn.z + game.rng.range(-0.8, 0.8));
     this.fly = T.fly || 0; this.flyH = this.fly; const gy = this.groundY(); this.pos.y = gy + this.fly;
     this.vel = new THREE.Vector3(); this.yaw = Math.atan2(game.goal.x - this.pos.x, game.goal.z - this.pos.z); this.tilt = new THREE.Vector3(0, 1, 0);
     this.airborne = false; this.link = null; this.linkT = 0; this.stunT = 0; this.slow = 1; this.wade = null; this.attackT = 0; this.attacking = null; this.dead = false; this.dying = 0; this.removed = false; this.hitCd = 0; this.flash = 0; this.spawnT = 0; this.healT = 2; this.target = null;
-    this.frozen = false; this.freezeResist = T.boss ? 0.3 : T.smasher ? 0.6 : 1; this.freezeBase = this.freezeResist; this.lastSrc = null; this.wob = game.rng.next() * 10; this.moveSpeed = 0; this.icd = new Map(); this.side = game.rng.sign(); this.leak = false; this.height = T.height * (o.scale ?? 1);
+    this.frozen = false; this.lastSrc = null; this.wob = game.rng.next() * 10; this.moveSpeed = 0; this.icd = new Map(); this.side = game.rng.sign(); this.leak = false; this.height = T.height * (o.scale ?? 1);
     this.mat.uniforms.uDissolve.value = 1; this.group.position.copy(this.pos); this.group.rotation.y = this.yaw;
     game.fx.rift(this.pos.x, gy, this.pos.z, 1.2 * this.radius + 0.5);
-    this.creature = true; game.exchange.add(this);
+    game.exchange.add(this, T.matter || MATTER.flesh);
+    this.aura = new Aura(this);
+    if (innate) game.exchange.deliver(this, SOURCES.innate[innate].produce(), this);
   }
   // ── in the exchange ──
   get reach() { return this.radius; }
-  /** is it wading in the level's water (or lava)? — what stands in either is supplied by it */
-  soaksIn(kind) { return this.wade === kind; }
-  /**
-   * An element reaches it other than by a blow: an orb let go nearby (release), what the world keeps giving — rain, the river it wades, lava (supply) —
-   * or something it stands in or brushes against (contact): a patch of ground does what each element it carries does to the living, anything burning burns.
-   */
-  take(el, units, src, how) {
-    if (this.dead || this.spawnT < 0.3) return 0; const g = this.game;
-    if (how === 'supply') return g.log.as(src, undefined, () => { if (el === 'fire') this.damage(12 * g.hpScale, 'fire', { gauge: 1, silent: true }); else { this.aura.apply(el, units); if (this.wade === 'water' && g.rng.chance(0.6)) g.fx.splash(this.pos.x, this.pos.y + 0.4, this.pos.z, 0.5); } return units; });   // fire that keeps coming is fire one stands in
-    if (el === 'steam') { if (how === 'contact' && !(src && src.ground && g.ground.inside(src, this))) return 0; return g.log.as(src, 'vaporize', () => { this.damage(g.reactBase * 0.22, 'phys', { silent: true }); this.hinder(0.6, 0.7); return units; }); }   // steam is no aura: it scalds and blinds whoever is in it
-    if (how === 'release') { this.applyElement(el, Math.min(2, units), src); return units; }
-    if (!src.ground) { if (el !== 'fire' || this.fly) return 0; g.log.as(src, undefined, () => this.damage(9 * g.dmgScale, 'fire', { gauge: 1, src, silent: true })); return units; }
-    if (!g.ground.inside(src, this)) return 0; const B = g.reactBase;
-    return g.log.as(src, src.rx, () => {
-      switch (el) {
-        case 'water': this.applyElement('water', 1, src); break;
-        case 'ice': this.slickT = 0.6; this.applyElement('ice', 1, src); break;
-        case 'fire': this.damage(B * 0.22, 'fire', { gauge: 1, src, silent: true }); break;
-        case 'volt': this.damage(B * 0.2, 'volt', { gauge: 1, src }); this.stun(0.18); this.center(_v); g.ribbons.bolt([src.x, src.y + 0.2, src.z], [_v.x, _v.y, _v.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); break;
-        case 'flora': this.applyElement('flora', 1, src); this.hinder(0.8, 0.7); break;
+  onReact(rx, d) { this.aura.react(rx, d); }
+  onReceive(el, units, context) {
+    this.aura.by[el] = this.creditNow();
+    if (this.dead) return;
+    const g = this.game, src = context?.src;
+    // The same dose has the same effect however it got here, including at spawn.
+    const damage = g.reactBase * this.vessel.m.exposure(el) * units;
+    if (damage > 0) {
+      const scald = el === 'steam';
+      g.log.as(src, scald ? 'vaporize' : undefined, () => this.damage(damage, scald ? 'phys' : el, { gauge: units, silent: true }));
+      if (this.dead) return;
+    }
+    if (el === 'wind' && context?.at?.x !== undefined) {
+      const dx = this.pos.x - context.at.x, dz = this.pos.z - context.at.z;
+      const k = units / Math.sqrt(this.mass), d = Math.hypot(dx, dz) || 1;
+      this.knock(dx * k * 1.75 / d, k * 1.125, dz * k * 1.75 / d);
+    }
+    if (el === 'steam') this.hinder(0.6, 0.7);
+    if (el === 'ice') this.slickT = 0.6;
+    if (el === 'flora') this.hinder(0.8, 0.7);
+    if (el === 'volt') {
+      this.stun(0.18);
+      if (src?.pos && src !== this) {
+        this.center(_v);
+        g.ribbons.bolt([src.pos.x, src.pos.y + 0.2, src.pos.z], [_v.x, _v.y, _v.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 });
       }
-      return units;
-    });
+    }
   }
-  /**
-   * It passes on what clings to it, like anything else: one that is on fire sets light to the timber it brushes against, one that waded the river
-   * wets the seat it stops at and tramples out the fire it walks through, one that carries a charge makes the next puddle live. (Not to its own kind:
-   * the aura's own rules do that. And what it is by nature it keeps to itself.) Whatever it hands on is gone from it.
-   */
-  offers(O) { if (this.dead) return; const g = this.aura.g; for (let i = 0; i < CARRY.length; i++) { const el = CARRY[i]; if (el !== this.innate && g[el] > 0.3) O.push(el, el === 'fire' && this.aura.burning ? 0.5 : Math.min(0.5, g[el])); } }
-  /** what it passed on it no longer carries — except the fire of one that is burning, which feeds on what else it carries */
-  gave(el, got) { if (el === 'fire' && this.aura.burning) return 0; const lost = Math.min(this.aura.g[el], got); this.aura.shed(el, lost); return lost; }
-  gives(b) { return !b.creature; }
   groundY() { const h = this.surf ? this.surf.heightAt(this.pos.x, this.pos.z) : N.NO_GROUND; return h > -1e8 ? h : (this.game.stage.ground.below(this.pos.x, this.pos.y + 0.5, this.pos.z, 1), this.game.stage.ground.y); }
   get cx() { return this.pos.x; } get cz() { return this.pos.z; }
   center(out) { return out.set(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z); }
@@ -77,37 +75,32 @@ export class Enemy {
   /** what it carries shows as that matter coming off it: it drips, smoulders, crackles, sheds leaves and snow (the icons over its head say which, and how much is left) */
   shed(dt) {
     const g = this.game, ag = this.aura.g, R = g.fx.rng, P = this.pos, h = this.height, r = this.radius, S = N.SPR, at = () => [P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8];
-    if (ag.water > 0 && this.innate !== 'water' && R.chance(dt * 7)) g.fx.p.emit({ pos: at(), count: 1, frame: S.drop, blend: 'alpha', life: [0.35, 0.55], vel: [0, -0.5, 0], gravity: 10, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
-    if (ag.fire > 0 && this.innate !== 'fire' && R.chance(dt * (this.aura.burning ? 18 : 8))) { g.fx.p.emit({ pos: at(), count: 1, frame: S.flame, life: [0.3, 0.55], speed: [0.4, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.3, 0.6], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); if (this.aura.burning && R.chance(0.15)) g.fx.smoke(P.x, P.y + h, P.z, 1, 0.6, 0x2a2428); }
-    if (ag.volt > 0 && this.innate !== 'volt' && R.chance(dt * 5)) { const q = at(); g.fx.forks(q[0], q[1], q[2], 1, 0xb088ff, 0.7, 0.1); }
-    if ((ag.flora > 0 || ag.quicken > 0) && this.innate !== 'flora' && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: ag.quicken > 0 ? S.sprout : S.leaf, blend: 'alpha', life: [0.6, 1], speed: [0.3, 1], gravity: 2.5, size: [0.12, 0.22], color: ag.quicken > 0 ? 0xb8f030 : 0x96d838, spin: 5 });
-    if ((ag.ice > 0 || ag.frozen > 0) && this.innate !== 'ice' && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: S.flake, blend: 'alpha', life: [0.6, 1], vel: [0, -0.4, 0], gravity: 0.8, size: [0.12, 0.22], color: 0xffffff, spin: 2, fadeIn: 0.2 });
+    if (ag.water > 0 && R.chance(dt * 7)) g.fx.p.emit({ pos: at(), count: 1, frame: S.drop, blend: 'alpha', life: [0.35, 0.55], vel: [0, -0.5, 0], gravity: 10, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
+    if (ag.fire > 0 && R.chance(dt * (this.aura.burning ? 18 : 8))) { g.fx.p.emit({ pos: at(), count: 1, frame: S.flame, life: [0.3, 0.55], speed: [0.4, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.3, 0.6], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); if (this.aura.burning && R.chance(0.15)) g.fx.smoke(P.x, P.y + h, P.z, 1, 0.6, 0x2a2428); }
+    if (ag.volt > 0 && R.chance(dt * 5)) { const q = at(); g.fx.forks(q[0], q[1], q[2], 1, 0xb088ff, 0.7, 0.1); }
+    if ((ag.flora > 0 || this.aura.quickened) && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: this.aura.quickened ? S.sprout : S.leaf, blend: 'alpha', life: [0.6, 1], speed: [0.3, 1], gravity: 2.5, size: [0.12, 0.22], color: this.aura.quickened ? 0xb8f030 : 0x96d838, spin: 5 });
+    if ((ag.ice > 0 || ag.frozen > 0) && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: S.flake, blend: 'alpha', life: [0.6, 1], vel: [0, -0.4, 0], gravity: 0.8, size: [0.12, 0.22], color: 0xffffff, spin: 2, fadeIn: 0.2 });
     if (this.aura.superT > 0 && R.chance(dt * 3)) g.fx.p.emit({ pos: at(), count: 1, frame: S.crack, blend: 'alpha', life: [0.3, 0.5], size: [0.3, 0.5], color: 0xd8d0ff, fadeIn: 0.1 });
   }
   // ── what the aura asks of its host ──
   creditNow() { return this.game.log.who; }
-  freezeBlocked() { return !!this.thawT && this.game.time < this.thawT; }
   // ── reactions come back through the game ──
-  onReaction(type, data) { if (type === 'frozen') this.freezeResist = Math.max(0.2, this.freezeResist * 0.62); this.game.react(this, type, data); }
-  /** `src` lays `u` of an element on it. What a tempered core lays on, its temper follows (淬): the second element meets the first on the aura, and that is the reaction */
-  applyElement(el, u = 1, src = null) { if (this.dead || !el || el === 'phys') return 1; return this.game.log.as(src, undefined, () => { const m = this.takeElement(el, u, src), tp = src && src.temper; if (tp && tp !== el && !this.dead) this.takeElement(tp, 1, src); return m; }); }
-  takeElement(el, u, src) { if (src) { const k = src.id + el, t = this.icd.get(k); if (t !== undefined && this.game.time - t < 0.8) return 1; this.icd.set(k, this.game.time); } return this.aura.apply(el, u, src); }
+  onReaction(type, data) { this.game.react(this, type, data); }
   /** wear the elemental shield down by `n`; when it goes, the wearer reels */
   hitShield(n) { if (this.shield <= 0) return; const g = this.game; this.shield -= n; g.fx.spray(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z, 4, N.SPR.facet, EL[this.shieldEl].hi, { speed: [1.5, 4], size: [0.14, 0.28], spin: 9 }); if (this.shield <= 0) { this.shield = 0; this.stunT = 2.2; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2); } }
   /** amount, element, opts {gauge, src, dx, dz, kinetic, silent} */
   damage(amount, el = 'phys', o = {}) { return this.dead ? 0 : this.game.log.as(o.src, undefined, () => this.takeDamage(amount, el, o)); }
   takeDamage(amount, el, o) {
-    const g = this.game; let mult = 1, brittle = 1, thin = 1; this.amp = null;
+    const g = this.game; let mult = 1, brittle = 1, thin = 1;
     let hm = 1; if (o.src && o.src.D && o.src.D.turret && !o.kinetic && o.src.alive) { hm = heightDamage(o.src.baseY - this.pos.y); if (hm > 1.12 && !o.silent && g.rng.chance(0.5)) g.fx.highGround(this.pos.x, this.pos.y + this.height, this.pos.z); }
     if (this.shield > 0) {
       const eff = shieldWear(this.shieldEl, el, amount, o.kinetic, o.gauge);
       amount *= 0.12; this.hitShield(eff);
-    } else if (el !== 'phys' && (o.gauge ?? 1) > 0) mult = this.applyElement(el, o.gauge ?? 1, o.src);
+    } else if (o.boost) mult = o.boost.mult;
     if (this.dead) return 0;
-    if (el === this.innate) amount *= 0.15;
     if ((o.kinetic || el === 'phys' || el === 'stone') && this.aura.superT > 0) amount *= brittle = 1.8;   // superconduct: brittle — anything that strikes rather than burns hits far harder
     if (el === this.vulnEl && g.time < this.vulnT) amount *= thin = 1.35;                                    // swirl: scattered element, thinned resistance
-    const amp = this.amp; if (o.kinetic && this.aura.frozen) { this.aura.shatter(); }
+    const amp = o.boost?.rx; if (o.kinetic && this.aura.frozen) { this.aura.shatter(); }
     const dmg = amount * mult * hm; g.log.hurt(this, Math.min(dmg, Math.max(0, this.hp)), [[amp, mult], ['swirl', thin], ['superconduct', brittle]]); this.hp -= dmg; this.flash = Math.min(1, this.flash + 0.75);
     if (!o.silent && this.hitCd <= 0 && (dmg > this.maxHp * 0.04 || o.kinetic)) {
       this.hitCd = 0.3; const dx = o.dx ?? 0, dz = o.dz ?? 0, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), lx = dx * cy - dz * sy, lz = dx * sy + dz * cy;
@@ -122,7 +115,7 @@ export class Enemy {
   hinder(k, t, takeOver = false) { hinder(this, k, t, takeOver, this.game.log.who); }
   knock(vx, vy, vz) { this.game.log.shove(this); knock(this, vx, vy, vz); }
   die(o = {}) {
-    if (this.dead) return; this.dead = true; this.dying = 0; const g = this.game; this.attacking = null;
+    if (this.dead) return; this.dead = true; this.game.exchange.remove(this); this.dying = 0; const g = this.game; this.attacking = null;
     this.anim.frozen = false; this.mat.uniforms.uFrost.value = 0; if (!this.airborne && !this.fly) this.anim.play('rest', 0.2); this.anim.fire('die', { hold: true, ctx: { side: this.side, hip: this.c.spec.hip }, dur: this.T.boss ? 1.8 : this.c.spec.clips.die.dur });
     if (!this.leak) g.onKill(this, o.swept ? 'swept' : o.fell ? 'fell' : 'slain');
     g.audio.play('die', 0.8 + g.rng.next() * 0.5);
@@ -139,7 +132,7 @@ export class Enemy {
     const frozen = this.aura.frozen; if (frozen !== this.frozen) { this.frozen = frozen; this.anim.frozen = frozen; if (frozen) g.audio.play('freeze'); }
     this.mat.uniforms.uFrost.value = N.damp(this.mat.uniforms.uFrost.value, frozen ? 1 : this.aura.g.ice > 0 ? 0.3 : 0, 10, dt);
     if (this.group.visible) this.shed(dt);
-    if (this.stunT > 0) this.stunT -= dt; if (this.freezeResist < this.freezeBase) this.freezeResist = Math.min(this.freezeBase, this.freezeResist + dt * 0.04);
+    if (this.stunT > 0) this.stunT -= dt;
     const active = !frozen && this.stunT <= 0;
     let wx = 0, wz = 0, wantSpeed = 0;
 
@@ -287,7 +280,9 @@ export class Enemy {
           const user = b.user, m = Math.min(b.mass, 12), e = closing * m, key = b.id; const last = this.icd.get(key);
           if (last === undefined || g.time - last > 0.35) { this.icd.set(key, g.time); g.log.as(user, undefined, () => {
             const base = e * 3.2 * (user && user.kineticMul ? user.kineticMul : 1); this.damage(base, 'phys', { kinetic: true, dx: _nrm[0], dz: _nrm[2], src: user });
-            if (user && user.el && !this.dead) this.damage(base * 0.3, user.el, { gauge: 1, src: user });
+            if (user?.cargo?.length && !this.dead) {
+              g.strike(this, base * 0.3, user.cargo[0].el, { cargo: user.cargo, src: user }); user.cargo = null;
+            }
             g.fx.hit('phys', P.x - _nrm[0] * r * 0.6, cy, P.z - _nrm[2] * r * 0.6, 1.2); g.audio.play('thud', 0.7 + 3 / (m + 2)); if (e > 14) g.shake(Math.min(0.5, e * 0.012));
             const push = Math.min(14, e / this.mass * 0.6); this.knock(_nrm[0] * push, Math.max(0, _nrm[1]) * push + (e > 9 ? 2.5 : 0), _nrm[2] * push);
             const im = Math.min(e * 0.35, b.mass * closing * 0.5) * (this.mass > 3 ? 1.6 : 1); b.applyImpulse(-_nrm[0] * im, 0, -_nrm[2] * im);
@@ -302,7 +297,7 @@ export class Enemy {
     }
   }
   recall() { const g = this.game, sp = g.spawns[(this.id + g.wave) % g.spawns.length], P = this.pos; g.fx.rift(P.x, P.y, P.z, 1.4); P.set(sp.x + g.rng.range(-1, 1), sp.y, sp.z + g.rng.range(-1, 1)); this.surf = sp.surf; P.y = this.groundY(); this.vel.set(0, 0, 0); this.airborne = false; this.link = null; this.spawnT = 0; g.fx.rift(P.x, P.y, P.z, 1.6); }
-  reachGoal() { const g = this.game; this.leak = true; g.log.leak(this); g.lampHit(this); this.hp = 0; this.dead = true; this.dying = 0.75; this.attacking = null; g.fx.puff(this.pos.x, this.pos.y + 0.8, this.pos.z, 4, 0.9, 0x6a3048, 0.5, 0.6); }
+  reachGoal() { const g = this.game; this.leak = true; g.log.leak(this); g.lampHit(this); this.hp = 0; this.dead = true; this.game.exchange.remove(this); this.dying = 0.75; this.attacking = null; g.fx.puff(this.pos.x, this.pos.y + 0.8, this.pos.z, 4, 0.9, 0x6a3048, 0.5, 0.6); }
   updateDead(dt) {
     this.dying += dt; const P = this.pos, st = this.game.stage; this.mat.uniforms.uFrost.value = 0;
     if (this.sunk !== undefined) { P.y = N.damp(P.y, this.sunk - this.height * 0.8, 1.5, dt); this.mat.uniforms.uDissolve.value = Math.min(1, this.dying / 0.9); if (this.dying > 0.9) this.remove(); this.anim.update(dt, null); this.group.position.copy(P); return; }
@@ -327,8 +322,8 @@ export class Enemy {
   markers(camRight) {
     if (this.dead || this.spawnT < 0.5) return; const g = this.game, P = this.pos, y = P.y + this.height + 0.55, ic = g.iconSprites;
     this.aura.list(_list); const n = _list.length, s = 0.78, now = g.time, seen = this._seen || (this._seen = {}), ag = this.aura.g;
-    for (const k in seen) if (!(ag[k] > 0) && k !== this.innate && !(k === 'superconduct' && this.aura.superT > 0)) delete seen[k];
-    for (let i = 0; i < n; i++) { const k = _list[i], off = (i - (n - 1) / 2) * s * 0.98, t0 = seen[k] ?? (seen[k] = now), pop = 1 + 0.7 * Math.max(0, 1 - (now - t0) / 0.2), low = ag[k] !== undefined && ag[k] < 0.32 && k !== this.innate, al = low ? 0.4 + 0.6 * Math.abs(Math.sin(now * 9)) : 1, bob = Math.sin(now * 2.4 + i * 1.3 + this.id) * 0.05, ex = EL[k === 'frozen' ? 'ice' : k === 'quicken' ? 'flora' : k] || EL.phys;
+    for (const k in seen) if (!(ag[k] > 0) && !(k === 'superconduct' && this.aura.superT > 0)) delete seen[k];
+    for (let i = 0; i < n; i++) { const k = _list[i], off = (i - (n - 1) / 2) * s * 0.98, t0 = seen[k] ?? (seen[k] = now), pop = 1 + 0.7 * Math.max(0, 1 - (now - t0) / 0.2), low = ag[k] !== undefined && ag[k] < 0.32, al = low ? 0.4 + 0.6 * Math.abs(Math.sin(now * 9)) : 1, bob = Math.sin(now * 2.4 + i * 1.3 + this.id) * 0.05, ex = EL[k === 'frozen' ? 'ice' : k === 'quicken' ? 'flora' : k] || EL.phys;
       const px = P.x + camRight.x * off, pz = P.z + camRight.z * off; ic.sprite('alpha', px, y + 0.5 + bob, pz, s * pop, ICON[k], WHITE, al); }
     if (this.shield > 0) { const k = this.shield / this.shieldMax, c = SH[this.shieldEl] || SH.stone, m = 3 + Math.ceil(k * 4), rr = this.radius * 1.5 + 0.3; for (let i = 0; i < m; i++) { const a = now * 1.6 + this.id + (i / m) * 6.283; g.particles.sprite('alpha', P.x + Math.cos(a) * rr, P.y + this.height * (0.35 + 0.3 * Math.sin(now * 2 + i * 1.7)), P.z + Math.sin(a) * rr, 0.5 + this.radius * 0.3, N.SPR.facet, c, 0.95, a); }   // its ward: plates of that element circling it, fewer as it wears down
       ic.sprite('alpha', P.x, y + 0.5 + (n ? s * 1.1 : 0), P.z, s * 0.8, ICON[this.shieldEl], WHITE, 0.95); }
@@ -337,6 +332,4 @@ export class Enemy {
   }
 }
 const _list3 = [0, 0, 0], WHITE = [1, 1, 1], PIP_G = [0.55, 0.95, 0.5], PIP_Y = [1, 0.85, 0.3], PIP_R = [1, 0.35, 0.3], PIP_OFF = [0.12, 0.1, 0.18];
-/** the elements a creature can carry from one thing to the next */
-const CARRY = ['fire', 'water', 'volt', 'ice', 'flora'];
 const SH = { stone: [1, 0.76, 0.3], fire: [1, 0.45, 0.2], water: [0.25, 0.65, 1], volt: [0.72, 0.5, 1], ice: [0.55, 0.9, 1], flora: [0.6, 0.85, 0.2] };

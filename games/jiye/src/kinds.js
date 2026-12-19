@@ -8,7 +8,8 @@
 //   晶石 shard is never bought: it is what stone makes of an element it finds lying about (GEM)
 // A simple piece brings the body; the tables say what each element makes of it. A kind that came of another remembers which (`from`):
 // that is what it falls back to when its element is driven out of it again.
-export const ELS = ['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora'];
+import { ELS } from '@ningine/gameplay';
+export { ELS };
 /** every kind of piece, in the order it is shown: the simple ones, then the cores, devices and plants they turn into */
 export const ROSTER = ['seat', 'block', 'bud', 'boulder', 'plank', 'shard', 'fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora', 'jet', 'fountain', 'pylon', 'lantern', 'bellows', 'bastion', 'pod', 'ember', 'honey', 'rime', 'puff', 'thorn'];
 export const K = 1.15; // world scale of every piece (bodies and meshes together)
