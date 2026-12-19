@@ -1,7 +1,6 @@
 // @ningine/gameplay — the gameplay framework: rules and mechanisms that more than one game can stand on.
 // It depends on the engine only (maths and vectors): it draws nothing, plays no sound and knows no asset. A game supplies the looks and the content.
-// Elements — auras, gauges and reactions
-export * from './elements/aura.js';
+// Elements — the one table of what they do to each other
 export * from './elements/reactions.js';
 // Combat — damage rules, targeting, credit for what happens, moments worth seeing again
 export * from './combat/damage.js';

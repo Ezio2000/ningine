@@ -1,5 +1,5 @@
 // Debug helpers, injected into the running game by tools/test (shots, regress) or pasted into the console:
-// fast-forward without rendering (ff), place pieces (put), throw element orbs (orb), look into a piece (vessel), see what lies on the ground (ground), inspect state (info), move the camera (cam), a bot that plays a whole level (autoplay), a placement audit (probe).
+// fast-forward without rendering (ff), place pieces (put), throw element orbs (orb), look into a piece (vessel), see what lies on the ground (ground), read the books (books), inspect state (info), move the camera (cam), a bot that plays a whole level (autoplay), a placement audit (probe).
 window.ff = (sec, step = 1 / 60) => { const e = __g.eng; e.stop(); e.skipRender = true; const n = Math.round(sec / step); let err = null; try { for (let i = 0; i < n; i++) e.step(step); } catch (x) { err = x.stack.slice(0, 900); } e.skipRender = false; try { e.step(1 / 60); } catch (x) { err = err || x.stack.slice(0, 900); } return err; };
 window.put = (kind, x, z, yaw = 0, dy = 0) => { const g = __g.game, y = g.stage.yAt(x, z); g.mana += 1000; const p = g.build(kind, { x, y: y + 0.9 + dy, z, yaw }); g.mana -= 1000; return p.id; };
 // throw an element orb at the ground, as a drag would (the `orb` deed), at no cost: orb('fire', x, z)
@@ -8,6 +8,9 @@ window.orb = (el, x, z) => { const g = __g.game; g.mana += __g.evolution.ORB.cos
 window.vessel = (id) => { const p = __g.game.pieceById(id); if (!p) return null; const r = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v > 1e-3).map(([k, v]) => [k, +v.toFixed(2)])); return { kind: p.kind, level: p.level, temper: p.temper, on: r(p.vessel.out), in: r(p.vessel.in) }; };
 // what lies on the ground: patches() → [[type, x, z, {el: amount}], …]
 window.ground = () => __g.game.ground.list.map((f) => [f.type, +f.x.toFixed(1), +f.z.toFixed(1), Object.fromEntries(Object.entries(f.v.out).filter(([, v]) => v > 1e-2).map(([k, v]) => [k, +v.toFixed(2)]))]);
+// the books: how much of every element the world holds, and where all of it came from — books() → {held, made, born, by: {source: {el: units}}}
+// (held never grows by more than made + born do: only a source makes an element. tools/test/evolve.cjs holds a whole battle to that)
+window.books = () => { const b = __g.game.books(), r = (v) => +v.toFixed(2); return { held: r(b.held), made: r(b.made), born: r(b.born), by: Object.fromEntries(Object.entries(b.by).filter(([, m]) => Object.keys(m).length).map(([k, m]) => [k, Object.fromEntries(Object.entries(m).map(([e, v]) => [e, r(v)]))])) }; };
 window.info = () => { const g = __g.game; return { phase: g.phase, wave: g.wave, mana: g.mana, lamp: g.lamp, en: g.enemies.length, alive: g.enemies.filter((e) => !e.dead).length, pieces: g.pieces.length, kills: g.log.kills, react: g.log.reactions, t: +g.time.toFixed(1) }; };
 window.cam = (x, z, dist, pitch) => { const r = __g.rig; r.goal.x = x; r.goal.z = z; if (dist) r.goalDist = dist; if (pitch) r.goalPitch = pitch * Math.PI / 180; r.goal.y = r.heightFn ? r.heightFn(x, z) : 0; r.snap(); __g.eng.step(0); };
 // naive bot: sets seats beside the predicted route and throws the level's elements at them, feeds its cores more of the same when it has nowhere left to build, calls waves immediately
@@ -28,7 +31,7 @@ window.autoplay = (maxSec = 400, opts = {}) => {
   const log = [];
   try {
     let t = 0; if (g.phase === 'intro') g.issue({ do: 'ready' });
-    while (!g.ended && t < maxSec) { if (g.phase === 'build') { buy(); const w0 = g.wave; g.startWave(); log.push({ wave: g.wave, t: +g.time.toFixed(0), mana: g.mana, lamp: g.lamp, pieces: g.pieces.length }); } /* hands off: the bot never taps anything, so a run shows the game as played without live input */ for (let i = 0; i < 30; i++) e.step(1 / 30); t += 1; }
+    while (!g.ended && t < maxSec) { if (g.phase === 'build') { buy(); const w0 = g.wave; g.startWave(); log.push({ wave: g.wave, t: +g.time.toFixed(0), mana: g.mana, lamp: g.lamp, pieces: g.pieces.length }); } /* hands off: the bot never taps anything, so a run shows the game as played without live input */ for (let i = 0; i < 30; i++) e.step(1 / 30); t += 1; if (opts.each) opts.each(g, t); }   // (each: a look at the world once a second, for a test that watches a whole battle)
   } catch (x) { err = x.stack.slice(0, 1400); }
   e.skipRender = false; try { e.step(1 / 60); } catch (x) { err = err || x.stack.slice(0, 900); }
   return { level: g.def.id, phase: g.phase, wave: g.wave, lamp: g.lamp, time: +g.time.toFixed(0), kills: g.log.kills, swept: g.log.ends.swept, fell: g.log.ends.fell, react: g.log.reactions, pieces: g.pieces.length, alive: g.enemies.filter((e2) => !e2.dead).length, err, log: opts.log ? log : undefined };
