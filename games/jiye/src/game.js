@@ -44,7 +44,7 @@ class Bridge {
   near(x, y, z, r) { if (!this.alive) return false; const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < r + this.width * 0.5 && Math.abs(y - this.mid.y) < r + 2.5; }
   // ── in the exchange ──
   distTo(x, y, z) { const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, Math.max(0, Math.abs(y - N.lerp(this.ya, this.yb, t)) - 1.2), a.z + dz * t - z) - this.width * 0.5; }
-  take(el, units, src, how) { if (!this.alive) return 0; const g = this.game, sure = how === 'supply'; if (sure) g.hush++; const got = this.vessel.take(el, units, sure); if (sure) g.hush--; return got; }
+  take(el, units, src, how) { if (!this.alive) return 0; const g = this.game, quiet = how === 'supply'; if (quiet) g.hush++; const got = this.vessel.take(el, units); if (quiet) g.hush--; return got; }
   offers(O, had) { if (this.alive) this.vessel.offers(O, had); }
   lift(el, units) { return this.vessel.lift(el, units); }
   back(el, units) { this.vessel.back(el, units); }

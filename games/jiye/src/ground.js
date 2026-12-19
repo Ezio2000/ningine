@@ -68,7 +68,7 @@ export class Ground {
    * what is handed to it — spilt on it, or left by something that touches it — is one amount, and lands once.
    */
   take(el, units, src, how, at) {
-    if (how === 'supply') { let sum = 0; this.hush++; for (let i = 0, L = this.list, n = L.length; i < n; i++) sum += L[i].v.take(el, units, true); this.hush--; return sum; }   // weather falls on what already lies there; it does not start patches of its own
+    if (how === 'supply') { let sum = 0; this.hush++; for (let i = 0, L = this.list, n = L.length; i < n; i++) sum += L[i].v.take(el, units); this.hush--; return sum; }   // weather falls on what already lies there; it does not start patches of its own
     this.took = 0;
     if (how === 'release') { this.land(at.x, at.y, at.z, N.clamp(at.r * 0.62, 0.8, 2.6), el, units, { reach: at.r }); return this.took; }
     if (how === 'spill') { this.land(at.x, at.y, at.z, N.clamp(at.r * 0.5, 0.8, 1.9), el, units, { reach: at.r, one: true }); return this.took; }
@@ -105,7 +105,7 @@ export class Ground {
     if (!over) over = this.turfAt(x, z) ? 'turf' : 'soil';
     const M = TERRAIN[over]; if (!M.takes(el) || !(M.hold(el) > 0) || (over === 'pond' && !POND_KEEPS[el])) return null;   // nothing of this would lie here
     { let live = 0, old = null; for (const f of this.list) { if (f.v.bare) continue; live++; if (!f.floe && (!old || f.v.sum < old.v.sum)) old = f; } if (live >= CAP) { if (!old || (o && o.fresh)) return null; old.v.clear(); } }   // the ground holds so much and no more: what creeps stops there, what lands takes the place of the faintest
-    const f = new Patch(this, x, y, z, Math.min(r, (o && o.max) || MAX_R), s, over); if (!f.v.take(el, units, true) || !f.type) return null;
+    const f = new Patch(this, x, y, z, Math.min(r, (o && o.max) || MAX_R), s, over); if (!f.v.take(el, units) || !f.type) return null;
     this.took += units; this.shape(f); this.list.push(f); g.exchange.add(f); return f;
   }
   /** seven marks that follow the ground, so that a patch reads on a slope */

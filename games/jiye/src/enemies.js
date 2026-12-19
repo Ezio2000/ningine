@@ -58,7 +58,7 @@ export class Enemy {
     if (this.dead || this.spawnT < 0.3) return 0; const g = this.game;
     return g.log.as(src && src.creature ? src.laid[el] : src, src && src.rx, () => {   // (what one creature hands another is put down to whoever laid it on the first)
       const v = this.vessel, was = this.rxSeen, quick = this.quick; this.rxSeen = {};
-      const got = v.take(el, units, how === 'supply'); this.rxSeen = was; if (!got || this.dead) return got;
+      const got = v.take(el, units); this.rxSeen = was; if (!got || this.dead) return got;
       this.laid[el] = g.log.who; const B = g.reactBase, k = Math.min(1, got) * 2;
       if (el === 'steam') { this.damage(B * 0.22 * Math.min(1, k), 'phys', { silent: true }); this.hinder(0.6, 0.7); }
       else if (how !== 'release') {   // (what a source strikes with, it has dealt already as a blow)
@@ -116,7 +116,7 @@ export class Enemy {
     if (el) { if (this.innateCd > 0) this.innateCd -= dt; else if (this.on(el) < 1) v.out[el] = this.on(el) + this.source.make(el, Math.min(1 - this.on(el), dt * 2)); }   // (a source: what it hands on or loses of its own coat it brings forth again — after a pause, if a meeting took it)
     if (this.frozenT > 0) { this.frozenT -= dt; if (this.frozenT <= 0) this.thaw(); }
     if (this.superT > 0) this.superT -= dt;
-    const live = this.wet && this.on('volt') > TRACE; if (!live) { this.ec = false; this.ecT = Math.min(this.ecT, 0.35); } else { this.ecT -= dt; if (this.ecT <= 0) { this.ecT = 1; v.lift('water', 0.4); v.lift('volt', 0.4); g.react(this, 'chargedTick', {}); } }
+    const live = this.wet && this.on('volt') > TRACE; if (!live) { this.ec = false; this.ecT = Math.min(this.ecT, 0.35); } else { this.ecT -= dt; if (this.ecT <= 0) { this.ecT = 1; g.react(this, 'chargedTick', {}); } }   // (the two are wearing each other away all the while: that is the table's doing, as on anything)
     if (this.burning) { if (this.on('fire') > TRACE) { this.burnT -= dt; if (this.burnT <= 0) { this.burnT = 0.5; g.react(this, 'burnTick', { amount: v.lift('fire', 0.15) }); } } else this.burning = false; }   // (what burns off it flies as sparks: game.runReaction)
     if (!(this.on('flora') > TRACE && this.on('volt') > TRACE)) this.quick = false;
   }

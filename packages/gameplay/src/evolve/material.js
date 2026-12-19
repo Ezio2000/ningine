@@ -11,7 +11,8 @@
 //   creep   the share of an element lying on it that moves on to more of the same matter beside it, 0..1 (fire over turf, frost over open water)
 //   store   how much the inside holds of each element. What gets in and finds no room at all comes straight back out onto the surface
 //   leak    what the inside loses a second
-//   proof   an amount that arrives all at once and is smaller than this does not touch it at all (a splash beads off a finished core)
+//   proof   an amount that arrives all at once and is smaller than this does not touch it at all (a splash beads off a finished core) —
+//           however it comes: rain and a river are held to it like a shot
 //   made    {element: amount}: what it is made of — this lies inside it from the first (the grass in turf, the wood in timber). It is all
 //           the element a thing ever has of its own: when fire has turned the wood of a beam to flame, there is no more
 //   turns   [{el, at, to}]: with `at` of `el` inside, the thing becomes `to` (the host's word for what that is)   质变 · thresholds

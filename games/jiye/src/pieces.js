@@ -38,10 +38,11 @@ export class Piece {
   // ── in the exchange: a piece takes what reaches it, and passes on what clings to it — as everything does, by the numbers of what it is made of ──
   get reach() { return this.footR; }
   distTo(x, y, z) { return this.game.stage.physics.pointDist(this.body, x, y, z, _n3); }
-  /** what reaches it goes to its vessel. Weather and standing water are sure to stick; anything else has to be more than its matter shrugs off */
-  take(el, units, src, how) { if (!this.alive) return 0; const g = this.game, sure = how === 'supply'; if (sure) g.hush++; const got = this.vessel.take(el, units, sure); if (sure) g.hush--; return got; }
-  offers(O, had) { this.vessel.offers(O, had); }
-  lift(el, units) { return this.vessel.lift(el, units); }
+  /** what reaches it goes to its vessel — if it is more than its matter shrugs off, and that goes for rain and a river as for a shot */
+  take(el, units, src, how) { if (!this.alive) return 0; const g = this.game, quiet = how === 'supply'; if (quiet) g.hush++; const got = this.vessel.take(el, units); if (quiet) g.hush--; return got; }
+  /** what clings to it — and, while it is wet, the lightning inside it too: water is the way out for a charge (a 雷核 standing in a river makes the river live, and is the poorer for it) */
+  offers(O, had) { const v = this.vessel; v.offers(O, had); if (v.on('volt') <= 0.15 && v.on('water') > 0.25 && v.inside('volt') > 0) O.push('volt', Math.min(v.m.pass('volt'), v.inside('volt'))); }
+  lift(el, units) { const v = this.vessel, u = v.lift(el, units); return u > 0 || el !== 'volt' || !(v.on('water') > 0.25) ? u : v.draw(el, units); }
   back(el, units) { this.vessel.back(el, units); }
   /** who it touches: whatever is near enough — but the ground only while it is moving over it (what lies still on the ground keeps what clings to it; what rolls or slides smears it off). The same for every piece */
   gives(b) { return !b.terrain || (this.body.grounded && this.body.speed > 3); }

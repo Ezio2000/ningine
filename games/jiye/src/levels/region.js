@@ -156,7 +156,7 @@ export function sheerCold(game, { braziers = [], burn = 24, reach = 5 } = {}) {
   const light = (b) => { b.lit = burn; b.out = 0; game.fx.explosion(b.x, b.y + 1.5, b.z, 1.2, 0xff8038, 0xfff0b0); game.fx.puff(b.x, b.y + 0.3, b.z, 8, 1.6, 0xffffff, 0.3, 0.5); game.audio.play('ignite'); };
   game.touchables.push({ list: out, lift: 1.4, reach: 48, act: (b) => { if (b.lit < burn - 1) light(b); } });
   const warmAt = (p) => { if (p.el === 'fire' || p.innate === 'fire') return true; if (p.everywhere) return false; for (const b of out) if (b.lit > 0 && Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < reach) return true; for (const q of game.pieces) if (q !== p && q.alive && q.el === 'fire' && Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z) < 3.6) return true; return false; };
-  game.source('cold', ['ice']).supply({ el: 'ice', units: 0.5, every: 2, by: 'cold', reach: (n) => (game.phase === 'wave' && !warmAt(n) ? 1 : 0) });   // the cold: on everything that is not kept warm — what is built, what lies on the ground, what walks — while a fight is on
+  game.source('cold', ['ice']).supply({ el: 'ice', units: 1, every: 4, by: 'cold', reach: (n) => (game.phase === 'wave' && !warmAt(n) ? 1 : 0) });   // the cold: on everything that is not kept warm — what is built, what lies on the ground, what walks — while a fight is on
   game.tickers.push((dt) => {
     const t = game.time, wave = game.phase === 'wave', K = N.clamp(game.rig.dist / 34, 1, 2.6);
     for (const b of out) {
