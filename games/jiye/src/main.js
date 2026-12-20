@@ -119,8 +119,8 @@ class App {
   onBuilt(p) {
     this.ui.hideHint(); const g = this.game;
     if (!this.seen.built) { this.seen.built = 1; store.set('seen', this.seen); }
-    // a bare seat or bud is half a thing: pick it at once, so that what it is waiting for is on screen — and the first time, show the throw: an orb, dragged to the ground at its foot
-    if ((p.D.seat || p.D.plant === 'bud') && !g.spectate) { g.setSelected(p); if (!this.seen.orb) this.eng.uiTweens.delay(0.7, () => { if (!p.alive || this.game !== g || p.D.from) return; const a = this.ui.orbPos(0), s = g.project({ x: p.pos.x, y: p.baseY, z: p.pos.z }); if (a) this.ui.hint(a, { x: s.x, y: s.y }, { dur: 1100 }); }); }
+    // a bare seat or bud is half a thing: the first time, show the throw — an orb, dragged to the ground at its foot. It is not picked for you: putting a thing down opens nothing; tap it to see what it is
+    if ((p.D.seat || p.D.plant === 'bud') && !g.spectate) { if (!this.seen.orb) this.eng.uiTweens.delay(0.7, () => { if (!p.alive || this.game !== g || p.D.from) return; const a = this.ui.orbPos(0), s = g.project({ x: p.pos.x, y: p.baseY, z: p.pos.z }); if (a) this.ui.hint(a, { x: s.x, y: s.y }, { dur: 1100 }); }); }
     if (p.D.fling && !this.seen.fling) { this.seen.fling = 1; store.set('seen', this.seen); this.eng.uiTweens.delay(0.9, () => { if (!p.alive || !this.game) return; const s = this.game.project(p.pos); this.ui.hint({ x: s.x, y: s.y }, { x: s.x + 10, y: s.y + 110 }, { dur: 1100 }); }); }
   }
   onDeny(why, kind) { const el = orbOf(kind); if (el && why === 'mana') this.ui.showInfo('灵力不足', `一枚${EL_NAME[el]}珠要 ${ORB.cost} 灵力。`, '#ff9a9a', 3); }
