@@ -78,7 +78,7 @@ const CHECKS = {
     orb('fire', -6, 8); want('a fire orb on turf', at(-6, 8) && at(-6, 8).type, 'fire'); want('it lies on', at(-6, 8).over, 'turf'); wait(2); want.ok('the fire has crept on', G.list.filter((f) => f.type === 'fire').length > 1, patches()); const n1 = G.list.length;
     wait(14); want.ok('and burnt out', !G.list.some((f) => f.type === 'fire'), patches()); want.ok('the turf there is scorched', !G.turfAt(-6, 8)); want.ok('but grass is grass', g.stage.grassAt(-6, 8)); want.ok('it never ran wild', n1 < 12, n1);
     orb('water', 6, 8); want('a puddle', at(6, 8).type, 'puddle'); emit(6, y(6, 8), 8, 2, 'volt', 0.5); want('lightning in it', at(6, 8).type, 'shock');
-    wait(3); emit(6, y(6, 8), 8, 2, 'ice', 0.5); want('frost on it', at(6, 8).type, 'ice'); want.ok('the frost took its measure of the water, and twice that is ice', at(6, 8).v.on('ice') > 0.5 && at(6, 8).v.on('water') > 0, JSON.stringify(at(6, 8).v.out));
+    wait(3); emit(6, y(6, 8), 8, 2, 'ice', 0.5); want('frost on it', at(6, 8).type, 'ice'); want.ok('the frost took its measure of the water and is used up: what is left is a freeze, not ice', at(6, 8).v.on('frozen') > 0.5 && at(6, 8).v.on('water') > 0 && !(at(6, 8).v.on('ice') > 0), JSON.stringify(at(6, 8).v.out));
     emit(6, y(6, 8), 8, 2, 'fire', 0.5); wait(0.1); const p = at(6, 8); want.ok('a small fire leaves meltwater', p && p.v.on('water') > 0.5, p && JSON.stringify(p.v.out));
     orb('water', 6, 14); orb('fire', 6, 14); const cl = at(6, 14); want.ok('fire in a puddle: the steam lies there', !!cl && cl.v.on('steam') > 1, cl && JSON.stringify(cl.v.out)); wait(12); want.ok('and thins away', !G.list.some((f) => f.v.on('steam') > 0.05), patches());
     orb('flora', 12, 8); want('undergrowth', at(12, 8).type, 'growth'); const s0 = g.seeds.length; orb('water', 12, 8); want.ok('water on it sprouts a seed', g.seeds.length > s0);
@@ -116,6 +116,8 @@ const CHECKS = {
     want('and frost is still its temper', core.temper, 'ice');
     // lightning in what is green is no temper: the two are something quickened, and that is the world's (a core keeps none of it)
     const q0 = rx('quicken'); orb('volt', 0, 14); wait(0.1); want.ok('lightning into a flora core quickens it', rx('quicken') > q0);
+    // frost and water use each other up, and no ice comes of it: a 冰核 kept in water is worn away, and the water makes a 水核 of the seat
+    { const ic = put('ice', 6, 8); wait(0.5); const was = [kindOf(ic)]; for (let i = 0; i < 40 && kindOf(ic) !== 'water'; i++) { orb('water', 6, 8); wait(2); if (was[was.length - 1] !== kindOf(ic)) was.push(kindOf(ic)); } want('an ice core kept in water', was.filter((k) => k !== 'seat').join('>'), 'ice>water'); }
     // lightning and water wear each other away, in the heart of a core as anywhere: a 雷核 kept in water goes out, and the water makes a 水核 of the seat
     const vc = put('volt', -6, 14); wait(0.5); const seen = [kindOf(vc)]; for (let i = 0; i < 40 && kindOf(vc) !== 'water'; i++) { orb('water', -6, 14); wait(2); if (seen[seen.length - 1] !== kindOf(vc)) seen.push(kindOf(vc)); } want('a lightning core kept wet goes out, and is a water core (an empty seat in between, for no time at all: it is wet already)', seen.filter((k) => k !== 'seat').join('>'), 'volt>water');
     return want.bad;
@@ -159,7 +161,7 @@ const CHECKS = {
     // the killing cold is a supply too, and the frozen lake a sheet over the ground
     g = world(5); st = g.stage; const B = g.cold.braziers[0], cold = put('volt', -8, 0), bare = put('seat', -10, 2), warm = put('volt', B.x + 2, B.z), hot = put('fire', -10, -4), wc = put('water', -8, 4); wait(0.5); g.startWave();
     const F = (id) => (g.pieceById(id) ? g.pieceById(id).frost : -1); let most = 0; for (let i = 0; i < 20; i++) { wait(2); B.lit = Math.max(B.lit, 10); most = Math.max(most, F(cold)); if (g.phase === 'build') g.startWave(); }   // (the cold only bites while a fight is on)
-    want.ok('out in the cold a core frosts over', most > 0.5, most); want('beside a lit brazier it does not', F(warm), 0); want('a fire core does not', F(hot), 0); if (g.pieceById(bare)) want('an empty seat in the cold', kindOf(bare), 'ice'); if (g.pieceById(wc)) want.ok('a water core in the cold is freezing', kindOf(wc) === 'ice' || g.pieceById(wc).vessel.inside('ice') > 0.5, kindOf(wc));
+    want.ok('out in the cold a core frosts over', most > 0.5, most); want('beside a lit brazier it does not', F(warm), 0); want('a fire core does not', F(hot), 0); if (g.pieceById(bare)) want('an empty seat in the cold', kindOf(bare), 'ice'); if (g.pieceById(wc)) want.ok('a water core in the cold is being worn away', kindOf(wc) !== 'water' || g.pieceById(wc).vessel.inside('water') < 4, kindOf(wc));
     const n1 = g.ground.list.length; orb('fire', 1, 1); orb('water', 1, 3); want('nothing lies on the frozen lake', g.ground.list.filter((f) => Math.hypot(f.x - 1, f.z - 2) < 4).length, 0); want.ok('but fire there went to the ice', !g.nav.walkable(st.groundSurf, 1, 1) || g.navDirty); void n1;
     return want.bad;
   },

@@ -8,7 +8,8 @@ export const TICK_OF = { chargedTick: 'charged', burnTick: 'burning' };
 // The measures are the same wherever the two meet (they are the ones the living were always held to):
 //   water puts out twice its measure of fire · fire melts twice its measure of ice · fire and lightning, lightning and ice go one for one ·
 //   green drinks twice its measure of water · wind lifts, and stone binds, half its measure ·
-//   frost and water: whichever comes to the other is used up, takes eight tenths of its measure of the other with it, and twice that is ice ·
+//   frost and water: whichever comes to the other is used up and takes eight tenths of its measure of the other with it. No ice comes of it: what
+//   they leave is a freeze — twice what went of the other — that holds for a while and thaws; fire melts it at twice its measure, lightning in it sets off superconduct ·
 //   lightning and green: the same eight tenths, and what they leave is something quickened — which lightning and green then set off without wearing it ·
 //   lightning and water wear each other down, four tenths a second · fire eats what is green (or quickened), two tenths a second, and is the more for it
 // There are six ways two elements can meet, and what a meeting leaves is an element again — so one meeting can set off the next:
@@ -36,7 +37,9 @@ const MEET = {}, MOVER = {};
 for (const m of [
   { rx: 'vaporize', a: 'water', b: 'fire', per: 2, leaves: 'steam', of: 'a' },
   { rx: 'melt', a: 'fire', b: 'ice', per: 2, leaves: 'water' },
-  { rx: 'frozen', a: 'ice', b: 'water', each: 0.8, leaves: 'ice', gain: 2 },
+  { rx: 'frozen', a: 'ice', b: 'water', each: 0.8, leaves: 'frozen', gain: 2 },
+  { rx: 'melt', a: 'fire', b: 'frozen', per: 2, leaves: 'water' },
+  { rx: 'superconduct', a: 'volt', b: 'frozen', each: 0, on: 'a' },
   { rx: 'condense', a: 'ice', b: 'steam', per: 2, leaves: 'water' },
   { rx: 'burning', a: 'fire', b: 'flora', slow: 0.2, turns: true },
   { rx: 'burning', a: 'fire', b: 'quicken', slow: 0.2, turns: true },
@@ -58,7 +61,7 @@ export const SLOW = Object.values(MEET).filter((m, i, all) => m.slow && all.inde
 /** the meeting of two elements (null: they do nothing to each other) */
 export const meeting = (x, y) => MEET[x + '+' + y] || (x === y || (MOVER[x] && MOVER[y]) ? null : MOVER[x] || MOVER[y] || null);
 /** everything a meeting can leave lying: the elements that come of other elements and of nothing else */
-export const DERIVED = ['steam', 'quicken'];
+export const DERIVED = ['steam', 'quicken', 'frozen'];
 
 /** what two elements will do to whatever comes between them (for hints and planning) */
 export function pairReaction(a, b) { if (!a || !b || a === b) return null; const m = meeting(a, b); return m ? m.rx : null; }

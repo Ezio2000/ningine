@@ -38,10 +38,10 @@ class Patch {
   }
   get reach() { return this.r * 0.85; }
   /** the one word for what it mostly is (null: nothing any more) — for whoever asks "is there fire here", not for how it is drawn */
-  get type() { const o = this.v.out; return o.fire > 0.05 ? 'fire' : o.ice > 0.05 ? 'ice' : o.water > 0.05 ? (o.volt > 0.05 ? 'shock' : 'puddle') : o.volt > 0.05 ? (this.over === 'pond' ? 'shock' : 'spark') : o.flora > 0.05 || o.quicken > 0.05 ? 'growth' : o.steam > 0.05 ? 'steam' : null; }
+  get type() { const o = this.v.out; return o.fire > 0.05 ? 'fire' : o.ice > 0.05 || o.frozen > 0.05 ? 'ice' : o.water > 0.05 ? (o.volt > 0.05 ? 'shock' : 'puddle') : o.volt > 0.05 ? (this.over === 'pond' ? 'shock' : 'spark') : o.flora > 0.05 || o.quicken > 0.05 ? 'growth' : o.steam > 0.05 ? 'steam' : null; }
   get rx() { return PATCH_RX[this.type]; }
   /** does current run through it? open water, a puddle, a cloud — unless it is frozen over */
-  get wet() { const o = this.v.out; return o.ice > 0.05 ? false : this.over === 'pond' || o.water > 0.15 || o.steam > 0.15; }
+  get wet() { const o = this.v.out; return o.ice > 0.05 || o.frozen > 0.05 ? false : this.over === 'pond' || o.water > 0.15 || o.steam > 0.15; }
   conducts(el) { return el === 'volt' && this.wet ? CONDUCT : 0; }
   onReact(rx, d) { this.G.react(this, rx, d); }
   // what it passes on, each round, to whatever stands in it is its matter's to say (half a unit: too little at a time to touch a finished core, enough to
@@ -134,7 +134,7 @@ export class Ground {
    */
   strew(f, el, amount) {
     const g = this.g, st = g.stage, w = g.exchange.wind, wl = Math.hypot(w.x, w.z), a0 = wl > 0.15 ? Math.atan2(w.z, w.x) : g.rng.next() * TAU, step = f.r + 1.5;
-    g.fx.reaction('swirl', f.x, f.y, f.z, el === 'quicken' ? 'flora' : el); g.audio.play('gust', 1.2, 0.6);
+    g.fx.reaction('swirl', f.x, f.y, f.z, el === 'quicken' ? 'flora' : el === 'frozen' ? 'ice' : el); g.audio.play('gust', 1.2, 0.6);
     const rest = amount * 0.5 + g.exchange.spill(f.x, f.y + 0.4, f.z, f.r + 2.6, el, amount * 0.5, f, NOT_GROUND), spots = [];
     for (const da of wl > 0.15 ? [0, 0.7, -0.7] : [0, 2.09, -2.09]) { const px = f.x + Math.cos(a0 + da) * step, pz = f.z + Math.sin(a0 + da) * step, py = st.yAt(px, pz); if (py > -1e8 && Math.abs(py - f.y) <= 2.2) spots.push(px, py, pz); }
     const each = rest / (spots.length / 3); if (each < 0.15) return;
@@ -187,7 +187,7 @@ export class Ground {
         if (o.steam > 0.05 && rng.chance(dt * 9 * f.r)) { const a = rng.next() * TAU, r = f.r * Math.sqrt(rng.next()); fx.puff(f.x + Math.cos(a) * r, f.y + 0.5, f.z + Math.sin(a) * r, 1, 0.9, 0xffffff, 0.34, 0.7); }
       }
       // the patch itself, layer by layer (drawn clear of the grass, like every other ground mark)
-      const fade = Math.min(1, f.t * 4), lift = f.floe ? 0.08 : 0.46, P = f.pts, kw = Math.min(1, (o.water || 0) * 1.5), ki = Math.min(1, (o.ice || 0) * 1.5), kf = Math.min(1, (o.fire || 0) * 1.2), kv = Math.min(1, (o.volt || 0) * 2), kg = Math.min(1, ((o.flora || 0) + (o.quicken || 0)) * 1.5), ks = Math.min(1, (o.steam || 0) * 1.2);
+      const fade = Math.min(1, f.t * 4), lift = f.floe ? 0.08 : 0.46, P = f.pts, kw = Math.min(1, (o.water || 0) * 1.5), ki = Math.min(1, ((o.ice || 0) + (o.frozen || 0)) * 1.5), kf = Math.min(1, (o.fire || 0) * 1.2), kv = Math.min(1, (o.volt || 0) * 2), kg = Math.min(1, ((o.flora || 0) + (o.quicken || 0)) * 1.5), ks = Math.min(1, (o.steam || 0) * 1.2);
       for (let k = 0; k < P.length; k++) { const p = P[k], mid = k === 0, sz = f.r * 2 * p[3] * (mid ? 1.05 : 1.3), x = p[0], y = p[1] + lift, z = p[2], rot = f.rot + k * 1.3;
         if (kf > 0) ps.sprite('alpha', x, y - 0.2, z, sz, S.scorch, COL.soot, 0.55 * kf * fade, rot, 1);
         if (kw > 0) { ps.sprite('alpha', x, y, z, sz, S.splat, kv > 0 ? COL.live : COL.water, 0.55 * kw * fade, rot, 1); ps.sprite('alpha', x, y + 0.01, z, sz * 0.62, S.splat, COL.sheen, 0.3 * kw * fade, rot + 2.1, 1); const u = (t * 0.35 + k * 0.37 + f.x) % 1; ps.sprite('alpha', x + Math.cos(rot) * sz * 0.16, y + 0.03, z + Math.sin(rot) * sz * 0.16, sz * (0.2 + u * 0.25), S.arc, COL.waterHi, 0.5 * kw * fade * Math.sin(u * Math.PI), rot + u, 1); }

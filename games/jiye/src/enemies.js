@@ -64,7 +64,7 @@ export class Enemy {
       else if (how !== 'release') {   // (what a source strikes with, it has dealt already as a blow)
         if (el === 'fire') this.damage(B * 0.22 * k, 'fire', { gauge: 0, src, silent: true });
         else if (el === 'volt') { this.damage(B * 0.2 * k, 'volt', { gauge: 0, src }); this.stun(0.18); if (src && src.pos) { this.center(_v); g.ribbons.bolt([src.pos.x, src.pos.y + 0.2, src.pos.z], [_v.x, _v.y, _v.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); } }
-        else if (el === 'ice') { if (how === 'contact') this.slickT = 0.6; }
+        else if (el === 'ice' || el === 'frozen') { if (how === 'contact') this.slickT = 0.6; }
         else if (el === 'flora') { if (how === 'contact') this.hinder(0.8, 0.7); }
         else if (el === 'water' && how === 'supply' && this.wade === 'water' && g.rng.chance(0.6)) g.fx.splash(this.pos.x, this.pos.y + 0.4, this.pos.z, 0.5);
       }
@@ -89,28 +89,28 @@ export class Enemy {
     if (this.innate && (d.el === this.innate || d.with === this.innate)) this.innateCd = 2.5;
     switch (rx) {
       case 'vaporize': this.mult = Math.max(this.mult, d.el === 'fire' ? 1.5 : 2); break;                       // (the steam it leaves is the world's: game.runReaction)
-      case 'melt': this.mult = Math.max(this.mult, d.el === 'fire' ? 2 : 1.5); if (this.frozenT > 0) this.thaw(); break;
+      case 'melt': this.mult = Math.max(this.mult, d.el === 'fire' ? 2 : 1.5); break;   // (if that was the freeze it stood in, it is free when the last of it is gone: elements)
       case 'frozen': if (!this.freeze(d.amount)) return; break;                                                // (d.amount: the ice the two have become)
       case 'superconduct': this.superT = 12; break;
       case 'swirl': break;
-      case 'crystal': if (this.frozenT > 0 && d.with === 'ice') { type = 'shatter'; data.amount = d.amount + this.vessel.lift('ice', 99); this.frozenT = 0; this.thawT = g.time + 3; } break;   // stone on something frozen stiff breaks it out of the ice
+      case 'crystal': if (this.frozenT > 0 && d.with === 'frozen') { type = 'shatter'; this.thaw(); } break;   // stone on something frozen stiff breaks it out of the ice
       case 'condense': return;
     }
     g.react(this, type, data);
   }
-  /** frost and water on it have become `amount` of ice: it is frozen stiff, for longer the more there is → false if it cannot be (it has only just thawed) */
+  /** frost and water on it have left `amount` of freeze: it is frozen stiff, for longer the more there is → false if it cannot be (it has only just thawed) */
   freeze(amount) {
     const g = this.game; if (this.thawT && g.time < this.thawT) return false; const f = amount, dur = Math.max(1.2, 2 * Math.sqrt(5 * f + 4) - 4) * this.freezeResist;
     if (dur > this.frozenT) { this.frozenT = dur; this.laid.frozen = g.log.who; } this.freezeResist = Math.max(0.2, this.freezeResist * 0.62); return true;
   }
-  thaw() { this.frozenT = 0; this.thawT = this.game.time + 3; }
+  thaw() { this.frozenT = 0; this.thawT = this.game.time + 3; this.vessel.lift('frozen', 99); }
   /** a blow that strikes rather than burns lands on something frozen: the ice bursts → true if it was */
-  shatter() { if (!(this.frozenT > 0)) return false; const ice = this.vessel.lift('ice', 99); this.frozenT = 0; this.thawT = this.game.time + 3; this.game.react(this, 'shatter', { amount: ice }); return true; }
+  shatter() { if (!(this.frozenT > 0)) return false; this.thaw(); this.game.react(this, 'shatter', {}); return true; }
   /** what clings to it, as time passes: it wears off; what it is by nature comes back; what lies side by side on it does what that does */
   elements(dt) {
     const g = this.game, v = this.vessel, el = this.innate; v.update(dt);
     if (el) { if (this.innateCd > 0) this.innateCd -= dt; else if (this.on(el) < 1) v.out[el] = this.on(el) + this.source.make(el, Math.min(1 - this.on(el), dt * 2)); }   // (a source: what it hands on or loses of its own coat it brings forth again — after a pause, if a meeting took it)
-    if (this.frozenT > 0) { this.frozenT -= dt; if (this.frozenT <= 0) this.thaw(); }
+    if (this.frozenT > 0) { this.frozenT -= dt; if (this.frozenT <= 0 || !(this.on('frozen') > TRACE)) this.thaw(); }   // it thaws when its time is up, or when fire has melted the last of the freeze
     if (this.superT > 0) this.superT -= dt;
     const live = this.wet && this.on('volt') > TRACE; if (!live) { this.ec = false; this.ecT = Math.min(this.ecT, 0.35); } else { this.ecT -= dt; if (this.ecT <= 0) { this.ecT = 1; g.react(this, 'chargedTick', {}); } }   // (the two are wearing each other away all the while: that is the table's doing, as on anything)
     const alight = this.on('fire') > TRACE && (this.on('flora') > TRACE || this.on('quicken') > TRACE); if (alight && !this.burning) { this.burning = true; this.burnT = 0; g.react(this, 'burning', {}); }   // fire in what is green on it: the table has the fire eating it; this is what that is to something alive

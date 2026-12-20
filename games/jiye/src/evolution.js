@@ -44,7 +44,7 @@ export const orbOf = (k) => (typeof k === 'string' && k.charCodeAt(0) === 64 ? k
 export const BASE_HAND = ['seat', 'block', 'bud', 'boulder', 'plank'];
 
 // ── what pieces are made of ──
-// Steam clings to nothing that is built, and nothing built is quickened: what a meeting leaves of either on a piece goes back into the world around it.
+// Steam clings to nothing that is built, and nothing built is quickened or stays frozen: what a meeting leaves of these on a piece goes back into the world around it.
 // Wind and stone never lie on anything hard (hold 0): they do their work as they arrive — unless the thing drinks them (a seat, a block, a bud).
 const PASS = { wind: 0, stone: 0 };
 /** what fire eats: there is this much of it in a beam (fire eats two tenths a second, wherever it finds it: five seconds), and in a patch of turf */
@@ -53,31 +53,31 @@ const WOOD = 1, GRASS = 1;
 // (a block) again — and it is a source of it: what it shoots it makes. A splash smaller than 1 does nothing to it either way: it takes an orb, rain, a river or
 // standing in a fire. An element that does nothing to its own lies inside beside it: that is its temper (vessel.temper). Of that it is no source — a shot
 // that carries temper carries it out of the store, and when the store is empty the shots are plain again
-const turned = (el, spent) => material(spent + ':' + el, { own: el, source: true, shuns: ['steam', 'quicken'], hold: 1, fade: 0.1, pour: 0.5, store: 20, leak: { _: 0.01, [el]: 0 }, steps: [9, 17], spent, proof: 1 });
+const turned = (el, spent) => material(spent + ':' + el, { own: el, source: true, shuns: ['steam', 'quicken', 'frozen'], hold: 1, fade: 0.1, pour: 0.5, store: 20, leak: { _: 0.01, [el]: 0 }, steps: [9, 17], spent, proof: 1 });
 const MATS = {
   // 灵座: made to be filled. What its surface cannot hold pours in, and the rest follows; a little that is not added to drains away again
-  seat: material('seat', { shuns: ['steam', 'quicken'], hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 20, leak: 0.1, turns: ELS.map((el) => ({ el, at: 3, to: el })) }),
+  seat: material('seat', { shuns: ['steam', 'quicken', 'frozen'], hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 20, leak: 0.1, turns: ELS.map((el) => ({ el, at: 3, to: el })) }),
   // 灵芽: drinks as a seat does, but only what a plant can come of
   bud: material('bud', { only: Object.keys(PLANTS), hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 6, leak: 0.08, turns: Object.keys(PLANTS).map((el) => ({ el, at: 2, to: PLANTS[el].name })) }),
   // 石垒: stone. Nothing pours into it; what stays on it sinks in slowly, so it has to be kept wet (or hot, or charged) for a while
-  stone: material('stone', { shuns: ['steam', 'quicken'], hold: 2, fade: 0.12, seep: 0.3, store: 6, leak: 0.03, turns: ELS.map((el) => ({ el, at: 3, to: DEVICES[el].name })) }),
+  stone: material('stone', { shuns: ['steam', 'quicken', 'frozen'], hold: 2, fade: 0.12, seep: 0.3, store: 6, leak: 0.03, turns: ELS.map((el) => ({ el, at: 3, to: DEVICES[el].name })) }),
   // 滚石: a carrier. Nothing gets in, but what it has rolled through stays on it a long time — and it hands on all of it at a touch
-  rock: material('rock', { shuns: ['steam', 'quicken'], hold: { ...PASS, _: 2.5 }, fade: 0.06, pass: 1 }),
+  rock: material('rock', { shuns: ['steam', 'quicken', 'frozen'], hold: { ...PASS, _: 2.5 }, fade: 0.06, pass: 1 }),
   // 晶石: an element bound in stone. It holds more than a boulder picks up, and keeps it longer
-  gem: material('gem', { shuns: ['steam', 'quicken'], hold: { ...PASS, _: 4 }, fade: 0.03, pass: 1 }),
+  gem: material('gem', { shuns: ['steam', 'quicken', 'frozen'], hold: { ...PASS, _: 4 }, fade: 0.03, pass: 1 }),
   // 木梁 / wooden bridges: made of what fire turns into fire. A flame on it eats in a unit a second, and what it has turned comes out as more flame (there is
   // no room for fire in solid wood) — so the flame holds, and lights what the beam touches, for as long as there is wood: four seconds. Then it is ash.
   // Water (or frost) on it meets the fire first
   wood: material('wood', { only: ['fire', 'water', 'ice', 'wind', 'stone'], own: 'flora', made: { flora: WOOD }, store: { flora: WOOD, _: 0 }, hold: { ...PASS, _: 1 }, fade: { fire: 0.1, _: 0.25 }, seep: { fire: 1 }, pass: 0.25, spent: 'ash' }),
   // a plant that makes no element of its own (蜜露花): its leaves still carry what lands on them
-  plant: material('plant', { shuns: ['steam', 'quicken'], hold: { ...PASS, _: 1 }, fade: 0.25 }),
+  plant: material('plant', { shuns: ['steam', 'quicken', 'frozen'], hold: { ...PASS, _: 1 }, fade: 0.25 }),
   // 岩嶂: stone through and through, and a source of it (it bites back with stone). Nothing drives that out
-  wall: material('wall', { own: 'stone', source: true, shuns: ['steam', 'quicken'], hold: 1, fade: 0.2, store: 20, proof: 1 }),
+  wall: material('wall', { own: 'stone', source: true, shuns: ['steam', 'quicken', 'frozen'], hold: 1, fade: 0.2, store: 20, proof: 1 }),
 };
 const CORE = {}, DEVICE = {}, PLANT = {};
 for (const el of ELS) { CORE[el] = turned(el, 'seat'); DEVICE[el] = el === 'stone' ? MATS.wall : turned(el, 'block'); }
 // a grown plant has become its element for good, and is a source of it (the flame of 焰蕊花, the rime of 雾凇花, the gust in a 絮球草)
-for (const el in PLANTS) if (!PLANTS[el].plain) PLANT[el] = material('plant:' + el, { own: el, source: true, shuns: ['steam', 'quicken'], hold: { ...PASS, _: 1 }, fade: 0.25 });
+for (const el in PLANTS) if (!PLANTS[el].plain) PLANT[el] = material('plant:' + el, { own: el, source: true, shuns: ['steam', 'quicken', 'frozen'], hold: { ...PASS, _: 1 }, fade: 0.25 });
 /** the material of a kind of piece */
 export const matOf = (D) => (D.mat === 'core' ? CORE[D.el] : D.mat === 'device' ? DEVICE[D.el] : D.mat === 'plant' ? PLANT[D.el] || MATS.plant : MATS[D.mat]);
 /** how much of its temper a tempered thing sends along with one shot (taken out of its store: see vessel.draw) */
@@ -89,9 +89,11 @@ export const LEND = 0.5;
 // Open water takes no water and nothing green, frost moves on over it, and whatever current reaches it runs through it
 // What lies on it, it hands to whatever stands in it half a unit a round — lightning nearly a whole one: it does not seep, it runs
 const GROUND = { hold: { ...PASS, _: 6 }, pass: { volt: 0.9, _: 0.5 } };
+/** how fast a freeze thaws where it lies on the ground */
+const THAW = 0.3;
 export const TERRAIN = {
-  turf: material('turf', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.5, volt: 0.9, flora: 0.2, steam: 0.45 }, creep: { fire: 0.5 }, made: { flora: GRASS }, store: { flora: GRASS, _: 0 }, seep: { fire: 0.5 } }),
-  soil: material('soil', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.8, volt: 0.9, flora: 0.25, steam: 0.45 } }),
+  turf: material('turf', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.5, volt: 0.9, flora: 0.2, steam: 0.45, frozen: THAW }, creep: { fire: 0.5 }, made: { flora: GRASS }, store: { flora: GRASS, _: 0 }, seep: { fire: 0.5 } }),
+  soil: material('soil', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.8, volt: 0.9, flora: 0.25, steam: 0.45, frozen: THAW } }),
   pond: material('pond', { ...GROUND, shuns: ['water', 'flora'], fade: { fire: 6, volt: 0.9, steam: 0.45, _: 0.3 }, creep: { ice: 0.5 } }),
 };
 /** the elements open water keeps lying on it by itself (anything else is only passing through) */
@@ -100,7 +102,7 @@ export const POND_KEEPS = { ice: 1, volt: 1, steam: 1 };
 // ── what the living are made of ──
 // Flesh has no inside: elements only cling to it, a couple of units at most, and wear off in ten seconds or so. Wind, stone and steam do not stay on it at all:
 // they do what they do as they arrive. A creature that is an element by nature is a source of it — it brings its own coat of it forth again when it is gone
-const FLESH = material('flesh', { hold: { ...PASS, steam: 0, _: 2 }, fade: { fire: 0.12, volt: 0.15, _: 0.1 } }), ELEMENTAL = {};
+const FLESH = material('flesh', { hold: { ...PASS, steam: 0, _: 2 }, fade: { fire: 0.12, volt: 0.15, frozen: 0, _: 0.1 } }), ELEMENTAL = {};   // (frozen: 0 — how long a freeze holds something alive is the creature's own clock: enemies.js)
 for (const el of ELS) ELEMENTAL[el] = material('flesh:' + el, { ...FLESH.def, own: el, source: true, fade: { ...FLESH.def.fade, [el]: 0 } });
 /** what a creature is made of (el: the element it is by nature, if any) */
 export const fleshOf = (el) => (el ? ELEMENTAL[el] : FLESH);

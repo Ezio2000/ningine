@@ -81,7 +81,7 @@ const DEEDS = new Deeds({
 });
 
 /** what an element looks like where it has no look of its own (something quickened is green with a charge in it) */
-const seen = (el) => (el === 'quicken' ? 'flora' : el);
+const seen = (el) => (el === 'quicken' ? 'flora' : el === 'frozen' ? 'ice' : el);
 const RISKY = { slope: 1, tilt: 1, liquid: 1, edge: 1 }, NOT_GROUND = { skip: (n) => n.terrain || n.ground };
 const FROST = [0.82, 0.96, 1], DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22], LOWC = [0.62, 0.74, 1], MINT = [0.6, 1, 0.82];
 /** what the wind bears along from one thing to the next, and how readily */
@@ -263,11 +263,11 @@ export class Game {
         const wet = this.ground.at(P.x, P.z, P.y), pool = (wet && wet.v.on('water') > 0) || (e.surf === this.stage.groundSurf && this.stage.liquidAt(P.x, P.z, P.y)), cap = pool ? 5 : 2, reach = pool ? 6.5 : 4.2;   // standing water carries it further, to more of them
         for (const o of this.enemies) { if (o === e || o.dead || n >= cap) continue; if (o.wet && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < reach) { n++; o.center(_v); this.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(B * 0.3, 'volt', { gauge: 0 }); } }
         break; }
-      case 'shatter': { // the ice bursts: the one inside takes the blow, the splinters — the ice that was on it — chill everyone around it (and freeze the wet ones)
+      case 'shatter': { // the freeze bursts: the one inside takes the blow, the splinters cut everyone around it
         this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stun(0.5); fx.spikes(P.x, P.y, P.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
         fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 14, frame: S.crystal, blend: 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.4, drag: 1.5, gravity: 6, size: [0.2, 0.4], color: 0xd8f6ff, spin: 9 });
         for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z; if (dx * dx + dz * dz < 3 * 3) o.damage(B * 0.8, 'ice', { gauge: 0, src: e, dx, dz }); }
-        if (amt > 0) ex.spill(P.x, P.y + 0.5, P.z, 3, 'ice', amt, e, NOT_GROUND); break; }
+        break; }
       case 'swirl': { // the gust tears what clung to it loose and throws it at everyone round: they take it, and for a while they take more of that element
         this.audio.play('gust'); const el = d.el;
         for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = P.x - o.pos.x, dz = P.z - o.pos.z, dd = Math.hypot(dx, dz); if (dd < 3.8) { expose(o, el, this.time + 6); o.damage(B * 0.7, el, { gauge: 0, src: e, dx: -dx, dz: -dz }); o.knock((dx / (dd || 1)) * 2.5, 0, (dz / (dd || 1)) * 2.5); } }
