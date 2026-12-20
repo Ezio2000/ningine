@@ -98,10 +98,15 @@ export class Vessel {
    */
   _meet(layer, el, u, Y, inside, of) {
     const h = this.host, M = this.m;
+    for (const y in layer) { const R = layer[y] > EPS && y !== el ? meeting(el, y) : null; if (R && R.on && R[R.on] === el && !(of && (y === of.a || y === of.b))) { const amount = u; u = 0; if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product: null, inside }, this); return u; } }   // what it only sets off comes first: lightning that finds something quickened is spent on that
     for (const y in layer) {
-      const have = layer[y]; if (!(have > EPS) || y === el) continue; if (!(u > 0)) break; if (of && y === of.b) continue;
+      const have = layer[y]; if (!(have > EPS) || y === el) continue; if (!(u > 0)) break; if (of && (y === of.b || (of.each !== undefined && y === of.a))) continue;
       const R = meeting(el, y); if (!R || R.slow) continue; let amount, product = R.product || null;   // (a slow pair only lies together: update wears it)
-      if (R.turns) {
+      if (R.each !== undefined) {                                            // whichever arrives is used up, and takes its measure of the other with it
+        if (R.on && R[R.on] !== el) continue; const used = Math.min(have, u * R.each), left = R.leaves ? Math.min(used * (R.gain ?? 1) + (R.plus || 0), u + used) : 0;
+        layer[y] = have - used > EPS ? have - used : 0; amount = R.leaves ? left : u; u = 0;
+        if (left > EPS) { if (M.carries(R.leaves, inside)) Y.push(R.leaves, left, R); else product = R.leaves; }
+      } else if (R.turns) {
         if (R.a === el) {                                                    // what lay there becomes what has come
           if (R.per) { amount = Math.min(have, u * R.per); layer[y] = have - amount > EPS ? have - amount : 0; Y.push(el, u + amount, null); u = 0; }   // measure for measure — and all of it goes on to meet what is left
           else { layer[y] = 0; u += have; amount = have; }
@@ -145,12 +150,17 @@ export class Vessel {
     const M = this.m, out = this.out, inn = this.in; let moved = false;
     for (const el in out) { const v = out[el]; if (v > 0) { const w = v - M.fade(el) * dt; out[el] = w > EPS ? w : 0; } }
     if (M.deep) for (const el in out) { const v = out[el], s = v > EPS ? M.seep(el) : 0; if (s > 0) { const q = Math.min(v, s * dt); out[el] = v - q > EPS ? v - q : 0; this._sink(el, q, 0); moved = true; } }
-    for (let i = 0; i < SLOW.length; i++) { const R = SLOW[i]; if (this._wear(out, R, dt) | this._wear(inn, R, dt)) moved = true; }
+    // what lies together and wears: on the surface, inside — and across the two, where the matter lets the one on the surface in (flame on timber)
+    for (let i = 0; i < SLOW.length; i++) { const R = SLOW[i]; if (this._wear(out, out, R, dt, M.hold(R.a)) | this._wear(inn, inn, R, dt, M.store(R.a)) | (M.deep && M.seep(R.a) > 0 && this._wear(out, inn, R, dt, M.hold(R.a))) | (M.deep && M.seep(R.b) > 0 && this._wear(inn, out, R, dt, M.store(R.a)))) moved = true; }
     for (const el in inn) { const v = inn[el]; if (!(v > 0)) continue; const l = M.leak(el); if (l > 0) { inn[el] = v - l * dt > EPS ? v - l * dt : 0; if (el === M.own) moved = true; } }
     if (moved) this._settle();
   }
-  /** two that lie together in a layer and wear each other away: so much a second of both, the same for both → whether any went */
-  _wear(layer, R, dt) { const a = layer[R.a], b = layer[R.b]; if (!(a > EPS) || !(b > EPS)) return false; const n = Math.min(a, b, R.slow * dt); layer[R.a] = a - n > EPS ? a - n : 0; layer[R.b] = b - n > EPS ? b - n : 0; return true; }
+  /** `a` in one layer and `b` in another (or the same) lie together and wear: so much a second of both — or, if `b` turns, of `b`, and `a` is the more for it (as far as there is room: `cap`) → whether any went */
+  _wear(la, lb, R, dt, cap) {
+    const a = la[R.a], b = lb[R.b]; if (!(a > EPS) || !(b > EPS)) return false;
+    if (R.turns) { const n = Math.min(b, R.slow * dt); lb[R.b] = b - n > EPS ? b - n : 0; la[R.a] = Math.max(a, Math.min(cap, a + n)); return true; }
+    const n = Math.min(a, b, R.slow * dt); la[R.a] = a - n > EPS ? a - n : 0; lb[R.b] = b - n > EPS ? b - n : 0; return true;
+  }
   /** nothing clings to it and nothing is inside (the material stays) */
   clear() { this.out = {}; this.in = {}; this.level = 1; this._turned = null; }
   /**

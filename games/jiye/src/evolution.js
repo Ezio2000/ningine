@@ -44,40 +44,40 @@ export const orbOf = (k) => (typeof k === 'string' && k.charCodeAt(0) === 64 ? k
 export const BASE_HAND = ['seat', 'block', 'bud', 'boulder', 'plank'];
 
 // ── what pieces are made of ──
-// Steam clings to nothing that is built: what a meeting leaves of it on a piece goes back into the air around it.
+// Steam clings to nothing that is built, and nothing built is quickened: what a meeting leaves of either on a piece goes back into the world around it.
 // Wind and stone never lie on anything hard (hold 0): they do their work as they arrive — unless the thing drinks them (a seat, a block, a bud).
 const PASS = { wind: 0, stone: 0 };
-/** what fire turns into fire: there is this much of it in a beam (it burns a unit a second), and in a patch of turf */
-const WOOD = 4, GRASS = 1;
+/** what fire eats: there is this much of it in a beam (fire eats two tenths a second, wherever it finds it: five seconds), and in a patch of turf */
+const WOOD = 1, GRASS = 1;
 // a core, a device: it has become its element. It lives on its store of it — more and it grows, the element that undoes it drains it, with none left it is a seat
 // (a block) again — and it is a source of it: what it shoots it makes. A splash smaller than 1 does nothing to it either way: it takes an orb, rain, a river or
 // standing in a fire. An element that does nothing to its own lies inside beside it: that is its temper (vessel.temper). Of that it is no source — a shot
 // that carries temper carries it out of the store, and when the store is empty the shots are plain again
-const turned = (el, spent) => material(spent + ':' + el, { own: el, source: true, shuns: ['steam'], hold: 1, fade: 0.1, pour: 0.5, store: 20, leak: { _: 0.01, [el]: 0 }, steps: [9, 17], spent, proof: 1 });
+const turned = (el, spent) => material(spent + ':' + el, { own: el, source: true, shuns: ['steam', 'quicken'], hold: 1, fade: 0.1, pour: 0.5, store: 20, leak: { _: 0.01, [el]: 0 }, steps: [9, 17], spent, proof: 1 });
 const MATS = {
   // 灵座: made to be filled. What its surface cannot hold pours in, and the rest follows; a little that is not added to drains away again
-  seat: material('seat', { shuns: ['steam'], hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 20, leak: 0.1, turns: ELS.map((el) => ({ el, at: 3, to: el })) }),
+  seat: material('seat', { shuns: ['steam', 'quicken'], hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 20, leak: 0.1, turns: ELS.map((el) => ({ el, at: 3, to: el })) }),
   // 灵芽: drinks as a seat does, but only what a plant can come of
   bud: material('bud', { only: Object.keys(PLANTS), hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 6, leak: 0.08, turns: Object.keys(PLANTS).map((el) => ({ el, at: 2, to: PLANTS[el].name })) }),
   // 石垒: stone. Nothing pours into it; what stays on it sinks in slowly, so it has to be kept wet (or hot, or charged) for a while
-  stone: material('stone', { shuns: ['steam'], hold: 2, fade: 0.12, seep: 0.3, store: 6, leak: 0.03, turns: ELS.map((el) => ({ el, at: 3, to: DEVICES[el].name })) }),
+  stone: material('stone', { shuns: ['steam', 'quicken'], hold: 2, fade: 0.12, seep: 0.3, store: 6, leak: 0.03, turns: ELS.map((el) => ({ el, at: 3, to: DEVICES[el].name })) }),
   // 滚石: a carrier. Nothing gets in, but what it has rolled through stays on it a long time — and it hands on all of it at a touch
-  rock: material('rock', { shuns: ['steam'], hold: { ...PASS, _: 2.5 }, fade: 0.06, pass: 1 }),
+  rock: material('rock', { shuns: ['steam', 'quicken'], hold: { ...PASS, _: 2.5 }, fade: 0.06, pass: 1 }),
   // 晶石: an element bound in stone. It holds more than a boulder picks up, and keeps it longer
-  gem: material('gem', { shuns: ['steam'], hold: { ...PASS, _: 4 }, fade: 0.03, pass: 1 }),
+  gem: material('gem', { shuns: ['steam', 'quicken'], hold: { ...PASS, _: 4 }, fade: 0.03, pass: 1 }),
   // 木梁 / wooden bridges: made of what fire turns into fire. A flame on it eats in a unit a second, and what it has turned comes out as more flame (there is
   // no room for fire in solid wood) — so the flame holds, and lights what the beam touches, for as long as there is wood: four seconds. Then it is ash.
   // Water (or frost) on it meets the fire first
   wood: material('wood', { only: ['fire', 'water', 'ice', 'wind', 'stone'], own: 'flora', made: { flora: WOOD }, store: { flora: WOOD, _: 0 }, hold: { ...PASS, _: 1 }, fade: { fire: 0.1, _: 0.25 }, seep: { fire: 1 }, pass: 0.25, spent: 'ash' }),
   // a plant that makes no element of its own (蜜露花): its leaves still carry what lands on them
-  plant: material('plant', { shuns: ['steam'], hold: { ...PASS, _: 1 }, fade: 0.25 }),
+  plant: material('plant', { shuns: ['steam', 'quicken'], hold: { ...PASS, _: 1 }, fade: 0.25 }),
   // 岩嶂: stone through and through, and a source of it (it bites back with stone). Nothing drives that out
-  wall: material('wall', { own: 'stone', source: true, shuns: ['steam'], hold: 1, fade: 0.2, store: 20, proof: 1 }),
+  wall: material('wall', { own: 'stone', source: true, shuns: ['steam', 'quicken'], hold: 1, fade: 0.2, store: 20, proof: 1 }),
 };
 const CORE = {}, DEVICE = {}, PLANT = {};
 for (const el of ELS) { CORE[el] = turned(el, 'seat'); DEVICE[el] = el === 'stone' ? MATS.wall : turned(el, 'block'); }
 // a grown plant has become its element for good, and is a source of it (the flame of 焰蕊花, the rime of 雾凇花, the gust in a 絮球草)
-for (const el in PLANTS) if (!PLANTS[el].plain) PLANT[el] = material('plant:' + el, { own: el, source: true, shuns: ['steam'], hold: { ...PASS, _: 1 }, fade: 0.25 });
+for (const el in PLANTS) if (!PLANTS[el].plain) PLANT[el] = material('plant:' + el, { own: el, source: true, shuns: ['steam', 'quicken'], hold: { ...PASS, _: 1 }, fade: 0.25 });
 /** the material of a kind of piece */
 export const matOf = (D) => (D.mat === 'core' ? CORE[D.el] : D.mat === 'device' ? DEVICE[D.el] : D.mat === 'plant' ? PLANT[D.el] || MATS.plant : MATS[D.mat]);
 /** how much of its temper a tempered thing sends along with one shot (taken out of its store: see vessel.draw) */

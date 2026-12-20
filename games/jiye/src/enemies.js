@@ -57,7 +57,7 @@ export class Enemy {
   take(el, units, src, how) {
     if (this.dead || this.spawnT < 0.3) return 0; const g = this.game;
     return g.log.as(src && src.creature ? src.laid[el] : src, src && src.rx, () => {   // (what one creature hands another is put down to whoever laid it on the first)
-      const v = this.vessel, was = this.rxSeen, quick = this.quick; this.rxSeen = {};
+      const v = this.vessel, was = this.rxSeen; this.rxSeen = {};
       const got = v.take(el, units); this.rxSeen = was; if (!got || this.dead) return got;
       this.laid[el] = g.log.who; const B = g.reactBase, k = Math.min(1, got) * 2;
       if (el === 'steam') { this.damage(B * 0.22 * Math.min(1, k), 'phys', { silent: true }); this.hinder(0.6, 0.7); }
@@ -69,9 +69,6 @@ export class Enemy {
         else if (el === 'water' && how === 'supply' && this.wade === 'water' && g.rng.chance(0.6)) g.fx.splash(this.pos.x, this.pos.y + 0.4, this.pos.z, 0.5);
       }
       if (this.dead) return got;
-      // two that only lie side by side on it, and what that is called: lightning in something green quickens it, lightning in something wet runs through it
-      const q = this.on('flora') > TRACE && this.on('volt') > TRACE; this.quick = q;
-      if (q && !quick) g.react(this, 'quicken', { src }); else if (q && el === 'volt') g.react(this, 'aggravate', { src }); else if (q && el === 'flora') g.react(this, 'spread', { src });
       if (!this.ec && this.wet && this.on('volt') > TRACE) { this.ec = true; g.react(this, 'charged', { src }); }
       return got;
     });
@@ -93,18 +90,17 @@ export class Enemy {
     switch (rx) {
       case 'vaporize': this.mult = Math.max(this.mult, d.el === 'fire' ? 1.5 : 2); break;                       // (the steam it leaves is the world's: game.runReaction)
       case 'melt': this.mult = Math.max(this.mult, d.el === 'fire' ? 2 : 1.5); if (this.frozenT > 0) this.thaw(); break;
-      case 'frozen': if (!this.freeze(d.amount)) return; break;
+      case 'frozen': if (!this.freeze(d.amount)) return; break;                                                // (d.amount: the ice the two have become)
       case 'superconduct': this.superT = 12; break;
-      case 'burning': if (this.burning) return; this.burning = true; this.burnT = 0; break;
       case 'swirl': break;
       case 'crystal': if (this.frozenT > 0 && d.with === 'ice') { type = 'shatter'; data.amount = d.amount + this.vessel.lift('ice', 99); this.frozenT = 0; this.thawT = g.time + 3; } break;   // stone on something frozen stiff breaks it out of the ice
       case 'condense': return;
     }
     g.react(this, type, data);
   }
-  /** `amount` of water on it has turned to ice: it is frozen stiff, for longer the more there was → false if it cannot be (it has only just thawed) */
+  /** frost and water on it have become `amount` of ice: it is frozen stiff, for longer the more there is → false if it cannot be (it has only just thawed) */
   freeze(amount) {
-    const g = this.game; if (this.thawT && g.time < this.thawT) return false; const f = 2 * amount, dur = Math.max(1.2, 2 * Math.sqrt(5 * f + 4) - 4) * this.freezeResist;
+    const g = this.game; if (this.thawT && g.time < this.thawT) return false; const f = amount, dur = Math.max(1.2, 2 * Math.sqrt(5 * f + 4) - 4) * this.freezeResist;
     if (dur > this.frozenT) { this.frozenT = dur; this.laid.frozen = g.log.who; } this.freezeResist = Math.max(0.2, this.freezeResist * 0.62); return true;
   }
   thaw() { this.frozenT = 0; this.thawT = this.game.time + 3; }
@@ -117,8 +113,9 @@ export class Enemy {
     if (this.frozenT > 0) { this.frozenT -= dt; if (this.frozenT <= 0) this.thaw(); }
     if (this.superT > 0) this.superT -= dt;
     const live = this.wet && this.on('volt') > TRACE; if (!live) { this.ec = false; this.ecT = Math.min(this.ecT, 0.35); } else { this.ecT -= dt; if (this.ecT <= 0) { this.ecT = 1; g.react(this, 'chargedTick', {}); } }   // (the two are wearing each other away all the while: that is the table's doing, as on anything)
-    if (this.burning) { if (this.on('fire') > TRACE) { this.burnT -= dt; if (this.burnT <= 0) { this.burnT = 0.5; g.react(this, 'burnTick', { amount: v.lift('fire', 0.15) }); } } else this.burning = false; }   // (what burns off it flies as sparks: game.runReaction)
-    if (!(this.on('flora') > TRACE && this.on('volt') > TRACE)) this.quick = false;
+    const alight = this.on('fire') > TRACE && (this.on('flora') > TRACE || this.on('quicken') > TRACE); if (alight && !this.burning) { this.burning = true; this.burnT = 0; g.react(this, 'burning', {}); }   // fire in what is green on it: the table has the fire eating it; this is what that is to something alive
+    if (this.burning) { if (alight) { this.burnT -= dt; if (this.burnT <= 0) { this.burnT = 0.5; g.react(this, 'burnTick', { amount: v.lift('fire', 0.15) }); } } else this.burning = false; }   // (what burns off it flies as sparks: game.runReaction)
+    this.quick = this.on('quicken') > TRACE;
   }
   groundY() { const h = this.surf ? this.surf.heightAt(this.pos.x, this.pos.z) : N.NO_GROUND; return h > -1e8 ? h : (this.game.stage.ground.below(this.pos.x, this.pos.y + 0.5, this.pos.z, 1), this.game.stage.ground.y); }
   get cx() { return this.pos.x; } get cz() { return this.pos.z; }

@@ -80,6 +80,8 @@ const DEEDS = new Deeds({
   touch(g, c) { const T = g.touchables[c.h], it = T && T.list[c.i]; if (it) T.act(it); },
 });
 
+/** what an element looks like where it has no look of its own (something quickened is green with a charge in it) */
+const seen = (el) => (el === 'quicken' ? 'flora' : el);
 const RISKY = { slope: 1, tilt: 1, liquid: 1, edge: 1 }, NOT_GROUND = { skip: (n) => n.terrain || n.ground };
 const FROST = [0.82, 0.96, 1], DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22], LOWC = [0.62, 0.74, 1], MINT = [0.6, 1, 0.82];
 /** what the wind bears along from one thing to the next, and how readily */
@@ -238,7 +240,7 @@ export class Game {
   }
   runReaction(e, type, d) {
     const P = e.pos, B = this.reactBase, fx = this.fx;
-    fx.reaction(type, P.x, P.y, P.z, d && d.el);
+    fx.reaction(type, P.x, P.y, P.z, d && seen(d.el));
     if (type !== 'chargedTick' && type !== 'burnTick') { // 岩嶂 nearby crystallises a little of every reaction into mana
       let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }
       if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.fly(P.x, P.y + 0.8, P.z, w.pos.x, wy, w.pos.z, 4, S.facet, 0xffc24a); fx.p.emit({ pos: [w.pos.x, wy, w.pos.z], count: 4, frame: S.crystal, blend: 'alpha', delay: [0.3, 0.36], life: [0.5, 0.8], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 0.7, gravity: 10, size: [0.16, 0.3], color: 0xffd070, spin: 7 }); this.addMana(3, w.pos.x, wy + 0.6, w.pos.z, 'bastion'); }
@@ -274,7 +276,7 @@ export class Game {
       case 'crystal': { // a shard is struck off: a little mana, the nearest thing you built wears it as a shield — and what stone bound of the element is a crystal like any other
         this.audio.play('coin'); e.damage(B * 0.8, 'stone', { gauge: 0 }); this.addMana(3, P.x, P.y + e.height + 0.4, P.z, 'crystal');
         let best = null, bd = 7; for (const p of this.pieces) { if (!p.alive || p.temp || p.D.fling) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z) - (p.shield > 0 ? -2 : 0); if (dd < bd) { bd = dd; best = p; } }
-        if (best) { best.shield = Math.min(best.maxHp * 0.6, (best.shield || 0) + 40 * this.baseHp); best.shieldT = 12; best.shieldEl = d.el; e.center(_v); this.fly(_v.x, _v.y, _v.z, best.pos.x, best.pos.y + 0.8, best.pos.z, 6, S.facet, EL[d.el].color); }
+        if (best) { best.shield = Math.min(best.maxHp * 0.6, (best.shield || 0) + 40 * this.baseHp); best.shieldT = 12; best.shieldEl = seen(d.el); e.center(_v); this.fly(_v.x, _v.y, _v.z, best.pos.x, best.pos.y + 0.8, best.pos.z, 6, S.facet, EL[seen(d.el)].color); }
         if (amt >= 1) this.crystal(P.x, P.y + e.height * 0.6, P.z, d.el, amt);
         break; }
       case 'burning': this.audio.play('ignite'); break;
@@ -340,7 +342,7 @@ export class Game {
     const P = p.pos, fx = this.fx, loud = d.amount >= 0.5, big = d.amount > 0.6 && !this.hush, pr = d.product, by = p.baseY ?? P.y; if (big) this.log.reaction(rx, P.x, P.z);   // (what the weather does it does quietly: no entry in the log, no flourish)
     if (pr === 'seed') { if (loud && this.seeds.length < 14) { this.seeds.push(new Seed(this, P.x + this.rng.range(-0.5, 0.5), P.y + 0.3, P.z + this.rng.range(-0.5, 0.5), d.amount)); fx.reaction('bloom', P.x, P.y, P.z); this.audio.play('puff', 1.3); } }
     else if (pr === 'blast') { if (loud) { this.audio.play('boom'); fx.reaction('overload', P.x, P.y, P.z); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 3.8, 5, 0.7); this.log.as(this.log.who, 'overload', () => this.area(P.x, P.y, P.z, 3.2, 'fire', this.reactBase * 1.5, { air: true, dry: true })); } }
-    else if (pr === 'scatter') { fx.reaction('swirl', P.x, by, P.z, d.with); this.audio.play('gust', 1.2, 0.6); this.exchange.spill(P.x, P.y, P.z, (p.reach || 1) + 2.6, d.with, d.amount, p); }
+    else if (pr === 'scatter') { fx.reaction('swirl', P.x, by, P.z, seen(d.with)); this.audio.play('gust', 1.2, 0.6); this.exchange.spill(P.x, P.y, P.z, (p.reach || 1) + 2.6, d.with, d.amount, p); }
     else if (pr === 'crystal') this.crystal(P.x + this.rng.range(-0.6, 0.6), P.y + (p.halfH || 0.5), P.z + this.rng.range(-0.6, 0.6), d.with, d.amount);
     else if (pr) { // an element this thing cannot carry: it leaves it, for whatever stands round
       if (pr === 'steam') { fx.steam(P.x, P.y + 0.6, P.z, big ? 7 : 2, big ? 1.1 : 0.8); if (big) this.audio.play('hiss', 1.1, 0.5); }
@@ -353,7 +355,7 @@ export class Game {
    * whatever it touches and crumbles when it is empty. (Too little to hold together, or too many lying about already: the element is simply gone)
    */
   crystal(x, y, z, el, amount) {
-    const D = pieceDef('shard'); this.fx.reaction('crystal', x, y - 0.3, z, el); this.audio.play('coin', 0.8, 0.6);
+    const D = pieceDef('shard'); this.fx.reaction('crystal', x, y - 0.3, z, seen(el)); this.audio.play('coin', 0.8, 0.6);
     if (amount < 1 || !matOf(D).takes(el)) return null; let n = 0; for (const q of this.pieces) if (q.alive && q.D.gem) n++; if (n >= GEMS) return null;
     const a = this.rng.next() * TAU, p = new Piece(this, 'shard', { x: x + Math.cos(a) * 0.4, y: y + D.radius + 0.15 + n * 0.05, z: z + Math.sin(a) * 0.4 }, a);   // (never two in the very same place)
     p.spent = 0; p.vessel.take(el, amount); p.body.vel.set(this.rng.range(-1.5, 1.5), 4, this.rng.range(-1.5, 1.5)); p.body.wake();
