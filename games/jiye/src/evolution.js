@@ -2,29 +2,39 @@
 // and so what the elements can do to it.
 //
 // Nothing is put together by hand. A player has simple pieces and element orbs; an orb is thrown at the ground, lets go of a set amount there
-// and is gone. From then on the element is the world's, and the world has four laws for it — the same four for a seat, a river and a boulder:
+// and is gone. From then on the element is the world's, and the world has four laws for it — the same four for a seat, a river, a boulder and
+// whatever walks in at the rift:
 //   相遇   where two elements meet they use each other up, one becomes the other, wind throws the other wider, stone binds it into a crystal.
 //          What a meeting leaves is an element again (steam, meltwater, ice), so one meeting sets off the next
-//   传递   what clings to a thing passes to what it touches; fire and steam go with the wind; lightning runs through whatever is wet
-//   蔓延   an element spreads over matter that feeds it: fire over turf, frost over open water
+//   传递   what clings to a thing passes to what it touches, and is gone from it; fire and steam go with the wind; lightning runs through whatever is wet
+//   蔓延   an element moves on over matter that feeds it: fire over turf, frost over open water
 //   质变   whatever takes in enough of one element becomes something else — and what else it keeps inside, it gives along with its own (淬)
+//
+// Nothing here is told apart by what kind of thing it is. Two things differ under the elements in two ways only, and both are written in this file:
+//   - the numbers of what they are made of (a boulder hands on all it carries because rock passes 1; a beam burns because it is made of
+//     what fire turns into fire; a finished core shrugs off a splash because its matter is proof against 1)
+//   - being a source. A source brings an element forth out of nothing, and that is the one privilege there is: everything else only carries
+//     elements or turns one into another. Who is a source is said here (`source: true` on a material, and SOURCES below) and nowhere else:
+//       an element orb · the land (river, lava) and its weather (rain, cold, lightning) · a core, a device, a grown plant: of its own element ·
+//       an elemental creature: of its own element · a few things a level sets down (a powder keg, a brazier, a vent, a singing crystal …)
+//
 // What the pieces make of that:
 //   灵座 drinks anything      3 of an element inside → that element's core. More of it: the core grows (9, 17). Driven out of it: an empty seat again.
-//                             A second element that does not fight the first stays in it as its temper: every shot carries both
+//                             A second element that does not fight the first stays in it as its temper: its shots carry that out with them
 //   石垒 lets things in slowly  kept wet (or hot, or charged…) long enough → that element's device; stone into stone is 岩嶂
 //   灵芽 drinks like a seat     2 inside → the plant of that element
 //   滚石 takes nothing in       but carries what it rolled through, and leaves it on what it touches next
 //   晶石                        what stone made of an element lying about: a small boulder full of it, to roll or sling; empty, it crumbles
-//   木梁 and wooden bridges     fire feeds on them until they give way; water puts it out
-//   the ground                 turf burns on, anything holds a puddle or a sheet of ice or a cloud of steam, open water freezes over and carries current
-// The same holds for what the level itself brings (rain, a river, lava, cold) and for every shot fired: all of it goes through one exchange (game.js).
+//   木梁 and wooden bridges     are made of what fire turns into fire: alight, the wood goes to flame unit for unit until none is left
+//   the ground                 turf has a little to burn in it, anything holds a puddle or a sheet of ice or a cloud of steam, open water freezes over and carries current
+//   the living                 only a surface: what clings to a creature meets what reaches it next, by the same table as everything else
 import { material } from '@ningine/gameplay';
 import { KINDS, PIECES, DEVICES, PLANTS, ELS } from './kinds.js';
 import { PIECE_INFO } from './codex.js';
 
 export { ELS };
 export const EL_NAME = { fire: '炎', water: '水', volt: '雷', ice: '冰', wind: '风', stone: '岩', flora: '草', steam: '汽' };
-/** an element orb: what it costs, how much it lets go of, and how far that reaches from where it lands */
+/** an element orb — a source: what it costs, how much it lets go of, and how far that reaches from where it lands */
 export const ORB = { cost: 30, units: 4, r: 2.4 };
 /** an orb as something held in the hand, beside the cards (which are kinds of piece): '@fire' */
 export const orb = (el) => '@' + el;
@@ -34,47 +44,82 @@ export const orbOf = (k) => (typeof k === 'string' && k.charCodeAt(0) === 64 ? k
 export const BASE_HAND = ['seat', 'block', 'bud', 'boulder', 'plank'];
 
 // ── what pieces are made of ──
-// Steam clings to nothing that is built: what a meeting leaves of it on a piece goes back into the air around it.
+// Steam clings to nothing that is built, and nothing built is quickened or stays frozen: what a meeting leaves of these on a piece goes back into the world around it.
 // Wind and stone never lie on anything hard (hold 0): they do their work as they arrive — unless the thing drinks them (a seat, a block, a bud).
 const PASS = { wind: 0, stone: 0 };
-const turned = (el, spent) => material(spent + ':' + el, { own: el, shuns: ['steam'], hold: 1, fade: 0.1, pour: 0.5, store: 20, leak: { _: 0.05, [el]: 0 }, steps: [9, 17], spent, proof: 1 });
+/** what fire eats: there is this much of it in a beam (fire eats two tenths a second, wherever it finds it: five seconds), and in a patch of turf */
+const WOOD = 1, GRASS = 1;
+// a core, a device: it has become its element. It lives on its store of it — more and it grows, the element that undoes it drains it, with none left it is a seat
+// (a block) again — and it is a source of it: what it shoots it makes. A splash smaller than 1 does nothing to it either way: it takes an orb, rain, a river or
+// standing in a fire. An element that does nothing to its own lies inside beside it: that is its temper (vessel.temper). Of that it is no source — a shot
+// that carries temper carries it out of the store, and when the store is empty the shots are plain again
+const turned = (el, spent) => material(spent + ':' + el, { own: el, source: true, shuns: ['steam', 'quicken', 'frozen'], hold: 1, fade: 0.1, pour: 0.5, store: 20, leak: { _: 0.01, [el]: 0 }, steps: [9, 17], spent, proof: 1 });
 const MATS = {
   // 灵座: made to be filled. What its surface cannot hold pours in, and the rest follows; a little that is not added to drains away again
-  seat: material('seat', { shuns: ['steam'], hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 20, leak: 0.1, turns: ELS.map((el) => ({ el, at: 3, to: el })) }),
+  seat: material('seat', { shuns: ['steam', 'quicken', 'frozen'], hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 20, leak: 0.1, turns: ELS.map((el) => ({ el, at: 3, to: el })) }),
   // 灵芽: drinks as a seat does, but only what a plant can come of
   bud: material('bud', { only: Object.keys(PLANTS), hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 6, leak: 0.08, turns: Object.keys(PLANTS).map((el) => ({ el, at: 2, to: PLANTS[el].name })) }),
   // 石垒: stone. Nothing pours into it; what stays on it sinks in slowly, so it has to be kept wet (or hot, or charged) for a while
-  stone: material('stone', { shuns: ['steam'], hold: 2, fade: 0.12, seep: 0.3, store: 6, leak: 0.03, turns: ELS.map((el) => ({ el, at: 3, to: DEVICES[el].name })) }),
-  // 滚石: a carrier. Nothing gets in, but what it has rolled through stays on it a long time
-  rock: material('rock', { shuns: ['steam'], hold: { ...PASS, _: 2.5 }, fade: 0.06 }),
+  stone: material('stone', { shuns: ['steam', 'quicken', 'frozen'], hold: 2, fade: 0.12, seep: 0.3, store: 6, leak: 0.03, turns: ELS.map((el) => ({ el, at: 3, to: DEVICES[el].name })) }),
+  // 滚石: a carrier. Nothing gets in, but what it has rolled through stays on it a long time — and it hands on all of it at a touch
+  rock: material('rock', { shuns: ['steam', 'quicken', 'frozen'], hold: { ...PASS, _: 2.5 }, fade: 0.06, pass: 1 }),
   // 晶石: an element bound in stone. It holds more than a boulder picks up, and keeps it longer
-  gem: material('gem', { shuns: ['steam'], hold: { ...PASS, _: 4 }, fade: 0.03 }),
-  // 木梁 / wooden bridges: a flame on dry timber grows and eats into it; four seconds of that and it gives way. Water (or frost) on it meets the fire first
-  wood: material('wood', { only: ['fire', 'water', 'ice', 'wind', 'stone'], hold: { ...PASS, _: 1 }, fade: { fire: -0.5, _: 0.25 }, feeds: { fire: 1 }, store: 9, turns: [{ el: 'fire', at: 4, to: 'ash' }] }),
-  // a grown plant: it has become what it is for good, but its leaves still carry what lands on them
-  plant: material('plant', { shuns: ['steam'], hold: { ...PASS, _: 1 }, fade: 0.25 }),
-  // 岩嶂: stone through and through. Nothing drives that out
-  wall: material('wall', { own: 'stone', shuns: ['steam'], hold: 1, fade: 0.2, store: 20, proof: 1 }),
+  gem: material('gem', { shuns: ['steam', 'quicken', 'frozen'], hold: { ...PASS, _: 4 }, fade: 0.03, pass: 1 }),
+  // 木梁 / wooden bridges: made of what fire turns into fire. A flame on it eats in a unit a second, and what it has turned comes out as more flame (there is
+  // no room for fire in solid wood) — so the flame holds, and lights what the beam touches, for as long as there is wood: four seconds. Then it is ash.
+  // Water (or frost) on it meets the fire first
+  wood: material('wood', { only: ['fire', 'water', 'ice', 'wind', 'stone'], own: 'flora', made: { flora: WOOD }, store: { flora: WOOD, _: 0 }, hold: { ...PASS, _: 1 }, fade: { fire: 0.1, _: 0.25 }, seep: { fire: 1 }, pass: 0.25, spent: 'ash' }),
+  // a plant that makes no element of its own (蜜露花): its leaves still carry what lands on them
+  plant: material('plant', { shuns: ['steam', 'quicken', 'frozen'], hold: { ...PASS, _: 1 }, fade: 0.25 }),
+  // 岩嶂: stone through and through, and a source of it (it bites back with stone). Nothing drives that out
+  wall: material('wall', { own: 'stone', source: true, shuns: ['steam', 'quicken', 'frozen'], hold: 1, fade: 0.2, store: 20, proof: 1 }),
 };
-// a core, a device: it lives on its own element — more of it and it grows, the element that undoes it drains it, with none left it is a seat (a block) again.
-// A splash smaller than 1 does nothing to it either way: it takes an orb, rain, a river or standing in a fire.
-// An element that does nothing to its own lies inside beside it and drains only slowly: that is its temper (vessel.temper), and it goes out with every shot
-const CORE = {}, DEVICE = {};
+const CORE = {}, DEVICE = {}, PLANT = {};
 for (const el of ELS) { CORE[el] = turned(el, 'seat'); DEVICE[el] = el === 'stone' ? MATS.wall : turned(el, 'block'); }
+// a grown plant has become its element for good, and is a source of it (the flame of 焰蕊花, the rime of 雾凇花, the gust in a 絮球草)
+for (const el in PLANTS) if (!PLANTS[el].plain) PLANT[el] = material('plant:' + el, { own: el, source: true, shuns: ['steam', 'quicken', 'frozen'], hold: { ...PASS, _: 1 }, fade: 0.25 });
 /** the material of a kind of piece */
-export const matOf = (D) => (D.mat === 'core' ? CORE[D.el] : D.mat === 'device' ? DEVICE[D.el] : MATS[D.mat]);
+export const matOf = (D) => (D.mat === 'core' ? CORE[D.el] : D.mat === 'device' ? DEVICE[D.el] : D.mat === 'plant' ? PLANT[D.el] || MATS.plant : MATS[D.mat]);
+/** how much of its temper a tempered thing sends along with one shot (taken out of its store: see vessel.draw) */
+export const LEND = 0.5;
 
 // ── what the ground is made of ──
-// Nothing gets into the ground: it only carries — water, ice, fire, lightning, undergrowth, steam. Wind and stone do not lie on it, they act on what does.
-// Turf is the one fire spreads over; open water takes no water and nothing green, frost spreads over it, and whatever current reaches it runs through it
-const GROUND = { hold: { ...PASS, _: 6 } };
+// Nothing gets into the ground to stay: it only carries — water, ice, fire, lightning, undergrowth, steam. Wind and stone do not lie on it, they act on what does.
+// Turf has grass in it: fire that gets at it turns it to more fire, which is why a fire holds on grass, and moves on over it — until the grass there is burnt.
+// Open water takes no water and nothing green, frost moves on over it, and whatever current reaches it runs through it
+// What lies on it, it hands to whatever stands in it half a unit a round — lightning nearly a whole one: it does not seep, it runs
+const GROUND = { hold: { ...PASS, _: 6 }, pass: { volt: 0.9, _: 0.5 } };
+/** how fast a freeze thaws where it lies on the ground */
+const THAW = 0.3;
 export const TERRAIN = {
-  turf: material('turf', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.5, volt: 0.9, flora: 0.2, steam: 0.45 }, creep: { fire: 0.5 } }),
-  soil: material('soil', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.8, volt: 0.9, flora: 0.25, steam: 0.45 } }),
+  turf: material('turf', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.5, volt: 0.9, flora: 0.2, steam: 0.45, frozen: THAW }, creep: { fire: 0.5 }, made: { flora: GRASS }, store: { flora: GRASS, _: 0 }, seep: { fire: 0.5 } }),
+  soil: material('soil', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.8, volt: 0.9, flora: 0.25, steam: 0.45, frozen: THAW } }),
   pond: material('pond', { ...GROUND, shuns: ['water', 'flora'], fade: { fire: 6, volt: 0.9, steam: 0.45, _: 0.3 }, creep: { ice: 0.5 } }),
 };
 /** the elements open water keeps lying on it by itself (anything else is only passing through) */
 export const POND_KEEPS = { ice: 1, volt: 1, steam: 1 };
+
+// ── what the living are made of ──
+// Flesh has no inside: elements only cling to it, a couple of units at most, and wear off in ten seconds or so. Wind, stone and steam do not stay on it at all:
+// they do what they do as they arrive. A creature that is an element by nature is a source of it — it brings its own coat of it forth again when it is gone
+const FLESH = material('flesh', { hold: { ...PASS, steam: 0, _: 2 }, fade: { fire: 0.12, volt: 0.15, frozen: 0, _: 0.1 } }), ELEMENTAL = {};   // (frozen: 0 — how long a freeze holds something alive is the creature's own clock: enemies.js)
+for (const el of ELS) ELEMENTAL[el] = material('flesh:' + el, { ...FLESH.def, own: el, source: true, fade: { ...FLESH.def.fade, [el]: 0 } });
+/** what a creature is made of (el: the element it is by nature, if any) */
+export const fleshOf = (el) => (el ? ELEMENTAL[el] : FLESH);
+
+// ── what else stands in the exchange ──
+/** a whirlwind: moving air takes up fire, water, frost or lightning, holds it while it turns, and hands it to whatever it turns over */
+export const AIR = material('air', { only: ['fire', 'water', 'ice', 'volt'], hold: 3, fade: 0.1, pass: 1 });
+/** a bloom seed: a knot of green. It keeps what it is given, and fire or lightning reaching it meets that green like anywhere else */
+export const SEED = material('seed', { only: ['flora', 'fire', 'volt'], hold: 4, fade: 0, pass: 0 });
+
+// ── sources ──
+/**
+ * Every source there is that is not a material: its name, and the elements it may make. (A material that is a source — a core, a device, a plant, a wall,
+ * an elemental's flesh — makes its own element, under its own name.) A level adds what it sets down with `game.source(name, els)`: nothing makes an
+ * element that is not in the exchange's list of sources at the end of the day (tools/test/evolve.cjs reads that list, and the sums).
+ */
+export const SOURCES = { orb: null, river: ['water'], lava: ['fire'] };
 
 // ── kinds ──
 /** the definition of any kind of piece */

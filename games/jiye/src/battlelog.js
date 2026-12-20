@@ -48,9 +48,9 @@ export class BattleLog extends Credit {
   }
   /** seconds of movement taken from e this frame, credited to whoever holds it: a full second while it cannot act, the lost share of its pace while it is slowed */
   control(e, dt) {
-    if (e.dead || e.spawnT < 0.6) return; const a = e.aura;
-    if (a.frozen) this.row(a.by.frozen).ctrl += dt; else if (e.stunT > 0) this.row(e.stunBy).ctrl += dt; else if (e.airborne && e.shoveBy) this.row(e.shoveBy).ctrl += dt;
-    else { if (e.dsT > 0) this.row(e.hinderBy).ctrl += dt * (1 - e.dsK); if (a.g.ice > 0 && a.innate !== 'ice') this.row(a.by.ice).ctrl += dt * 0.25; }
+    if (e.dead || e.spawnT < 0.6) return;
+    if (e.frozenT > 0) this.row(e.laid.frozen).ctrl += dt; else if (e.stunT > 0) this.row(e.stunBy).ctrl += dt; else if (e.airborne && e.shoveBy) this.row(e.shoveBy).ctrl += dt;
+    else { if (e.dsT > 0) this.row(e.hinderBy).ctrl += dt * (1 - e.dsK); if (e.on('ice') > 0.05 && e.innate !== 'ice') this.row(e.laid.ice).ctrl += dt * 0.25; }
     if ((e.trailT = (e.trailT || 0) - dt) <= 0) { e.trailT = 0.7; (e.trail || (e.trail = [])).push(r1(e.pos.x), r1(e.pos.z)); }
   }
   leak(e) { const w = this.wave; if (w) w.leaks += e.T.dmg; this.leaks.push({ kind: e.kind, wave: this.waves.length, t: r1(this.g.time), dmg: e.T.dmg, hp: r2(e.hp / e.maxHp), trail: e.trail || [], last: e.hurtAt ? e.hurtAt.map(r1) : null }); }

@@ -1,5 +1,5 @@
 // 03 · 风车丘陵 — terraced highland climbing to the lamp. Gusts sweep across; boulders roll downhill.
-// Teaches: wind (swirl spreads auras, vortex drags bodies), gravity as a weapon, shielded foes, flyers.
+// Teaches: wind (swirl throws what clings to one onto the rest, vortex drags bodies), gravity as a weapon, shielded foes, flyers.
 import * as N from 'ningine';
 import { ss, lerp, bump, mesa, vista, w, THEMES, inPlay } from './common.js';
 import { gusts } from './mech.js';

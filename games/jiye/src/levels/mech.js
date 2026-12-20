@@ -1,6 +1,7 @@
 // Level mechanics — world systems that make each land play differently: gusts, storms, thin ice, lava tides, resonant crystals, a boss.
 // Whatever here gives an element or answers to one does it through the game's exchange (a supply, a release, a node, a sheet over the ground) —
-// never by reaching into a piece or a creature itself.
+// never by reaching into a piece or a creature itself. And whatever here *makes* an element says so: it is a source, declared by name
+// (`game.source`) with the elements it may make. Nothing else in a level makes any.
 import * as N from 'ningine';
 import { EL } from '@ningine/assets';
 import { Enemy } from '../enemies.js';
@@ -41,11 +42,12 @@ export function gusts(game, { period = 16, dur = 5, strength = 10, dirs = [[1, 0
   return st;
 }
 
-/** 04 · storm: rain keeps everything wet — creatures, ground and pieces alike; lightning seeks the tallest thing you built and supercharges it */
+/** 04 · storm: rain keeps everything wet — creatures, ground and pieces alike, and by the same amount; lightning seeks the tallest thing you built and supercharges it */
 export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
   const st = { t: first, pending: null }, post = game.app.post;
   // the rain is a supply of the exchange: it falls on the living (a little), on the ground, and on everything built — a fire core left out in it is an empty seat before long, and then a water core
-  game.exchange.supply({ el: 'water', units: 1, every: wetEvery, first: 0.1, by: st, reach: (n) => (n.creature ? 0.5 : 1) });
+  st.source = game.source('storm', ['water', 'volt']);   // the sky: a source of rain and of lightning
+  st.source.supply({ el: 'water', units: 1, every: wetEvery, first: 0.1, by: st });   // (on everything under it alike)
   const strikeAt = () => {
     if (st.lure && st.lure.t > 0) return { x: st.lure.x, z: st.lure.z, y: st.lure.top, ward: st.lure };
     let best = null, bh = 2.6;
@@ -113,14 +115,14 @@ export function tide(game, { low = 0, high = 1.6, lowT = 24, highT = 15, moveT =
   return st;
 }
 
-/** 10 · resonant crystals: struck by a body or a foreign element, they answer with a pulse of their own */
+/** 10 · resonant crystals: struck by a body or a foreign element, they answer with a pulse of their own — each is a source of its element */
 export function resonators(game, list) {
   const stg = game.stage, out = [];
   for (const c of list) {
     const e = EL[c.el], y = stg.yAt(c.x, c.z), g = M.crystalGeometry(c.seed ?? (c.x * 7 + c.z) | 0, { n: 6, h: 3.4, colors: [e.dark, e.hi] });
     N.glow(g, (x, yy) => 0.25 + 0.5 * N.sat(yy / 3));
     const mesh = new THREE.Mesh(g, N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.9, rimColor: 0xffffff, spec: 0.9, outline: 0.02, outlineColor: e.dark })); N.addOutline(mesh); mesh.position.set(c.x, y - 0.15, c.z); mesh.rotation.y = c.x; mesh.castShadow = true; stg.root.add(mesh);
-    const r = { ...c, y, mesh, cd: 0, id: 'reso' + out.length, env: 'crystal', pulse: 0, col: rgb(e.color), pos: { x: c.x, y: y + 1, z: c.z }, reach: 1.4, take(el2, units) { if (el2 === this.el || el2 === 'phys') return 0; fire(this, el2); return units; } };
+    const r = { ...c, y, mesh, cd: 0, id: 'reso' + out.length, env: 'crystal', source: game.source('resonator:' + c.el, [c.el]), pulse: 0, col: rgb(e.color), pos: { x: c.x, y: y + 1, z: c.z }, reach: 1.4, take(el2, units) { if (el2 === this.el || el2 === 'phys') return 0; fire(this, el2); return units; } };
     game.exchange.add(r);   // any element but its own that reaches it sets it ringing
     r.body = stg.physics.add(new N.Body({ shape: 'box', half: [0.7, 1.5, 0.7], mass: 0, pos: [c.x, y + 1.4, c.z], user: { kind: 'reso', crystal: r } })); stg.blockers.push({ x: c.x, z: c.z, r: 1.1, s: null }); out.push(r);
   }

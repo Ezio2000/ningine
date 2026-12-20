@@ -1,5 +1,5 @@
-// Vessels — anything in the world that elements can gather on and in: a patch of ground, a block of stone, a bridge, a seat waiting for its element.
-// A vessel has a surface and an inside, and a material that says how the two behave. One road leads through it:
+// Vessels — anything in the world that elements can gather on and in: a patch of ground, a block of stone, a bridge, a seat waiting for its element,
+// a creature. A vessel has a surface and an inside, and a material that says how the two behave. One road leads through it — the same for all:
 //
 //   量变   an element arrives and clings to the surface, more of it each time, up to what the material holds
 //   反应   where it meets another element it reacts (elements/reactions.js: meeting) — the two use each other up, one becomes the other,
@@ -9,6 +9,11 @@
 //   质变   enough of one element inside, and the thing is something else (material.turns); a thing that has become an element lives on its store
 //          of it, grows by it (steps) and falls back when it is gone (spent). What else it keeps inside is its temper: it gives that along with its own
 //
+// A vessel makes nothing. What is on it and in it came from somewhere — it arrived (take), or the thing was made of it (material.made; every unit
+// that ever came into a world that way is counted in Vessel.born, as every unit a source made is counted against the source) — and it
+// leaves only by fading, by a meeting, or by being handed on: `offers` says what it passes to what it touches, `lift` takes that (or any set
+// amount) off the surface to be given elsewhere, `back` returns what was not taken; `draw` takes a set amount out of the inside.
+//
 // The host is whatever the vessel belongs to. It is told, and decides what that means in its world — all optional:
 //   onReact(rx, {el, with, amount, product, inside}, vessel)   two elements met on it (inside: in its heart rather than on its surface).
 //                                      product: what they left that does not stay here — an element, or 'seed' | 'blast' | 'scatter' | 'crystal'
@@ -17,13 +22,17 @@
 //   canTurn(turn, vessel) → bool       a last word on whether it may
 //   onSpent(vessel)                    nothing is left of what it was (material.spent says what it falls back to)
 //   onStep(level, was, vessel)         it passed one of its material's steps, up or down
-import { meeting } from '../elements/reactions.js';
+import { meeting, SLOW } from '../elements/reactions.js';
 
 const EPS = 1e-4, DEPTH = 4, TEMPER = 0.5;
+/** less than this of an element on a surface is a trace: it is not passed on */
+const TRACE = 0.15;
 const top = (o) => { let b = null, v = EPS; for (const e in o) if (o[e] > v) { v = o[e]; b = e; } return b; };
 
 export class Vessel {
-  constructor(host, material) { this.host = host; this.m = material; this.out = {}; this.in = {}; this.level = 1; this._turned = null; }
+  /** every unit of an element that things were made of from the first (material.made, fill): with what the sources made, all there ever was */
+  static born = 0;
+  constructor(host, material) { this.host = host; this.m = material; this.out = {}; this.in = { ...material.made }; this.level = 1; this._turned = null; this._gone = false; for (const e in material.made) Vessel.born += material.made[e]; }
   /** how much of `el` clings to its surface / lies inside it */
   on(el) { return this.out[el] || 0; }
   inside(el) { return this.in[el] || 0; }
@@ -42,44 +51,74 @@ export class Vessel {
   get brewing() { let best = null, k = 0; for (const t of this.m.turns) { const v = (this.in[t.el] || 0) / t.at; if (v > k) { k = v; best = t; } } return best ? { turn: best, k: Math.min(1, k) } : null; }
 
   /**
-   * `units` of `el` reach it. → what it took (0: it is proof against that little, or takes none of that)
-   * sure: no amount is too small (something steady, like weather, rather than a splash)
+   * `units` of `el` reach it. → what it took (0: it is proof against that little, or takes none of that). However it came — a splash, rain,
+   * a river: an amount that arrives at once and is less than its matter is proof against does not touch it
    */
-  take(el, units, sure = false) {
-    const M = this.m; if (!(units > 0) || !M.takes(el)) return 0; if (units < M.proof && !sure) return 0;
-    this._lay(el, units, 0); this._settle(); return units;
+  take(el, units) {
+    const M = this.m; if (!(units > 0) || !M.takes(el) || units < M.proof) return 0;
+    this._lay(el, units, 0, null); this._settle(); return units;
   }
-  /** put `units` of `el` straight inside, as if it had always been there (a thing that starts out already turned) */
-  fill(el, units) { this.in[el] = Math.min(this.m.store || units, units); return this; }
-  /** onto the surface: react with what lies there, cling, and let the surplus in */
-  _lay(el, u, depth) {
-    const M = this.m, out = this.out; if (el === M.own) { this._sink(el, u, depth); return; }   // its own element goes to the heart of it
-    const Y = []; u = this._meet(out, el, u, Y, false);
-    if (u > 0) { const on = Math.min(u, Math.max(0, M.hold(el) - (out[el] || 0))); if (on > 0) out[el] = (out[el] || 0) + on; const over = (u - on) * M.pour(el); if (over > EPS && M.store > 0) this._sink(el, over, depth); }
-    if (depth < DEPTH) for (let i = 0; i < Y.length; i += 2) this._lay(Y[i], Y[i + 1], depth + 1);
+  /** put `units` of `el` straight inside, as if it had always been there (a thing that starts out already turned: how a world is set up, not something that happens in it) */
+  fill(el, units) { const u = Math.min(this.m.store(el) || units, units); Vessel.born += Math.max(0, u - (this.in[el] || 0)); this.in[el] = u; return this; }
+  // ── handing on: what leaves it for something else is gone from it ──
+  /**
+   * what it lets go of, this round, to whatever touches it: push [el, units, …] — of each element on its surface, what its material passes, and never
+   * more than is there. had: {el: units} it was handed earlier in this round (exchange.step) — that much it does not pass on until the next
+   */
+  offers(O, had = null) { const o = this.out, M = this.m; for (const el in o) { const v = o[el] - ((had && had[el]) || 0); if (v > TRACE) { const u = Math.min(M.pass(el), v); if (u > 0) O.push(el, u); } } }
+  /** take up to `units` of `el` off its surface, to be given elsewhere → what came off */
+  lift(el, units) { const o = this.out, v = o[el] || 0, u = Math.min(v, units); if (!(u > 0)) return 0; o[el] = v - u > EPS ? v - u : 0; return u; }
+  /** what was lifted and not taken after all is back where it lay (it does not arrive anew: it never left) */
+  back(el, units) { if (units > 0) this.out[el] = (this.out[el] || 0) + units; }
+  /** take up to `units` of `el` out of its inside, to be given elsewhere → what came out. (If that was the last of what it lives on, it falls back) */
+  draw(el, units) { const i = this.in, v = i[el] || 0, u = Math.min(v, units); if (!(u > 0)) return 0; i[el] = v - u > EPS ? v - u : 0; if (el === this.m.own) this._settle(); return u; }
+  /** onto the surface: react with what lies there, cling, and let the surplus in. (Y: what the meetings left to lie here — element, amount, the meeting it came of) */
+  _lay(el, u, depth, of) {
+    const M = this.m, out = this.out; if (el === M.own) { this._sink(el, u, depth, of); return; }   // its own element goes to the heart of it
+    const Y = []; u = this._meet(out, el, u, Y, false, of);
+    if (u > 0) { const on = Math.min(u, Math.max(0, M.hold(el) - (out[el] || 0))); if (on > 0) out[el] = (out[el] || 0) + on; const over = (u - on) * M.pour(el); if (over > EPS && M.deep) this._sink(el, over, depth, of); }
+    if (depth < DEPTH) for (let i = 0; i < Y.length; i += 3) this._lay(Y[i], Y[i + 1], depth + 1, Y[i + 2]);
   }
-  /** into the inside: react with what is kept there, and stay */
-  _sink(el, u, depth) {
-    const M = this.m, inn = this.in, Y = []; u = this._meet(inn, el, u, Y, true);
-    if (u > 0) inn[el] = Math.min(M.store, (inn[el] || 0) + u);
-    if (depth < DEPTH) for (let i = 0; i < Y.length; i += 2) this._sink(Y[i], Y[i + 1], depth + 1);
+  /** back out of the inside, which has no room for it: it meets what lies on the surface and clings. (It does not pour back in: it has just come out) */
+  _rise(el, u, depth, of) {
+    const M = this.m, out = this.out; if (!M.takes(el) || !(M.hold(el) > 0)) return; const Y = []; u = this._meet(out, el, u, Y, false, of);
+    if (u > 0) { const on = Math.min(u, Math.max(0, M.hold(el) - (out[el] || 0))); if (on > 0) out[el] = (out[el] || 0) + on; }
+    if (depth < DEPTH) for (let i = 0; i < Y.length; i += 3) this._lay(Y[i], Y[i + 1], depth + 1, Y[i + 2]);
   }
-  /** `u` of `el` meets everything in `layer` → what is left of it. What a meeting leaves in place is noted in Y (element, amount, …) and laid down afterwards */
-  _meet(layer, el, u, Y, inside) {
+  /** into the inside: react with what is kept there, and stay — or, if the inside has no room at all for this element, come straight back out */
+  _sink(el, u, depth, of) {
+    const M = this.m, inn = this.in, Y = []; u = this._meet(inn, el, u, Y, true, of);
+    if (u > 0) { const room = M.store(el); if (room > 0) inn[el] = Math.min(room, (inn[el] || 0) + u); else this._rise(el, u, depth, of); }
+    for (let i = 0; i < Y.length; i += 3) { if (!(M.store(Y[i]) > 0)) this._rise(Y[i], Y[i + 1], depth, Y[i + 2]); else if (depth < DEPTH) this._sink(Y[i], Y[i + 1], depth + 1, Y[i + 2]); }
+  }
+  /**
+   * `u` of `el` meets everything in `layer` → what is left of it. What a meeting leaves in place is noted in Y (element, amount, meeting) and laid
+   * down afterwards. of: the meeting `el` was itself left by, if it was — it does not meet again what it has just come of (meltwater does not freeze
+   * straight back onto the ice the fire has not got to yet; it does meet what is left of the fire)
+   */
+  _meet(layer, el, u, Y, inside, of) {
     const h = this.host, M = this.m;
+    for (const y in layer) { const R = layer[y] > EPS && y !== el ? meeting(el, y) : null; if (R && R.on && R[R.on] === el && !(of && (y === of.a || y === of.b))) { const amount = u; u = 0; if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product: null, inside }, this); return u; } }   // what it only sets off comes first: lightning that finds something quickened is spent on that
     for (const y in layer) {
-      const have = layer[y]; if (!(have > EPS) || y === el) continue; if (!(u > 0)) break; const R = meeting(el, y); if (!R) continue; let amount, product = R.product || null;
-      if (R.turns) {
-        if (R.a === el) { layer[y] = 0; u += have; amount = have; }          // what lay there becomes what has come
-        else if (R.both) { Y.push(y, u); amount = u; u = 0; }                // what has come becomes what lay there
+      const have = layer[y]; if (!(have > EPS) || y === el) continue; if (!(u > 0)) break; if (of && (y === of.b || (of.each !== undefined && y === of.a))) continue;
+      const R = meeting(el, y); if (!R || R.slow) continue; let amount, product = R.product || null;   // (a slow pair only lies together: update wears it)
+      if (R.each !== undefined) {                                            // whichever arrives is used up, and takes its measure of the other with it
+        if (R.on && R[R.on] !== el) continue; const used = Math.min(have, u * R.each), left = R.leaves ? Math.min(used * (R.gain ?? 1) + (R.plus || 0), u + used) : 0;
+        layer[y] = have - used > EPS ? have - used : 0; amount = R.leaves ? left : u; u = 0;
+        if (left > EPS) { if (M.carries(R.leaves, inside)) Y.push(R.leaves, left, R); else product = R.leaves; }
+      } else if (R.turns) {
+        if (R.a === el) {                                                    // what lay there becomes what has come
+          if (R.per) { amount = Math.min(have, u * R.per); layer[y] = have - amount > EPS ? have - amount : 0; Y.push(el, u + amount, null); u = 0; }   // measure for measure — and all of it goes on to meet what is left
+          else { layer[y] = 0; u += have; amount = have; }
+        } else if (R.both) { amount = R.per ? Math.min(u, have * R.per) : u; Y.push(y, amount, null); u = u - amount > EPS ? u - amount : 0; }   // what has come becomes what lay there
         else continue;
       } else {
         if ((R.moves || R.fixes) && (inside || R.a !== el)) continue;        // wind and stone act as they arrive, and only on what lies open to them
         const mine = R.a === el, A = mine ? u : have, B = mine ? have : u, n = Math.min(A, B / R.per), ub = n * R.per;
         if (mine) { u -= n; layer[y] = have - ub; } else { layer[y] = have - n; u -= ub; }
         if (layer[y] < EPS) layer[y] = 0; if (u < EPS) u = 0;
-        if (R.leaves) { if (M.takes(R.leaves)) Y.push(R.leaves, ub); else product = R.leaves; }   // it stays if this matter can carry it; else it is the world's
-        amount = ub;
+        if (R.leaves) { const left = R.of === 'a' ? n : ub; if (M.carries(R.leaves, inside)) Y.push(R.leaves, left, R); else product = R.leaves; amount = left; }   // it stays if this matter can carry it; else it is the world's
+        else amount = ub;
       }
       if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product, inside }, this);
     }
@@ -90,7 +129,8 @@ export class Vessel {
     const M = this.m, h = this.host, inn = this.in;
     if (M.own) {
       const v = inn[M.own] || 0;
-      if (v <= EPS && M.spent !== null) { inn[M.own] = 0; if (h.onSpent) h.onSpent(this); return; }
+      if (v <= EPS && M.spent !== null) { inn[M.own] = 0; if (!this._gone) { this._gone = true; if (h.onSpent) h.onSpent(this); } return; }   // told once: a host that is simply no more (a beam burnt to ash) is not told again
+      this._gone = false;
       let lv = 1; for (const s of M.steps) if (v >= s) lv++; if (lv !== this.level) { const was = this.level; this.level = lv; if (h.onStep) h.onStep(lv, was, this); }
     }
     for (const t of M.turns) if (t !== this._turned && (inn[t.el] || 0) >= t.at && (!h.canTurn || h.canTurn(t, this))) { this._turned = t; if (h.onTurn) h.onTurn(t, this); return; }   // told once: a host that stays what it was (it burnt down, say) is not told again
@@ -100,21 +140,26 @@ export class Vessel {
    * what clung to the surface of the new thing's own element joins the store, and the new material is asked at once whether that is enough to turn again.
    */
   become(material) {
-    const was = this.m; this.m = material; this.level = 1; this._turned = null; const own = material.own;
+    const was = this.m; this.m = material; this.level = 1; this._turned = null; this._gone = false; const own = material.own;
     if (own && this.out[own] > 0) { this.in[own] = (this.in[own] || 0) + this.out[own]; this.out[own] = 0; }
-    for (const e in this.in) if (this.in[e] > material.store) this.in[e] = material.store;
+    for (const e in this.in) if (this.in[e] > material.store(e)) this.in[e] = material.store(e);
     if (was !== material) this._settle(); return this;
   }
-  /** time passes: the surface fades (or feeds), sinks in; the inside leaks */
+  /** time passes: the surface fades and sinks in; the inside leaks */
   update(dt) {
     const M = this.m, out = this.out, inn = this.in; let moved = false;
-    for (const el in out) {
-      let v = out[el]; if (!(v > 0)) continue; const f = M.fade(el); v = f < 0 ? Math.max(v, Math.min(M.hold(el), v - f * dt)) : v - f * dt;
-      if (v > EPS && M.store > 0) { const s = M.seep(el), g = M.feeds(el); if (s > 0) { const q = Math.min(v, s * dt); v -= q; this._sink(el, q, 0); moved = true; } if (g > 0) { this._sink(el, g * dt, 0); moved = true; } }
-      out[el] = v > EPS ? v : 0;
-    }
+    for (const el in out) { const v = out[el]; if (v > 0) { const w = v - M.fade(el) * dt; out[el] = w > EPS ? w : 0; } }
+    if (M.deep) for (const el in out) { const v = out[el], s = v > EPS ? M.seep(el) : 0; if (s > 0) { const q = Math.min(v, s * dt); out[el] = v - q > EPS ? v - q : 0; this._sink(el, q, 0); moved = true; } }
+    // what lies together and wears: on the surface, inside — and across the two, where the matter lets the one on the surface in (flame on timber)
+    for (let i = 0; i < SLOW.length; i++) { const R = SLOW[i]; if (this._wear(out, out, R, dt, M.hold(R.a)) | this._wear(inn, inn, R, dt, M.store(R.a)) | (M.deep && M.seep(R.a) > 0 && this._wear(out, inn, R, dt, M.hold(R.a))) | (M.deep && M.seep(R.b) > 0 && this._wear(inn, out, R, dt, M.store(R.a)))) moved = true; }
     for (const el in inn) { const v = inn[el]; if (!(v > 0)) continue; const l = M.leak(el); if (l > 0) { inn[el] = v - l * dt > EPS ? v - l * dt : 0; if (el === M.own) moved = true; } }
     if (moved) this._settle();
+  }
+  /** `a` in one layer and `b` in another (or the same) lie together and wear: so much a second of both — or, if `b` turns, of `b`, and `a` is the more for it (as far as there is room: `cap`) → whether any went */
+  _wear(la, lb, R, dt, cap) {
+    const a = la[R.a], b = lb[R.b]; if (!(a > EPS) || !(b > EPS)) return false;
+    if (R.turns) { const n = Math.min(b, R.slow * dt); lb[R.b] = b - n > EPS ? b - n : 0; la[R.a] = Math.max(a, Math.min(cap, a + n)); return true; }
+    const n = Math.min(a, b, R.slow * dt); la[R.a] = a - n > EPS ? a - n : 0; lb[R.b] = b - n > EPS ? b - n : 0; return true;
   }
   /** nothing clings to it and nothing is inside (the material stays) */
   clear() { this.out = {}; this.in = {}; this.level = 1; this._turned = null; }
@@ -126,6 +171,6 @@ export class Vessel {
   foresee(el, units) {
     const rec = { took: 0, turn: null, spent: false, level: this.level, reacts: [], temper: null }, real = this.host;
     const v = new Vessel({ onTurn: (t) => { if (!rec.turn && !rec.spent) rec.turn = t; }, onSpent: () => { if (!rec.turn) rec.spent = true; }, onStep: (lv) => { rec.level = lv; }, onReact: (rx) => { rec.reacts.push(rx); }, canTurn: real && real.canTurn ? (t) => real.canTurn(t, this) : null }, this.m);
-    Object.assign(v.out, this.out); Object.assign(v.in, this.in); v.level = this.level; rec.took = v.take(el, units); if (!rec.turn && !rec.spent) rec.temper = v.temper; return rec;
+    v.out = { ...this.out }; v.in = { ...this.in }; v.level = this.level; rec.took = v.take(el, units); if (!rec.turn && !rec.spent) rec.temper = v.temper; return rec;
   }
 }
