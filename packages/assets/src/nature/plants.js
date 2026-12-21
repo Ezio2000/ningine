@@ -3,6 +3,7 @@ import * as N from 'ningine';
 const { THREE } = N;
 import { TAU, noise, G, shadeY, orbitGeo } from '../craft.js';
 import { glowMat, mat, withOutline } from '../materials/materials.js';
+import { EL } from '../themes/elements.js';
 const pnoise = new N.Noise(303);
 export function flowerGeometry(petal = 0xffffff, core = 0xffd24a, stem = 0x4f9a4a, { r = 0.2, h = 0.34, petals = 5 } = {}) {
   const pos = [], col = [], idx = [], cP = new THREE.Color(petal), cC = new THREE.Color(core), cS = new THREE.Color(stem), cT = cP.clone().lerp(new THREE.Color(0xffffff), 0.35);
@@ -25,8 +26,9 @@ export function seedMesh(ctx) {
 }
 /** 地脉花: a blossom of light growing where a ley line surfaces. Half-closed around a floating seed of light until a core is set on it; then it opens flat around the core's base.
  *  returns {group, outer[], inner[], orb, halo} — petals are pivots; tilt them with rotation.x */
-export function leyBlossom(ctx) {
-  const group = new THREE.Group(), gold = (lo, hi, y0, y1) => shadeY(lo, hi, y0, y1);
+/** el: the element it gives (its bud and the ring round it take that colour; the petals are the ley's own blue) */
+export function leyBlossom(ctx, el = null) {
+  const group = new THREE.Group(), gold = (lo, hi, y0, y1) => shadeY(lo, hi, y0, y1), E = el ? EL[el] : null;
   const petalGeo = (key, len, wid) => G('leyP' + key, () => { const g = N.blob(0.5, 2, null, 0, 1, [wid, len, 0.07]); N.xform(g, { t: [0, len * 0.5, 0] }); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / len, k = 1 - Math.pow(N.sat(y), 2.2) * 0.75; p.setX(i, p.getX(i) * k * (0.55 + 0.9 * Math.sin(N.sat(y) * 2.2))); p.setZ(i, p.getZ(i) + Math.sin(N.sat(y) * Math.PI) * 0.09 - Math.abs(p.getX(i)) * 0.25); } g.computeVertexNormals(); N.paint(g, (x, y) => { const t = N.sat(y / len), c = new THREE.Color(0x1a5ad0).lerp(new THREE.Color(0x4ac8ff), N.sat(t * 1.5)).lerp(new THREE.Color(0xe8fcff), N.sat(t * 2.2 - 1.15)); if (Math.abs(x) < 0.035 * (1 - t)) c.multiplyScalar(0.72); return c; }); N.glow(g, (x, y) => 0.02 + 0.3 * Math.pow(N.sat(y / len), 2)); return g; });
   const pm = mat(ctx, 'leyPetal', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x40b8ff, rim: 0.8, rimColor: 0xe8fcff, spec: 0.5, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
   const ring = (n, len, wid, r, a0, list) => { for (let i = 0; i < n; i++) { const yaw = new THREE.Group(); yaw.rotation.y = a0 + (i / n) * TAU; const piv = new THREE.Group(); piv.position.set(0, 0.2, r); const m = new THREE.Mesh(petalGeo(len + '_' + wid, len, wid), pm); m.renderOrder = 3; piv.add(m); yaw.add(piv); group.add(yaw); list.push(piv); } };
@@ -37,8 +39,8 @@ export function leyBlossom(ctx) {
     return N.merge(parts); });
   const bm = withOutline(new THREE.Mesh(base, mat(ctx, 'leyBase', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x40b8ff, rim: 0.4, outline: 0.012 })))); bm.receiveShadow = true; group.add(bm);
   const orbGeo = G('leyOrb', () => { const g = N.facet(new THREE.OctahedronGeometry(0.24, 0).deleteAttribute('uv')); N.xform(g, { s: [0.8, 1.35, 0.8] }); N.paint(g, () => 0xe8fcff); N.glow(g, 1); return g; });
-  const orb = new THREE.Mesh(orbGeo, mat(ctx, 'leyOrb', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x7ad8ff, glowAll: 0.9, rim: 0.8, rimColor: 0xffffff }))); orb.position.y = 1.45; group.add(orb);
-  const halo = new THREE.Mesh(orbitGeo(0.4, 3, 0.05), mat(ctx, 'leyHalo', () => N.toon(ctx.atm, { color: 0x9ae4ff, emissive: 0x7ad8ff, glowAll: 0.7, rim: 0 }))); halo.position.y = 1.45; group.add(halo);
+  const orb = new THREE.Mesh(orbGeo, mat(ctx, 'leyOrb' + (el || ''), () => N.toon(ctx.atm, { vertexColors: true, color: E ? E.hi : 0xffffff, emissive: E ? E.color : 0x7ad8ff, glowAll: 0.9, rim: 0.8, rimColor: 0xffffff }))); orb.position.y = 1.45; group.add(orb);
+  const halo = new THREE.Mesh(orbitGeo(0.4, 3, 0.05), mat(ctx, 'leyHalo' + (el || ''), () => N.toon(ctx.atm, { color: E ? E.hi : 0x9ae4ff, emissive: E ? E.color : 0x7ad8ff, glowAll: 0.7, rim: 0 }))); halo.position.y = 1.45; group.add(halo);
   return { group, outer, inner, orb, halo };
 }
 export function mushroomGeo(seed = 1, h = 2.4, capR = 1.4, colors = [0x5a3a9a, 0xff8ad8]) {

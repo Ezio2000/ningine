@@ -38,7 +38,7 @@ const CSS = `
 .ft{flex:none;display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 `;
 const MOMENT = { chain: ['burst', (n) => `连锁反应 ×${n}`], streak: ['skull', (n) => `连续击杀 ×${n}`], fall: ['shock', (n) => `群体坠落 ×${n}`], boss: ['star', () => '击破守卫'] };
-const SPEEDS = [1, 2, 4, 0.25, 0.5], MANA_IN = { kill: '击杀', wave: '波次奖励', honey: '蜜露花', bastion: '岩嶂结晶', crystal: '结晶反应' };
+const SPEEDS = [1, 2, 4, 0.25, 0.5], MANA_IN = { kill: '击杀', wave: '波次奖励', honey: '蜜露花' };
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, big = (n) => Math.round(n).toLocaleString('en-US'), pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0) + '%', sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 const text = (cls, parent, s, tag = 'div') => { const e = el(cls, parent, tag); e.textContent = s; return e; };
 const levelName = (id) => `${id} · ${(LEVEL_INFO[id] || [''])[0]}`, pieceName = (k) => pieceInfo(k).name;
@@ -118,7 +118,7 @@ export class Review {
   reactions(L, R) {
     const total = this.total(R), rows = Object.entries(R.react).sort((a, b) => b[1].dmg - a[1].dmg || b[1].n - a[1].n), rx = rows.reduce((a, [, v]) => a + v.dmg, 0), kp = el('kp', L);
     for (const [v, k] of [[pct(rx, total), '反应伤害占比'], [big(rx), '反应造成的伤害'], [big(R.reactions), '触发次数']]) { const d = el('', kp); text('', d, v, 'b'); text('', d, k, 'span'); }
-    if (!rows.length) { text('empty', L, '这一局没有触发元素反应。'); return; } text('lg', L, '条长为伤害；增幅类只计多打出来的那部分。结晶、冻结这类不直接造成伤害。'); const max = Math.max(1, ...rows.map(([, v]) => v.dmg)), G = { vaporize: 'steam', condense: 'steam', melt: 'steam', overload: 'burst', charged: 'shock', superconduct: 'shock', frozen: 'frost', shatter: 'frost', swirl: 'vortex', crystal: 'gem', burning: 'ember', quicken: 'spark', aggravate: 'spark', spread: 'spark' };
+    if (!rows.length) { text('empty', L, '这一局没有触发元素反应。'); return; } text('lg', L, '条长为伤害；增幅类只计多打出来的那部分。结晶、冻结这类不造成伤害。'); const max = Math.max(1, ...rows.map(([, v]) => v.dmg)), G = { vaporize: 'steam', condense: 'steam', melt: 'steam', overload: 'burst', charged: 'shock', superconduct: 'shock', frozen: 'frost', shatter: 'frost', swirl: 'vortex', crystal: 'gem', burning: 'ember', quicken: 'spark', aggravate: 'spark', spread: 'spark' };
     for (const [k, v] of rows) this.rankRow(L, { pic: glyphCanvas(G[k] || 'seed', 68, '#ffe9a8'), name: RX_NAMES[k] || k, note: v.n ? `×${v.n}` : '', parts: [[v.dmg, 'var(--s2)']], max, value: big(v.dmg), more: `占总伤害 ${pct(v.dmg, total)}${v.n ? ` · 平均每次 ${big(v.dmg / v.n)}` : ''}` });
   }
   map(L, R) {

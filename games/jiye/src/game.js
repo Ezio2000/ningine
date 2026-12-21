@@ -6,7 +6,7 @@ import { Enemy } from './enemies.js';
 import * as M from '@ningine/assets';
 import { Deeds, Exchange, Vessel, share, areaDamage, pickTarget, expose, pairReaction, heightReach } from '@ningine/gameplay';
 import { Piece, PIECES, Seed, pieceDef, pieceLook } from './pieces.js';
-import { ORB, SOURCES, matOf, orbOf } from './evolution.js';
+import { ORB, SOURCES, LEY, matOf, orbOf } from './evolution.js';
 import { Ground } from './ground.js';
 import { BattleLog } from './battlelog.js';
 import { MECH_INFO } from './codex.js';
@@ -14,7 +14,7 @@ const { EL, ICON, FX, creatureLod } = M;
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 const _gp = new THREE.Vector3(), _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
-const LEY = [0.5, 0.86, 1], HP_G = [0.45, 0.95, 0.5], HP_Y = [1, 0.85, 0.3], HP_R = [1, 0.35, 0.3], HP_OFF = [0.28, 0.26, 0.4], RING_INK = [0.08, 0.06, 0.2], ROUTE = [1, 0.97, 0.86], ROUTE_INK = [0.12, 0.07, 0.26], WHITE = [1, 1, 1], GOLD = [1, 0.85, 0.45];
+const HP_G = [0.45, 0.95, 0.5], HP_Y = [1, 0.85, 0.3], HP_R = [1, 0.35, 0.3], HP_OFF = [0.28, 0.26, 0.4], RING_INK = [0.08, 0.06, 0.2], ROUTE = [1, 0.97, 0.86], ROUTE_INK = [0.12, 0.07, 0.26], WHITE = [1, 1, 1], GOLD = [1, 0.85, 0.45];
 const rgbOf = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const ELRGB = {}; for (const k in EL) ELRGB[k] = { c: rgbOf(EL[k].color), hi: rgbOf(EL[k].hi) };
 /** what a wooden bridge is made of: the same timber as a beam */
@@ -88,12 +88,14 @@ const FROST = [0.82, 0.96, 1], DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22]
 const CARRIED = { fire: 1, steam: 1 };
 /** how many crystals may lie about at once (more than that, and stone just grinds the element away) */
 const GEMS = 10;
+/** the least stone has to bind for a crystal to hold together, and how near another crystal of the same element has to lie for the new one to grow onto it instead */
+const GEM_MIN = 0.4, GEM_JOIN = 2.6;
 /** a shot deals with those it hits itself: what it lets go of besides is for everything it did not strike */
 const NOT_LIVING = { skip: (n) => n.creature };
 /** how far out of its way (in path cost) an enemy will go to trample a ley blossom before the lamp */
 const LURE = 12;
 /** overall toughness of enemies, and how much each wave adds */
-const HARD = 1.3, WAVE_GROW = 0.15;
+const HARD = 1.2, WAVE_GROW = 0.15;
 export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, markers: app.markers, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
@@ -123,7 +125,8 @@ export class Game {
     this.ghosts = {}; this.ghostPos = new THREE.Vector3(); this.ghostYaw = 0;
     st.physics.onImpact = (a, b, jn, p) => { const m = Math.min(a.mass || 9, b && b.mass ? b.mass : 9); const k = jn / m; if (k > 3.2) { this.audio.play(a.user?.kind === 'plank' || b?.user?.kind === 'plank' ? 'knock' : 'thud', 0.8 + 2 / (m + 1), Math.min(1, k / 9)); if (k > 5) this.fx.dust(p[0], p[1], p[2], 3, 0xd0c8b8, 0.5); } };
     if (def.init) def.init(this);
-    this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.open = 0; st.root.add(n.fl.group); this.initNode(n); }
+    this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this, n.el); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.open = 0; st.root.add(n.fl.group); this.initNode(n); }
+    if (this.nodes.length) this.sources.ley = ex.source('ley', [...new Set(this.nodes.map((n) => n.el))]);   // the blossoms are sources, each of its one element — declared, like every other
     if (this.nodes.length) { this.setGoals(); this.refreshNav(true); }
     this.log.mana.start = this.mana;
     // camera
@@ -141,33 +144,53 @@ export class Game {
     }
     meas(); rig.maxDist = Math.max(rig.maxDist, h.dist + 12);
   }
-  /** ley nodes: fixed spots beside the routes where a core is empowered (+35% damage, +1.5 range) — worth fighting for, often exposed */
-  makeNodes() {
-    const st = this.stage, out = this.nodes; if (this.def.nodes) { for (const [x, z] of this.def.nodes) { const y = st.yAt(x, z); out.push({ x, z, y, surf: st._surf }); } return; }
+  /**
+   * ley nodes: fixed spots beside the routes where the land itself gives an element (see leyTick) — worth fighting for, often exposed. Which element
+   * each one gives is the level's to say (`nodes: [[x, z, el]]`, or `ley: [el, …]` in order); unsaid, they take the elements the level is built round
+   */
+  makeNodes() { this.placeNodes(); const els = this.def.ley || this.def.bot || ['water']; this.nodes.forEach((n, i) => { n.el = n.el || els[i % els.length]; }); }
+  placeNodes() {
+    const st = this.stage, out = this.nodes; if (this.def.nodes) { for (const [x, z, el] of this.def.nodes) { const y = st.yAt(x, z); out.push({ x, z, y, el, surf: st._surf }); } return; }
     const paths = this.spawns.filter((s) => !s.fly).map((s) => this.tracePath(s)).filter((p) => p.length > 20); if (!paths.length) return;
     [0.3, 0.54, 0.76].forEach((f, i) => { const P = paths[i % paths.length], k = Math.floor(P.length * f), a = P[k], b = P[Math.min(P.length - 1, k + 3)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
       for (const side of i % 2 ? [-1, 1] : [1, -1]) for (const off of [3.4, 2.6, 4.4]) { const x = a[0] - (dz / l) * off * side, z = a[2] + (dx / l) * off * side, y = st.yAt(x, z); if (y < -1e8) continue; const surf = st._surf; if (!this.nav.walkable(surf, x, z) || st.slopeAt(x, z) > 0.5 || (surf === st.groundSurf && st.liquidAt(x, z, y)) || Math.hypot(x - this.goal.x, z - this.goal.z) < 5 || this.spawns.some((s) => Math.hypot(x - s.x, z - s.z) < 5) || out.some((n) => Math.hypot(x - n.x, z - n.z) < 6)) continue; out.push({ x, z, y, surf }); return; } });
   }
   // ── ley blossoms: a prize for you, a lure for them. Anything that can strike will leave the road to trample one, and a few blows are enough ──
   initNode(n) {
-    const g = this; n.alive = true; n.ley = true; n.kind = 'ley'; n.id = 'ley' + this.nodes.indexOf(n); n.maxHp = n.hp = 26 * this.baseHp; n.footR = 0.9; n.D = {}; n.wilt = 0; n.hpT = -99;
+    const g = this; n.alive = true; n.ley = true; n.kind = 'ley'; n.env = 'ley'; n.giveT = LEY.every; n.rgb = ELRGB[n.el].hi; n.id = 'ley' + this.nodes.indexOf(n); n.maxHp = n.hp = 26 * this.baseHp; n.footR = 0.9; n.D = {}; n.wilt = 0; n.hpT = -99;
     n.body = { pos: new THREE.Vector3(n.x, n.y + 0.4, n.z), mass: 1, applyImpulse() {} };
-    n.damage = (d) => { if (!n.alive) return; n.hp -= d; n.hpT = g.time; g.fx.p.emit({ pos: [n.x, n.y + 0.7, n.z], count: 7, frame: S.petal, blend: 'add', life: [0.5, 0.9], speed: [1.5, 4], dir: [0, 1, 0], spread: 1, gravity: 6, size: [0.2, 0.36], color: 0x8adcff, spin: 6 }); if (n.hp <= 0) g.wiltNode(n); };
+    n.damage = (d) => { if (!n.alive) return; n.hp -= d; n.hpT = g.time; g.fx.p.emit({ pos: [n.x, n.y + 0.7, n.z], count: 7, frame: S.petal, blend: 'add', life: [0.5, 0.9], speed: [1.5, 4], dir: [0, 1, 0], spread: 1, gravity: 6, size: [0.2, 0.36], color: EL[n.el].hi, spin: 6 }); if (n.hp <= 0) g.wiltNode(n); };
   }
   setGoals(skip) { const g = this.goal, live = this.nodes.filter((n) => n.alive && n.surf && !(skip && skip.indexOf(n) >= 0)); this.nav.setGoals([{ surf: g.surf, x: g.x, z: g.z, d0: live.length ? LURE : 0 }, ...live.map((n) => ({ surf: n.surf, x: n.x, z: n.z }))]); }
   wiltNode(n) {
-    n.alive = false; n.hp = 0; this.fx.kick(n.x, n.y, n.z, 2.6, 0xcfe8f4, 8); this.fx.p.emit({ pos: [n.x, n.y + 0.8, n.z], count: 22, frame: S.petal, blend: 'alpha', life: [0.7, 1.4], speed: [2, 6], dir: [0, 1, 0], spread: 1, gravity: 5, size: [0.24, 0.44], color: 0x8adcff, spin: 7 }); this.audio.play('break', 1.5, 0.6);
+    n.alive = false; n.hp = 0; this.fx.kick(n.x, n.y, n.z, 2.6, 0xcfe8f4, 8); this.fx.p.emit({ pos: [n.x, n.y + 0.8, n.z], count: 22, frame: S.petal, blend: 'alpha', life: [0.7, 1.4], speed: [2, 6], dir: [0, 1, 0], spread: 1, gravity: 5, size: [0.24, 0.44], color: EL[n.el].hi, spin: 7 }); this.audio.play('break', 1.5, 0.6);
     this.setGoals(); this.navDirty = true; this.navT = 0; this.updateTactics();
   }
   /** between waves the ley lines push every trampled blossom up again */
-  bloomNodes() { let any = false; for (const n of this.nodes) if (!n.alive) { n.alive = true; n.hp = n.maxHp; any = true; this.fx.spikes(n.x, n.y, n.z, 0.8, 5, 0x8adcff, { frame: S.sprout, h: 1.1, life: 0.9, stagger: 0.25 }); this.fx.spray(n.x, n.y + 0.8, n.z, 8, S.petal, 0x9ae4ff, { speed: [1, 3], gravity: 3, size: [0.16, 0.3] }); } if (any) { this.setGoals(); this.navDirty = true; this.navT = 0; this.updateTactics(); this.audio.play('link', 1.2, 0.6); } }
+  bloomNodes() { let any = false; for (const n of this.nodes) if (!n.alive) { n.alive = true; n.hp = n.maxHp; any = true; this.fx.spikes(n.x, n.y, n.z, 0.8, 5, EL[n.el].color, { frame: S.sprout, h: 1.1, life: 0.9, stagger: 0.25 }); this.fx.spray(n.x, n.y + 0.8, n.z, 8, S.petal, EL[n.el].hi, { speed: [1, 3], gravity: 3, size: [0.16, 0.3] }); } if (any) { this.setGoals(); this.navDirty = true; this.navT = 0; this.updateTactics(); this.audio.play('link', 1.2, 0.6); } }
   nodeAt(x, z, y) { for (const n of this.nodes) if (Math.hypot(n.x - x, n.z - z) < 1.7 && (y === undefined || Math.abs(y - n.y) < 3)) return n; return null; }
-  /** resonance: a core fires 12% faster for each different element among its neighbours (up to 3) */
+  /**
+   * A ley blossom is a source: through a wave, each one that still stands gives a little of its element, every few seconds, to whatever touches it —
+   * the seat or core set on it, and whoever has come to trample it. A seat on a blossom becomes that element's core by itself and goes on growing;
+   * a core of another element keeps that one as its temper (or, if the two fight, is worn down by it). Trampled, it gives nothing until it is up again
+   */
+  leyTick(dt) {
+    if (this.phase !== 'wave' || !this.nodes.length) return; const ex = this.exchange, src = this.sources.ley, L = ex.nodes;
+    for (const n of this.nodes) {
+      if (!n.alive) continue; n.giveT -= dt; if (n.giveT > 0) continue; n.giveT += LEY.every; let any = false;
+      for (let i = 0, len = L.length; i < len; i++) { const b = L[i]; if (b._out || !b.take || b.terrain || b.ground || !(b.attacking === n || ex.dist(b, n.x, n.y + 0.5, n.z) <= LEY.reach)) continue; if (src.give(b, n.el, LEY.units, n) > 0) any = true; }
+      if (any) { n.pulse = 1; this.fx.gather(n.x, n.y + 0.3, n.z, 1.5, 8, this.fx.bit(n.el), EL[n.el].color, { lit: n.el === 'fire' || n.el === 'volt', lift: 1.6 }); }
+    }
+  }
+  /**
+   * Which core stands on which blossom, and which cores of different elements stand side by side. Standing side by side earns nothing by itself:
+   * what two elements do for each other is what they do where they meet — on whoever both cores are shooting at, or in a core that keeps the
+   * other's element as its temper. The links are only there to say what that meeting would be
+   */
   updateTactics() {
     const T = this.pieces.filter((p) => p.alive && p.D.turret); this.links = [];
-    for (const p of T) { const nd = this.nodeAt(p.pos.x, p.pos.z, p.pos.y - p.D.half[1]); p.node = nd && nd.alive ? nd : null; p.onNode = nd; const els = new Set();
-      for (const q of T) if (q !== p && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 4.4 && q.el !== p.el) { els.add(q.el); if (p.id < q.id) this.links.push([p, q]); }
-      p.reso = Math.min(3, els.size); }
+    for (const p of T) { const nd = this.nodeAt(p.pos.x, p.pos.z, p.pos.y - p.D.half[1]); p.node = nd && nd.alive ? nd : null; p.onNode = nd;
+      for (const q of T) if (p.id < q.id && q.el !== p.el && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 4.4) this.links.push([p, q]); }
   }
   surfAt(x, z) { const st = this.stage; let best = null, by = -1e9; for (const s of st.walkSurfaces) { const h = s.heightAt(x, z); if (h > by) { by = h; best = s; } } return best || st.walkSurfaces[0]; }
   shake(a) { if (this.app.opt && this.app.opt.shake === false) return; this.rig.shake(a); }
@@ -241,10 +264,6 @@ export class Game {
   runReaction(e, type, d) {
     const P = e.pos, B = this.reactBase, fx = this.fx;
     fx.reaction(type, P.x, P.y, P.z, d && seen(d.el));
-    if (type !== 'chargedTick' && type !== 'burnTick') { // 岩嶂 nearby crystallises a little of every reaction into mana
-      let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }
-      if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.fly(P.x, P.y + 0.8, P.z, w.pos.x, wy, w.pos.z, 4, S.facet, 0xffc24a); fx.p.emit({ pos: [w.pos.x, wy, w.pos.z], count: 4, frame: S.crystal, blend: 'alpha', delay: [0.3, 0.36], life: [0.5, 0.8], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 0.7, gravity: 10, size: [0.16, 0.3], color: 0xffd070, spin: 7 }); this.addMana(3, w.pos.x, wy + 0.6, w.pos.z, 'bastion'); }
-    }
     // What a meeting on a creature does to the world round it. Whatever element goes out from here is what the meeting took off the creature (d.amount of
     // d.el), spilt: nothing is made. The damage is the creature's reading of it — a blow, not an element (so `dry`)
     const ex = this.exchange, amt = (d && d.amount) || 0;
@@ -254,9 +273,9 @@ export class Game {
       case 'frozen': break;
       case 'overload': {
         this.audio.play('boom'); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 4.2, 5.5, 0.7);
-        for (const o of this.enemies) { if (o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, dd = Math.hypot(dx, dz); if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); o.stun(0.5); o.hitShield(2.5); } }   // the blast also cracks shields, whatever they are made of
+        for (const o of this.enemies) { if (o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, dd = Math.hypot(dx, dz); if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); o.stun(0.5); o.crackWard(2.5); } }   // the blast also knocks pieces off wards, whatever they are made of
         this.area(P.x, P.y, P.z, 3.2, 'fire', B * 1.9, { air: true, dry: true }); break; }
-      case 'superconduct': this.audio.play('shatter', 1.3); for (const o of this.enemies) if (!o.dead && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 3.6) { o.superT = 12; o.hitShield(1); } this.area(P.x, P.y, P.z, 3.4, 'ice', B * 0.7, { air: true, dry: true }); break;
+      case 'superconduct': this.audio.play('shatter', 1.3); for (const o of this.enemies) if (!o.dead && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 3.6) { o.superT = 12; o.crackWard(1); } this.area(P.x, P.y, P.z, 3.4, 'ice', B * 0.7, { air: true, dry: true }); break;
       case 'charged': this.audio.play('zap'); e.damage(B * 0.7, 'volt', { gauge: 0, silent: true }); break;
       case 'chargedTick': {
         this.audio.play('zap', 1.2); e.damage(B * 0.5, 'volt', { gauge: 0 }); e.stun(0.3); let n = 0; e.center(_v); const from = [_v.x, _v.y, _v.z];
@@ -273,12 +292,7 @@ export class Game {
         for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = P.x - o.pos.x, dz = P.z - o.pos.z, dd = Math.hypot(dx, dz); if (dd < 3.8) { expose(o, el, this.time + 6); o.damage(B * 0.7, el, { gauge: 0, src: e, dx: -dx, dz: -dz }); o.knock((dx / (dd || 1)) * 2.5, 0, (dz / (dd || 1)) * 2.5); } }
         expose(e, el, this.time + 6);
         if (amt > 0) ex.spill(P.x, P.y + 0.5, P.z, 3.8, el, amt, e); break; }
-      case 'crystal': { // a shard is struck off: a little mana, the nearest thing you built wears it as a shield — and what stone bound of the element is a crystal like any other
-        this.audio.play('coin'); e.damage(B * 0.8, 'stone', { gauge: 0 }); this.addMana(3, P.x, P.y + e.height + 0.4, P.z, 'crystal');
-        let best = null, bd = 7; for (const p of this.pieces) { if (!p.alive || p.temp || p.D.fling) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z) - (p.shield > 0 ? -2 : 0); if (dd < bd) { bd = dd; best = p; } }
-        if (best) { best.shield = Math.min(best.maxHp * 0.6, (best.shield || 0) + 40 * this.baseHp); best.shieldT = 12; best.shieldEl = seen(d.el); e.center(_v); this.fly(_v.x, _v.y, _v.z, best.pos.x, best.pos.y + 0.8, best.pos.z, 6, S.facet, EL[seen(d.el)].color); }
-        if (amt >= 1) this.crystal(P.x, P.y + e.height * 0.6, P.z, d.el, amt);
-        break; }
+      case 'crystal': if (amt > 0) this.crystal(P.x, P.y + e.height * 0.6, P.z, d.el, amt); break;   // what stone bound of the element on it is a crystal now: a thing in the world, to roll, to sling, to be walked into. Nothing else comes of it — no blow, no coin, no ward
       case 'burning': this.audio.play('ignite'); break;
       case 'burnTick': e.damage(B * 0.42, 'fire', { gauge: 0, silent: true }); if (amt > 0) ex.spill(P.x, P.y + 0.4, P.z, 2.4, 'fire', amt, e); break;   // wildfire: the sparks that fly off it are its own fire, and whatever green they land on catches
       case 'bloom': this.audio.play('puff', 1.3); if (amt > 0.2 && this.seeds.length < 14) this.seeds.push(new Seed(this, P.x + this.rng.range(-0.4, 0.4), P.y + 0.3, P.z + this.rng.range(-0.4, 0.4), amt)); break;   // (the seed is the green the water took off it)
@@ -290,6 +304,12 @@ export class Game {
         e.damage(B * 1.5, 'flora', { gauge: 0 }); fx.spikes(P.x, P.y, P.z, 1.5, 6, 0xa8e850, { frame: S.vine, h: 1.2, life: 0.7 });
         for (const o of this.enemies) { if (o === e || o.dead) continue; if (Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 2.6) { o.damage(B * 0.7, 'flora', { gauge: 0, src: e }); o.hinder(0.6, 1); } }
         ex.spill(P.x, P.y + 0.5, P.z, 2.6, 'flora', e.vessel.lift('flora', 0.5), e, NOT_GROUND); break; }
+    }
+    // 岩嶂 is a source of stone, and answers a meeting within its reach with a little of it, thrown where the two met: stone binds what the meeting
+    // left lying there — the puddle, the embers, the meltwater — into a crystal. (Not what is on the living: that is for whoever strikes them)
+    if (type !== 'chargedTick' && type !== 'burnTick' && type !== 'crystal' && type !== 'shatter') {
+      let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }
+      if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.fly(w.pos.x, wy, w.pos.z, P.x, P.y + 0.3, P.z, 4, S.facet, 0xffc24a); this.emit(w, P.x, P.y + 0.3, P.z, 1.8, 'stone', 1, w); }
     }
     if (this.hooks.reaction) this.hooks.reaction(type);
   }
@@ -307,7 +327,7 @@ export class Game {
    */
   books() {
     let held = 0; const by = {}; for (const p of this.pieces) if (p.alive) held += p.vessel.sum; for (const b of this.bridges) if (b.alive && b.vessel) held += b.vessel.sum; for (const f of this.ground.list) held += f.v.sum;
-    for (const e of this.enemies) if (!e.dead) held += e.vessel.sum; for (const s of this.seeds) if (!s.dead) held += s.vessel.sum; for (const q of this.projectiles) { if (q.dead) continue; if (q.vessel) held += q.vessel.sum; if (q.o && q.o.lent) held += q.o.lent.units; }
+    for (const e of this.enemies) if (!e.dead) held += e.vessel.sum + (e.ward ? e.ward.sum : 0); if (this.mire) for (const m of this.mire) held += m.vessel.sum; for (const s of this.seeds) if (!s.dead) held += s.vessel.sum; for (const q of this.projectiles) { if (q.dead) continue; if (q.vessel) held += q.vessel.sum; if (q.o && q.o.lent) held += q.o.lent.units; }
     let made = 0; for (const [k, s] of this.exchange.sources) { by[k] = { ...s.made }; made += s.total; }
     return { held, made, born: Vessel.born, by };
   }
@@ -352,11 +372,14 @@ export class Game {
   }
   /**
    * Stone has bound `amount` of an element that lay somewhere into a crystal: a small boulder full of it, to roll or to sling, that leaves it on
-   * whatever it touches and crumbles when it is empty. (Too little to hold together, or too many lying about already: the element is simply gone)
+   * whatever it touches and crumbles when it is empty. This is all that crystallising is. (Too little to hold together, or too many lying about
+   * already: the element is simply gone)
    */
   crystal(x, y, z, el, amount) {
-    const D = pieceDef('shard'); this.fx.reaction('crystal', x, y - 0.3, z, seen(el)); this.audio.play('coin', 0.8, 0.6);
-    if (amount < 1 || !matOf(D).takes(el)) return null; let n = 0; for (const q of this.pieces) if (q.alive && q.D.gem) n++; if (n >= GEMS) return null;
+    const D = pieceDef('shard'), m = matOf(D); this.fx.reaction('crystal', x, y - 0.3, z, seen(el)); this.audio.play('coin', 0.8, 0.6);
+    if (!m.takes(el)) return null; let n = 0, near = null, nd = GEM_JOIN; for (const q of this.pieces) { if (!q.alive || !q.D.gem) continue; n++; const w = q.vessel.wears; if ((w && w !== el) || q.vessel.on(el) > m.hold(el) - 0.1) continue; const dd = Math.hypot(q.pos.x - x, q.pos.y - y, q.pos.z - z); if (dd < nd) { nd = dd; near = q; } }
+    if (near) { near.vessel.take(el, amount); near.t = Math.min(near.t, 0.5); return near; }   // one of the same lies close by and has room: it grows
+    if (amount < GEM_MIN || n >= GEMS) return null;
     const a = this.rng.next() * TAU, p = new Piece(this, 'shard', { x: x + Math.cos(a) * 0.4, y: y + D.radius + 0.15 + n * 0.05, z: z + Math.sin(a) * 0.4 }, a);   // (never two in the very same place)
     p.spent = 0; p.vessel.take(el, amount); p.body.vel.set(this.rng.range(-1.5, 1.5), 4, this.rng.range(-1.5, 1.5)); p.body.wake();
     this.pieces.push(p); return p;
@@ -665,6 +688,7 @@ export class Game {
       const Sd = this.seeds; for (let i = Sd.length - 1; i >= 0; i--) { const s = Sd[i]; log.as(s, undefined, () => s.update(dt)); if (s.dead) Sd.splice(i, 1); }
       for (const b of this.bridges) b.update(dt);
       this.exchange.step(dt);   // what touches passes on what it carries; the land gives what it gives
+      this.leyTick(dt);
       this.tacT -= dt; if (this.tacT <= 0) { this.tacT = 0.4; this.updateTactics(); }
       this.navT -= dt; if ((this.navDirty || this.noRouteT > 0) && this.navT <= 0) this.refreshNav();
       this.fx.ambient(this.def.theme.ambient, dt, rig.target);
@@ -713,15 +737,16 @@ export class Game {
       if (!n.alive) { n.open = N.damp(n.open, 1, 6, realDt); const o = n.open; for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = 0.42 + o * 1.12; for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = 0.2 + o * 1.3; fl.orb.scale.setScalar(0.001); fl.halo.scale.setScalar(0.001); continue; }
       if (this.time - n.hpT < 4 || n.hp < n.maxHp) { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4), k = N.sat(n.hp / n.maxHp), m = 4, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R; for (let i = 0; i < m; i++) { const off = (i - (m - 1) / 2) * w, on = i < Math.ceil(k * m - 1e-6); this.markers.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7); this.markers.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, 1); } }
       if (n.lured && (tac || this.place)) this.hoop(n.x, n.y + 0.6, n.z, 1.4 + 0.12 * Math.sin(t * 5), AMBER, 0.9, -t * 0.6);   // the route runs through this one: they will come for it
-      if (!used && (holding || tac)) { for (let k = 0; k < 2; k++) ps.sprite('alpha', n.x, n.y + 2.9 + k * 0.5 + Math.sin(t * 5 - k * 0.8) * 0.12, n.z, 1.15, S.chev, LEY, 0.95, Math.PI); this.hoop(n.x, n.y + 0.66, n.z, 1.7, LEY, 0.9, t * 0.5); }
+      if (!used && (holding || tac)) { for (let k = 0; k < 2; k++) ps.sprite('alpha', n.x, n.y + 2.9 + k * 0.5 + Math.sin(t * 5 - k * 0.8) * 0.12, n.z, 1.15, S.chev, n.rgb, 0.95, Math.PI); this.hoop(n.x, n.y + 0.66, n.z, 1.7, n.rgb, 0.9, t * 0.5); }
       // the blossom: half-closed and breathing; it leans open as a core comes near and lies flat around one that is set on it
       n.open = N.damp(n.open, used ? 1 : near ? 0.38 : 0, 5, realDt); const o = n.open, br = Math.sin(t * 1.7 + n.x) * 0.05;
       for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = 0.42 + br + o * 1.02 + Math.sin(t * 2.3 + k * 1.1) * 0.03; for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = 0.2 + br * 0.6 + o * 1.18 + Math.sin(t * 2.6 + k * 1.7) * 0.03;
       const os = Math.max(0.001, 1 - o * 1.4); fl.orb.scale.setScalar(os * (1 + Math.sin(t * 3) * 0.06)); fl.orb.position.y = 1.5 + Math.sin(t * 1.9 + n.z) * 0.1; fl.orb.rotation.y = t * 1.2; fl.halo.scale.setScalar(os); fl.halo.position.y = fl.orb.position.y; fl.halo.rotation.set(0.5 + Math.sin(t) * 0.3, t * 0.8, 0);
-            for (let k = 0; k < 3; k++) { const u = (t * 0.45 + k / 3 + n.x) % 1, rr = used ? 1.2 : 0.55; ps.sprite('alpha', n.x + Math.sin(k * 2.1 + t) * rr, n.y + 0.3 + u * 2.4, n.z + Math.cos(k * 2.1 + t) * rr, 0.24, S.star, LEY, (1 - u) * 0.9, t); } }
-    if (this.links) for (const [p, q] of this.links) { const ca = ELRGB[p.el].hi, cb = ELRGB[q.el].hi; for (let i = 0; i < 6; i++) { const u = ((i + t * 1.5) % 6) / 6; ps.sprite('alpha', N.lerp(p.pos.x, q.pos.x, u), N.lerp(p.pos.y, q.pos.y, u) + 1.9 + Math.sin(u * Math.PI) * 0.5, N.lerp(p.pos.z, q.pos.z, u), 0.2, S.dot, u < 0.5 ? ca : cb, 0.75 * Math.sin(u * Math.PI)); }
-      // what the pair makes together, shown on the link (tactical view, or while you are choosing where the next one goes)
-      const rx = (tac || this.place || this.selected === p || this.selected === q) && pairReaction(p.el, q.el); if (rx) { const K2 = N.clamp(this.rig.dist / 44, 1, 2.2), mx = (p.pos.x + q.pos.x) / 2, my = (p.pos.y + q.pos.y) / 2 + 2.9, mz = (p.pos.z + q.pos.z) / 2; ps.sprite('alpha', mx, my, mz, 1.6 * K2, S.dot, RING_INK, 0.7); ic.sprite('alpha', mx, my, mz, 1.3 * K2, ICON[rx], WHITE, 1); } }
+            for (let k = 0; k < 3; k++) { const u = (t * 0.45 + k / 3 + n.x) % 1, rr = used ? 1.2 : 0.55; ps.sprite('alpha', n.x + Math.sin(k * 2.1 + t) * rr, n.y + 0.3 + u * 2.4, n.z + Math.cos(k * 2.1 + t) * rr, 0.24, S.star, n.rgb, (1 - u) * 0.9, t); }
+      { const K2 = N.clamp(this.rig.dist / 44, 1, 2.2), iy = n.y + 2.2 + (used ? 1.6 : 0); ps.sprite('alpha', n.x, iy, n.z, 0.95 * K2, S.dot, RING_INK, 0.6); ic.sprite('alpha', n.x, iy, n.z, 0.78 * K2, ICON[n.el], WHITE, 0.95); } }   // which element this one gives
+    if (this.links) for (const [p, q] of this.links) { if (!(tac || this.place || this.selected === p || this.selected === q)) continue; const ca = ELRGB[p.el].hi, cb = ELRGB[q.el].hi; for (let i = 0; i < 6; i++) { const u = ((i + t * 1.5) % 6) / 6; ps.sprite('alpha', N.lerp(p.pos.x, q.pos.x, u), N.lerp(p.pos.y, q.pos.y, u) + 1.9 + Math.sin(u * Math.PI) * 0.5, N.lerp(p.pos.z, q.pos.z, u), 0.2, S.dot, u < 0.5 ? ca : cb, 0.75 * Math.sin(u * Math.PI)); }
+      // what the two elements do where they meet — on whoever both are shooting at — shown on the link (tactical view, a core selected, or while you are choosing where the next one goes)
+      const rx = pairReaction(p.el, q.el); if (rx) { const K2 = N.clamp(this.rig.dist / 44, 1, 2.2), mx = (p.pos.x + q.pos.x) / 2, my = (p.pos.y + q.pos.y) / 2 + 2.9, mz = (p.pos.z + q.pos.z) / 2; ps.sprite('alpha', mx, my, mz, 1.6 * K2, S.dot, RING_INK, 0.7); ic.sprite('alpha', mx, my, mz, 1.3 * K2, ICON[rx], WHITE, 1); } }
     // floating mana gains
     for (let i = this.floaters.length - 1; i >= 0; i--) { const f = this.floaters[i]; f.t += realDt; const u = f.t / 0.9; if (u >= 1) { this.floaters.splice(i, 1); continue; } const y = f.y + N.Ease.cubicOut(u) * 1.6, a = Math.min(1, (1 - u) * 3), n = Math.min(4, 1 + Math.floor(f.n / 12)); for (let k = 0; k < n; k++) ps.sprite('alpha', f.x + _right.x * (k - (n - 1) / 2) * 0.36, y, f.z + _right.z * (k - (n - 1) / 2) * 0.36, 0.42, S.star, GOLD, a, u * 3); }
     // route preview while building
@@ -757,8 +782,8 @@ export class Game {
       // nowhere on the map is forbidden. A spot that will cost you (too steep, in the water, on the brink) is marked in amber; one you cannot pay for yet is only dimmed
       const warn = r.ok && !!r.risk, col = warn ? AMBER : D.el ? ELRGB[D.el].hi : WHITE, gy = this.ghostPos.y - hy + 0.12, da = r.ok ? 1 : 0.4;
       if (warn) for (let k = 0; k < 2; k++) ps.sprite('alpha', this.ghostPos.x, this.ghostPos.y + 2.6 + k * 0.42 + Math.sin(t * 9) * 0.06, this.ghostPos.z, 0.9, S.chev, AMBER, 0.95 * Math.abs(Math.sin(t * 6)), 0); this.hoop(this.ghostPos.x, gy + 0.32, this.ghostPos.z, (D.footR || 1) * 1.6, col, da, t * 1.5);
-      if (D.turret && !r.node) for (const n of this.nodes) { const dd = Math.hypot(n.x - this.ghostPos.x, n.z - this.ghostPos.z); if (dd > 7 || dd < 1.7 || this.pieces.some((p) => p.node === n)) continue; const m = Math.ceil(dd / 0.7); for (let k = 1; k < m; k++) { const u = (k + (t * 2) % 1) / m; ps.sprite('alpha', N.lerp(this.ghostPos.x, n.x, u), N.lerp(gy, n.y, u) + 0.7, N.lerp(this.ghostPos.z, n.z, u), 0.26, S.star, LEY, 0.9 * (1 - dd / 7) * Math.sin(u * Math.PI), t * 3); } } // a trail of sparks toward a free ley node within reach
-      if (r.node && r.ok) { ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 3.2, S.star, LEY, 1, t * 2); }
+      if ((D.turret || D.seat) && !r.node) for (const n of this.nodes) { const dd = Math.hypot(n.x - this.ghostPos.x, n.z - this.ghostPos.z); if (dd > 7 || dd < 1.7 || this.pieces.some((p) => p.node === n)) continue; const m = Math.ceil(dd / 0.7); for (let k = 1; k < m; k++) { const u = (k + (t * 2) % 1) / m; ps.sprite('alpha', N.lerp(this.ghostPos.x, n.x, u), N.lerp(gy, n.y, u) + 0.7, N.lerp(this.ghostPos.z, n.z, u), 0.26, S.star, n.rgb, 0.9 * (1 - dd / 7) * Math.sin(u * Math.PI), t * 3); } } // a trail of sparks toward a free ley node within reach
+      if (r.node && r.ok) { ps.sprite('alpha', this.ghostPos.x, gy + 0.3, this.ghostPos.z, 3.2, S.star, r.node.rgb, 1, t * 2); }
       if (r.bridge && r.ok) ps.sprite('alpha', this.ghostPos.x, gy + 0.2, this.ghostPos.z, 2.2, S.star, GOLD, 0.9, t * 2);
       if (D.turret && r.ok && !r.risk) { // high-ground read-out: gold chevrons when this spot looks down on the route, red when it looks up at it
         let bd = 1e9, py = null; for (const sp of this.spawns) if (sp.path) for (let i = 0; i < sp.path.length; i += 2) { const q = sp.path[i], d = Math.hypot(q[0] - this.ghostPos.x, q[2] - this.ghostPos.z); if (d < bd) { bd = d; py = q[1] - 0.62; } }
@@ -767,7 +792,7 @@ export class Game {
         const rx = pairReaction(D.el, p.el), K2 = N.clamp(this.rig.dist / 44, 1, 2.2), m = 6; for (let k = 1; k < m; k++) { const u = k / m; ps.sprite('alpha', N.lerp(this.ghostPos.x, p.pos.x, u), N.lerp(this.ghostPos.y, p.pos.y, u) + 1.9 + Math.sin(u * Math.PI) * 0.5, N.lerp(this.ghostPos.z, p.pos.z, u), 0.22, S.dot, u < 0.5 ? ELRGB[D.el].hi : ELRGB[p.el].hi, 0.9); }
         if (rx) { const mx = (p.pos.x + this.ghostPos.x) / 2, my = (p.pos.y + this.ghostPos.y) / 2 + 3 + Math.sin(t * 4) * 0.08, mz = (p.pos.z + this.ghostPos.z) / 2; ps.sprite('alpha', mx, my, mz, 1.9 * K2, S.dot, RING_INK, 0.7); ic.sprite('alpha', mx, my, mz, 1.55 * K2, ICON[rx], WHITE, 1); } }
       if (D.dev === 'pylon' && r.ok) for (const p of this.pieces) { if (!p.alive || p.D.dev !== 'pylon') continue; const dd = Math.hypot(p.pos.x - this.ghostPos.x, p.pos.z - this.ghostPos.z); if (dd < Math.max(D.range, p.range) && dd > 0.6) this.ribbons.beam([this.ghostPos.x, this.ghostPos.y + 1.4, this.ghostPos.z], [p.pos.x, p.pos.y + 1.4, p.pos.z], { width: 0.12, color: 0xb884ff, life: 0.05 }); }
-      if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range + (r.node ? 1.5 : 0), r.node ? LEY : ELRGB[D.el].hi, t);
+      if (D.turret && r.ok) this.rangeRing(this.ghostPos.x, gy, this.ghostPos.z, D.range, ELRGB[D.el].hi, t);
     }
     // timber being drawn
     const spn = this.span; if (spn && spn.d > 0.3) { const a = spn.a, b = spn.b, g = this.ghostFor('plank'), col = spn.ok ? (spn.risk ? AMBER : spn.gap ? GOLD : WHITE) : DIMC; g.visible = true; g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.45, (a.z + b.z) / 2); g.rotation.order = 'YZX'; g.rotation.set(0, Math.atan2(-(b.z - a.z), b.x - a.x), Math.atan2(b.y - a.y, spn.d)); g.scale.set(spn.len / (PIECES.plank.half[0] * 2), 1, 1);
@@ -777,8 +802,6 @@ export class Game {
     { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4), now = this.time; for (const p of this.pieces) { if (!p.alive || p.temp || p.D.fling || p.hp >= p.maxHp && p !== this.selected) continue; const k = N.sat(p.hp / p.maxHp), low = k < 0.35; if (!(now - (p.hpT ?? -99) < 4 || p === this.selected || low)) continue;
         const n = 6, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R, P = p.pos, y = P.y + (p.D.turret ? 2.9 : p.D.half[1] + 0.9), bl = low ? 0.55 + 0.45 * Math.abs(Math.sin(t * 7)) : 1;
         for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * w, on = i < Math.ceil(k * n - 1e-6); this.markers.sprite('alpha', P.x + _right.x * off, y, P.z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7 * bl); this.markers.sprite('alpha', P.x + _right.x * off, y, P.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, bl); } } }
-    // crystal shields worn by what you built
-    for (const p of this.pieces) if (p.alive && p.shield > 0) { const P = p.pos, k = N.sat(p.shieldT / 2), c = ELRGB[p.shieldEl] ? ELRGB[p.shieldEl].hi : GOLD, r = Math.max(1.1, p.footR * 1.5) * 2.2; for (let i = 0; i < 5; i++) { const a = t * 1.4 + p.id + (i / 5) * TAU; ps.sprite('alpha', P.x + Math.cos(a) * r * 0.42, P.y + 0.5 + Math.sin(t * 2 + i * 1.3) * 0.25, P.z + Math.sin(a) * r * 0.42, 0.5, S.facet, c, 0.9 * k, a); } }   // plates of crystal circle what they guard
     // what the elements are doing to each piece: a boulder glows with what it carries; anything else wears a badge of what clings to it; and what is
     // on its way to turning something (a seat filling, a block soaking, a bridge burning through) shows as pips filling up
     { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4); for (const p of this.pieces) { if (!p.alive) continue; const P = p.pos, D = p.D, v = p.vessel, w = v.wears;

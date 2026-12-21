@@ -43,7 +43,7 @@ export default {
   init(g) { resonators(g, [{ x: -11, z: -14, el: 'fire' }, { x: 2.5, z: -9.5, el: 'water' }, { x: 4, z: 2.5, el: 'volt' }, { x: -9.5, z: 9, el: 'ice' }, { x: 4.5, z: 20.5, el: 'flora' }]); darkMire(g, [{ x: -1, z: -10.5 }, { x: 2, z: 2 }, { x: -5.5, z: 10.5 }]); },
   spawns: [{ x: 0, z: -26 }, { x: 2, z: -24 }], goal: { x: 1.5, z: 21.8 },
   cam: { x: 0, z: 1, dist: 82 },
-  mana: 300, bot: ['stone', 'volt', 'flora', 'ice'],
+  mana: 300, bot: ['stone', 'volt', 'flora', 'ice'], ley: ['stone', 'volt', 'water'],   // (the third blossom stands in a pool of the mire: it is the spring of it)
   waves: [
     [w('nib', 9, 0.8, 0), w('dash', 5, 0.9, 1, 3)],
     [w('shell', 3, 2.6, 0, 0, { shield: 'fire' }), w('nib', 10, 0.6, 1, 2)],

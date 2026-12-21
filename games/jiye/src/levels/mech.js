@@ -140,12 +140,12 @@ export function resonators(game, list) {
 
 /** 11 · the warden: a colossus whose elemental ward keeps changing; it stomps your stonework and calls kin */
 export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora'], wardEvery = 11, stompEvery = 8 } = {}) {
-  const st = { i: 0, ward: 4, stomp: 5 };
+  const st = { i: 0, ward: 4, stomp: 5 }, src = game.source('warden', cycle);   // the wards it raises it makes: it is a source of those elements, and said to be one
   game.tickers.push((dt) => {
     const boss = game.enemies.find((e) => e.T.boss && !e.dead); if (!boss) return;
     st.ward -= dt; st.stomp -= dt;
     if (st.ward <= 0 && boss.shield <= 0) {
-      st.ward = wardEvery; const el = cycle[st.i++ % cycle.length]; boss.shieldEl = el; boss.shieldMax = boss.shield = 7; boss.innate = null; const P = boss.pos, e = EL[el];
+      st.ward = wardEvery; const el = cycle[st.i++ % cycle.length]; boss.raiseWard(el, 7, src); boss.innate = null; const P = boss.pos, e = EL[el];
       game.fx.gather(P.x, P.y + 0.4, P.z, 5, 26, game.fx.bit(el), e.color, { lit: el === 'fire' || el === 'volt', lift: 2.4, h: 3, life: 0.55, size: [0.24, 0.44] }); game.fx.kick(P.x, P.y, P.z, 4, 0xd0c8d8, 12); game.audio.play('freeze', 0.5); boss.anim.fire('cast');
       for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU + st.i; const m = new Enemy(game, k === 0 ? 'dash' : 'nib', { x: P.x + Math.cos(a) * 2.6, z: P.z + Math.sin(a) * 2.6, surf: boss.surf }, { el, hpMul: 1.3 }); game.enemies.push(m); }
     }
