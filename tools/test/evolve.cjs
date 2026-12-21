@@ -140,6 +140,11 @@ const CHECKS = {
     orb('fire', 2, wz); wait(1.5); want.ok('melted', !st.crustAt(2, wz) && !g.nav.walkable(st.groundSurf, 2, wz)); want.ok('and the block went in', !on.alive || on.baseY < lv - 0.3, on.alive ? on.baseY - lv : 'gone');
     return want.bad;
   },
+  'standing water soaks by how deep it is, not how tall the thing is: a block in a shallow pool becomes a fountain': () => {
+    const g = world(1), want = checker(), st = g.stage, x = 8.5, z = -22, lq = st.liquidAt(x, z, st.yAt(x, z));
+    want.ok('a shallow pool', lq && lq.kind === 'water' && lq.depth < 0.5, lq && lq.depth); const b = put('block', x, z); wait(18);
+    want('a block standing in it', kindOf(b), 'fountain'); return want.bad;
+  },
   'one way in: the river, lava, the cold, scenery and seeds all act through the exchange, and nothing else does their work a second time': () => {
     let g = world(1), want = checker(), st = g.stage; const V = (id) => g.pieceById(id).vessel, wet = (x0, x1, z0, z1, kind, min) => { for (let z = z0; z <= z1; z += 0.5) for (let x = x0; x <= x1; x += 0.5) { const y = st.yAt(x, z), l = st.liquidAt(x, z, y); if (l && l.kind === kind && l.depth > min && l.depth < min + 0.35) return [x, z]; } return null; };
     want.ok('no side doors', !('elementHooks' in g) && !('fields' in g) && !g.exchange.on && !__g.evolution.RIDER && !__g.hand);

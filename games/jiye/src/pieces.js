@@ -10,6 +10,8 @@ const S = N.SPR, TAU = Math.PI * 2;
 
 import { PIECES, ROSTER, K } from './kinds.js';
 import { pieceDef, matOf, LEND, AIR, SEED } from './evolution.js';
+/** how deep a thing must stand in a river or lava (metres, measured from its underside) before the liquid seeps into it */
+const SOAK_DEPTH = 0.15;
 export { PIECES, ROSTER, K, pieceDef };
 /** how much of its element a piece that starts out already turned has inside (a seat that has just become a core has this much) */
 const BORN = 4;
@@ -59,7 +61,8 @@ export class Piece {
   /** what it sends of its temper along with one shot: taken out of its store, so that much less is left → {el, units}, or null */
   lend() { const tp = this.vessel.temper, u = tp ? this.vessel.draw(tp, LEND) : 0; return u > 0 ? { el: tp, units: u } : null; }
   /** is it standing in the level's water (or lava)? */
-  soaksIn(kind) { if (!(this.body.inFluid > 0.2)) return false; const lq = this.game.stage.liquidAt(this.body.pos.x, this.body.pos.z); return !!lq && lq.kind === kind; }
+  /** standing in a liquid of that kind: a hand's depth of it (0.15 m) is enough, however tall the thing is — a block in a shallow pool soaks as a seat does */
+  soaksIn(kind) { if (!(this.body.wetDepth >= SOAK_DEPTH)) return false; const lq = this.game.stage.liquidAt(this.body.pos.x, this.body.pos.z); return !!lq && lq.kind === kind; }
   // ── what its vessel tells it ──
   onReact(rx, d) { this.game.product(this, rx, d); }
   /** a block that carries something stays a block; what a core throws is only ever a boulder */
