@@ -11,7 +11,7 @@ import { meeting, pickTarget, Ballistic, material, Vessel, Exchange, Deeds, Reco
 | 模块 | 内容 |
 | --- | --- |
 | `elements/reactions` | **唯一的一张表**。`meeting(a, b)`：两种元素相遇——六种形式、一组比例，留下的还是元素，对任何东西都一样（地面、石头、核心的内部、活物）；`pairReaction(a, b)`：前两者合一，用于提示与规划；`TICK_OF`：持续反应归属于哪个反应 |
-| `combat/damage` | 高地规则 `heightReach` / `heightDamage`；元素护盾克制表 `SHIELD_EFF` 与 `shieldWear`；范围伤害 `areaDamage` |
+| `combat/damage` | 高地规则 `heightReach` / `heightDamage`；范围伤害 `areaDamage`。没有护盾克制表：护盾是裹在外面的一层元素——一个 `Vessel`（`vessel.coat`）——消耗它的就是 `meeting` 那一张表 |
 | `combat/targeting` | `pickTarget`：射程内离终点最近的目标，射程随高差变化，免疫 / 同属性护盾的目标排最后 |
 | `combat/credit` | `Credit`：谁为眼下发生的事负责。`as(src, rx, fn)` 包住一段逻辑，里面的每次伤害、击退、控制都记到这个名字下 |
 | `combat/moments` | `Moments`：从事件流里挑出值得回看的片段（短时间内密集发生的同类事件） |
@@ -77,6 +77,7 @@ v.take('wind', 2);            // 风不留下：把表面的东西掀走 → hos
 v.take('volt', 4);            // 雷和火会炸；换成水核，它就留在里面：v.temper === 'volt'
 v.draw('volt', 0.5);          // 从内部取出半份去给别人（淬随一发炮弹出去）→ 取到多少；v.lift(el, n) 是从表面取
 v.foresee('water', 8)         // 不改动任何东西地预演 → {turn, spent, level, reacts, temper}
+new Vessel(host, ward).coat('fire', 5);   // 一样东西生来裹着一层元素（护盾）：记在 Vessel.born 名下；之后它和任何表面一样，只听那张表的
 v.update(dt);                 // 表面消退、继续下渗、内部流失
 
 // 交换：来源产出，其余搬运

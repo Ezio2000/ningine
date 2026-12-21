@@ -107,6 +107,32 @@ for (const el of ELS) ELEMENTAL[el] = material('flesh:' + el, { ...FLESH.def, ow
 /** what a creature is made of (el: the element it is by nature, if any) */
 export const fleshOf = (el) => (el ? ELEMENTAL[el] : FLESH);
 
+// ── what a ward is made of ──
+// A ward is no rule of its own: it is a thick coat of one element worn outside the flesh — matter, like everything else — and while any of it is left,
+// what reaches the wearer reaches the coat instead. So what wears a ward down is the one table: water puts out twice its measure of a ward of fire
+// (and the steam is the world's), fire melts a ward of ice, lightning in a ward of water wears both away, fire eats a ward of green, wind tears
+// half its measure off any of them and throws it at whoever stands near, stone binds as much into a crystal. More of its own element only mends it.
+// Nothing on that table touches stone: a ward of stone is rock, and goes the way rock goes — by being struck (BRITTLE, below).
+// It hands nothing on (pass 0) and does not wear off by itself; what else lands on it lies there a little while, as on any hard thing
+const WARDS = {};
+/** the matter of a ward of `el`, `units` thick */
+export const wardOf = (el, units) => WARDS[el + units] || (WARDS[el + units] = material('ward:' + el, { shuns: ['steam', 'quicken', 'frozen'], hold: { _: 2, [el]: units, ...PASS }, fade: { _: 0.2, [el]: 0 }, pass: 0 }));
+/** how much of a ward a heavy blow knocks off (a number of the matter, as hardness is: ice and rock are brittle, the rest gives). What is knocked off is not gone: it lands round the wearer */
+const BRITTLE = { ice: 1.6, stone: 1.6 };
+export const brittle = (el) => BRITTLE[el] ?? 0.5;
+
+// ── what the black mire is made of ──
+// The deep's ooze is black water standing on dead ground: a pool of it, on the surface, where everything can get at it. It keeps what it has (no fading),
+// wets whatever stands in it, and answers to the one table like any puddle: green drinks it (and seeds come of that), frost stiffens it, fire boils
+// it off as steam, lightning wears it down, wind strews it, stone binds it into a crystal — and water only deepens it. What makes it the mire is
+// that it is a source (SOURCES: the deep keeps pressing more up), so it comes back
+// (it is thick: it parts with a quarter of a unit a round to the feet that wade it, where a puddle parts with half — so a crowd wears it shallow, but slowly)
+export const MIRE = { pool: 2, wells: 0.1, mat: material('mire', { shuns: ['steam', 'quicken', 'frozen'], hold: { _: 1, water: 2, ...PASS }, fade: { _: 0.3, water: 0 }, pass: { water: 0.25, _: 0.25 } }) };
+
+// ── what a ley blossom gives ──
+/** a ley blossom is a source of one element: while a wave is on and it stands, it gives `units` of it every `every` seconds to whatever touches it — what stands within `reach` of it, and whoever is trampling it */
+export const LEY = { every: 5, units: 1, reach: 1.2 };
+
 // ── what else stands in the exchange ──
 /** a whirlwind: moving air takes up fire, water, frost or lightning, holds it while it turns, and hands it to whatever it turns over */
 export const AIR = material('air', { only: ['fire', 'water', 'ice', 'volt'], hold: 3, fade: 0.1, pass: 1 });

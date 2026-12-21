@@ -7,6 +7,8 @@
 import * as N from 'ningine';
 import { EL } from '@ningine/assets';
 import * as M from '@ningine/assets';
+import { Vessel } from '@ningine/gameplay';
+import { MIRE } from '../evolution.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
@@ -297,24 +299,40 @@ export function prisms(game, list, { cd = 16, dur = 2.6 } = {}) {
   game.prisms = out; return out;
 }
 
-/** 10 · dark mire: pools of the deep's black ooze smother every core that stands near them. A crystal's pulse burns the mire away for a while — so wake the crystals. */
-export function darkMire(game, list, { clear = 24, reach = 7 } = {}) {
-  const stg = game.stage, out = list.map((m) => ({ x: m.x, z: m.z, y: stg.yAt(m.x, m.z), r: m.r ?? 3, off: 0, k: 1 })), INK = [0.34, 0.08, 0.55], VIO = [0.85, 0.35, 1], GOLD = [1, 0.85, 0.5];
+/**
+ * 10 · dark mire: pools of the deep's black water, and every core that stands by one is smothered by it — the more, the deeper the pool.
+ * A pool is matter like any other (evolution.js: MIRE): a vessel in the exchange with water lying on it, and the one table decides what becomes of
+ * it. Green drinks it dry (and seeds come of that), frost stiffens it, fire boils it off as steam, lightning wears it down, wind strews it into
+ * puddles, stone binds it into a crystal, the feet that wade it carry it off — and water only deepens it. So a singing crystal does to it what its
+ * element does, no more. The deep is a source: through a wave it presses more up, and a pool that was emptied comes back.
+ */
+export function darkMire(game, list) {
+  const stg = game.stage, src = game.source('mire', ['water']), INK = [0.34, 0.08, 0.55], VIO = [0.85, 0.35, 1];
+  const out = list.map((m, i) => {
+    const y = stg.yAt(m.x, m.z), r = m.r ?? 3;
+    const n = { x: m.x, z: m.z, y, r, k: 1, id: 'mire' + i, env: 'mire', source: src, pos: { x: m.x, y: y + 0.2, z: m.z }, reach: r * 0.8,
+      take(el, units) { return this.vessel.take(el, units); }, offers(O, had) { this.vessel.offers(O, had); }, lift(el, u) { return this.vessel.lift(el, u); }, back(el, u) { this.vessel.back(el, u); },
+      gives(b) { return !b.terrain && !b.ground; },                      // (it wets what stands in it, not the ground it lies on)
+      onReact(rx, d) { game.product(this, rx, d); } };                   // what a meeting in it leaves — steam, a seed, what the wind tore off, a crystal — is the world's
+    n.vessel = new Vessel(n, MIRE.mat); n.vessel.out.water = src.make('water', MIRE.pool); game.exchange.add(n); return n;
+  });
   game.tickers.push((dt) => {
     const t = game.time;
-    for (const c of game.resonators || []) if (c.pulse > 0.9) for (const m of out) if (Math.hypot(c.x - m.x, c.z - m.z) < reach && m.off < clear - 1) { if (m.off <= 0) { game.fx.kick(m.x, m.y, m.z, m.r * 1.4, 0x6a4a9a, 10); game.fx.steam(m.x, m.y + 0.4, m.z, 8, 1.4, 0x6a4a9a); game.audio.play('shatter', 1.4); } m.off = clear; }
     for (const m of out) {
-      if (m.off > 0 && game.phase === 'wave') m.off -= dt; m.k = N.damp(m.k, m.off > 0 ? 0 : 1, 3, dt); const k = m.k;
+      const v = m.vessel, was = v.on('water'); v.update(dt);
+      if (game.phase === 'wave' && v.on('water') < MIRE.pool) v.out.water = v.on('water') + src.make('water', Math.min(MIRE.pool - v.on('water'), MIRE.wells * dt));   // the deep presses more up
+      const full = N.sat(v.on('water') / MIRE.pool); if (was > 0.3 && full * MIRE.pool <= 0.3) { game.fx.kick(m.x, m.y, m.z, m.r * 1.4, 0x6a4a9a, 10); game.audio.play('shatter', 1.4); }   // it has just been emptied
+      m.full = full; m.k = N.damp(m.k, full, 3, dt); const k = m.k;
       if (k > 0.02) {
-        for (let i = 0; i < 5; i++) { const a = i * 2.4 + m.x, rr = i ? m.r * 0.45 : 0; game.particles.sprite('alpha', m.x + Math.cos(a) * rr, m.y + 0.45, m.z + Math.sin(a) * rr, m.r * (i ? 1.25 : 2) * (1 + Math.sin(t * 0.8 + i) * 0.05), S.scorch, INK, 0.8 * k, a + t * 0.05, 1); }
-        game.particles.sprite('alpha', m.x, m.y + 0.5, m.z, m.r * 2.5, S.splat, [0.16, 0.08, 0.26], 0.75 * k, m.x, 1); game.particles.sprite('alpha', m.x, m.y + 0.52, m.z, m.r * 2.2, S.spiral, VIO, (0.3 + Math.sin(t * 2 + m.x) * 0.08) * k, t * 0.25, 1);
-        if (game.rng.chance(dt * 6 * k)) { const a = game.rng.next() * TAU, rr = game.rng.range(0, m.r * 0.8); game.fx.p.emit({ pos: [m.x + Math.cos(a) * rr, m.y + 0.4, m.z + Math.sin(a) * rr], count: 1, frame: game.rng.chance(0.5) ? S.bubble : S.wisp, blend: 'alpha', life: [0.8, 1.5], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.3, size: [0.2, 0.5], grow: 1.5, color: 0x5a2a9a, alpha: 0.7, fadeIn: 0.2, fadeOut: 0.5 }); }
-      } else if (m.off > 0 && m.off < 5 && Math.sin(t * 8) > 0) game.particles.sprite('alpha', m.x, m.y + 0.5, m.z, m.r * 2.5, S.splat, [0.16, 0.08, 0.26], 0.3, m.x, 1);
+        for (let i = 0; i < 5; i++) { const a = i * 2.4 + m.x, rr = i ? m.r * 0.45 : 0; game.particles.sprite('alpha', m.x + Math.cos(a) * rr, m.y + 0.45, m.z + Math.sin(a) * rr, m.r * (i ? 1.25 : 2) * (0.55 + 0.45 * k) * (1 + Math.sin(t * 0.8 + i) * 0.05), S.scorch, INK, 0.8 * Math.min(1, k * 1.6), a + t * 0.05, 1); }
+        game.particles.sprite('alpha', m.x, m.y + 0.5, m.z, m.r * 2.5 * (0.55 + 0.45 * k), S.splat, [0.16, 0.08, 0.26], 0.75 * Math.min(1, k * 1.6), m.x, 1); game.particles.sprite('alpha', m.x, m.y + 0.52, m.z, m.r * 2.2 * (0.55 + 0.45 * k), S.spiral, VIO, (0.3 + Math.sin(t * 2 + m.x) * 0.08) * k, t * 0.25, 1);
+        if (game.fx.rng.chance(dt * 6 * k)) { const R = game.fx.rng, a = R.next() * TAU, rr = R.range(0, m.r * 0.8); game.fx.p.emit({ pos: [m.x + Math.cos(a) * rr, m.y + 0.4, m.z + Math.sin(a) * rr], count: 1, frame: R.chance(0.5) ? S.bubble : S.wisp, blend: 'alpha', life: [0.8, 1.5], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.3, size: [0.2, 0.5], grow: 1.5, color: 0x5a2a9a, alpha: 0.7, fadeIn: 0.2, fadeOut: 0.5 }); }
+      }
     }
     for (const p of game.pieces) {
-      if (!p.alive || !(p.D.turret || p.D.dev)) continue; let s = 0; for (const m of out) if (m.k > 0.5 && Math.hypot(p.pos.x - m.x, p.pos.z - m.z) < m.r + 1.6) s = 1;
+      if (!p.alive || !(p.D.turret || p.D.dev)) continue; let s = 0; for (const m of out) if (Math.hypot(p.pos.x - m.x, p.pos.z - m.z) < m.r + 1.6) s = Math.max(s, m.full);
       p.mire = N.damp(p.mire || 0, s, 4, dt); p.rateK = 1 - 0.55 * p.mire;
-      if (p.mire > 0.1) { const P = p.pos; game.particles.sprite('alpha', P.x, P.y + 0.5, P.z, 2.4, S.smoke, INK, 0.55 * p.mire, t * 0.4 + P.x); if (game.rng.chance(dt * 4 * p.mire)) game.fx.p.emit({ pos: [P.x, P.y + 0.2, P.z], count: 1, frame: S.wisp, blend: 'alpha', life: [0.7, 1.2], speed: [0.6, 1.4], dir: [0, 1, 0], spread: 0.4, radius: 0.5, size: [0.3, 0.6], grow: 1.4, color: 0x4a2080, alpha: 0.7, fadeOut: 0.5 }); }
+      if (p.mire > 0.1) { const P = p.pos; game.particles.sprite('alpha', P.x, P.y + 0.5, P.z, 2.4, S.smoke, INK, 0.55 * p.mire, t * 0.4 + P.x); if (game.fx.rng.chance(dt * 4 * p.mire)) game.fx.p.emit({ pos: [P.x, P.y + 0.2, P.z], count: 1, frame: S.wisp, blend: 'alpha', life: [0.7, 1.2], speed: [0.6, 1.4], dir: [0, 1, 0], spread: 0.4, radius: 0.5, size: [0.3, 0.6], grow: 1.4, color: 0x4a2080, alpha: 0.7, fadeOut: 0.5 }); }
     }
   });
   game.mire = out; return out;

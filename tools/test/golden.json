@@ -6,100 +6,100 @@
    "phase": "won",
    "wave": 4,
    "lamp": 17,
-   "time": 193,
+   "time": 184,
    "kills": 75,
-   "reactions": 255,
-   "hash": 1585031561
+   "reactions": 214,
+   "hash": 2790188191
   },
   "2": {
-   "phase": "won",
+   "phase": "lost",
    "wave": 5,
-   "lamp": 6,
-   "time": 304,
-   "kills": 93,
-   "reactions": 511,
-   "hash": 1210930749
+   "lamp": 0,
+   "time": 277,
+   "kills": 89,
+   "reactions": 361,
+   "hash": 3857494892
   },
   "3": {
    "phase": "won",
    "wave": 5,
-   "lamp": 16,
-   "time": 235,
-   "kills": 89,
-   "reactions": 276,
-   "hash": 3058584809
+   "lamp": 10,
+   "time": 344,
+   "kills": 86,
+   "reactions": 294,
+   "hash": 1970113610
   },
   "4": {
    "phase": "won",
    "wave": 5,
-   "lamp": 6,
-   "time": 324,
-   "kills": 88,
-   "reactions": 252,
-   "hash": 1449802751
+   "lamp": 8,
+   "time": 353,
+   "kills": 90,
+   "reactions": 212,
+   "hash": 1038814509
   },
   "5": {
    "phase": "lost",
    "wave": 5,
    "lamp": 0,
-   "time": 270,
-   "kills": 75,
-   "reactions": 459,
-   "hash": 2496603439
+   "time": 273,
+   "kills": 92,
+   "reactions": 517,
+   "hash": 3805423485
   },
   "6": {
    "phase": "won",
    "wave": 5,
-   "lamp": 18,
-   "time": 157,
-   "kills": 99,
-   "reactions": 142,
-   "hash": 2195621648
+   "lamp": 17,
+   "time": 144,
+   "kills": 98,
+   "reactions": 146,
+   "hash": 2308037757
   },
   "7": {
    "phase": "won",
    "wave": 5,
    "lamp": 3,
-   "time": 240,
+   "time": 247,
    "kills": 111,
-   "reactions": 185,
-   "hash": 3615880253
+   "reactions": 251,
+   "hash": 3454039477
   },
   "8": {
    "phase": "won",
    "wave": 5,
    "lamp": 20,
-   "time": 190,
+   "time": 178,
    "kills": 132,
-   "reactions": 752,
-   "hash": 3659094319
+   "reactions": 636,
+   "hash": 1839973187
   },
   "9": {
    "phase": "won",
    "wave": 5,
-   "lamp": 10,
-   "time": 187,
-   "kills": 105,
-   "reactions": 536,
-   "hash": 3430114782
+   "lamp": 14,
+   "time": 188,
+   "kills": 108,
+   "reactions": 608,
+   "hash": 1676556051
   },
   "10": {
    "phase": "won",
    "wave": 5,
    "lamp": 20,
-   "time": 221,
+   "time": 212,
    "kills": 129,
-   "reactions": 307,
-   "hash": 2544136623
+   "reactions": 272,
+   "hash": 3475015084
   },
   "11": {
    "phase": "lost",
    "wave": 5,
    "lamp": 0,
-   "time": 230,
-   "kills": 182,
-   "reactions": 542,
-   "hash": 3512691828
+   "time": 316,
+   "kills": 197,
+   "reactions": 723,
+   "hash": 3941571927
   }
  }
 }

@@ -163,6 +163,22 @@ test('temper: what a turned thing keeps besides its own element', () => {
 
 // ── the exchange ──
 
+test('a coat: a thick layer of one element on a thing is worn down by the one table, and by nothing else — there is no table for shields', () => {
+  // a ward of fire, five thick: matter that holds its own element on its surface, keeps it, hands none of it on; wind and stone never lie on it
+  const ward = (el, n) => material('ward:' + el, { shuns: ['steam'], hold: { _: 2, [el]: n, wind: 0, stone: 0 }, fade: { _: 0.2, [el]: 0 }, pass: 0 });
+  const born = Vessel.born, h = thing(ward('fire', 5)), v = h.v; v.coat('fire', 5); near(v.on('fire'), 5); near(Vessel.born - born, 5, 'what a thing came coated in is on the books');
+  v.update(10); near(v.on('fire'), 5, 'it does not wear off by itself'); const O = []; v.offers(O); assert.equal(O.length, 0, 'and hands nothing on');
+  v.take('water', 1); near(v.on('fire'), 3, 'water puts out twice its measure, here as anywhere'); assert.equal(h.log.pop(), 'vaporize→steam', 'and the steam is the world\'s');
+  v.take('fire', 1); near(v.on('fire'), 4, 'more of its own mends it'); v.take('fire', 9); near(v.on('fire'), 5, 'up to what it was');
+  v.take('wind', 2); near(v.on('fire'), 4); assert.equal(h.log.pop(), 'swirl→scatter'); assert.equal(h.last.with, 'fire'); near(h.last.amount, 1, 'wind tears half its measure off, to be thrown wider');
+  v.take('stone', 2); near(v.on('fire'), 3); assert.equal(h.log.pop(), 'crystal→crystal'); near(h.last.amount, 1, 'stone binds half its measure: that is a crystal\'s worth');
+  near(v.lift('fire', 1), 1); near(v.on('fire'), 2, 'a blow knocks a piece off: it is lifted, to land somewhere');
+  v.take('ice', 2); near(v.on('fire'), 0, 'frost melts on it — and the meltwater puts out what is left: on a ward, too, one meeting sets off the next'); near(v.on('ice'), 0);
+  // one of water: lightning does nothing as it lands, and wears it for as long as it lies there
+  const w = thing(ward('water', 4)).v; w.coat('water', 4); w.take('volt', 1); near(w.on('water'), 4); w.update(1); near(w.on('water'), 3.6, 'lightning in a ward of water: four tenths a second of both');
+  // one of stone: nothing on the table touches it, and stone does not lie on it to mend it
+  const s = thing(ward('stone', 4)).v; s.coat('stone', 4); for (const el of ['fire', 'water', 'ice', 'volt', 'flora', 'wind', 'stone']) s.take(el, 3); near(s.on('stone'), 4, 'a ward of stone answers to no element');
+});
 test('a source: the one thing that makes an element — by name, of what it says, and all of it written down', () => {
   const ex = new Exchange(), a = ex.add(node(0, 0, soil)), b = ex.add(node(3, 0, soil)), c = ex.add(node(9, 0, soil)), orb = ex.source('orb');
   assert.ok(orb instanceof Source); assert.equal(ex.source('orb'), orb, 'asked for again, it is the same one'); assert.deepEqual([...ex.sources.keys()], ['orb']); assert.equal(typeof ex.release, 'undefined', 'the exchange itself lets go of nothing'); assert.equal(typeof ex.supply, 'undefined');

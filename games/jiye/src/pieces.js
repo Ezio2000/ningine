@@ -113,11 +113,11 @@ export class Piece {
   get halfH() { return this.D.radius || this.D.half[1]; }
   /** height of the base above terrain → range bonus for elevated cores */
   elevation() { const st = this.game.stage, P = this.body.pos; let low = 1e9; for (const s of st.surfaces) { const h = s.heightAt(P.x, P.z); if (h > -1e8 && h < low) low = h; } return low < 1e8 ? Math.max(0, P.y - this.halfH - low) : 0; }
-  get range() { return this.D.range + (this.level - 1) * 1.1 + (this.node ? 1.5 : 0); }
+  get range() { return this.D.range + (this.level - 1) * 1.1; }
   /** height of the base — what the high-ground rule measures from */
   get baseY() { return this.body.pos.y - this.halfH; }
-  get dmg() { return this.D.dmg * (1 + (this.level - 1) * 0.6) * this.game.dmgScale * (this.node ? 1.35 : 1); }
-  damage(n, src) { if (!this.alive) return; const g = this.game; if (this.shield > 0) { const a = Math.min(this.shield, n); this.shield -= a; n -= a; this.recoil = 0.5; g.fx.spray(this.pos.x, this.pos.y + 0.6, this.pos.z, 4, S.facet, 0xffd070, { speed: [1.5, 3.5], size: [0.14, 0.26], spin: 8 }); if (n <= 0) return; }
+  get dmg() { return this.D.dmg * (1 + (this.level - 1) * 0.6) * this.game.dmgScale; }
+  damage(n, src) { if (!this.alive) return; const g = this.game;
     this.hp -= n; this.recoil = 1; this.hpT = g.time;
     if (this.D.wall && src && src.damage && !src.dead && g.time - (this.thornT || 0) > 0.6) { this.thornT = g.time; src.damage(12 * g.hpScale, 'stone', { gauge: 1, src: this, silent: true }); g.fx.hit('stone', src.pos.x, src.pos.y + 0.7, src.pos.z, 0.7); } // 岩嶂 bites back
     if (this.hp <= 0) this.destroy(true); }
@@ -134,7 +134,6 @@ export class Piece {
     const g = this.game, b = this.body, D = this.D; this.t += dt; this.sync();
     if (this.life < Infinity) { this.life -= dt; if (this.life <= 0) { this.destroy(false); return; } }
     if (this.recoil > 0) { this.recoil = Math.max(0, this.recoil - dt * 4); }
-    if (this.shield > 0) { this.shieldT -= dt; if (this.shieldT <= 0) this.shield = 0; }
     if (b.pos.y < g.stage.physics.killY + 2) { this.destroy(false); return; }
     // rolling / sliding dust & rumble
     if (D.radius && b.grounded && b.speed > 2.5 && g.rng.chance(dt * 14)) { g.fx.dust(b.pos.x, b.pos.y - D.radius, b.pos.z, 1, 0xd0c4a8, 0.6); if (g.rng.chance(0.3)) g.audio.play('roll', 0.6 + b.speed * 0.05); }
@@ -204,7 +203,7 @@ export class Piece {
     const tp = this.temper; if (tp !== this._tp) { this._tp = tp; M.temperCore(g, c, this.el, tp); if (tp) { g.fx.gather(b.pos.x, b.pos.y + 0.4, b.pos.z, 1.6, 10, g.fx.bit(tp), EL[tp].color, { lit: tp === 'fire' || tp === 'volt', lift: 1.8 }); g.audio.play('link', 1.2, 0.6); } if (g.selected === this) g.setSelected(this); }
     if (tp && g.rng.chance(dt * 5)) { const a = this.t * 2.4, y = c.crystal.position.y * K + b.pos.y - this.D.half[1]; g.fx.p.emit({ pos: [b.pos.x + Math.cos(a) * 0.75, y, b.pos.z + Math.sin(a) * 0.75], count: 1, frame: g.fx.bit(tp), blend: tp === 'fire' || tp === 'volt' ? 'add' : 'alpha', life: [0.4, 0.7], vel: [-Math.sin(a) * 1.6, 0.4, Math.cos(a) * 1.6], size: [0.14, 0.26], color: EL[tp].color, spin: 4 }); }
     if (this.boost > 0) { this.boost -= dt; if (g.rng.chance(dt * 14)) g.fx.sparks(b.pos.x, b.pos.y + 1.4, b.pos.z, 2, 0xe8d8ff, 4, 2); }
-    const pace = dt * (this.boost > 0 ? 2.2 : 1) * (1 + 0.12 * (this.reso || 0)) * (this.rateK ?? 1) * (1 - 0.6 * this.frost);   // frost on it slows it by up to six tenths
+    const pace = dt * (this.boost > 0 ? 2.2 : 1) * (this.rateK ?? 1) * (1 - 0.6 * this.frost);   // frost on it slows it by up to six tenths
     this.cd -= pace; if (this.D.dev) return this.updateDevice(dt);
     this.fire();
   }

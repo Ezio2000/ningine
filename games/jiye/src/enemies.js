@@ -4,8 +4,8 @@
 // something alive — a burn, a freeze, a blow that lands harder — is the creature's reading of it, and that is all this file adds.
 import * as N from 'ningine';
 import { makeCreature, EL, ICON } from '@ningine/assets';
-import { Vessel, heightDamage, shieldWear, stun, hinder, knock, separation, walkStep, GRAVITY } from '@ningine/gameplay';
-import { fleshOf } from './evolution.js';
+import { Vessel, heightDamage, stun, hinder, knock, separation, walkStep, GRAVITY } from '@ningine/gameplay';
+import { fleshOf, wardOf, brittle as brittleness } from './evolution.js';
 const { THREE } = N;
 
 export const ETYPES = {
@@ -26,7 +26,7 @@ export class Enemy {
     this.maxHp = this.hp = T.hp * (o.hpMul ?? 1) * game.hpScale; this.speed = T.speed * (o.speedMul ?? 1); this.radius = T.radius; this.mass = T.mass; this.reward = Math.round(T.reward * (o.rewardMul ?? 1));
     this.innate = o.el || null; this.vessel = new Vessel(this, fleshOf(this.innate)); this.laid = {}; this.frozenT = 0; this.superT = 0; this.burning = false; this.burnT = 0; this.ec = false; this.ecT = 0; this.quick = false; this.innateCd = 0; this.mult = 1; this.rxSeen = null;
     if (this.innate) this.vessel.out[this.innate] = this.source.make(this.innate, 1);   // one that is an element by nature comes coated in it
-    this.shieldEl = T.shield ? (o.shield || 'stone') : (o.shield || null); this.shieldMax = this.shield = this.shieldEl ? (T.shield || 4) * (o.shieldMul ?? 1) : 0;
+    this.ward = null; this.shieldEl = null; this.shieldMax = 0; { const el = T.shield ? (o.shield || 'stone') : (o.shield || null); if (el) this.raiseWard(el, (T.shield || 4) * (o.shieldMul ?? 1)); }
     const tint = this.innate ? EL[this.innate].color : undefined;
     const c = (this.c = makeCreature(game.atm, T.rig, { scale: T.scale * (o.scale ?? 1), tint, tintAmt: 0.5, glow: this.innate ? EL[this.innate].hi : undefined }));
     this.scale = T.scale * (o.scale ?? 1); this.group = c.group; this.anim = c.anim; this.mat = c.mat; game.stage.root.add(this.group);
@@ -55,7 +55,7 @@ export class Enemy {
    * jolts, steam scalds, frost underfoot is slick, undergrowth snares. → what it took
    */
   take(el, units, src, how) {
-    if (this.dead || this.spawnT < 0.3) return 0; const g = this.game;
+    if (this.dead || this.spawnT < 0.3) return 0; const g = this.game; if (this.ward) return this.wardTake(el, units, src);
     return g.log.as(src && src.creature ? src.laid[el] : src, src && src.rx, () => {   // (what one creature hands another is put down to whoever laid it on the first)
       const v = this.vessel, was = this.rxSeen; this.rxSeen = {};
       const got = v.take(el, units); this.rxSeen = was; if (!got || this.dead) return got;
@@ -72,6 +72,32 @@ export class Enemy {
       if (!this.ec && this.wet && this.on('volt') > TRACE) { this.ec = true; g.react(this, 'charged', { src }); }
       return got;
     });
+  }
+  // ── its ward: a coat of one element outside its flesh — matter, not a rule (evolution.js: wardOf) ──
+  /** it puts on a ward `units` thick. from: the source that makes it (none: it came into the world wearing it) */
+  raiseWard(el, units, from = null) {
+    const w = (this.ward = new Vessel(this.wardHost || (this.wardHost = { onReact: (rx, d) => this.game.product(this, rx, d) }), wardOf(el, units)));   // (what meets on it and cannot stay goes back to the world round the wearer)
+    this.shieldEl = el; this.shieldMax = units; if (from) w.out[el] = from.make(el, units); else w.coat(el, units);
+  }
+  /** how much of its ward is left */
+  get shield() { return this.ward ? this.ward.on(this.shieldEl) : 0; }
+  /** while the ward stands, whatever reaches the wearer — a shot, an orb, rain, the river it wades, what a neighbour brushes onto it — reaches the coat: the one table does the rest */
+  wardTake(el, units, src) {
+    const g = this.game; return g.log.as(src && src.creature ? src.laid[el] : src, src && src.rx, () => {
+      const was = this.shield, got = this.ward.take(el, units); if (this.ward && this.shield < was - TRACE) g.fx.spray(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z, 4, N.SPR.facet, EL[this.shieldEl].hi, { speed: [1.5, 4], size: [0.14, 0.28], spin: 9 });
+      this.wardWorn(); return got;
+    });
+  }
+  /** a blow knocks up to `n` off the ward. It is not gone: the pieces land round the wearer, that element still, for whatever stands there */
+  crackWard(n) {
+    const w = this.ward; if (!w || !(n > 0) || this.dead) return; const g = this.game, el = this.shieldEl, P = this.pos, u = w.lift(el, n);
+    g.fx.spray(P.x, P.y + this.height * 0.6, P.z, 5, N.SPR.facet, EL[el].hi, { speed: [2, 5], size: [0.14, 0.3], spin: 9 }); if (u > 0) g.exchange.spill(P.x, P.y + this.height * 0.5, P.z, this.radius + 2.4, el, u, this); this.wardWorn();
+  }
+  /** nothing left of it: the ward is down, the wearer reels — and what else lay on the coat is on its hide now */
+  wardWorn() {
+    const w = this.ward; if (!w || this.dead || w.on(this.shieldEl) > TRACE) return; const g = this.game; this.ward = null;
+    this.stunT = 2.2; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2);
+    for (const k in w.out) if (k !== this.shieldEl && w.out[k] > TRACE && !this.dead) this.take(k, w.out[k], null, 'spill');
   }
   /** it passes on what clings to it, like anything else: one that is on fire sets light to what it brushes against, one that waded the river wets the seat it stops at and tramples out the fire it walks through, one that carries a charge makes the next puddle live. Whatever it hands on is gone from it */
   offers(O, had) { if (!this.dead) this.vessel.offers(O, had); }
@@ -108,7 +134,7 @@ export class Enemy {
   shatter() { if (!(this.frozenT > 0)) return false; this.thaw(); this.game.react(this, 'shatter', {}); return true; }
   /** what clings to it, as time passes: it wears off; what it is by nature comes back; what lies side by side on it does what that does */
   elements(dt) {
-    const g = this.game, v = this.vessel, el = this.innate; v.update(dt);
+    const g = this.game, v = this.vessel, el = this.innate; v.update(dt); if (this.ward) { this.ward.update(dt); this.wardWorn(); }   // (what lies on a ward wears it as it would wear anything: lightning in a ward of water, fire in one of green)
     if (el) { if (this.innateCd > 0) this.innateCd -= dt; else if (this.on(el) < 1) v.out[el] = this.on(el) + this.source.make(el, Math.min(1 - this.on(el), dt * 2)); }   // (a source: what it hands on or loses of its own coat it brings forth again — after a pause, if a meeting took it)
     if (this.frozenT > 0) { this.frozenT -= dt; if (this.frozenT <= 0 || !(this.on('frozen') > TRACE)) this.thaw(); }   // it thaws when its time is up, or when fire has melted the last of the freeze
     if (this.superT > 0) this.superT -= dt;
@@ -146,17 +172,16 @@ export class Enemy {
       return this.mult;
     });
   }
-  /** wear the elemental shield down by `n`; when it goes, the wearer reels */
-  hitShield(n) { if (this.shield <= 0) return; const g = this.game; this.shield -= n; g.fx.spray(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z, 4, N.SPR.facet, EL[this.shieldEl].hi, { speed: [1.5, 4], size: [0.14, 0.28], spin: 9 }); if (this.shield <= 0) { this.shield = 0; this.stunT = 2.2; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2); } }
   /** amount, element, opts {gauge, src, dx, dz, kinetic, silent} */
   damage(amount, el = 'phys', o = {}) { return this.dead ? 0 : this.game.log.as(o.src, undefined, () => this.takeDamage(amount, el, o)); }
   takeDamage(amount, el, o) {
     const g = this.game; let mult = 1, brittle = 1, thin = 1; this.amp = null;
     let hm = 1; if (o.src && o.src.D && o.src.D.turret && !o.kinetic && o.src.alive) { hm = heightDamage(o.src.baseY - this.pos.y); if (hm > 1.12 && !o.silent && g.rng.chance(0.5)) g.fx.highGround(this.pos.x, this.pos.y + this.height, this.pos.z); }
-    if (this.shield > 0) {
-      const eff = shieldWear(this.shieldEl, el, amount, o.kinetic, o.gauge);
-      amount *= 0.12; this.hitShield(eff);
-    } else if (el !== 'phys' && ((o.gauge ?? 1) > 0 || o.lent)) mult = this.applyElement(el, o.gauge ?? 1, o.src, o.source, o.lent);
+    // a ward takes the blow for the wearer: little of it gets through — and whatever element came with it lands on the ward (take), not on the flesh.
+    // A blow that strikes rather than burns knocks pieces off it, by its weight and by how brittle that matter is
+    const warded = !!this.ward, weight = Math.min(2, amount / 40);
+    if (el !== 'phys' && ((o.gauge ?? 1) > 0 || o.lent)) mult = this.applyElement(el, o.gauge ?? 1, o.src, o.source, o.lent);
+    if (warded) { amount *= 0.12; mult = 1; if (o.kinetic) this.crackWard(brittleness(this.shieldEl) * weight); }
     if (this.dead) return 0;
     if (el === this.innate) amount *= 0.15;
     if ((o.kinetic || el === 'phys' || el === 'stone') && this.superT > 0) amount *= brittle = 1.8;   // superconduct: brittle — anything that strikes rather than burns hits far harder

@@ -165,11 +165,48 @@ const CHECKS = {
     const n1 = g.ground.list.length; orb('fire', 1, 1); orb('water', 1, 3); want('nothing lies on the frozen lake', g.ground.list.filter((f) => Math.hypot(f.x - 1, f.z - 2) < 4).length, 0); want.ok('but fire there went to the ice', !g.nav.walkable(st.groundSurf, 1, 1) || g.navDirty); void n1;
     return want.bad;
   },
+  'no rule beside the rules: a ward is a coat of an element, stone leaves a crystal and nothing else, neighbours earn nothing, a ley blossom is a source, the mire is water': () => {
+    let g = world(), want = checker(), st = g.stage, y = (x, z) => st.yAt(x, z); const E = __g.evolution, near = (what, a, b, tol = 0.02) => want.ok(what, Math.abs(a - b) <= tol, a + ', expected ' + b);
+    const foe = (x, z, o = {}) => { const e = g.spawnEnemy({ t: 'brute', sp: 0, ...o }); e.pos.x = x; e.pos.z = z; e.pos.y = y(x, z); e.vel.set(0, 0, 0); e.spawnT = 1; e.stunT = 99; return e; };
+    const gems = () => g.pieces.filter((p) => p.alive && p.kind === 'shard');
+    // ── a ward is matter: the one table wears it ──
+    const s = foe(4, 14, { t: 'shell', shield: 'fire' }), by = foe(6.6, 14); want('a shell comes wearing five of its element', s.shield, 5); want.ok('as a vessel of its own', !!s.ward && s.ward !== s.vessel);
+    dab(s, 'water', 1); near('water puts out twice its measure of a ward of fire', s.shield, 3); want('none of it got to the flesh', s.on('water'), 0); want.ok('and whoever stands by is scalded by the steam', by.hp < by.maxHp, by.hp + ' of ' + by.maxHp);
+    dab(s, 'fire', 1); near('more of its own mends it', s.shield, 4); const h0 = s.hp; s.damage(100, 'phys'); near('little of a blow gets through', h0 - s.hp, 12, 0.5);
+    by.vessel.clear(); s.damage(80, 'phys', { kinetic: true }); near('a heavy blow knocks a piece off (fire gives: half a unit for each of its weight)', s.shield, 3); want.ok('and the piece lands on whoever stands near', by.on('fire') > 0, JSON.stringify(by.vessel.out));
+    by.hp = 0; by.die(); dab(s, 'wind', 2); near('wind tears half its measure off', s.shield, 2); dab(s, 'stone', 2); near('stone binds half its measure', s.shield, 1); want.ok('into a crystal of that element', gems().some((p) => p.vessel.wears === 'fire'), gems().map((p) => p.vessel.wears).join());
+    dab(s, 'water', 1); want.ok('with none left the ward is down', !s.ward && s.shield === 0); want.ok('and what else lay on it is on the hide now', s.on('water') > 0.3, JSON.stringify(s.vessel.out)); s.hp = 0; s.die();
+    const r = foe(-4, 14, { t: 'shell' }); want('a plain shell wears stone', r.shieldEl, 'stone'); for (const el of E.ELS) dab(r, el, 2); near('no element touches a ward of stone', r.shield, 5); r.damage(80, 'phys', { kinetic: true }); near('a blow does: rock is brittle', r.shield, 1.8); r.hp = 0; r.die();
+    const w = foe(-9, 14, { t: 'shell', shield: 'water' }); dab(w, 'volt', 1); wait(1); want.ok('lightning lying in a ward of water wears it', w.shield < 4.8 && w.shield > 4, w.shield); dab(w, 'flora', 2); want.ok('green drinks twice its measure of it', w.shield < 1, w.shield); w.hp = 0; w.die();
+    // ── stone leaves a crystal, and nothing else ──
+    for (const p of gems()) p.destroy(false); const c = foe(9, 14); dab(c, 'water', 2); const m1 = g.mana, h1 = c.hp; dab(c, 'stone', 2); want('stone on something wet: no coin', g.mana, m1); want('no blow', c.hp, h1); want.ok('nothing you built wears a shield for it', !g.pieces.some((p) => p.shield > 0));
+    want('a crystal', gems().length, 1); if (gems()[0]) { near('with what stone bound in it', gems()[0].vessel.on('water'), 1); dab(c, 'water', 2); dab(c, 'stone', 2); want('more of the same beside it: it grows, no second one', gems().length, 1); near('to hold both', gems()[0].vessel.on('water'), 2, 0.1); } want('and still no coin', g.mana, m1); c.hp = 0; c.die();
+    // 岩嶂 answers a meeting near it with stone thrown where the two met: what the meeting left lying there is a crystal, and there is no coin in that either
+    for (const p of gems()) p.destroy(false); put('bastion', 0, 8); orb('water', 3, 8); const m2 = g.mana, v = foe(3, 8); dab(v, 'fire', 1); dab(v, 'water', 2); wait(0.2); want.ok('a wall by a meeting binds the puddle it happened in', gems().some((p) => p.vessel.wears === 'water'), gems().length + ' crystals'); want('for no coin', g.mana, m2); v.hp = 0; v.die();
+    // ── cores of different elements side by side: nothing is added to either ──
+    const a = g.pieceById(put('fire', -6, 4)), b = g.pieceById(put('water', -3, 4)); wait(0.5); g.updateTactics(); want('they are linked (to say what the two would do together)', g.links.length, 1); want.ok('and neither is the faster for it', a.reso === undefined && b.reso === undefined && (a.rateK ?? 1) === 1);
+    // ── a ley blossom: a source of one element, and no bonus ──
+    const n = g.nodes[0], el = n.el; want.ok('a blossom has an element', E.ELS.includes(el), el); want.ok('and is a declared source of it', g.sources.ley && g.sources.ley.makes(el));
+    const core = g.pieceById(put(el === 'fire' ? 'water' : 'fire', g.nodes[1].x, g.nodes[1].z)), seat = put('seat', n.x, n.z), D = core.D; wait(0.5); g.updateTactics(); want.ok('a core on a blossom stands on it', core.node === g.nodes[1]); want('its reach is its own', core.range, D.range); want('and its damage', core.dmg, D.dmg * g.dmgScale);
+    const tick = (sec) => { for (let i = 0; i < sec; i++) { const ph = g.phase; g.phase = 'wave'; g.leyTick(1); g.phase = ph; wait(1); } }, made = () => (g.books().by.ley || {})[el] || 0;
+    g.leyTick(30); want('between waves it gives nothing', made(), 0); const t = foe(n.x + 1.6, n.z); tick(6); want.ok('through a wave it gives to what touches it', made() >= 2, made()); want.ok('the one who came to trample it included', t.on(el) > 0, JSON.stringify(t.vessel.out)); t.hp = 0; t.die();
+    tick(60); want('a seat set on it becomes that element\'s core by itself', kindOf(seat), el); const was = made(); g.wiltNode(n); tick(10); want('trampled, it gives nothing', made(), was); g.bloomNodes(); tick(6); want.ok('up again, it gives again', made() > was);
+    // ── the mire: black water, a source, and matter like any puddle ──
+    g = world(10); st = g.stage; const M = g.mire, P = E.MIRE.pool; want('three pools', M.length, 3); near('each as full as it gets', M[0].vessel.on('water'), P); want.ok('the deep is a declared source of water', g.source('mire').makes('water') && !g.source('mire').makes('fire'));
+    const k = g.pieceById(put('volt', M[0].x - 2.4, M[0].z)); wait(1.5); want.ok('a core beside a full pool is smothered', k && k.rateK < 0.6, k && k.rateK);
+    const wd = foe(M[0].x, M[0].z); wait(1.2); want.ok('whoever wades it is wet', wd.wet, JSON.stringify(wd.vessel.out)); want.ok('and has carried some of it off', M[0].vessel.on('water') < P, M[0].vessel.on('water')); wd.hp = 0; wd.die();
+    const s0 = g.seeds.length; orb('flora', M[0].x, M[0].z); near('green drinks it dry', M[0].vessel.on('water'), 0); want.ok('and seeds come of that', g.seeds.length > s0); wait(1.5); want.ok('the core beside it breathes again', k && k.rateK > 0.9, k && k.rateK);
+    orb('water', M[2].x, M[2].z); near('water only fills it', M[2].vessel.on('water'), P); orb('stone', M[2].x, M[2].z); near('stone binds it', M[2].vessel.on('water'), 0, 0.05); want.ok('into a crystal of water', gems().some((p) => p.vessel.wears === 'water'));
+    orb('ice', M[1].x, M[1].z); near('frost stiffens it', M[1].vessel.on('water'), 0, 0.05); wait(5); near('and while that frost lies round it, it stays down', M[1].vessel.on('water'), 0, 0.05);
+    g = world(10); const far = (m) => Math.min(...g.spawns.map((sp) => Math.hypot(sp.x - m.x, sp.z - m.z))), Q = g.mire.slice().sort((p, q) => far(q) - far(p))[0]; Q.vessel.lift('water', 9); wait(5); want('emptied, between waves nothing wells up', Q.vessel.on('water'), 0);
+    g.startWave(); wait(6); want.ok('through a wave the deep presses more up', Q.vessel.on('water') > 0.4, Q.vessel.on('water')); want.ok('and that is on the books', (g.books().by.mire || {}).water > 3 * P, JSON.stringify(g.books().by.mire));
+    return want.bad;
+  },
   'nothing makes an element but a source: through whole battles the world never holds more than its sources made and its things were made of': () => {
     // Five lands, each with its own way of giving (a river, rain and lightning, cold and braziers, lava and its vents, singing crystals), played by the bot.
     // Once a second the books are read: what the world holds may have grown since the last look by what the sources made and what new things were
     // made of — and by nothing else. And whatever is on the list of sources at the end is something that was declared to be one.
-    const want = checker(), E = __g.evolution, ok = /^(orb|river|lava|storm|cold|brazier|keg|vent|bough|prism|volcano|resonator:\w+|(seat|block|plant|flesh):\w+|wall)$/, seen = new Set(); let looks = 0, made = 0;
+    const want = checker(), E = __g.evolution, ok = /^(orb|river|lava|storm|cold|brazier|keg|vent|bough|prism|volcano|ley|mire|warden|resonator:\w+|(seat|block|plant|flesh):\w+|wall)$/, seen = new Set(); let looks = 0, made = 0;
     for (const lv of [1, 4, 5, 6, 10]) {
       const g = world(lv); g.mana = g.def.mana ?? 200; let prev = g.books(), worst = 0, at = 0;
       const r = autoplay(150, { each: (G, t) => { const b = G.books(), grew = b.held - prev.held, may = b.made - prev.made + (b.born - prev.born); if (grew - may > worst) { worst = grew - may; at = t; } prev = b; looks++; } });

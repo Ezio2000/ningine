@@ -60,6 +60,8 @@ export class Vessel {
   }
   /** put `units` of `el` straight inside, as if it had always been there (a thing that starts out already turned: how a world is set up, not something that happens in it) */
   fill(el, units) { const u = Math.min(this.m.store(el) || units, units); Vessel.born += Math.max(0, u - (this.in[el] || 0)); this.in[el] = u; return this; }
+  /** the same for its surface: `units` of `el` lie on it as if they always had (a thing that comes into the world wearing a coat of an element — a ward) */
+  coat(el, units) { Vessel.born += Math.max(0, units - (this.out[el] || 0)); this.out[el] = units; return this; }
   // ── handing on: what leaves it for something else is gone from it ──
   /**
    * what it lets go of, this round, to whatever touches it: push [el, units, …] — of each element on its surface, what its material passes, and never
