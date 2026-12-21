@@ -182,7 +182,7 @@ const CHECKS = {
     for (const p of gems()) p.destroy(false); const c = foe(9, 14); dab(c, 'water', 2); const m1 = g.mana, h1 = c.hp; dab(c, 'stone', 2); want('stone on something wet: no coin', g.mana, m1); want('no blow', c.hp, h1); want.ok('nothing you built wears a shield for it', !g.pieces.some((p) => p.shield > 0));
     want('a crystal', gems().length, 1); if (gems()[0]) { near('with what stone bound in it', gems()[0].vessel.on('water'), 1); dab(c, 'water', 2); dab(c, 'stone', 2); want('more of the same beside it: it grows, no second one', gems().length, 1); near('to hold both', gems()[0].vessel.on('water'), 2, 0.1); } want('and still no coin', g.mana, m1); c.hp = 0; c.die();
     // 岩嶂 answers a meeting near it with stone thrown where the two met: what the meeting left lying there is a crystal, and there is no coin in that either
-    for (const p of gems()) p.destroy(false); put('bastion', 0, 8); orb('water', 3, 8); const m2 = g.mana, v = foe(3, 8); dab(v, 'fire', 1); dab(v, 'water', 2); wait(0.2); want.ok('a wall by a meeting binds the puddle it happened in', gems().some((p) => p.vessel.wears === 'water'), gems().length + ' crystals'); want('for no coin', g.mana, m2); v.hp = 0; v.die();
+    for (const p of gems()) p.destroy(false); g.ground.clear(); put('bastion', 0, 8); orb('water', 3, 8); const m2 = g.mana, v = foe(3, 8);   // (the ground is cleared first: the wall answers a meeting wherever it happens, and embers left from before would have had its stone) dab(v, 'fire', 1); dab(v, 'water', 2); wait(0.2); want.ok('a wall by a meeting binds the puddle it happened in', gems().some((p) => p.vessel.wears === 'water'), gems().length + ' crystals'); want('for no coin', g.mana, m2); v.hp = 0; v.die();
     // ── cores of different elements side by side: nothing is added to either ──
     const a = g.pieceById(put('fire', -6, 4)), b = g.pieceById(put('water', -3, 4)); wait(0.5); g.updateTactics(); want('they are linked (to say what the two would do together)', g.links.length, 1); want.ok('and neither is the faster for it', a.reso === undefined && b.reso === undefined && (a.rateK ?? 1) === 1);
     // ── a ley blossom: a source of one element, and no bonus ──
@@ -200,6 +200,35 @@ const CHECKS = {
     orb('ice', M[1].x, M[1].z); near('frost stiffens it', M[1].vessel.on('water'), 0, 0.05); wait(5); near('and while that frost lies round it, it stays down', M[1].vessel.on('water'), 0, 0.05);
     g = world(10); const far = (m) => Math.min(...g.spawns.map((sp) => Math.hypot(sp.x - m.x, sp.z - m.z))), Q = g.mire.slice().sort((p, q) => far(q) - far(p))[0]; Q.vessel.lift('water', 9); wait(5); want('emptied, between waves nothing wells up', Q.vessel.on('water'), 0);
     g.startWave(); wait(6); want.ok('through a wave the deep presses more up', Q.vessel.on('water') > 0.4, Q.vessel.on('water')); want.ok('and that is on the books', (g.books().by.mire || {}).water > 3 * P, JSON.stringify(g.books().by.mire));
+    return want.bad;
+  },
+  'one table for what a reaction does to the world: a blast is the same blast on the ground, in a core and on a creature; so is every other': () => {
+    const g = world(), want = checker(), st = g.stage, G = g.ground, y = (x, z) => st.yAt(x, z), rx = (k) => (g.log.react[k] || { n: 0 }).n;
+    const foe = (x, z, o = {}) => { const e = g.spawnEnemy({ t: 'brute', sp: 0, ...o }); e.pos.x = x; e.pos.z = z; e.pos.y = y(x, z); e.vel.set(0, 0, 0); e.spawnT = 1; e.stunT = 0; return e; };
+    const gone = (...es) => { for (const e of es) { e.hp = 0; e.die(); } G.clear(); wait(0.1); }, lay = (x, z, el, n) => G.land(x, y(x, z), z, 1.4, el, n, { sure: true });
+    // every host hands its meetings to the same place, and has no word of its own for what they do
+    want.ok('the ground keeps no table of its own', G.react === undefined && G.strew === undefined); want.ok('nor does the game keep one for pieces, and another for the living', g.product === undefined && g.runReaction === undefined);
+    // ── overload: on a patch of ground ──
+    lay(-6, 8, 'volt', 3); const a = foe(-4.4, 8), sh = foe(-7.6, 8, { t: 'shell', shield: 'fire' }), n0 = rx('overload'), h0 = a.hp, w0 = sh.shield;
+    emit(-6, y(-6, 8), 8, 1.5, 'fire', 2); want('fire into lightning lying on the ground: an overload', rx('overload'), n0 + 1); want.ok('whoever stands by is hurt', a.hp < h0, a.hp + ' of ' + h0); want.ok('thrown off its feet', a.airborne || a.vel.y > 0 || Math.hypot(a.vel.x, a.vel.z) > 1, JSON.stringify(a.vel)); want.ok('and held', a.stunT > 0.3, a.stunT);
+    want.ok('it breaks pieces off a ward, as it does on a creature', sh.shield < w0 - 1, sh.shield + ' of ' + w0); gone(a, sh);
+    // ── …in the heart of a core ──
+    const c = put('volt', 6, 8); wait(0.5); const b = foe(7.8, 8), n1 = rx('overload'), h1 = b.hp; orb('fire', 6, 8); want.ok('fire into a lightning core: the same overload', rx('overload') > n1); want.ok('and the same blast on whoever stands by', b.hp < h1 && b.stunT > 0.3, b.hp + ' of ' + h1 + ', held ' + b.stunT); gone(b); if (g.pieceById(c)) g.pieceById(c).destroy(false);
+    // ── superconduct: lightning through frost on the ground leaves those round it brittle, as it would on one of them ──
+    lay(0, 14, 'ice', 3); const d = foe(1.6, 14), n2 = rx('superconduct'); want('not brittle yet', d.superT, 0); emit(0, y(0, 14), 14, 1.5, 'volt', 2); want('lightning into ice on the ground: superconduct', rx('superconduct'), n2 + 1); want.ok('whoever stands by is brittle', d.superT > 10, d.superT);
+    const h2 = d.hp; d.damage(50, 'phys'); want.ok('and a blow lands the harder for it', h2 - d.hp > 80, h2 - d.hp); gone(d);
+    // ── …and on a ward ──
+    const iw = foe(-9, 3, { t: 'shell', shield: 'ice' }), n3 = rx('superconduct'), w3 = iw.shield; dab(iw, 'volt', 2); want.ok('lightning into a ward of ice: superconduct', rx('superconduct') > n3); want.ok('the wearer is brittle', iw.superT > 10, iw.superT); want.ok('and the ward has cracked besides what the lightning took', iw.shield < w3 - 2, iw.shield + ' of ' + w3); gone(iw);
+    // ── swirl: wind on fire lying on the ground throws it at those round, and thins them to it ──
+    lay(8, 14, 'fire', 3); const e = foe(9.8, 14), n4 = rx('swirl'), h4 = e.hp; emit(8, y(8, 14), 14, 1.5, 'wind', 2); want.ok('wind on a fire on the ground: a swirl', rx('swirl') > n4); want('whoever stands by takes more of that element for a while', e.vulnEl, 'fire'); want.ok('is struck with it', e.hp < h4); want.ok('and has it on its hide', e.on('fire') > 0, JSON.stringify(e.vessel.out)); gone(e);
+    // ── aggravate: lightning into something quickened answers with a bolt — from a creature, and from the undergrowth ──
+    lay(-6, 2, 'flora', 3); emit(-6, y(-6, 2), 2, 1.5, 'volt', 1); const q = G.at(-6, 2, y(-6, 2)); want.ok('lightning into undergrowth leaves it quickened', q && q.v.on('quicken') > 0.3, q && JSON.stringify(q.v.out));
+    const f = foe(-3.5, 2), n5 = rx('aggravate'), h5 = f.hp; emit(-6, y(-6, 2), 2, 1.5, 'volt', 1); want.ok('more lightning into it: aggravate', rx('aggravate') > n5); want.ok('a bolt forks off to whoever is near', f.hp < h5, f.hp + ' of ' + h5); want.ok('and what is quickened is not worn by it', q.v.on('quicken') > 0.3, JSON.stringify(q.v.out));
+    const n6 = rx('spread'), h6 = f.hp; f.pos.x = -4.4; emit(-6, y(-6, 2), 2, 1.5, 'flora', 1); want.ok('green into it: spread', rx('spread') > n6); want.ok('thorns on whoever stands by', f.hp < h6 && f.dsT > 0, f.hp + ' of ' + h6); gone(f);
+    // ── what a meeting leaves goes back by one road: wind off a core lands on the ground beyond it, as wind off the ground does ──
+    const k = g.pieceById(put('seat', 0, 4)); wait(0.5); k.vessel.out.fire = 1; const p0 = G.list.length; emit(0, k.pos.y, 4, 1, 'wind', 2); want.ok('wind tears the fire off a seat', k.vessel.on('fire') < 0.6, k.vessel.on('fire')); want.ok('and it comes down on the ground round it', G.list.length > p0 && G.list.some((f2) => f2.v.on('fire') > 0), patches().join());
+    // ── a seed set off is a reaction like the rest: its row is in the same table, thrown with what the seed holds ──
+    gone(); const t = foe(-2, 10), n7 = rx('burgeon'), h7 = t.hp; G.land(-4, y(-4, 10), 10, 1.4, 'flora', 3, { sure: true }); emit(-4, y(-4, 10), 10, 1.5, 'water', 2); want.ok('a seed', g.seeds.length > 0); wait(0.5); const sd = g.seeds[0]; if (sd) { sd.body.pos.set(-3.4, y(-3.4, 10) + 0.4, 10); sd.body.vel.set(0, 0, 0); dab(sd, 'fire', 1); want('fire reaches it: burgeon', rx('burgeon'), n7 + 1); want.ok('whoever is near takes the burst', t.hp < h7, t.hp + ' of ' + h7); want.ok('and the seed is gone', sd.dead); }
     return want.bad;
   },
   'nothing makes an element but a source: through whole battles the world never holds more than its sources made and its things were made of': () => {

@@ -6,6 +6,7 @@ import * as N from 'ningine';
 import { makeCreature, EL, ICON } from '@ningine/assets';
 import { Vessel, heightDamage, stun, hinder, knock, separation, walkStep, GRAVITY } from '@ningine/gameplay';
 import { fleshOf, wardOf, brittle as brittleness } from './evolution.js';
+import { EVENT } from './reactions.js';
 const { THREE } = N;
 
 export const ETYPES = {
@@ -24,7 +25,7 @@ export class Enemy {
   constructor(game, kind, spawn, o = {}) {
     const T = (this.T = ETYPES[kind]); this.game = game; this.kind = kind; this.id = game.nextId++;
     this.maxHp = this.hp = T.hp * (o.hpMul ?? 1) * game.hpScale; this.speed = T.speed * (o.speedMul ?? 1); this.radius = T.radius; this.mass = T.mass; this.reward = Math.round(T.reward * (o.rewardMul ?? 1));
-    this.innate = o.el || null; this.vessel = new Vessel(this, fleshOf(this.innate)); this.laid = {}; this.frozenT = 0; this.superT = 0; this.burning = false; this.burnT = 0; this.ec = false; this.ecT = 0; this.quick = false; this.innateCd = 0; this.mult = 1; this.rxSeen = null;
+    this.innate = o.el || null; this.vessel = new Vessel(this, fleshOf(this.innate)); this.laid = {}; this.frozenT = 0; this.superT = 0; this.burning = false; this.burnT = 0; this.ec = false; this.ecT = 0; this.quick = false; this.innateCd = 0; this.mult = 1;
     if (this.innate) this.vessel.out[this.innate] = this.source.make(this.innate, 1);   // one that is an element by nature comes coated in it
     this.ward = null; this.shieldEl = null; this.shieldMax = 0; { const el = T.shield ? (o.shield || 'stone') : (o.shield || null); if (el) this.raiseWard(el, (T.shield || 4) * (o.shieldMul ?? 1)); }
     const tint = this.innate ? EL[this.innate].color : undefined;
@@ -57,8 +58,7 @@ export class Enemy {
   take(el, units, src, how) {
     if (this.dead || this.spawnT < 0.3) return 0; const g = this.game; if (this.ward) return this.wardTake(el, units, src);
     return g.log.as(src && src.creature ? src.laid[el] : src, src && src.rx, () => {   // (what one creature hands another is put down to whoever laid it on the first)
-      const v = this.vessel, was = this.rxSeen; this.rxSeen = {};
-      const got = v.take(el, units); this.rxSeen = was; if (!got || this.dead) return got;
+      const v = this.vessel, got = v.take(el, units); if (!got || this.dead) return got;
       this.laid[el] = g.log.who; const B = g.reactBase, k = Math.min(1, got) * 2;
       if (el === 'steam') { this.damage(B * 0.22 * Math.min(1, k), 'phys', { silent: true }); this.hinder(0.6, 0.7); }
       else if (how !== 'release') {   // (what a source strikes with, it has dealt already as a blow)
@@ -69,14 +69,14 @@ export class Enemy {
         else if (el === 'water' && how === 'supply' && this.wade === 'water' && g.rng.chance(0.6)) g.fx.splash(this.pos.x, this.pos.y + 0.4, this.pos.z, 0.5);
       }
       if (this.dead) return got;
-      if (!this.ec && this.wet && this.on('volt') > TRACE) { this.ec = true; g.react(this, 'charged', { src }); }
+      if (!this.ec && this.wet && this.on('volt') > TRACE) { this.ec = true; g.event(this, 'charged'); }   // (lightning and water only lie together, by the table: that they have come together on something alive is its own to say)
       return got;
     });
   }
   // ── its ward: a coat of one element outside its flesh — matter, not a rule (evolution.js: wardOf) ──
   /** it puts on a ward `units` thick. from: the source that makes it (none: it came into the world wearing it) */
   raiseWard(el, units, from = null) {
-    const w = (this.ward = new Vessel(this.wardHost || (this.wardHost = { onReact: (rx, d) => this.game.product(this, rx, d) }), wardOf(el, units)));   // (what meets on it and cannot stay goes back to the world round the wearer)
+    const w = (this.ward = new Vessel(this.wardHost || (this.wardHost = { onReact: (rx, d) => this.game.react(this, rx, d) }), wardOf(el, units)));   // (a meeting on the coat is a meeting like any other: what it leaves goes back to the world round the wearer, and what it does there is that reaction's row)
     this.shieldEl = el; this.shieldMax = units; if (from) w.out[el] = from.make(el, units); else w.coat(el, units);
   }
   /** how much of its ward is left */
@@ -106,23 +106,34 @@ export class Enemy {
   /** something wet carries lightning on to the next wet thing */
   conducts(el) { return el === 'volt' && this.on('water') > 0.25 ? 1.5 : 0; }
   /**
-   * Two elements met on it. The table has done its work on the elements already; here is what that means to something alive. One meeting of a kind
-   * is read once for each thing that arrives (a fire that takes three steps to eat the green on it is one burning) — and only a meeting of some size
-   * is an event at all: a trace of damp hissing off a hot hide is not a reaction anyone would see, or be hurt by.
+   * Two elements met on it. The table has done its work on the elements already, and what the meeting does to the world round it is the same as
+   * anywhere (game.react). Here is only what it is to something alive, before that: a blow that lands harder, a freeze that takes hold (or does
+   * not: then it is no event), a freeze that stone breaks it out of. Only a meeting of some size is read at all — a trace of damp hissing off a
+   * hot hide is not a reaction anyone would see, or be hurt by.
    */
   onReact(rx, d) {
-    if (d.amount < EVENT) return; const g = this.game, seen = this.rxSeen; if (seen) { if (seen[rx]) return; seen[rx] = 1; } let type = rx; const data = { el: d.with, amount: d.amount };
-    if (this.innate && (d.el === this.innate || d.with === this.innate)) this.innateCd = 2.5;
-    switch (rx) {
-      case 'vaporize': this.mult = Math.max(this.mult, d.el === 'fire' ? 1.5 : 2); break;                       // (the steam it leaves is the world's: game.runReaction)
-      case 'melt': this.mult = Math.max(this.mult, d.el === 'fire' ? 2 : 1.5); break;   // (if that was the freeze it stood in, it is free when the last of it is gone: elements)
-      case 'frozen': if (!this.freeze(d.amount)) return; break;                                                // (d.amount: the ice the two have become)
-      case 'superconduct': this.superT = 12; break;
-      case 'swirl': break;
-      case 'crystal': if (this.frozenT > 0 && d.with === 'frozen') { type = 'shatter'; this.thaw(); } break;   // stone on something frozen stiff breaks it out of the ice
-      case 'condense': return;
+    let event = d.amount >= EVENT;
+    if (event) {
+      if (this.innate && (d.el === this.innate || d.with === this.innate)) this.innateCd = 2.5;
+      if (rx === 'vaporize') this.mult = Math.max(this.mult, d.el === 'fire' ? 1.5 : 2);
+      else if (rx === 'melt') this.mult = Math.max(this.mult, d.el === 'fire' ? 2 : 1.5);   // (if that was the freeze it stood in, it is free when the last of it is gone: elements)
+      else if (rx === 'frozen') event = this.freeze(d.amount);                               // (d.amount: the freeze the two have become)
+      else if (rx === 'crystal' && this.frozenT > 0 && d.with === 'frozen') { rx = 'shatter'; this.thaw(); }   // stone on something frozen stiff breaks it out of the ice
+      if (event) this.amp = rx;
     }
-    g.react(this, type, data);
+    this.game.react(this, rx, d, event);
+  }
+  /** what a reaction that happened on it does to it itself — its own hurt. (What it does to everything round it is that reaction's row, the same for a creature as for a stone: reactions.js) */
+  feel(rx) {
+    const B = this.game.reactBase;
+    switch (rx) {
+      case 'charged': this.damage(B * 0.7, 'volt', { gauge: 0, silent: true }); break;
+      case 'chargedTick': this.damage(B * 0.5, 'volt', { gauge: 0 }); this.stun(0.3); break;
+      case 'burnTick': this.damage(B * 0.42, 'fire', { gauge: 0, silent: true }); break;
+      case 'shatter': this.damage(B * 2.4, 'phys', { gauge: 0 }); this.stun(0.5); break;   // the freeze bursts: the one inside takes the blow
+      case 'aggravate': this.damage(B * 1.5, 'volt', { gauge: 0 }); break;
+      case 'spread': this.damage(B * 1.5, 'flora', { gauge: 0 }); break;
+    }
   }
   /** frost and water on it have left `amount` of freeze: it is frozen stiff, for longer the more there is → false if it cannot be (it has only just thawed) */
   freeze(amount) {
@@ -131,16 +142,16 @@ export class Enemy {
   }
   thaw() { this.frozenT = 0; this.thawT = this.game.time + 3; this.vessel.lift('frozen', 99); }
   /** a blow that strikes rather than burns lands on something frozen: the ice bursts → true if it was */
-  shatter() { if (!(this.frozenT > 0)) return false; this.thaw(); this.game.react(this, 'shatter', {}); return true; }
+  shatter() { if (!(this.frozenT > 0)) return false; this.thaw(); this.game.event(this, 'shatter'); return true; }
   /** what clings to it, as time passes: it wears off; what it is by nature comes back; what lies side by side on it does what that does */
   elements(dt) {
     const g = this.game, v = this.vessel, el = this.innate; v.update(dt); if (this.ward) { this.ward.update(dt); this.wardWorn(); }   // (what lies on a ward wears it as it would wear anything: lightning in a ward of water, fire in one of green)
     if (el) { if (this.innateCd > 0) this.innateCd -= dt; else if (this.on(el) < 1) v.out[el] = this.on(el) + this.source.make(el, Math.min(1 - this.on(el), dt * 2)); }   // (a source: what it hands on or loses of its own coat it brings forth again — after a pause, if a meeting took it)
     if (this.frozenT > 0) { this.frozenT -= dt; if (this.frozenT <= 0 || !(this.on('frozen') > TRACE)) this.thaw(); }   // it thaws when its time is up, or when fire has melted the last of the freeze
     if (this.superT > 0) this.superT -= dt;
-    const live = this.wet && this.on('volt') > TRACE; if (!live) { this.ec = false; this.ecT = Math.min(this.ecT, 0.35); } else { this.ecT -= dt; if (this.ecT <= 0) { this.ecT = 1; g.react(this, 'chargedTick', {}); } }   // (the two are wearing each other away all the while: that is the table's doing, as on anything)
-    const alight = this.on('fire') > TRACE && (this.on('flora') > TRACE || this.on('quicken') > TRACE); if (alight && !this.burning) { this.burning = true; this.burnT = 0; g.react(this, 'burning', {}); }   // fire in what is green on it: the table has the fire eating it; this is what that is to something alive
-    if (this.burning) { if (alight) { this.burnT -= dt; if (this.burnT <= 0) { this.burnT = 0.5; g.react(this, 'burnTick', { amount: v.lift('fire', 0.15) }); } } else this.burning = false; }   // (what burns off it flies as sparks: game.runReaction)
+    const live = this.wet && this.on('volt') > TRACE; if (!live) { this.ec = false; this.ecT = Math.min(this.ecT, 0.35); } else { this.ecT -= dt; if (this.ecT <= 0) { this.ecT = 1; g.log.as(this.laid.volt || this.laid.water, undefined, () => g.event(this, 'chargedTick')); } }   // (the two are wearing each other away all the while: that is the table's doing, as on anything)
+    const alight = this.on('fire') > TRACE && (this.on('flora') > TRACE || this.on('quicken') > TRACE); if (alight && !this.burning) { this.burning = true; this.burnT = 0; g.event(this, 'burning'); }   // fire in what is green on it: the table has the fire eating it; this is what that is to something alive
+    if (this.burning) { if (alight) { this.burnT -= dt; if (this.burnT <= 0) { this.burnT = 0.5; g.log.as(this.laid.fire || this.laid.flora, undefined, () => g.event(this, 'burnTick', { amount: v.lift('fire', 0.15) })); } } else this.burning = false; }   // (a reaction that keeps ticking belongs to whoever laid its trigger; what burns off it flies as sparks: reactions.js)
     this.quick = this.on('quicken') > TRACE;
   }
   groundY() { const h = this.surf ? this.surf.heightAt(this.pos.x, this.pos.z) : N.NO_GROUND; return h > -1e8 ? h : (this.game.stage.ground.below(this.pos.x, this.pos.y + 0.5, this.pos.z, 1), this.game.stage.ground.y); }
@@ -215,7 +226,7 @@ export class Enemy {
     if (this.dead) return this.updateDead(dt);
     this.wade = null;   // (found again below, if it is still in the water)
     this.elements(dt); if (this.dead) return; // burned to death by what clings to it: no last step into the lamp
-    const frozen = this.frozenT > 0; if (frozen !== this.frozen) { this.frozen = frozen; this.anim.frozen = frozen; if (frozen) g.audio.play('freeze'); }
+    const frozen = this.frozenT > 0; if (frozen !== this.frozen) { this.frozen = frozen; this.anim.frozen = frozen; }
     this.mat.uniforms.uFrost.value = N.damp(this.mat.uniforms.uFrost.value, frozen ? 1 : this.on('ice') > TRACE ? 0.3 : 0, 10, dt);
     if (this.group.visible) this.shed(dt);
     if (this.stunT > 0) this.stunT -= dt; if (this.freezeResist < this.freezeBase) this.freezeResist = Math.min(this.freezeBase, this.freezeResist + dt * 0.04);
@@ -420,6 +431,4 @@ export class Enemy {
 const _list3 = [0, 0, 0], WHITE = [1, 1, 1], PIP_G = [0.55, 0.95, 0.5], PIP_Y = [1, 0.85, 0.3], PIP_R = [1, 0.35, 0.3], PIP_OFF = [0.12, 0.1, 0.18];
 /** the elements that show over a creature's head, in this order; less than a trace of one is as good as none */
 const SHOWN = ['fire', 'water', 'volt', 'ice', 'flora'], TRACE = 0.05;
-/** a meeting on a creature that uses up less than this is too small to be read as a reaction (the elements have met all the same) */
-const EVENT = 0.3;
 const SH = { stone: [1, 0.76, 0.3], fire: [1, 0.45, 0.2], water: [0.25, 0.65, 1], volt: [0.72, 0.5, 1], ice: [0.55, 0.9, 1], flora: [0.6, 0.85, 0.2] };

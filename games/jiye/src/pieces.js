@@ -64,7 +64,8 @@ export class Piece {
   /** standing in a liquid of that kind: a hand's depth of it (0.15 m) is enough, however tall the thing is — a block in a shallow pool soaks as a seat does */
   soaksIn(kind) { if (!(this.body.wetDepth >= SOAK_DEPTH)) return false; const lq = this.game.stage.liquidAt(this.body.pos.x, this.body.pos.z); return !!lq && lq.kind === kind; }
   // ── what its vessel tells it ──
-  onReact(rx, d) { this.game.product(this, rx, d); }
+  /** two elements met on it, or in its heart: what that does to the world is the same as anywhere (reactions.js) */
+  onReact(rx, d) { this.game.react(this, rx, d); }
   /** a block that carries something stays a block; what a core throws is only ever a boulder */
   canTurn(t) { if (this.temp) return false; if (this.kind !== 'block') return true; const top = this.body.topY(), P = this.pos; for (const q of this.game.pieces) if (q !== this && q.alive && Math.abs(q.pos.x - P.x) < 1 && Math.abs(q.pos.z - P.z) < 1 && q.baseY > top - 0.4 && q.baseY < top + 0.6) return false; return true; }
   /** it becomes what its matter says — and if that is nothing this world has a piece for (ash), it is no more */
@@ -353,8 +354,9 @@ class Vortex extends Zone { // pulls enemies & loose bodies inward, swirls, then
   offers(O, had) { this.vessel.offers(O, had); }
   lift(el, units) { return this.vessel.lift(el, units); }
   back(el, units) { this.vessel.back(el, units); }
-  onReact(rx, d) { this.g.product(this, rx, d); }
-  look() { const el = this.vessel.wears; if (el === this.el) return; this.el = el; if (el) { this.g.fx.reaction('swirl', this.x, this.y, this.z, el); this.g.log.reaction('swirl', this.x, this.z); } }
+  onReact(rx, d) { this.g.react(this, rx, d); }
+  /** moving air that takes an element up is that reaction — wind on something that carries one — and does to those round it what that does anywhere */
+  look() { const el = this.vessel.wears; if (el === this.el) return; this.el = el; if (el) this.g.log.as(this, undefined, () => this.g.event(this, 'swirl', { with: el })); }
   update(dt) {
     const g = this.g, o = this.o, R = o.radius, u = this.age(dt); this.vessel.update(dt); this.look(); const c = EL[this.el || 'wind'];
     if (g.rng.chance(dt * 70)) { const a = g.rng.next() * TAU, r = R * g.rng.range(0.3, 1); g.fx.m({ pos: [this.x + Math.cos(a) * r, this.y + g.rng.range(0.2, 2.5), this.z + Math.sin(a) * r], count: 1, frame: S.streak, life: [0.3, 0.5], vel: [-Math.sin(a) * 9 - Math.cos(a) * 3, 1.5, Math.cos(a) * 9 - Math.sin(a) * 3], size: [0.12, 0.2], stretch: 0.2, color: 0xe8fff4, alpha: 0.8 }); }
@@ -387,11 +389,15 @@ export class Seed {
   }
   update(dt) { this.t += dt; this.mesh.position.copy(this.body.pos); this.mesh.quaternion.copy(this.body.quat); const k = 1 + Math.max(0, this.t - 4.5) * 0.25 * (1 + Math.sin(this.t * 22) * 0.3); this.mesh.scale.setScalar(Math.min(k, 1.6) * Math.min(1, this.t * 3 + 0.05)); if (this.t > 6 || this.body.removed) this.pop('bloom'); }
   take(el, units) { if (this.dead || this.t < 0.25 || el === 'flora') return 0; const v = this.vessel, got = v.take(el, units); if (!got) return 0; if (v.on('fire') > 0) this.pop('burgeon'); else if (v.on('volt') > 0) this.pop('hyperbloom'); return got; }
-  pop(type) { if (this.dead) return; this.dead = true; this.g.exchange.remove(this); const g = this.g, P = this.body.pos; if (type !== 'bloom') g.log.reaction(type, P.x, P.z); g.log.as(this, type, () => this.burst(type)); }
-  burst(type) { const g = this.g, P = this.body.pos, B = g.reactBase, v = this.vessel; g.stage.physics.remove(this.body); this.mesh.removeFromParent();
-    if (type === 'burgeon') { g.fx.reaction('burgeon', P.x, P.y, P.z); g.area(P.x, P.y, P.z, 3.6, 'flora', B * 3.0, { src: this, air: true, dry: true }); g.stage.physics.explode(P.x, P.y - 0.3, P.z, 4.5, 6, 0.8); for (const e of g.enemies) { if (e.dead) continue; const dx = e.pos.x - P.x, dz = e.pos.z - P.z, d = Math.hypot(dx, dz); if (d < 3.6) e.knock((dx / (d || 1)) * 6, 5, (dz / (d || 1)) * 6); } g.exchange.spill(P.x, P.y, P.z, 3.6, 'fire', v.lift('fire', 99), this, ONLY_GROUND); g.exchange.spill(P.x, P.y, P.z, 3.6, 'flora', v.lift('flora', 99), this); g.audio.play('boom', 0.8); }   // the fire that set it off stays where it burst, with what was left of its green to eat
-    else if (type === 'hyperbloom') { g.fx.reaction('hyperbloom', P.x, P.y, P.z); const t = g.pickTarget(P.x, P.z, 14, 'flora'); if (t) g.projectiles.push(new Bolt(g, P.clone(), t, { el: 'flora', dmg: B * 3.4, src: this, lent: { el: 'flora', units: v.lift('flora', 99) }, color: 0xb8f060, hi: 0xe8ffb0, speed: 17, rx: 'hyperbloom' })); g.audio.play('zap', 1.4); }   // the bolt carries its green to whoever it finds
-    else { g.fx.reaction('bloom', P.x, P.y, P.z); g.fx.kick(P.x, P.y - 0.3, P.z, 2.2, 0xc8e0a0, 6); g.area(P.x, P.y, P.z, 2.2, 'flora', B * 1.2, { src: this, air: true, dry: true }); g.exchange.spill(P.x, P.y, P.z, 2.2, 'flora', v.lift('flora', 99), this); g.audio.play('puff'); }
+  lift(el, units) { return this.vessel.lift(el, units); }
+  /**
+   * It goes off. Set off by fire or lightning, that is a reaction like any other, and what it does to the world is that reaction's row (reactions.js:
+   * burgeon, hyperbloom) — thrown with what the seed holds. Left alone it only opens: a puff of its green on whoever is near
+   */
+  pop(type) {
+    if (this.dead) return; this.dead = true; const g = this.g, P = this.pos; g.exchange.remove(this); g.stage.physics.remove(this.body); this.mesh.removeFromParent();
+    if (type !== 'bloom') { g.log.as(this, undefined, () => g.event(this, type, {})); return; }
+    g.log.as(this, 'bloom', () => { g.fx.reaction('bloom', P.x, P.y, P.z); g.fx.kick(P.x, P.y - 0.3, P.z, 2.2, 0xc8e0a0, 6); g.area(P.x, P.y, P.z, 2.2, 'flora', g.reactBase * 1.2, { src: this, air: true, dry: true }); g.exchange.spill(P.x, P.y, P.z, 2.2, 'flora', this.vessel.lift('flora', 99), this); g.audio.play('puff'); });
   }
 }
 /** a source that only wets (lights, frosts) the ground lets go of this to nothing else */

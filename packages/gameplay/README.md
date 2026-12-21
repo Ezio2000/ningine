@@ -114,7 +114,7 @@ ex.made                                        // 账本：到现在为止所有
 - **目标**（`pickTarget` / `areaDamage`）：`{dead, spawnT, pos, radius, height, damage(amount, el, opts)}`，可选 `innate`、`shield`、`shieldEl`。`areaDamage` 把 `gauge`、`src`、`source` 原样交给每个目标：这一击带不带元素、元素从哪来，是目标和游戏按「只有来源能产出」去判断的。
 - **单位**（`control/motor`）：`{pos, vel, mass, radius, airborne, link}`。
 - **状态**直接写在目标的字段上（`stunT/stunBy`、`dsK/dsT/hinderBy`、`vulnEl/vulnT`），由目标自己的 update 倒计时。
-- **`Vessel` 的宿主**（能被元素改变的任何东西，死的活的都一样）：`onReact` / `onTurn` / `canTurn` / `onSpent` / `onStep`，全部可选；宿主自己的 update 调 `vessel.update(dt)`。`onReact` 里收到的 `product`（带不动的元素、`seed`、`blast`、`scatter`、`crystal`）由宿主放回世界——用 `exchange.spill`，放回去的就是那么多。一次相遇对宿主「意味着什么」（烧伤、冻住、这一击更疼）是宿主自己的解读，不是另一套元素规则。
+- **`Vessel` 的宿主**（能被元素改变的任何东西，死的活的都一样）：`onReact` / `onTurn` / `canTurn` / `onSpent` / `onStep`，全部可选；宿主自己的 update 调 `vessel.update(dt)`。`onReact` 里收到的 `product`（带不动的元素、`seed`、`blast`、`scatter`、`crystal`）由宿主放回世界——用 `exchange.spill`，放回去的就是那么多。一次相遇对宿主「意味着什么」（烧伤、冻住、这一击更疼）是宿主自己的解读，不是另一套元素规则。而它对**周围**做什么（一次爆炸、一圈荆棘）不该随宿主而变：游戏应当让所有宿主的 `onReact` 交到同一处、查同一张表（《霁野》的 `reactions.js`），否则同一个反应在地上、在构件上、在活物身上就会变成三种东西。
 - **`Exchange` 的节点**：`{pos, reach, take}`，可选 `offers` / `lift` / `back` / `gives` / `gave` / `conducts` / `distTo` / `everywhere`。`gives(node)` 只回答「它碰不碰得到这一个」（谁压着谁是世界的事），不是给谁开后门。
 - **重放**要求世界是确定性的：玩家对世界的任何改动都走 `Deeds.issue`，世界只用自己那一个随机数发生器。
 

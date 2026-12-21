@@ -4,8 +4,9 @@ import * as N from 'ningine';
 import { Stage } from './stage.js';
 import { Enemy } from './enemies.js';
 import * as M from '@ningine/assets';
-import { Deeds, Exchange, Vessel, share, areaDamage, pickTarget, expose, pairReaction, heightReach } from '@ningine/gameplay';
-import { Piece, PIECES, Seed, pieceDef, pieceLook } from './pieces.js';
+import { Deeds, Exchange, Vessel, share, areaDamage, pickTarget, pairReaction, heightReach } from '@ningine/gameplay';
+import { Piece, PIECES, pieceDef, pieceLook } from './pieces.js';
+import { react, happen } from './reactions.js';
 import { ORB, SOURCES, LEY, matOf, orbOf } from './evolution.js';
 import { Ground } from './ground.js';
 import { BattleLog } from './battlelog.js';
@@ -49,7 +50,7 @@ class Bridge {
   lift(el, units) { return this.vessel.lift(el, units); }
   back(el, units) { this.vessel.back(el, units); }
   /** what meets on its timbers goes back into the world like anything else (steam off a doused deck, a fire the wind tears loose) */
-  onReact(rx, d) { this.game.product(this, rx, d); }
+  onReact(rx, d) { this.game.react(this, rx, d); }
   get baseY() { return this.mid.y; }
   /** how much of its wood has gone to flame, 0..1 */
   get charred() { return this.vessel ? 1 - N.sat(this.vessel.inside('flora') / TIMBER.made.flora) : 0; }
@@ -80,9 +81,7 @@ const DEEDS = new Deeds({
   touch(g, c) { const T = g.touchables[c.h], it = T && T.list[c.i]; if (it) T.act(it); },
 });
 
-/** what an element looks like where it has no look of its own (something quickened is green with a charge in it) */
-const seen = (el) => (el === 'quicken' ? 'flora' : el === 'frozen' ? 'ice' : el);
-const RISKY = { slope: 1, tilt: 1, liquid: 1, edge: 1 }, NOT_GROUND = { skip: (n) => n.terrain || n.ground };
+const RISKY = { slope: 1, tilt: 1, liquid: 1, edge: 1 };
 const FROST = [0.82, 0.96, 1], DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22], LOWC = [0.62, 0.74, 1], MINT = [0.6, 1, 0.82];
 /** what the wind bears along from one thing to the next, and how readily */
 const CARRIED = { fire: 1, steam: 1 };
@@ -99,7 +98,7 @@ const HARD = 1.2, WAVE_GROW = 0.15;
 export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, markers: app.markers, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
-    this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false; this.hush = 0;
+    this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false; this.hush = 0;   // hush > 0: what is happening now is the slow work of weather and of patches on each other — its meetings are no events (reactions.js)
     this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * 0.22; this.hpScale *= HARD; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + ((def.tier ?? def.id) - 1) * 0.16);
     this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.touchables = []; this.nodes = []; this.tacT = 0;
     this.log = new BattleLog(this); this.recorder = null; this.spectate = false;   // spectate: a replay is running; the view is free, the battle is not
@@ -254,65 +253,15 @@ export class Game {
     this.hud(); if (this.lamp <= 0) this.finish(false);
   }
 
-  // ── elemental reactions → world ──
-  react(e, type, d) {
-    if (type === 'thaw') { e.thawT = this.time + 3; return; }
-    // a reaction belongs to whoever struck last; one that keeps ticking, to whoever laid its trigger
-    const by = e.laid, who = type === 'chargedTick' ? by.volt || by.water : type === 'burnTick' ? by.fire || by.flora : undefined; e.amp = type;
-    this.log.as(who, this.log.reaction(type, e.pos.x, e.pos.z), () => this.runReaction(e, type, d));
-  }
-  runReaction(e, type, d) {
-    const P = e.pos, B = this.reactBase, fx = this.fx;
-    fx.reaction(type, P.x, P.y, P.z, d && seen(d.el));
-    // What a meeting on a creature does to the world round it. Whatever element goes out from here is what the meeting took off the creature (d.amount of
-    // d.el), spilt: nothing is made. The damage is the creature's reading of it — a blow, not an element (so `dry`)
-    const ex = this.exchange, amt = (d && d.amount) || 0;
-    switch (type) {
-      case 'vaporize': this.audio.play('hiss'); if (amt > 0) ex.spill(P.x, P.y + 0.6, P.z, 2.4, 'steam', amt, e); break;   // the steam that came off it scalds whoever is beside it
-      case 'melt': this.audio.play('hiss', 1.4); break;   // (the meltwater stays on it: it is wet now)
-      case 'frozen': break;
-      case 'overload': {
-        this.audio.play('boom'); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 4.2, 5.5, 0.7);
-        for (const o of this.enemies) { if (o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z, dd = Math.hypot(dx, dz); if (dd < 3.2) { o.knock((dx / (dd || 1)) * 6 || this.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || this.rng.range(-3, 3)); o.stun(0.5); o.crackWard(2.5); } }   // the blast also knocks pieces off wards, whatever they are made of
-        this.area(P.x, P.y, P.z, 3.2, 'fire', B * 1.9, { air: true, dry: true }); break; }
-      case 'superconduct': this.audio.play('shatter', 1.3); for (const o of this.enemies) if (!o.dead && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 3.6) { o.superT = 12; o.crackWard(1); } this.area(P.x, P.y, P.z, 3.4, 'ice', B * 0.7, { air: true, dry: true }); break;
-      case 'charged': this.audio.play('zap'); e.damage(B * 0.7, 'volt', { gauge: 0, silent: true }); break;
-      case 'chargedTick': {
-        this.audio.play('zap', 1.2); e.damage(B * 0.5, 'volt', { gauge: 0 }); e.stun(0.3); let n = 0; e.center(_v); const from = [_v.x, _v.y, _v.z];
-        const wet = this.ground.at(P.x, P.z, P.y), pool = (wet && wet.v.on('water') > 0) || (e.surf === this.stage.groundSurf && this.stage.liquidAt(P.x, P.z, P.y)), cap = pool ? 5 : 2, reach = pool ? 6.5 : 4.2;   // standing water carries it further, to more of them
-        for (const o of this.enemies) { if (o === e || o.dead || n >= cap) continue; if (o.wet && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < reach) { n++; o.center(_v); this.ribbons.bolt(from, [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(B * 0.3, 'volt', { gauge: 0 }); } }
-        break; }
-      case 'shatter': { // the freeze bursts: the one inside takes the blow, the splinters cut everyone around it
-        this.audio.play('shatter'); e.damage(B * 2.4, 'phys', { gauge: 0 }); e.stun(0.5); fx.spikes(P.x, P.y, P.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
-        fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 14, frame: S.crystal, blend: 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.4, drag: 1.5, gravity: 6, size: [0.2, 0.4], color: 0xd8f6ff, spin: 9 });
-        for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = o.pos.x - P.x, dz = o.pos.z - P.z; if (dx * dx + dz * dz < 3 * 3) o.damage(B * 0.8, 'ice', { gauge: 0, src: e, dx, dz }); }
-        break; }
-      case 'swirl': { // the gust tears what clung to it loose and throws it at everyone round: they take it, and for a while they take more of that element
-        this.audio.play('gust'); const el = d.el;
-        for (const o of this.enemies) { if (o === e || o.dead) continue; const dx = P.x - o.pos.x, dz = P.z - o.pos.z, dd = Math.hypot(dx, dz); if (dd < 3.8) { expose(o, el, this.time + 6); o.damage(B * 0.7, el, { gauge: 0, src: e, dx: -dx, dz: -dz }); o.knock((dx / (dd || 1)) * 2.5, 0, (dz / (dd || 1)) * 2.5); } }
-        expose(e, el, this.time + 6);
-        if (amt > 0) ex.spill(P.x, P.y + 0.5, P.z, 3.8, el, amt, e); break; }
-      case 'crystal': if (amt > 0) this.crystal(P.x, P.y + e.height * 0.6, P.z, d.el, amt); break;   // what stone bound of the element on it is a crystal now: a thing in the world, to roll, to sling, to be walked into. Nothing else comes of it — no blow, no coin, no ward
-      case 'burning': this.audio.play('ignite'); break;
-      case 'burnTick': e.damage(B * 0.42, 'fire', { gauge: 0, silent: true }); if (amt > 0) ex.spill(P.x, P.y + 0.4, P.z, 2.4, 'fire', amt, e); break;   // wildfire: the sparks that fly off it are its own fire, and whatever green they land on catches
-      case 'bloom': this.audio.play('puff', 1.3); if (amt > 0.2 && this.seeds.length < 14) this.seeds.push(new Seed(this, P.x + this.rng.range(-0.4, 0.4), P.y + 0.3, P.z + this.rng.range(-0.4, 0.4), amt)); break;   // (the seed is the green the water took off it)
-      case 'quicken': this.audio.play('zap', 1.6); break;
-      case 'aggravate': { // the charge in it answers: a second bolt forks off to the next one, and takes some of that charge with it
-        e.damage(B * 1.5, 'volt', { gauge: 0 }); let best = null, bd = 6; for (const o of this.enemies) { if (o === e || o.dead) continue; const dd = Math.hypot(o.pos.x - P.x, o.pos.z - P.z); if (dd < bd) { bd = dd; best = o; } }
-        if (best) { e.center(_v); const a = [_v.x, _v.y, _v.z]; best.center(_v); this.ribbons.bolt(a, [_v.x, _v.y, _v.z], { width: 0.24, color: 0xd8ff9a, life: 0.2, jag: 0.5, forks: 1 }); best.damage(B * 0.9, 'volt', { gauge: 0, src: e, lent: { el: 'volt', units: e.vessel.lift('volt', 0.5) } }); fx.hit('volt', _v.x, _v.y, _v.z, 0.8); } break; }
-      case 'spread': { // thorns burst out of it — the green that was on it, on those beside it now
-        e.damage(B * 1.5, 'flora', { gauge: 0 }); fx.spikes(P.x, P.y, P.z, 1.5, 6, 0xa8e850, { frame: S.vine, h: 1.2, life: 0.7 });
-        for (const o of this.enemies) { if (o === e || o.dead) continue; if (Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < 2.6) { o.damage(B * 0.7, 'flora', { gauge: 0, src: e }); o.hinder(0.6, 1); } }
-        ex.spill(P.x, P.y + 0.5, P.z, 2.6, 'flora', e.vessel.lift('flora', 0.5), e, NOT_GROUND); break; }
-    }
-    // 岩嶂 is a source of stone, and answers a meeting within its reach with a little of it, thrown where the two met: stone binds what the meeting
-    // left lying there — the puddle, the embers, the meltwater — into a crystal. (Not what is on the living: that is for whoever strikes them)
-    if (type !== 'chargedTick' && type !== 'burnTick' && type !== 'crystal' && type !== 'shatter') {
-      let w = null, wd = 5.5; for (const p of this.pieces) { if (!p.alive || !p.D.wall || this.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (dd < wd) { wd = dd; w = p; } }
-      if (w) { w.cryT = this.time + 1.2; w.recoil = 1; const wy = w.pos.y + w.D.half[1]; this.fly(w.pos.x, wy, w.pos.z, P.x, P.y + 0.3, P.z, 4, S.facet, 0xffc24a); this.emit(w, P.x, P.y + 0.3, P.z, 1.8, 'stone', 1, w); }
-    }
-    if (this.hooks.reaction) this.hooks.reaction(type);
-  }
+  // ── elemental reactions → world: one table says what each does, wherever it happened (reactions.js) ──
+  /**
+   * Two elements have met on `host` — a creature, a piece, a bridge, a ward, a pool, a patch of ground: all of them come here, and nothing in here
+   * asks which it was. What the meeting left that cannot stay goes back into the world; if it was big enough to be an event, the reaction's row
+   * is run. event: false — the host says it was nothing to see
+   */
+  react(host, rx, d, event) { react(this, host, rx, d, event); }
+  /** a reaction that is no meeting happens at `host` (a charge ticking in something wet, a seed set off): the same log, the same row */
+  event(host, rx, d) { happen(this, host, rx, d); }
   /** a few bits of something cross from one point to another (a shard to the wall that drew it, a flame to the next thing that burns) */
   fly(x0, y0, z0, x1, y1, z1, n, frame, color, lit = false) { const T = 0.3; for (let i = 0; i < n; i++) { const d = i * 0.03; this.fx.p.emit({ pos: [x0, y0, z0], count: 1, frame, blend: lit ? 'add' : 'alpha', radius: 0.25, life: [T, T], vel: [(x1 - x0) / T, (y1 - y0) / T + 2.4, (z1 - z0) / T], gravity: 2 * 2.4 / T, size: [0.16, 0.3], color, spin: 6, fadeIn: 0.1, fadeOut: 0.15, delay: [d, d] }); } }
   /**
@@ -354,30 +303,12 @@ export class Game {
    */
   emit(src, x, y, z, r, el, units = 0.5, by = null, all = false) { const S = this.sourceFor(src, el); return S ? S.release(x, y, z, r, el, units, by ?? (src.release ? this.log.who : src), all ? null : NOT_LIVING) : 0; }
   /**
-   * Two elements met on a piece or a bridge (on it, or in its heart). What they left that the thing cannot keep goes back into the world here — that
-   * amount, shared by what stands round — and from here on it is the exchange's again: steam off a doused core scalds whoever stands by it, fire
-   * torn off a beam lands on its neighbours.
-   */
-  product(p, rx, d) {
-    const P = p.pos, fx = this.fx, loud = d.amount >= 0.5, big = d.amount > 0.6 && !this.hush, pr = d.product, by = p.baseY ?? P.y; if (big) this.log.reaction(rx, P.x, P.z);   // (what the weather does it does quietly: no entry in the log, no flourish)
-    if (pr === 'seed') { if (loud && this.seeds.length < 14) { this.seeds.push(new Seed(this, P.x + this.rng.range(-0.5, 0.5), P.y + 0.3, P.z + this.rng.range(-0.5, 0.5), d.amount)); fx.reaction('bloom', P.x, P.y, P.z); this.audio.play('puff', 1.3); } }
-    else if (pr === 'blast') { if (loud) { this.audio.play('boom'); fx.reaction('overload', P.x, P.y, P.z); this.stage.physics.explode(P.x, P.y - 0.3, P.z, 3.8, 5, 0.7); this.log.as(this.log.who, 'overload', () => this.area(P.x, P.y, P.z, 3.2, 'fire', this.reactBase * 1.5, { air: true, dry: true })); } }
-    else if (pr === 'scatter') { fx.reaction('swirl', P.x, by, P.z, seen(d.with)); this.audio.play('gust', 1.2, 0.6); this.exchange.spill(P.x, P.y, P.z, (p.reach || 1) + 2.6, d.with, d.amount, p); }
-    else if (pr === 'crystal') this.crystal(P.x + this.rng.range(-0.6, 0.6), P.y + (p.halfH || 0.5), P.z + this.rng.range(-0.6, 0.6), d.with, d.amount);
-    else if (pr) { // an element this thing cannot carry: it leaves it, for whatever stands round
-      if (pr === 'steam') { fx.steam(P.x, P.y + 0.6, P.z, big ? 7 : 2, big ? 1.1 : 0.8); if (big) this.audio.play('hiss', 1.1, 0.5); }
-      this.exchange.spill(P.x, by, P.z, (p.reach || 1) + 1.2, pr, d.amount, p);
-    }
-    else if (big) { fx.reaction(rx, P.x, P.y, P.z); this.audio.play(rx === 'frozen' ? 'freeze' : rx === 'burning' ? 'ignite' : 'hiss', 1.3, 0.5); }
-  }
-  /**
    * Stone has bound `amount` of an element that lay somewhere into a crystal: a small boulder full of it, to roll or to sling, that leaves it on
    * whatever it touches and crumbles when it is empty. This is all that crystallising is. (Too little to hold together, or too many lying about
-   * already: the element is simply gone)
+   * already: the element is simply gone.) It is called from one place: what a meeting leaves, wherever it was (reactions.js)
    */
   crystal(x, y, z, el, amount) {
-    const D = pieceDef('shard'), m = matOf(D); this.fx.reaction('crystal', x, y - 0.3, z, seen(el)); this.audio.play('coin', 0.8, 0.6);
-    if (!m.takes(el)) return null; let n = 0, near = null, nd = GEM_JOIN; for (const q of this.pieces) { if (!q.alive || !q.D.gem) continue; n++; const w = q.vessel.wears; if ((w && w !== el) || q.vessel.on(el) > m.hold(el) - 0.1) continue; const dd = Math.hypot(q.pos.x - x, q.pos.y - y, q.pos.z - z); if (dd < nd) { nd = dd; near = q; } }
+    const D = pieceDef('shard'), m = matOf(D); if (!m.takes(el)) return null; let n = 0, near = null, nd = GEM_JOIN; for (const q of this.pieces) { if (!q.alive || !q.D.gem) continue; n++; const w = q.vessel.wears; if ((w && w !== el) || q.vessel.on(el) > m.hold(el) - 0.1) continue; const dd = Math.hypot(q.pos.x - x, q.pos.y - y, q.pos.z - z); if (dd < nd) { nd = dd; near = q; } }
     if (near) { near.vessel.take(el, amount); near.t = Math.min(near.t, 0.5); return near; }   // one of the same lies close by and has room: it grows
     if (amount < GEM_MIN || n >= GEMS) return null;
     const a = this.rng.next() * TAU, p = new Piece(this, 'shard', { x: x + Math.cos(a) * 0.4, y: y + D.radius + 0.15 + n * 0.05, z: z + Math.sin(a) * 0.4 }, a);   // (never two in the very same place)
