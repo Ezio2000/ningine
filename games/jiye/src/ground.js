@@ -6,7 +6,8 @@
 //   lightning → it crackles there, and runs on through anything wet            steam → a cloud that scalds, and drifts with the wind
 // The meetings come out of the one table every vessel uses: fire on water leaves steam lying there, fire on ice leaves meltwater, frost turns a
 // puddle to ice and wrings the water back out of steam, anything green feeds a fire, flora in water sprouts a seed, fire in lightning goes off.
-// Wind does not lie on the ground: it throws what lies there wider (strew). Stone does not either: it binds what lies there into a crystal.
+// What a meeting on a patch does to the world round it is not said here: a patch hands it to the game like every other host (reactions.js) —
+// so a blast in a puddle is the blast it would be on a creature, and wind throws what lies on the ground as wide as what clings to a beam.
 // None of this makes anything: a patch has what landed on it and the grass it lies on, hands on what it hands on, and is then without.
 // What only the ground does, being the one thing that is everywhere:
 //   - an element moves on over ground that feeds it (the material's `creep`): fire over turf, further downwind — part of it goes, and finds new grass
@@ -17,7 +18,6 @@
 // every patch is a node that gives, and takes from the patches it touches.
 import * as N from 'ningine';
 import { Vessel } from '@ningine/gameplay';
-import { Seed } from './pieces.js';
 import { TERRAIN, POND_KEEPS } from './evolution.js';
 const S = N.SPR, TAU = Math.PI * 2;
 const COL = { water: [0.1, 0.32, 0.58], sheen: [0.4, 0.66, 0.9], waterHi: [0.82, 0.93, 1], ice: [0.66, 0.86, 0.96], iceHi: [1, 1, 1], iceDeep: [0.4, 0.66, 0.84], soot: [0.09, 0.06, 0.05], fire: [1, 0.44, 0.1], fireHi: [1, 0.84, 0.4], volt: [0.76, 0.6, 1], growth: [0.24, 0.46, 0.14], leaf: [0.56, 0.84, 0.3], steam: [0.93, 0.96, 0.98], live: [0.2, 0.22, 0.56] };
@@ -25,16 +25,14 @@ const COL = { water: [0.1, 0.32, 0.58], sheen: [0.4, 0.66, 0.9], waterHi: [0.82,
 const PATCH_RX = { shock: 'charged', steam: 'vaporize' };
 /** how far a wet patch carries lightning to the next wet thing; how fast a cloud goes with a full wind */
 const CONDUCT = 2.6, DRIFT = 2.2;
-const CAP = 26, MAX_R = 2.7, SCORCH = 22, SEEDS = 14;
-/** a meeting that uses up more than this is an event (it is logged, and shown in full); a splash of a shot is not */
-const LOUD = 0.6;
+const CAP = 26, MAX_R = 2.7, SCORCH = 22;
 let NEXT = 1;
 
 /** somewhere an element lies on the ground: a vessel, and a node of the exchange */
 class Patch {
   constructor(G, x, y, z, r, surf, over) {
     this.G = G; this.id = 'gnd' + NEXT++; this.x = x; this.y = y; this.z = z; this.r = r; this.surf = surf; this.over = over; this.pos = { x, y, z }; this.ground = true;
-    this.v = new Vessel(this, TERRAIN[over]); this.t = 0; this.seedCd = 0; this.kin = null; this.burnt = false; this.pts = []; this.by = G.g.log.who; this.floe = null; this.level = y; this.rot = (x * 1.7 + z * 2.3) % TAU;
+    this.v = new Vessel(this, TERRAIN[over]); this.t = 0; this.kin = null; this.burnt = false; this.pts = []; this.by = G.g.log.who; this.floe = null; this.level = y; this.rot = (x * 1.7 + z * 2.3) % TAU;
   }
   get reach() { return this.r * 0.85; }
   /** the one word for what it mostly is (null: nothing any more) — for whoever asks "is there fire here", not for how it is drawn */
@@ -43,7 +41,7 @@ class Patch {
   /** does current run through it? open water, a puddle, a cloud — unless it is frozen over */
   get wet() { const o = this.v.out; return o.ice > 0.05 || o.frozen > 0.05 ? false : this.over === 'pond' || o.water > 0.15 || o.steam > 0.15; }
   conducts(el) { return el === 'volt' && this.wet ? CONDUCT : 0; }
-  onReact(rx, d) { this.G.react(this, rx, d); }
+  onReact(rx, d) { this.G.g.react(this, rx, d); }   // (what a meeting here does to the world is the same as anywhere: reactions.js)
   // what it passes on, each round, to whatever stands in it is its matter's to say (half a unit: too little at a time to touch a finished core, enough to
   // fill a seat, light a beam or soak a stone) — and whoever takes it, it is gone from the patch: a crowd tramples a fire out, and drinks a puddle dry
   offers(O, had) { this.v.offers(O, had); }
@@ -54,11 +52,11 @@ class Patch {
    * A patch takes from the patch it touches what that passes on: puddles even out, a fire eats into the wet beside it, a charge runs through connected
    * water and thins as it goes. (What anything else leaves on the ground reaches a patch through the ground: Ground.take)
    */
-  take(el, units, src, how) { if (how !== 'contact' || !src.ground) return 0; const G = this.G; G.hush++; const got = this.v.take(el, units); G.hush--; return got; }
+  take(el, units, src, how) { if (how !== 'contact' || !src.ground) return 0; const g = this.G.g; g.hush++; const got = this.v.take(el, units); g.hush--; return got; }   // (hush: the slow work of patches on each other is no event)
 }
 
 export class Ground {
-  constructor(game) { this.g = game; this.list = []; this.scorched = []; this.sheets = []; this.pos = { x: 0, y: 0, z: 0 }; this.terrain = true; this.everywhere = true; this.took = 0; this.crustT = 0; this.crustDirty = false; this.hush = 0; }   // hush: what is happening now is the slow work of weather and of patches on each other, not an event
+  constructor(game) { this.g = game; this.list = []; this.scorched = []; this.sheets = []; this.pos = { x: 0, y: 0, z: 0 }; this.terrain = true; this.everywhere = true; this.took = 0; this.crustT = 0; this.crustDirty = false; }
   /** a level's own cover over part of the ground: {covers(x, z) → bool, land(x, z, r, el, units)}. Nothing lies on it; the sheet answers for what lands there */
   sheet(s) { this.sheets.push(s); return s; }
   // ── as a node of the exchange: the ground is wherever there is ground ──
@@ -68,7 +66,7 @@ export class Ground {
    * what is handed to it — spilt on it, or left by something that touches it — is one amount, and lands once.
    */
   take(el, units, src, how, at) {
-    if (how === 'supply') { let sum = 0; this.hush++; for (let i = 0, L = this.list, n = L.length; i < n; i++) sum += L[i].v.take(el, units); this.hush--; return sum; }   // weather falls on what already lies there; it does not start patches of its own
+    if (how === 'supply') { let sum = 0; this.g.hush++; for (let i = 0, L = this.list, n = L.length; i < n; i++) sum += L[i].v.take(el, units); this.g.hush--; return sum; }   // weather falls on what already lies there; it does not start patches of its own
     this.took = 0;
     if (how === 'release') { this.land(at.x, at.y, at.z, N.clamp(at.r * 0.62, 0.8, 2.6), el, units, { reach: at.r }); return this.took; }
     if (how === 'spill') { this.land(at.x, at.y, at.z, N.clamp(at.r * 0.5, 0.8, 1.9), el, units, { reach: at.r, one: true }); return this.took; }
@@ -111,35 +109,6 @@ export class Ground {
   /** seven marks that follow the ground, so that a patch reads on a slope */
   shape(f) { const st = this.g.stage; f.pts.length = 0; f.pts.push([f.x, f.y, f.z, 1]); for (let k = 0; k < 6; k++) { const a = k * 1.047 + f.rot, px = f.x + Math.cos(a) * f.r * 0.55, pz = f.z + Math.sin(a) * f.r * 0.55; let h = f.floe || f.over === 'pond' ? f.y : f.surf.heightAt(px, pz); if (!(h > -1e8) || Math.abs(h - f.y) > 1.2) h = f.y; f.pts.push([px, h, pz, 0.62]); } }
 
-  // ── what the meetings on a patch leave behind: back into the world ──
-  react(f, rx, d) {
-    const g = this.g, fx = g.fx, big = d.amount > LOUD && !this.hush, p = d.product;   // (weather and seepage do the same things, quietly: no entry in the log, no flourish)
-    if (big) g.log.reaction(rx, f.x, f.z);
-    if (p === 'seed') { if (f.seedCd <= 0 && g.seeds.length < SEEDS) { f.seedCd = 2.6; g.seeds.push(new Seed(g, f.x + g.rng.range(-0.5, 0.5), f.y + 0.2, f.z + g.rng.range(-0.5, 0.5), d.amount)); fx.reaction('bloom', f.x, f.y, f.z); g.audio.play('puff', 1.3); } }
-    else if (p === 'blast') { if (d.amount >= 0.5) { g.audio.play('boom', 1.2); fx.explosion(f.x, f.y + 0.3, f.z, 1.6, 0xff8038, 0xfff0b0); g.stage.physics.explode(f.x, f.y - 0.3, f.z, 3.2, 4, 0.6); g.log.as(f, 'overload', () => g.area(f.x, f.y, f.z, 2.8, 'fire', g.reactBase * 1.2, { air: true })); } }
-    else if (p === 'scatter') this.strew(f, d.with, d.amount);
-    else if (p === 'crystal') g.crystal(f.x, f.y + 0.3, f.z, d.with, d.amount);
-    else if (rx === 'vaporize') { if (big) { fx.reaction('vaporize', f.x, f.y, f.z); g.audio.play('hiss', 0.9, 0.7); } else fx.steam(f.x, f.y + 0.3, f.z, 2, 0.8); }
-    else if (rx === 'frozen') { if (big) { fx.spikes(f.x, f.y, f.z, f.r * 0.7, 6, 0xeaffff, { h: 0.6, colorEnd: 0x8fe6ff, life: 0.6 }); fx.stain('ice', f.x, f.y, f.z, f.r * 0.8, 1.2); g.audio.play('shatter', 1.6, 0.4); } }
-    else if (rx === 'melt') { fx.steam(f.x, f.y + 0.3, f.z, big ? 5 : 2, 0.8); if (big) { fx.drops(f.x, f.y + 0.3, f.z, 6, 0.6); g.audio.play('hiss', 1.4, 0.5); } }
-    else if (rx === 'condense') { if (big) { fx.reaction('condense', f.x, f.y, f.z); g.audio.play('plip', 0.7, 0.6); } }
-    else if (rx === 'superconduct') { if (big) { fx.reaction('superconduct', f.x, f.y, f.z); g.audio.play('shatter', 1.3, 0.4); } }
-    else if (rx === 'burning') { if (big) { fx.flames(f.x, f.y + 0.2, f.z, 8, 1, 0xffd060, 0xc02800, { radius: f.r * 0.5, flat: true }); g.audio.play('ignite', 1.2, 0.5); } }
-  }
-  /**
-   * Wind has lifted `amount` of an element off a patch: it comes down wider, and it is the same amount that comes down — half of it on whatever
-   * stands round, the rest (and what of that half nobody took) on the ground beyond the patch, downwind if there is a wind, to all sides if not.
-   * (This is the whole of what wind does to the ground: it fans a fire by moving it on, blows a cloud apart, sprays a puddle over a crowd,
-   * carries frost and seedlings further.)
-   */
-  strew(f, el, amount) {
-    const g = this.g, st = g.stage, w = g.exchange.wind, wl = Math.hypot(w.x, w.z), a0 = wl > 0.15 ? Math.atan2(w.z, w.x) : g.rng.next() * TAU, step = f.r + 1.5;
-    g.fx.reaction('swirl', f.x, f.y, f.z, el === 'quicken' ? 'flora' : el === 'frozen' ? 'ice' : el); g.audio.play('gust', 1.2, 0.6);
-    const rest = amount * 0.5 + g.exchange.spill(f.x, f.y + 0.4, f.z, f.r + 2.6, el, amount * 0.5, f, NOT_GROUND), spots = [];
-    for (const da of wl > 0.15 ? [0, 0.7, -0.7] : [0, 2.09, -2.09]) { const px = f.x + Math.cos(a0 + da) * step, pz = f.z + Math.sin(a0 + da) * step, py = st.yAt(px, pz); if (py > -1e8 && Math.abs(py - f.y) <= 2.2) spots.push(px, py, pz); }
-    const each = rest / (spots.length / 3); if (each < 0.15) return;
-    for (let i = 0; i < spots.length; i += 3) this.land(spots[i], spots[i + 1], spots[i + 2], Math.max(0.9, f.r * 0.8), el, each, { sure: true, one: true });
-  }
   /**
    * An element on ground that feeds it moves on to the same ground beside it: downwind if the wind carries it, anywhere if not. A share `k` of what
    * lies here goes, split between the places it reaches — and is gone from here
@@ -173,7 +142,7 @@ export class Ground {
     for (let i = L.length - 1; i >= 0; i--) {
       const f = L[i], o = f.v.out;
       if (dt > 0) {
-        f.v.update(dt); f.t += dt; f.seedCd -= dt; const ty = f.type; if (!ty) { this.drop(f); L.splice(i, 1); continue; }
+        f.v.update(dt); f.t += dt; const ty = f.type; if (!ty) { this.drop(f); L.splice(i, 1); continue; }
         const M = f.v.m, icy = o.ice > 0.05; if (f.over === 'pond' && icy !== !!f.floe) { if (icy) this.freeze(f); else this.thaw(f); }
         if (o.fire > 0.05 && f.over === 'turf') f.burnt = true;
         // 蔓延: what this ground feeds moves on, once for each thing it carries
@@ -202,4 +171,4 @@ export class Ground {
   }
   clear() { for (const f of this.list) this.drop(f); this.list.length = 0; this.scorched.length = 0; }
 }
-const _lean = { x: 0, z: 0 }, NOT_GROUND = { skip: (n) => n.terrain || n.ground };
+const _lean = { x: 0, z: 0 };

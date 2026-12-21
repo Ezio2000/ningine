@@ -313,7 +313,7 @@ export function darkMire(game, list) {
     const n = { x: m.x, z: m.z, y, r, k: 1, id: 'mire' + i, env: 'mire', source: src, pos: { x: m.x, y: y + 0.2, z: m.z }, reach: r * 0.8,
       take(el, units) { return this.vessel.take(el, units); }, offers(O, had) { this.vessel.offers(O, had); }, lift(el, u) { return this.vessel.lift(el, u); }, back(el, u) { this.vessel.back(el, u); },
       gives(b) { return !b.terrain && !b.ground; },                      // (it wets what stands in it, not the ground it lies on)
-      onReact(rx, d) { game.product(this, rx, d); } };                   // what a meeting in it leaves — steam, a seed, what the wind tore off, a crystal — is the world's
+      onReact(rx, d) { game.react(this, rx, d); } };                   // a meeting in it is a meeting like any other: what it leaves is the world's, and what it does there is that reaction's row
     n.vessel = new Vessel(n, MIRE.mat); n.vessel.out.water = src.make('water', MIRE.pool); game.exchange.add(n); return n;
   });
   game.tickers.push((dt) => {
