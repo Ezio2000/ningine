@@ -16,7 +16,7 @@ export class Body {
     this.buoyancy = o.buoyancy ?? 0.5; this.gravityScale = o.gravityScale ?? 1;
     this.setMass(o.mass ?? 1);
     this.sleeping = false; this.sleepT = 0; this.canSleep = o.canSleep ?? true; this.user = o.user || null; this.group = o.group ?? 1; this.mask = o.mask ?? 0xffff;
-    this.R = new Float32Array(9); this.inFluid = 0; this.grounded = false; this.removed = false; this.sensor = !!o.sensor; this.maxImpact = 0;
+    this.R = new Float32Array(9); this.inFluid = 0; this.wetDepth = 0; this.grounded = false; this.removed = false; this.sensor = !!o.sensor; this.maxImpact = 0;
     this._samples = null; this.updateRot();
   }
   setMass(m) {
@@ -123,9 +123,9 @@ export class PhysicsWorld {
     }
   }
   _fluid(b, h) {
-    const f = this.fluid, lv = f.levelFn(b.pos.x, b.pos.z); b.inFluid = 0; if (lv < -1e8) return;
+    const f = this.fluid, lv = f.levelFn(b.pos.x, b.pos.z); b.inFluid = 0; b.wetDepth = 0; if (lv < -1e8) return;
     const r = b.shape === 'sphere' ? b.radius : Math.min(b.radius, Math.max(b.half[1], 0.3)), sub = Math.min(1, Math.max(0, (lv - (b.pos.y - r)) / (2 * r))); if (sub <= 0) return;
-    b.inFluid = sub; b.vel.y += -this.gravity * b.buoyancy * 2 * sub * h; const dr = Math.exp(-(f.drag ?? 2.2) * sub * h); b.vel.multiplyScalar(dr); b.ang.multiplyScalar(dr);
+    b.inFluid = sub; b.wetDepth = Math.min(2 * r, lv - (b.pos.y - r));   // how far up it stands in the liquid, in metres b.vel.y += -this.gravity * b.buoyancy * 2 * sub * h; const dr = Math.exp(-(f.drag ?? 2.2) * sub * h); b.vel.multiplyScalar(dr); b.ang.multiplyScalar(dr);
     if (f.flowFn) { f.flowFn(b.pos.x, b.pos.z, _t3); const k = Math.min(1, 1.5 * sub * h); b.vel.x += (_t3[0] - b.vel.x) * k; b.vel.z += (_t3[1] - b.vel.z) * k; }
   }
   _contact(a, b, px, py, pz, nx, ny, nz, depth) {
