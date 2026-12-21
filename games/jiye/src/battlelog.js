@@ -3,7 +3,7 @@
 //
 // Credit follows `who`: the piece (or piece of scenery) at work right now. Whoever hands the turn to something — the frame loop, a shot, a patch of fire, a reaction —
 // wraps it in as(), and every blow, shove and stun inside is put down to that name.
-import { Credit, Moments, TICK_OF } from '@ningine/gameplay';
+import { Credit, Moments } from '@ningine/gameplay';
 import { pieceDef } from './evolution.js';
 
 /** how long after a shove a fall still counts as its work */
@@ -37,7 +37,7 @@ export class BattleLog extends Credit {
     if (this.rx) { this.rxRow(this.rx).dmg += dealt; row.rx += dealt; return; }
     let rest = dealt; for (const [type, m] of boosts) { if (!(m > 1) || !type) continue; const part = rest * (1 - 1 / m); rest -= part; this.rxRow(type).dmg += part; row.rx += part; }
   }
-  reaction(type, x, z) { const k = TICK_OF[type]; if (k) return k; this.reactions++; this.rxRow(type).n++; this.mark('chain', x, z); return type; }
+  reaction(type, x, z) { this.reactions++; this.rxRow(type).n++; this.mark('chain', x, z); return type; }
   /** someone moved e against its will */
   shove(e) { if (this.who) { e.shoveBy = this.who; e.shoveT = this.g.time; } }
   /** e is gone: slain (or killed by the landing), fell out of the world, or went under */

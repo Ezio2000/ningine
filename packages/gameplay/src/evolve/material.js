@@ -8,6 +8,8 @@
 //   pour    the share of a surplus that goes inside at once (0: it runs off, 1: all of it)             渗透 · the way in
 //   seep    what sinks from the surface into the inside a second, and is gone from the surface
 //   pass    how much of what clings to it it hands on, each round, to whatever touches it (and is then without)   传递 · contact
+//   conduct how far beyond itself (metres) it carries an element across a gap to the next thing that carries it — while what that element runs
+//           through lies on it, or it is made of that (elements/reactions.js: RUNS — a wet thing and lightning). 0: it never does
 //   creep   the share of an element lying on it that moves on to more of the same matter beside it, 0..1 (fire over turf, frost over open water)
 //   store   how much the inside holds of each element. What gets in and finds no room at all comes straight back out onto the surface
 //   leak    what the inside loses a second
@@ -34,7 +36,7 @@ export class Material {
     if (d.feeds !== undefined || least(d.fade) < 0) throw new Error(`material ${name}: nothing makes an element but a source — an element that grows on it has to come of what it is made of (made), or of a source`);
     if (d.source && !d.own) throw new Error(`material ${name}: a source is a source of its own element — say which (own)`);
     this.name = name; this.def = d;
-    this.hold = per(d.hold, 1); this.fade = per(d.fade, 0.2); this.pour = per(d.pour, 0); this.seep = per(d.seep, 0); this.pass = per(d.pass, 0.5); this.leak = per(d.leak, 0); this.creep = per(d.creep, 0);
+    this.hold = per(d.hold, 1); this.fade = per(d.fade, 0.2); this.pour = per(d.pour, 0); this.seep = per(d.seep, 0); this.pass = per(d.pass, 0.5); this.leak = per(d.leak, 0); this.creep = per(d.creep, 0); this.conduct = per(d.conduct, 0);
     this.store = per(d.store, 0); this.deep = most(d.store) > 0; this.made = d.made || NOTHING;
     this.proof = d.proof ?? 0; this.own = d.own ?? null; this.turns = d.turns || NONE; this.steps = d.steps || NONE; this.spent = d.spent ?? null; this.source = !!d.source;
     this.only = d.only ? new Set(d.only) : null; this.shuns = d.shuns ? new Set(d.shuns) : null;

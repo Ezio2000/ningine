@@ -28,7 +28,7 @@
 //   木梁 and wooden bridges     are made of what fire turns into fire: alight, the wood goes to flame unit for unit until none is left
 //   the ground                 turf has a little to burn in it, anything holds a puddle or a sheet of ice or a cloud of steam, open water freezes over and carries current
 //   the living                 only a surface: what clings to a creature meets what reaches it next, by the same table as everything else
-import { material } from '@ningine/gameplay';
+import { material as matter } from '@ningine/gameplay';
 import { KINDS, PIECES, DEVICES, PLANTS, ELS } from './kinds.js';
 import { PIECE_INFO } from './codex.js';
 
@@ -43,12 +43,22 @@ export const orbOf = (k) => (typeof k === 'string' && k.charCodeAt(0) === 64 ? k
 /** the hand: the five simple pieces. With the seven orbs, everything else comes about in the field */
 export const BASE_HAND = ['seat', 'block', 'bud', 'boulder', 'plank'];
 
+/**
+ * Lightning runs through whatever is wet (the framework's RUNS: water, and cloud). How far a wet thing carries it across a gap to the next wet thing
+ * is a number of its matter like any other: a metre and a half for whatever stands or walks, further over the ground (GROUND). There is no other
+ * way to conduct: a soaked beam, a drenched creature, a ward of water, a pool of the mire and a puddle all do it because they are wet
+ */
+const CONDUCT = { volt: 1.5 };
+const material = (name, d) => matter(name, { conduct: CONDUCT, ...d });
+
 // ── what pieces are made of ──
 // Steam clings to nothing that is built, and nothing built is quickened or stays frozen: what a meeting leaves of these on a piece goes back into the world around it.
 // Wind and stone never lie on anything hard (hold 0): they do their work as they arrive — unless the thing drinks them (a seat, a block, a bud).
 const PASS = { wind: 0, stone: 0 };
 /** what fire eats: there is this much of it in a beam (fire eats two tenths a second, wherever it finds it: five seconds), and in a patch of turf */
 const WOOD = 1, GRASS = 1;
+/** what open water is made of: this much water, wherever a patch of it is looked at */
+const POND = 1;
 // a core, a device: it has become its element. It lives on its store of it — more and it grows, the element that undoes it drains it, with none left it is a seat
 // (a block) again — and it is a source of it: what it shoots it makes. A splash smaller than 1 does nothing to it either way: it takes an orb, rain, a river or
 // standing in a fire. An element that does nothing to its own lies inside beside it: that is its temper (vessel.temper). Of that it is no source — a shot
@@ -86,15 +96,15 @@ export const LEND = 0.5;
 // ── what the ground is made of ──
 // Nothing gets into the ground to stay: it only carries — water, ice, fire, lightning, undergrowth, steam. Wind and stone do not lie on it, they act on what does.
 // Turf has grass in it: fire that gets at it turns it to more fire, which is why a fire holds on grass, and moves on over it — until the grass there is burnt.
-// Open water takes no water and nothing green, frost moves on over it, and whatever current reaches it runs through it
+// Open water is made of water (so it is wet without anything lying on it: current that reaches it runs on through it), takes no more water and nothing green, and frost moves on over it
 // What lies on it, it hands to whatever stands in it half a unit a round — lightning nearly a whole one: it does not seep, it runs
-const GROUND = { hold: { ...PASS, _: 6 }, pass: { volt: 0.9, _: 0.5 } };
+const GROUND = { hold: { ...PASS, _: 6 }, pass: { volt: 0.9, _: 0.5 }, conduct: { volt: 2.6 } };
 /** how fast a freeze thaws where it lies on the ground */
 const THAW = 0.3;
 export const TERRAIN = {
   turf: material('turf', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.5, volt: 0.9, flora: 0.2, steam: 0.45, frozen: THAW }, creep: { fire: 0.5 }, made: { flora: GRASS }, store: { flora: GRASS, _: 0 }, seep: { fire: 0.5 } }),
   soil: material('soil', { ...GROUND, fade: { water: 0.3, ice: 0.3, fire: 0.8, volt: 0.9, flora: 0.25, steam: 0.45, frozen: THAW } }),
-  pond: material('pond', { ...GROUND, shuns: ['water', 'flora'], fade: { fire: 6, volt: 0.9, steam: 0.45, _: 0.3 }, creep: { ice: 0.5 } }),
+  pond: material('pond', { ...GROUND, shuns: ['water', 'flora'], made: { water: POND }, store: { water: POND, _: 0 }, fade: { fire: 6, volt: 0.9, steam: 0.45, _: 0.3 }, creep: { ice: 0.5 } }),
 };
 /** the elements open water keeps lying on it by itself (anything else is only passing through) */
 export const POND_KEEPS = { ice: 1, volt: 1, steam: 1 };
@@ -138,6 +148,13 @@ export const LEY = { every: 5, units: 1, reach: 1.2 };
 export const AIR = material('air', { only: ['fire', 'water', 'ice', 'volt'], hold: 3, fade: 0.1, pass: 1 });
 /** a bloom seed: a knot of green. It keeps what it is given, and fire or lightning reaching it meets that green like anywhere else */
 export const SEED = material('seed', { only: ['flora', 'fire', 'volt'], hold: 4, fade: 0, pass: 0 });
+
+// ── what a release throws about ──
+/**
+ * Wind let go at a point is a gust: it throws what is loose away from there — bodies and whatever walks alike — by how much of it was let go.
+ * {out, up}: the shove one unit gives something of unit mass, at the centre (an orb's four units: 7 out, 4.5 up). Whoever lets it go: game.release
+ */
+export const GUST = { wind: { out: 1.75, up: 1.125 } };
 
 // ── sources ──
 /**
