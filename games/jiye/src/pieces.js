@@ -154,14 +154,7 @@ export class Piece {
   shed(dt) {
     const g = this.game, o = this.vessel.out, b = this.body, rng = g.fx.rng; let any = false; /* (a look only: it draws nothing from the battle's own random numbers) */ for (const el in o) if (o[el] > 0.2) { any = true; break; } if (!any) return;
     const hx = b.half ? b.half[0] : b.radius, hy = this.halfH, hz = b.half ? b.half[2] : b.radius, top = b.pos.y + hy + (this.D.turret ? 1.4 : 0);
-    for (const el in o) { const v = o[el]; if (!(v > 0.2) || el === this.el || (el === 'fire' && this.fuel) || !rng.chance(dt * (2 + 5 * Math.min(1, v)))) continue; const x = b.pos.x + rng.range(-hx, hx), z = b.pos.z + rng.range(-hz, hz), y = rng.range(b.pos.y - hy * 0.2, top);
-      if (el === 'water') g.fx.p.emit({ pos: [x, y, z], count: 1, frame: S.drop, blend: 'alpha', life: [0.4, 0.6], vel: [0, -0.5, 0], gravity: 9, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
-      else if (el === 'ice') g.fx.p.emit({ pos: [x, y, z], count: 1, frame: rng.chance(0.5) ? S.flake : S.crystal, blend: 'alpha', life: [0.7, 1.2], vel: [0, -0.3, 0], gravity: 0.6, size: [0.12, 0.24], color: 0xeaffff, spin: 2, fadeIn: 0.2 });
-      else if (el === 'fire') { g.fx.flame({ pos: [x, y, z], count: 1, life: [0.3, 0.6], speed: [0.4, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.3, 0.6], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); if (b.speed > 2 && rng.chance(0.3)) g.fx.smoke(x, y, z, 1, 0.6, 0x2a2428); }
-      else if (el === 'volt') g.fx.forks(x, y, z, 1, 0xb088ff, 0.6, 0.1);
-      else if (el === 'flora') g.fx.p.emit({ pos: [x, y, z], count: 1, frame: S.leaf, blend: 'alpha', life: [0.7, 1.2], speed: [0.3, 1], gravity: 2, size: [0.12, 0.2], color: 0x96d838, spin: 5 });
-      else if (el === 'wind') g.fx.p.emit({ pos: [x, y, z], count: 1, frame: S.gust, blend: 'alpha', life: [0.4, 0.6], speed: [1, 2.5], size: [0.4, 0.7], color: 0xd8fff0, alpha: 0.6, fadeIn: 0.2 });
-      else if (el === 'stone') g.fx.p.emit({ pos: [x, y, z], count: 1, frame: S.chunk, blend: 'alpha', life: [0.5, 0.8], vel: [0, 0.6, 0], gravity: 9, size: [0.08, 0.16], color: 0xd8b070, spin: 6 }); }
+    for (const el in o) { const v = o[el]; if (!(v > 0.2) || el === this.el || (el === 'fire' && this.fuel) || !rng.chance(dt * (2 + 5 * Math.min(1, v)))) continue; g.fx.cling(el, b.pos.x + rng.range(-hx, hx), rng.range(b.pos.y - hy * 0.2, top), b.pos.z + rng.range(-hz, hz), { hot: b.speed > 2 }); }
   }
   /** what clings to a boulder has changed: it shows */
   wear(el) { this.carry = el; this.dress(); }

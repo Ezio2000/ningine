@@ -12,6 +12,7 @@ import { makeCreature } from './characters/creatures.js';
 import { blockMesh, plankMesh, bastionMesh, gateMesh, bridgeMesh, pillarMesh } from './buildings/structures.js';
 import { coreMesh, seatMesh } from './buildings/cores.js';
 import { shrineMesh, riftMesh, windmill, lantern, arch } from './buildings/landmarks.js';
+import { kegMesh, boughMesh, brazierMesh, ventMesh, wardStoneMesh, prismMesh, resonatorMesh, capMesh } from './buildings/fixtures.js';
 import { makeTree, rootGeo } from './nature/trees.js';
 import { rockGeometry, crystalGeometry, boulderMesh, spikeGeo, skyRockGeo } from './nature/rocks.js';
 import { flowerGeometry, seedMesh, leyBlossom, mushroomGeo, plantMesh, lilyGeo } from './nature/plants.js';
@@ -54,6 +55,8 @@ export const CATALOG = [
   model('buildings', 'bridge-wood', (c) => bridgeMesh(c, 8, 2.2, 'wood')), model('buildings', 'bridge-stone', (c) => bridgeMesh(c, 8, 2.2, 'stone')),
   model('buildings', 'pillar', (c) => pillarMesh(c)), model('buildings', 'windmill', (c) => { const w = windmill(c); return { object: w.group, update: (dt) => { w.rotor.rotation.z += dt * 0.9; } }; }),
   model('buildings', 'stone-lantern', (c) => lantern(c)), model('buildings', 'arch', (c) => arch(c)),
+  model('buildings', 'keg', (c) => kegMesh(c)), model('buildings', 'storm-bough', (c) => boughMesh(c, 7)), model('buildings', 'brazier', (c) => brazierMesh(c)), model('buildings', 'vent', (c) => ventMesh(c, 3, noise)),
+  model('buildings', 'ward-stone', (c) => wardStoneMesh(c, 5)), model('buildings', 'prism', (c) => prismMesh(c)), model('buildings', 'spring-cap', (c) => capMesh(c, 4)), ...['fire', 'ice', 'volt'].map((el) => model('buildings', 'resonator-' + el, (c) => resonatorMesh(c, el, 3))),
   // ── nature ──
   ...['broadleaf', 'pine', 'blossom', 'dead', 'palm', 'bush'].map(tree),
   model('nature', 'rock', (c) => solid(c, rockGeometry(noise, 10), rockMat(c))), model('nature', 'boulder', (c) => boulderMesh(c)), ...['fire', 'ice', 'volt'].map((el) => model('nature', 'boulder-' + el, (c) => boulderMesh(c, 0.8, 1, el))),

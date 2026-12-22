@@ -13,14 +13,7 @@ const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 
 /** build a bridge along a→b, trimmed to the walkable rims of the two surfaces it joins */
-export function spanBridge(game, a, b, o = {}) {
-  const st = game.stage, nav = game.nav, sa = o.sa !== undefined ? st.walkSurfaces[o.sa] : game.surfAt(a[0], a[1]), sb = o.sb !== undefined ? st.walkSurfaces[o.sb] : game.surfAt(b[0], b[1]);
-  let ta = 0, tb = 1; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 0.25);
-  for (let i = 0; i <= n; i++) { const t = i / n; if (nav.walkable(sa, N.lerp(a[0], b[0], t), N.lerp(a[1], b[1], t)) && sa.heightAt(N.lerp(a[0], b[0], t), N.lerp(a[1], b[1], t)) > -1e8) ta = t; else break; }
-  for (let i = n; i >= 0; i--) { const t = i / n; if (nav.walkable(sb, N.lerp(a[0], b[0], t), N.lerp(a[1], b[1], t)) && sb.heightAt(N.lerp(a[0], b[0], t), N.lerp(a[1], b[1], t)) > -1e8) tb = t; else break; }
-  const back = 0.15 / L; ta = Math.max(0, ta - back); tb = Math.min(1, tb + back);
-  return game.addBridge({ ...o, a: [N.lerp(a[0], b[0], ta), N.lerp(a[1], b[1], ta)], b: [N.lerp(a[0], b[0], tb), N.lerp(a[1], b[1], tb)], sa: st.walkSurfaces.indexOf(sa), sb: st.walkSurfaces.indexOf(sb) });
-}
+export function spanBridge(game, a, b, o = {}) { return game.addBridge({ ...o, ...N.fitSpan(game.stage, a, b, o) }); }
 
 /** 03 · periodic gusts: they push at everything loose, each thing by its weight and as well as the ground holds it; the whole meadow leans */
 export function gusts(game, { period = 16, dur = 5, strength = 5, dirs = [[1, 0.15], [-1, 0.1]], first = 9 } = {}) {
@@ -74,8 +67,8 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
 
 /** 06 · lava tide: the molten level breathes — low roads flood and reopen, re-routing the whole battle. (What the lava does to whatever stands in it is the exchange's affair: lava is a supply of fire) */
 export function tide(game, { low = 0, high = 1.6, lowT = 24, highT = 15, moveT = 5, first = 14 } = {}) {
-  const stg = game.stage, wo = stg.waters[0], U = wo.mesh.material.uniforms.uLevelOffset, st = { phase: 'low', t: first, off: low, warn: false, navT: 0 };
-  const apply = () => { wo.offset = st.off; U.value = st.off; };
+  const stg = game.stage, st = { phase: 'low', t: first, off: low, warn: false, navT: 0 };
+  const apply = () => stg.setLiquidOffset(0, st.off);
   apply(); stg.nav.rebuildBase();
   game.tide = st;
   game.tickers.push((dt) => {
@@ -110,8 +103,7 @@ class Crystal extends Fixture {
 export function resonators(game, list) {
   const stg = game.stage;
   for (const c of list) {
-    const e = EL[c.el], y = stg.yAt(c.x, c.z), g = M.crystalGeometry(c.seed ?? (c.x * 7 + c.z) | 0, { n: 6, h: 3.4, colors: [e.dark, e.hi] }); N.glow(g, (x, yy) => 0.25 + 0.5 * N.sat(yy / 3));
-    const mesh = new THREE.Mesh(g, N.toon(game.atm, { vertexColors: true, emissive: e.color, rim: 0.9, rimColor: 0xffffff, spec: 0.9, outline: 0.02, outlineColor: e.dark })); N.addOutline(mesh); mesh.position.set(c.x, y - 0.15, c.z); mesh.rotation.y = c.x; mesh.castShadow = true; stg.root.add(mesh);
+    const y = stg.yAt(c.x, c.z), mesh = M.resonatorMesh(game, c.el, c.seed ?? (c.x * 7 + c.z) | 0); mesh.position.set(c.x, y - 0.15, c.z); mesh.rotation.y = c.x; stg.root.add(mesh);
     const f = new Crystal(game, { env: 'crystal', mat: SCENERY.crystal[c.el], x: c.x, z: c.z, y, h: 1, reach: 1.4, mark: 1.4, el: c.el, kind: 'reso', mesh });
     stg.physics.add(new N.Body({ shape: 'box', half: [0.7, 1.5, 0.7], mass: 0, pos: [c.x, y + 1.4, c.z], user: f })); stg.blockers.push({ x: c.x, z: c.z, r: 1.1, s: null });
   }

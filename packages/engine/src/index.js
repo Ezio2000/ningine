@@ -8,13 +8,15 @@ export * from './core/engine.js';
 export * from './input/input.js';
 // Resources — the shared store for textures, materials, geometries
 export * from './resources/resources.js';
-// Render — atmosphere, toon shading, texture painting, particles, sky, post-processing
+// Render — atmosphere, toon shading, texture painting, particles, in-world interface marks, portraits, sky, post-processing
 export * from './render/env.js';
 export * from './render/toon.js';
 export * from './render/textures.js';
 export * from './render/sky.js';
 export * from './render/post.js';
 export * from './render/particles.js';
+export * from './render/gizmos.js';
+export * from './render/snapshot.js';
 // Mesh — procedural geometry and SDF modelling
 export * from './mesh/geom.js';
 export * from './mesh/sdf.js';
@@ -24,11 +26,13 @@ export * from './animation/animator.js';
 export * from './physics/physics.js';
 // Navigation — flow-field pathing
 export * from './navigation/nav.js';
-// World — terrain, water, vegetation systems, camera rig, stage assembly
+// World — the shapes worlds are written in, terrain, water, vegetation systems, camera rig, crossings, stage assembly
+export * from './world/shape.js';
 export * from './world/terrain.js';
 export * from './world/water.js';
 export * from './world/vegetation.js';
 export * from './world/camera.js';
+export * from './world/span.js';
 export * from './world/stage.js';
 // Audio — synthesiser and generative music
 export * from './audio/audio.js';

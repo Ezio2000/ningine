@@ -12,13 +12,12 @@ import { seen } from '../reactions.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
-const shade = (lo, hi, y0, y1) => { const a = new THREE.Color(lo), b = new THREE.Color(hi), c = new THREE.Color(); return (x, y) => c.copy(a).lerp(b, N.sat((y - y0) / (y1 - y0))); };
 
-/** a circle of marks laid on the terrain, so that it reads on slopes and beside cliffs */
-function groundRing(game, x, z, r, col, a, t = 0) { const st = game.stage, ps = game.particles, n = Math.round(r * 5.5), K = N.clamp(game.rig.dist / 40, 1, 2.4); for (let i = 0; i < n; i++) { const ang = (i / n) * Math.PI * 2 + t, px = x + Math.cos(ang) * r, pz = z + Math.sin(ang) * r, h = st.yAt(px, pz); if (h < -1e8) continue; ps.sprite('alpha', px, h + 0.5, pz, 0.36 * K, S.dot, INK, 0.5 * a); ps.sprite('alpha', px, h + 0.5, pz, 0.24 * K, S.dot, col, a); } }
-const INK = [0.1, 0.06, 0.16], UNLIT = [0.2, 0.14, 0.3], VOLT = rgb(EL.volt.color), VOLT_HI = rgb(EL.volt.hi), WIND_HI = rgb(EL.wind.hi), ICE_HI = rgb(EL.ice.hi), FLORA_HI = rgb(EL.flora.hi);
+/** a circle of marks laid on the terrain, so that it reads on slopes and beside cliffs (the engine's Gizmos) */
+const groundRing = (game, x, z, r, col, a, t = 0) => game.gizmos.ring(x, z, r, col, a, t);
+const UNLIT = [0.2, 0.14, 0.3], VOLT = rgb(EL.volt.color), VOLT_HI = rgb(EL.volt.hi), WIND_HI = rgb(EL.wind.hi), ICE_HI = rgb(EL.ice.hi), FLORA_HI = rgb(EL.flora.hi);
 /** a small round of eight dots over a fixture, the first k of them lit: how far it is along */
-function dial(game, x, y, z, r, k, col, off = UNLIT, size = 0.14) { for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU - Math.PI / 2; game.particles.sprite('alpha', x + Math.cos(a) * r, y - Math.sin(a) * r, z, size, S.dot, i / 8 < k ? col : off, 0.85); } }
+const dial = (game, x, y, z, r, k, col, off = UNLIT, size = 0.14) => game.gizmos.dial(x, y, z, r, k, col, off, size);
 /**
  * throw whatever is loose and comes onto a disc of r round a fixture's foot: `up`, and `out` from its middle or along `dir` [x, z] — each thing once in a while, and by its weight.
  * The two have touched, and it is gone the next moment: what either carries passes to the other there and then → how many
@@ -66,14 +65,8 @@ class Keg extends Fixture {
 const BLAST = 4.2;
 export function kegs(game, list) {
   const stg = game.stage;
-  const geo = (() => {
-    const g = N.lathe(N.smoothPts([[0, 0], [0.4, 0], [0.5, 0.28], [0.53, 0.56], [0.5, 0.84], [0.4, 1.12], [0, 1.12]], 2), 12), c = new THREE.Color();
-    N.paint(g, (x, y, z) => { const hoop = Math.abs(y - 0.2) < 0.05 || Math.abs(y - 0.92) < 0.05, band = Math.abs(y - 0.56) < 0.13, stave = Math.sin(Math.atan2(z, x) * 9) > 0.86; return c.set(hoop ? 0x3a3444 : band ? 0xd8503a : stave ? 0x6a4630 : y > 1.08 ? 0x8a6444 : 0xa87850).multiplyScalar(0.85 + y * 0.2); });
-    N.glow(g, (x, y) => (Math.abs(y - 0.56) < 0.13 ? 0.35 : 0)); return g;
-  })();
-  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xff5a30, rim: 0.3, outline: 0.02, outlineColor: 0x2a1c18 });
   for (const k of list) {
-    const y = stg.yAt(k.x, k.z), mesh = new THREE.Mesh(geo, mat); N.addOutline(mesh); mesh.position.set(k.x, y, k.z); mesh.rotation.y = k.x * 3; mesh.castShadow = true; stg.root.add(mesh);
+    const y = stg.yAt(k.x, k.z), mesh = M.kegMesh(game); mesh.position.set(k.x, y, k.z); mesh.rotation.y = k.x * 3; stg.root.add(mesh);
     const kg = new Keg(game, { env: 'keg', mat: SCENERY.powder, x: k.x, z: k.z, y, h: 0.56, reach: 0.9, mark: 0.7, touch: 40, kind: 'keg', mesh });
     kg.body = stg.physics.add(new N.Body({ shape: 'box', half: [0.45, 0.56, 0.45], mass: 0, pos: [k.x, y + 0.56, k.z], user: kg }));
   }
@@ -104,15 +97,8 @@ class Bough extends Fixture {
 }
 export function stormBoughs(game, list, { spread = 6.5 } = {}) {
   const stg = game.stage;
-  const build = (seed) => {
-    const rng = new N.RNG(seed), parts = [], lean = rng.range(-0.5, 0.5);
-    const trunk = N.tube(N.smoothPts([[0, -0.2, 0], [lean * 0.4, 1.1, 0.1], [lean, 2.2, -0.1], [lean * 1.5, 3.1, 0]], 4), (t) => 0.26 * (1.25 - t * 0.8), 7); N.paint(trunk, shade(0x3a2444, 0x7a5a8a, 0, 3)); N.glow(trunk, 0); parts.push(trunk);
-    for (let i = 0; i < 7; i++) { const a = rng.next() * TAU, r = rng.range(0.25, 0.95), y = 2.3 + rng.range(0, 1.15), b = N.blob(rng.range(0.34, 0.56), 1, null, 0, 1, [1, 0.72, 1]); N.xform(b, { t: [lean * 1.2 + Math.cos(a) * r, y, Math.sin(a) * r] }); N.paint(b, shade(0x7a34c8, 0xf08ae0, y - 0.4, y + 0.4)); N.glow(b, (x, yy) => 0.04 + 0.12 * N.sat((yy - y) * 2)); parts.push(b); }
-    return N.merge(parts);
-  };
-  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xb070ff, rim: 0.45, rimColor: 0xffd0ff, outline: 0.02, outlineColor: 0x2a1840 });
   for (const b of list) {
-    const y = stg.yAt(b.x, b.z), mesh = new THREE.Mesh(build(b.x * 13 + b.z), mat); N.addOutline(mesh); mesh.position.set(b.x, y, b.z); mesh.castShadow = true; stg.root.add(mesh);
+    const y = stg.yAt(b.x, b.z), mesh = M.boughMesh(game, b.x * 13 + b.z); mesh.position.set(b.x, y, b.z); stg.root.add(mesh);
     stg.blockers.push({ x: b.x, z: b.z, r: 0.6, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.25, 1.4, 0.25], mass: 0, pos: [b.x, y + 1.4, b.z], user: { kind: 'tree' } }));
     new Bough(game, { env: 'bough', mat: SCENERY.bough, x: b.x, z: b.z, y, h: 1.4, reach: 0.8, mark: 2.6, touch: 50, mesh, spread });
   }
@@ -157,13 +143,8 @@ class Brazier extends Fixture {
 const WARMTH = 2.6;
 export function sheerCold(game, { braziers = [] } = {}) {
   const stg = game.stage, ex = game.exchange;
-  const geo = (() => {
-    const g = N.facet(N.lathe([[0, 0], [0.5, 0], [0.44, 0.12], [0.18, 0.2], [0.14, 0.72], [0.3, 0.84], [0.64, 1.06], [0.68, 1.14], [0.52, 1.12], [0.2, 1.0], [0, 1.0]], 8)); N.paint(g, shade(0x7c7a94, 0xd8d6e6, 0, 1.2)); N.glow(g, 0);
-    const coal = N.blob(0.42, 1, null, 0, 1, [1, 0.32, 1]); N.xform(coal, { t: [0, 1.04, 0] }); N.paint(coal, () => 0x5a2a20); N.glow(coal, 0.5); return N.merge([g, coal]);
-  })();
-  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xff7a30, rim: 0.3, outline: 0.02, outlineColor: 0x2c2a3c });
   for (const b of braziers) {
-    const y = stg.yAt(b.x, b.z), mesh = new THREE.Mesh(geo, mat); N.addOutline(mesh); mesh.position.set(b.x, y, b.z); mesh.scale.setScalar(1.25); mesh.castShadow = true; stg.root.add(mesh);
+    const y = stg.yAt(b.x, b.z), mesh = M.brazierMesh(game); mesh.position.set(b.x, y, b.z); mesh.scale.setScalar(1.25); stg.root.add(mesh);
     stg.blockers.push({ x: b.x, z: b.z, r: 0.7, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.5, 0.7, 0.5], mass: 0, pos: [b.x, y + 0.7, b.z], user: { kind: 'prop' } }));
     new Brazier(game, { env: 'brazier', mat: SCENERY.coals, x: b.x, z: b.z, y, h: 0.9, reach: 1.6, mark: 1.4, touch: 48, mesh });
   }
@@ -189,10 +170,8 @@ class Vent extends Fixture {
 const FURNACE = rgb(0xff8030);
 export function fuelVents(game, list) {
   const stg = game.stage;
-  const build = (seed) => { const rng = new N.RNG(seed), g = N.facet(N.blob(0.9, 2, stg.noise, 0.3, 1.4, [1.15, 0.5, 1.15], seed)), c = new THREE.Color(); N.paint(g, (x, y, z) => { const k = N.sat(1.4 - Math.hypot(x, z) * 1.5) * N.sat(y * 3); return c.set(0x2c2430).lerp(new THREE.Color(0xff7a28), k); }); N.glow(g, (x, y, z) => N.sat(1.3 - Math.hypot(x, z) * 1.5) * N.sat(y * 3)); rng.next(); return g; };
-  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xff7020, rim: 0.3, outline: 0.02, outlineColor: 0x18121a });
   for (const o of list) {
-    const y = stg.yAt(o.x, o.z), mesh = new THREE.Mesh(build((o.x * 5 + o.z) | 0), mat); N.addOutline(mesh); mesh.position.set(o.x, y - 0.05, o.z); mesh.rotation.y = o.x; stg.root.add(mesh);
+    const y = stg.yAt(o.x, o.z), mesh = M.ventMesh(game, (o.x * 5 + o.z) | 0, stg.noise); mesh.position.set(o.x, y - 0.05, o.z); mesh.rotation.y = o.x; stg.root.add(mesh);
     new Vent(game, { env: 'vent', mat: SCENERY.vent, x: o.x, z: o.z, y, h: 0.4, reach: 2.6, mark: 0.8, mesh }).pours(2);
   }
 }
@@ -219,9 +198,8 @@ class Cap extends Fixture {
 }
 export function springCaps(game, list) {
   const stg = game.stage;
-  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0x40c890, rim: 0.6, rimColor: 0xffffff });
   for (const m of list) {
-    const y = stg.yAt(m.x, m.z); if (y < -1e8) continue; const geo = M.mushroomGeo((m.x * 3 + m.z * 7) | 0, 0.9, 1.35, [0x35b888, 0x9aeac8]); N.glow(geo, (x, yy, z) => (yy > 0.8 ? 0.05 + 0.16 * N.sat(Math.sin(Math.atan2(z, x) * 5) * Math.hypot(x, z)) : 0.08)); const mesh = new THREE.Mesh(geo, mat); mesh.position.set(m.x, y, m.z); mesh.castShadow = true; stg.root.add(mesh);
+    const y = stg.yAt(m.x, m.z); if (y < -1e8) continue; const mesh = M.capMesh(game, (m.x * 3 + m.z * 7) | 0); mesh.position.set(m.x, y, m.z); stg.root.add(mesh);
     new Cap(game, { env: 'cap', mat: SCENERY.cap, x: m.x, z: m.z, y, r: 1.5, reach: 1.5, mark: 0.8, dir: m.out || null, mesh });
   }
 }
@@ -246,16 +224,8 @@ class WardStone extends Fixture {
 }
 export function wardStones(game, list) {
   const stg = game.stage;
-  const build = (seed) => {
-    const rng = new N.RNG(seed), parts = [], c = new THREE.Color();
-    const body = N.facet(N.lathe([[0, -0.6], [0.62, -0.6], [0.56, 0.3], [0.44, 1.5], [0.36, 2.5], [0.2, 3.0], [0, 3.15]], 5)); N.xform(body, { r: [rng.range(-0.08, 0.08), rng.next() * 6, rng.range(-0.08, 0.08)] });
-    N.paint(body, (x, y, z) => { const band = Math.abs(y - 1.7) < 0.09 || Math.abs(y - 2.1) < 0.05; return c.set(band ? 0xc8a0ff : 0x5c5878).lerp(new THREE.Color(0x9c98b8), N.sat(y / 3) * (band ? 0 : 1)); }); N.glow(body, (x, y) => (Math.abs(y - 1.7) < 0.09 || Math.abs(y - 2.1) < 0.05 ? 0.8 : 0)); parts.push(body);
-    const rope = N.tube(N.smoothPts([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [Math.cos((i / 8) * TAU) * 0.5, 1.15 + Math.sin(i * 1.7) * 0.05, Math.sin((i / 8) * TAU) * 0.5]), 2), 0.055, 5); N.paint(rope, () => 0xe8dcc0); N.glow(rope, 0); parts.push(rope);
-    return N.merge(parts);
-  };
-  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xb080ff, rim: 0.35, outline: 0.02, outlineColor: 0x1c1830 });
   for (const w of list) {
-    const bed = stg.yAt(w.x, w.z), lq = stg.liquidAt(w.x, w.z, bed), y = lq ? lq.level : bed, mesh = new THREE.Mesh(build((w.x * 9 + w.z) | 0), mat); N.addOutline(mesh); mesh.position.set(w.x, y, w.z); mesh.castShadow = true; stg.root.add(mesh);
+    const bed = stg.yAt(w.x, w.z), lq = stg.liquidAt(w.x, w.z, bed), y = lq ? lq.level : bed, mesh = M.wardStoneMesh(game, (w.x * 9 + w.z) | 0); mesh.position.set(w.x, y, w.z); stg.root.add(mesh);
     stg.blockers.push({ x: w.x, z: w.z, r: 0.8, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.5, 1.8, 0.5], mass: 0, pos: [w.x, y + 1.2, w.z], user: { kind: 'prop' } }));
     new WardStone(game, { env: 'ward', mat: SCENERY.rock, x: w.x, z: w.z, y, h: 1.2, top: y + 3.1, reach: 0.8, wide: 7.5, mark: 2, touch: 48, mesh });
   }
@@ -293,14 +263,8 @@ class Prism extends Fixture {
 const GATHER = 16, BEAM = 1.6, LIGHT = { color: 0xfff0c0, hi: 0xffffff };
 export function prisms(game, list) {
   const stg = game.stage;
-  const geo = (() => {
-    const base = N.facet(N.lathe([[0, 0], [0.55, 0], [0.5, 0.18], [0.3, 0.26], [0.24, 1.5], [0.36, 1.62], [0.4, 1.78], [0, 1.78]], 6)); N.paint(base, shade(0x8a6a58, 0xe8c8a0, 0, 1.8)); N.glow(base, 0);
-    const gem = N.facet(N.lathe([[0, 1.9], [0.34, 2.35], [0.3, 2.5], [0, 3.0]], 4)); N.paint(gem, shade(0xffd890, 0xffffff, 1.9, 3)); N.glow(gem, 0.75);
-    return N.merge([base, gem]);
-  })();
-  const mat = N.toon(game.atm, { vertexColors: true, emissive: 0xffd070, rim: 0.6, rimColor: 0xffffff, spec: 0.8, outline: 0.02, outlineColor: 0x3a2418 });
   for (const p of list) {
-    const y = stg.yAt(p.a[0], p.a[1]), mesh = new THREE.Mesh(geo, mat); N.addOutline(mesh); mesh.position.set(p.a[0], y, p.a[1]); mesh.castShadow = true; stg.root.add(mesh);
+    const y = stg.yAt(p.a[0], p.a[1]), mesh = M.prismMesh(game); mesh.position.set(p.a[0], y, p.a[1]); stg.root.add(mesh);
     stg.blockers.push({ x: p.a[0], z: p.a[1], r: 0.6, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.4, 1.4, 0.4], mass: 0, pos: [p.a[0], y + 1.4, p.a[1]], user: { kind: 'prop' } }));
     new Prism(game, { env: 'prism', mat: SCENERY.lens, x: p.a[0], z: p.a[1], y, h: 1.4, reach: 0.8, bx: p.b[0], by: stg.yAt(p.b[0], p.b[1]), bz: p.b[1], L: Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), cd: 3, mark: 2.2, touch: 48, mesh });
   }

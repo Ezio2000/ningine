@@ -11,6 +11,9 @@ import { buildWater } from './water.js';
 import { buildGrass, instanced, scatter } from './vegetation.js';
 import { NavField } from '../navigation/nav.js';
 import { Body, PhysicsWorld } from '../physics/physics.js';
+import { surfAt } from './span.js';
+import { cullInstances } from './vegetation.js';
+import { lerp } from '../core/math.js';
 
 /** what a level's height, splat and mask functions are given */
 export const levelCtx = (def, noise) => { const [W, D] = def.size; return { noise, W, D, def, border: (x, z) => Math.hypot(Math.max(Math.abs(x) - W / 2, 0), Math.max(Math.abs(z) - D / 2, 0)) }; };
@@ -112,6 +115,31 @@ export class Stage {
   }
   /** topmost standable height at (x,z), a sheet of ice included (ground extends beyond the surface rect) */
   yAt(x, z) { let y = -1e9, surf = null; for (const s of this.islands) { const h = s.heightAt(x, z); if (h > y) { y = h; surf = s; } } if (this.def.ground !== false || this.def.groundMesh !== false) { const h = this.ground.crusts.length ? Math.max(this.heightFn(x, z), this.ground.crustAt(x, z)) : this.heightFn(x, z); if (h > y) { y = h; surf = this.groundSurf; } } this._surf = surf; return y; }
+  /** the walkable surface that is topmost at (x, z) */
+  surfAt(x, z) { return surfAt(this, x, z); }
+  /** a walkable point within `rad` of (x, z) whose ground is within `tol` of height y (null: any height) → {surf, x, z} or null */
+  navPointNear(x, z, y, rad = 1.3, tol = 1.5) {
+    const nav = this.nav; for (const r of [0, 0.7, 1.4, 2.1]) { if (r > rad + 1e-3) break; for (const s of this.walkSurfaces) for (let k = 0; k < (r ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * r, pz = z + Math.sin(k * 0.785) * r; if (nav.walkable(s, px, pz) && (y === null || Math.abs(this.ground.heightOf(s, px, pz) - y) < tol)) return { surf: s, x: px, z: pz }; } }
+    return null;
+  }
+  /** the way from a point to the nearest goal as a line of [x, y, z, onLink] points: the grid's staircase relaxed, dropped onto the ground (`lift` above it), links followed along their own profile */
+  routeLine(surf, x, z, lift = 0.62) {
+    const R = this.nav.route(surf, x, z), raw = [];
+    for (const p of R) { if (p.link) { const L = p.link, y0 = p.surf.heightAt(p.x, p.z), y1 = p.to.surf.heightAt(p.to.x, p.to.z); for (let k = 0; k <= 6; k++) { const t = k / 6; raw.push([lerp(p.x, p.to.x, t), (L.user && L.user.yAt ? L.user.yAt(t, y0, y1) : lerp(y0, y1, t)) + 0.5, lerp(p.z, p.to.z, t), 1]); } } else raw.push([p.x, 0, p.z, 0, p.surf]); }
+    for (let it = 0; it < 3; it++) for (let i = 1; i < raw.length - 1; i++) { const a = raw[i - 1], b = raw[i], c = raw[i + 1]; if (b[3] || a[3] || c[3]) continue; b[0] = (a[0] + b[0] * 2 + c[0]) / 4; b[2] = (a[2] + b[2] * 2 + c[2]) / 4; }
+    for (const p of raw) if (!p[3]) { const h = this.ground.heightOf(p[4], p[0], p[2]); p[1] = (h > -1e8 ? h : this.yAt(p[0], p[2])) + lift; }
+    return raw;
+  }
+  /** raise or lower a liquid (`i`: which of def.water) by `off` from where it was defined: what is drawn and what is asked of it follow at once (the nav field is the caller's to rebuild) */
+  setLiquidOffset(i, off) { const wo = this.waters[i]; wo.offset = off; wo.mesh.material.uniforms.uLevelOffset.value = off; }
+  /** after the camera has moved: skip what it cannot see (grass cells, instanced copies) → the frustum, for whoever has more to cull */
+  cull(camera) {
+    const fr = (this._fr = this._fr || new THREE.Frustum()), pm = (this._pm = this._pm || new THREE.Matrix4());
+    camera.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const m of this.grassMeshes || []) m.visible = fr.intersectsBox(m.userData.box);
+    if (!this._inst) { const L = (this._inst = []); this.root.traverse((o) => { if (o.userData.inst) L.push(o); }); }
+    cullInstances(this._inst, fr); return fr;
+  }
   slopeAt(x, z) { const e = 0.6, f = (a, b) => this.yAt(a, b); return Math.hypot(f(x + e, z) - f(x - e, z), f(x, z + e) - f(x, z - e)) / (2 * e); }
   inPlay(x, z, m = 0) { return Math.abs(x) < this.W / 2 - m && Math.abs(z) < this.D / 2 - m; }
 

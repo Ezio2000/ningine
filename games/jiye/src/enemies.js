@@ -4,7 +4,7 @@
 // something alive — a burn, a freeze, a blow that lands harder — is the creature's reading of it, and that is all this file adds.
 import * as N from 'ningine';
 import { makeCreature, EL, ICON } from '@ningine/assets';
-import { Vessel, carries, heightDamage, stun, hinder, separation, walkStep, GRAVITY } from '@ningine/gameplay';
+import { Vessel, carries, heightDamage, stun, hinder, separation, fall, cross, stride, contacts, GRAVITY } from '@ningine/gameplay';
 import { fleshOf, wardOf, brittle as brittleness } from './evolution.js';
 import { EVENT } from './reactions.js';
 const { THREE } = N;
@@ -157,13 +157,10 @@ export class Enemy {
 
   /** what it carries shows as that matter coming off it: it drips, smoulders, crackles, sheds leaves and snow (the icons over its head say which, and how much is left) */
   shed(dt) {
-    const g = this.game, ag = this.outside.out, own = this.ward ? this.shieldEl : this.innate, R = g.fx.rng, P = this.pos, h = this.height, r = this.radius, S = N.SPR, at = () => [P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8];
-    if (ag.water > 0 && own !== 'water' && R.chance(dt * 7)) g.fx.p.emit({ pos: at(), count: 1, frame: S.drop, blend: 'alpha', life: [0.35, 0.55], vel: [0, -0.5, 0], gravity: 10, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
-    if (ag.fire > 0 && own !== 'fire' && R.chance(dt * (this.alight ? 18 : 8))) { g.fx.p.emit({ pos: at(), count: 1, frame: S.flame, life: [0.3, 0.55], speed: [0.4, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.3, 0.6], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); if (this.alight && R.chance(0.15)) g.fx.smoke(P.x, P.y + h, P.z, 1, 0.6, 0x2a2428); }
-    if (ag.volt > 0 && own !== 'volt' && R.chance(dt * 5)) { const q = at(); g.fx.forks(q[0], q[1], q[2], 1, 0xb088ff, 0.7, 0.1); }
-    if (ag.flora > 0 && own !== 'flora' && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: this.quick ? S.sprout : S.leaf, blend: 'alpha', life: [0.6, 1], speed: [0.3, 1], gravity: 2.5, size: [0.12, 0.22], color: this.quick ? 0xb8f030 : 0x96d838, spin: 5 });
-    if ((ag.ice > 0 || this.frozenT > 0) && own !== 'ice' && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: S.flake, blend: 'alpha', life: [0.6, 1], vel: [0, -0.4, 0], gravity: 0.8, size: [0.12, 0.22], color: 0xffffff, spin: 2, fadeIn: 0.2 });
-    if (this.superT > 0 && R.chance(dt * 3)) g.fx.p.emit({ pos: at(), count: 1, frame: S.crack, blend: 'alpha', life: [0.3, 0.5], size: [0.3, 0.5], color: 0xd8d0ff, fadeIn: 0.1 });
+    const g = this.game, ag = this.outside.out, own = this.ward ? this.shieldEl : this.innate, R = g.fx.rng, P = this.pos, h = this.height, r = this.radius, hot = this.alight;
+    for (let i = 0; i < SHOWN.length; i++) { const el = SHOWN[i]; if (!(ag[el] > 0) || el === own || !R.chance(dt * (el === 'fire' && hot ? 2.2 : 1) * DRIP[el])) continue; g.fx.cling(el, P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8, { quick: this.quick, hot }); }
+    if (this.frozenT > 0 && own !== 'ice' && R.chance(dt * 4)) g.fx.cling('frozen', P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8);
+    if (this.superT > 0 && R.chance(dt * 3)) g.fx.p.emit({ pos: [P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8], count: 1, frame: N.SPR.crack, blend: 'alpha', life: [0.3, 0.5], size: [0.3, 0.5], color: 0xd8d0ff, fadeIn: 0.1 });
   }
   // ── blows ──
   /**
@@ -232,14 +229,13 @@ export class Enemy {
     if (this.fly) return this.updateFly(dt, active);
 
     if (this.airborne) {
-      this.vel.y -= G * dt; P.addScaledVector(this.vel, dt);
-      const s = st.ground.below(P.x, P.y + 0.4, P.z, 0.5), gy = st.ground.y;
-      if (s && P.y <= gy) { // land
-        const vy = -this.vel.y; P.y = gy; this.airborne = false; this.surf = s; this.vel.y = 0; this.vel.x *= 0.5; this.vel.z *= 0.5;
+      const how = fall(this, st.ground, dt, st.physics.killY + 4, _land);
+      if (how > 0) { // land
+        const vy = _land.vy, gy = _land.y, s = this.surf;
         g.fx.dust(P.x, gy, P.z, 5); this.anim.kick(0, 0, 0); this.anim.fire('hit', { ctx: { hx: 0, hz: 0.01 }, weight: 0.8 });
         if (vy > 7.5) { g.log.as(this.shoveBy || 'terrain', undefined, () => { this.damage((vy - 7.5) * 9 * (1 + this.mass * 0.15) * g.hpScale, 'phys', { kinetic: true, silent: true, fell: true }); g.fx.kick(P.x, gy, P.z, 1.2 + this.radius, 0xd8ccb0, 7); this.stun(0.5); }); } // knocked off high ground
         const lq = s === st.groundSurf ? st.liquidAt(P.x, P.z, gy) : null; if (lq && lq.depth > 0.2) { g.fx.splash(P.x, lq.level, P.z, 1.3); g.audio.play('splash'); }
-      } else if (P.y < st.physics.killY + 4) { this.hp = 0; this.die({ fell: true }); g.audio.play('fall'); }
+      } else if (how < 0) { this.hp = 0; this.die({ fell: true }); g.audio.play('fall'); }
       if (!frozen) this.anim.play('flail', 0.12);
       this.finish(dt, 0, 0); return;
     }
@@ -250,14 +246,7 @@ export class Enemy {
       if (!L.enabled) { this.link = null; this.attacking = null; this.airborne = true; this.vel.set(0, 0, 0); return; }
       if (active && this.attacking) { this.updateAttack(dt); if (this.attacking) { this.finish(dt, 0, 0); return; } }
       if (active && L.blockers && L.blockers.length && T.atk > 0) for (const q of L.blockers) { if (!q.p.alive) continue; const gap = ((a === L.a ? q.t : 1 - q.t) - this.linkT) * len - q.p.footR - this.radius; if (gap > -1 && gap < 0.4) { this.attacking = q.p; this.attackT = 0; this.finish(dt, 0, 0); return; } }
-      if (active) this.linkT += (this.speed * this.slow * dt) / len;
-      const t = Math.min(1, this.linkT), ya = a.surf.heightAt(a.x, a.z), yb = b.surf.heightAt(b.x, b.z);
-      const off = this.linkOff * Math.min(1, t * len, (1 - t) * len);   // spread out on the deck, back on the line at both ends: only the end points themselves are sure to be walkable
-      P.x = N.lerp(a.x, b.x, t) + off * (b.z - a.z) / len; P.z = N.lerp(a.z, b.z, t) - off * (b.x - a.x) / len; P.y = L.user && L.user.yAt ? L.user.yAt(t, ya, yb) : N.lerp(ya, yb, t);
-      this.yaw = N.dampAngle(this.yaw, Math.atan2(b.x - a.x, b.z - a.z), 8, dt);
-      if (t >= 1) { this.surf = b.surf; this.link = null; }
-      if (Math.hypot(this.vel.x, this.vel.z) > 3.5) { this.link = null; this.airborne = true; } // knocked off the bridge
-      const dr = Math.exp(-5.5 * dt); this.vel.x *= dr; this.vel.z *= dr;   // a deck grips like the ground does: light shoves fade instead of adding up to a fall
+      cross(this, dt, active ? this.speed * this.slow : 0);
       this.finish(dt, active ? this.speed * this.slow : 0, 0); return;
     }
 
@@ -298,22 +287,7 @@ export class Enemy {
       }
     }
     // ── integrate on the surface ──
-    const s = this.surf, sf = st.ground.gripOf(s, P.x, P.y, P.z), fr = (frozen ? 0.5 : 5.5) * sf; st.ground.normalOf(s, P.x, P.z, _n);   // (ice is slick: the ground says so, to a creature as to a block)
-    const kv = Math.hypot(this.vel.x, this.vel.z); if (frozen || sf < 0.6 || kv > 1.2) { const sl = frozen || sf < 0.6 ? 1 : 0.25; let px = _n.x, pz = _n.z;
-      const back = px * wx + pz * wz; if (back < 0) { const k = back / (wx * wx + wz * wz); px -= wx * k; pz -= wz * k; }   // a slope carries a walker aside or along, never back against its own steps: on ice that pull can equal a chilled walker's pace and hold it for good
-      this.vel.x += px * G * 0.8 * sl * dt; this.vel.z += pz * G * 0.8 * sl * dt; }
-    const dr = Math.exp(-fr * dt); this.vel.x *= dr; this.vel.z *= dr;
-    let mvx = wx * wantSpeed, mvz = wz * wantSpeed;
-    if (sf < 0.6) { this.slipX = N.damp(this.slipX ?? mvx, mvx, 1.6, dt); this.slipZ = N.damp(this.slipZ ?? mvz, mvz, 1.6, dt); mvx = this.slipX; mvz = this.slipZ; } else { this.slipX = mvx; this.slipZ = mvz; }
-    // walking is constrained to walkable cells (slide along obstacles); whoever was thrown onto a bad one may step off it
-    walkStep(g.nav, s, P, P.x + mvx * dt, P.z + mvz * dt, _step); let nx = _step.x, nz = _step.z;
-    // knockback is not: it can shove them into water, off cliffs, off islands
-    nx += this.vel.x * dt; nz += this.vel.z * dt;
-    const hNew = st.ground.heightOf(s, nx, nz);
-    if (hNew < -1e8 || hNew < P.y - 1.4) { P.x = nx; P.z = nz; this.airborne = true; this.vel.y = Math.max(this.vel.y, 0.5); this.vel.x += mvx * 0.3; this.vel.z += mvz * 0.3; }
-    else if (hNew > P.y + 1.1 && Math.hypot(this.vel.x, this.vel.z) > 0.3) { this.vel.x *= -0.3; this.vel.z *= -0.3; } // slammed into a wall
-    else { P.x = nx; P.z = nz; P.y = N.damp(P.y, hNew, 22, dt); if (Math.abs(P.y - hNew) > 0.6) P.y = hNew; }
-    if (this.vel.y > 2.5) this.airborne = true; else this.vel.y = 0;
+    stride(this, st.ground, g.nav, dt, wx, wz, wantSpeed, frozen, _step); const mvx = _step.x, mvz = _step.z;
     this.collideBodies(dt);
     // wedged: the field says the way is open but a piece's body is in it — after two seconds without progress, break the piece
     if (active && !this.attacking && (wx || wz) && T.atk > 0) { this.jamT = (this.jamT || 0) + dt; if (this.jamT > 2) { if (this.jamX !== undefined && Math.hypot(P.x - this.jamX, P.z - this.jamZ) < 0.45) { const pc = g.nearestPiece(P, this.radius + 1.9, this.height); if (pc && !(pc.D && pc.D.fling)) { this.attacking = pc; this.attackT = 0; } } this.jamT = 0; this.jamX = P.x; this.jamZ = P.z; } }
@@ -358,32 +332,21 @@ export class Enemy {
     for (const o of g.enemies) { if (o === this || o.dead || o.hp >= o.maxHp) continue; if (Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z) < 6) { o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.2 + 30); any = true; g.fx.p.emit({ pos: [o.pos.x, o.pos.y + 0.5, o.pos.z], count: 6, frame: N.SPR.star, life: [0.6, 1], speed: [0.5, 1.5], dir: [0, 1, 0], spread: 0.4, radius: 0.5, size: [0.15, 0.3], color: 0xff9ae0 }); } }
     if (any) { this.anim.fire('cast'); g.fx.gather(this.pos.x, this.pos.y + 0.6, this.pos.z, 2.6, 10, N.SPR.petal, 0xff7ad8, { lift: 0.4, life: 0.5 }); g.audio.play('heal'); }
   }
+  /** what it runs into (the framework's motor): bodies push it out or are shouldered aside, and a loose one that comes at it fast strikes it — that blow is what is said here */
   collideBodies(dt) {
-    const g = this.game, ph = g.stage.physics, P = this.pos, r = this.radius, cy = P.y + Math.min(this.height * 0.45, r + 0.2), B = ph.bodies;
-    for (let i = 0; i < B.length; i++) {
-      const b = B[i]; if (b.sensor || (b.user && (b.user.ghost || b.user.deck || b.user.link || b.user.flat)) || (this.ghostT > 0 && b.invMass === 0)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
-      const d = ph.pointDist(b, P.x, cy, P.z, _nrm); if (d > r) continue;
-      const pen = r - d; let nx = _nrm[0], nz = _nrm[2]; const nl = Math.hypot(nx, nz);
-      if (b.invMass > 0 && !b.sleeping) {
-        b.velAt(P.x - _nrm[0] * d, cy - _nrm[1] * d, P.z - _nrm[2] * d, _list3);
-        const rvx = _list3[0] - this.vel.x, rvy = _list3[1] - this.vel.y, rvz = _list3[2] - this.vel.z, closing = rvx * _nrm[0] + rvy * _nrm[1] + rvz * _nrm[2];
-        if (closing > 2.2) {
-          const user = b.user, m = Math.min(b.mass, 12), e = closing * m, key = b.id; const last = this.icd.get(key);
-          if (last === undefined || g.time - last > 0.35) { this.icd.set(key, g.time); g.log.as(user, undefined, () => {
-            const base = e * 3.2 * (user && user.kineticMul ? user.kineticMul : 1); this.damage(base, 'phys', { kinetic: true, dx: _nrm[0], dz: _nrm[2], src: user });
-            if (user && user.el && !this.dead) this.damage(base * 0.3, user.el, { gauge: 1, src: user });
-            g.fx.hit('phys', P.x - _nrm[0] * r * 0.6, cy, P.z - _nrm[2] * r * 0.6, 1.2); g.audio.play('thud', 0.7 + 3 / (m + 2)); if (e > 14) g.shake(Math.min(0.5, e * 0.012));
-            const push = Math.min(14, e / this.mass * 0.6); g.shove(this, _nrm[0] * push, Math.max(0, _nrm[1]) * push + (e > 9 ? 2.5 : 0), _nrm[2] * push);
-            const im = Math.min(e * 0.35, b.mass * closing * 0.5) * (this.mass > 3 ? 1.6 : 1); b.applyImpulse(-_nrm[0] * im, 0, -_nrm[2] * im);
-            if (user && user.onHitEnemy) user.onHitEnemy(this, e);
-          }); }
-        }
-      }
-      if (nl > 0.05 && _nrm[1] < 0.75) { nx /= nl; nz /= nl; const heavy = this.mass >= 4 && b.invMass > 0;
-        if (heavy) { g.shove(b, -nx * 40 * dt, 0, -nz * 40 * dt); P.x += nx * pen * 0.3; P.z += nz * pen * 0.3; }
-        else { const tx = P.x + nx * pen, tz = P.z + nz * pen; if (this.fly || g.nav.walkable(this.surf, tx, tz)) { P.x = tx; P.z = tz; } }
-      }
-    }
+    const g = this.game, P = this.pos, r = this.radius, cy = P.y + Math.min(this.height * 0.45, r + 0.2); _hit.self = this; _hit.cy = cy;
+    contacts(this, g.stage.physics, g.nav, dt, cy, _hit);
+  }
+  struckBy(b, closing, nrm, cy) {
+    const g = this.game, P = this.pos, r = this.radius, user = b.user, m = Math.min(b.mass, 12), e = closing * m, key = b.id; const last = this.icd.get(key);
+    if (last === undefined || g.time - last > 0.35) { this.icd.set(key, g.time); g.log.as(user, undefined, () => {
+      const base = e * 3.2 * (user && user.kineticMul ? user.kineticMul : 1); this.damage(base, 'phys', { kinetic: true, dx: nrm[0], dz: nrm[2], src: user });
+      if (user && user.el && !this.dead) this.damage(base * 0.3, user.el, { gauge: 1, src: user });
+      g.fx.hit('phys', P.x - nrm[0] * r * 0.6, cy, P.z - nrm[2] * r * 0.6, 1.2); g.audio.play('thud', 0.7 + 3 / (m + 2)); if (e > 14) g.shake(Math.min(0.5, e * 0.012));
+      const push = Math.min(14, e / this.mass * 0.6); g.shove(this, nrm[0] * push, Math.max(0, nrm[1]) * push + (e > 9 ? 2.5 : 0), nrm[2] * push);
+      const im = Math.min(e * 0.35, b.mass * closing * 0.5) * (this.mass > 3 ? 1.6 : 1); b.applyImpulse(-nrm[0] * im, 0, -nrm[2] * im);
+      if (user && user.onHitEnemy) user.onHitEnemy(this, e);
+    }); }
   }
   recall() { const g = this.game, sp = g.spawns[(this.id + g.wave) % g.spawns.length], P = this.pos; g.fx.rift(P.x, P.y, P.z, 1.4); P.set(sp.x + g.rng.range(-1, 1), sp.y, sp.z + g.rng.range(-1, 1)); this.surf = sp.surf; P.y = this.groundY(); this.vel.set(0, 0, 0); this.airborne = false; this.link = null; this.spawnT = 0; g.fx.rift(P.x, P.y, P.z, 1.6); }
   reachGoal() { const g = this.game; this.leak = true; g.log.leak(this); g.lampHit(this); this.hp = 0; this.dead = true; this.dying = 0.75; this.attacking = null; g.fx.puff(this.pos.x, this.pos.y + 0.8, this.pos.z, 4, 0.9, 0x6a3048, 0.5, 0.6); }
@@ -424,9 +387,13 @@ export class Enemy {
   }
 }
 carries(Enemy);
+/** what the motor asks of a creature as it runs into things: which bodies are not in its way, how it shoulders one aside, what a blow is to it */
+const _hit = { self: null, cy: 0, skip(b) { const u = b.user; return (u && (u.ghost || u.deck || u.link || u.flat)) || (this.self.ghostT > 0 && b.invMass === 0); }, shove(b, vx, vy, vz) { this.self.game.shove(b, vx, vy, vz); }, struck(b, closing, nrm) { this.self.struckBy(b, closing, nrm, this.cy); } }, _land = { vy: 0, y: 0 };
 const _list3 = [0, 0, 0], WHITE = [1, 1, 1], PIP_G = [0.55, 0.95, 0.5], PIP_Y = [1, 0.85, 0.3], PIP_R = [1, 0.35, 0.3], PIP_OFF = [0.12, 0.1, 0.18];
 /** the elements that show over a creature's head, in this order; less than a trace of one is as good as none */
 const SHOWN = ['fire', 'water', 'volt', 'ice', 'flora'], TRACE = 0.05;
+/** how often (a second) what clings to a creature shows a mote of itself coming off */
+const DRIP = { water: 7, fire: 8, volt: 5, flora: 4, ice: 4 };
 /** what a unit of a charge wearing in the wet on it, and a unit of green burning on it, cost something alive — in reaction blows (reactBase) */
 const SHOCK = 1.25, BURN = 4.2;
 const SH = { stone: [1, 0.76, 0.3], fire: [1, 0.45, 0.2], water: [0.25, 0.65, 1], volt: [0.72, 0.5, 1], ice: [0.55, 0.9, 1], flora: [0.6, 0.85, 0.2] };

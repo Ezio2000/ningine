@@ -26,6 +26,8 @@ export class Atmosphere {
     this.shadowRadius = 34; this._tgt = new THREE.Vector3();
   }
   attach(scene) { scene.add(this.sunLight, this.sunLight.target); }
+  /** what bends the grass this frame: up to eight [x, y, z, radius] (none: it stands) */
+  bend(list) { const A = this.uniforms.uActors.value, n = Math.min(list ? list.length : 0, A.length); for (let i = 0; i < n; i++) A[i].set(list[i][0], list[i][1], list[i][2], list[i][3]); this.uniforms.uActorN.value = n; for (let i = n; i < A.length; i++) A[i].set(0, -999, 0, 0); }
   /** copy a palette (plain object) onto uniforms */
   apply(p) {
     const u = this.uniforms;

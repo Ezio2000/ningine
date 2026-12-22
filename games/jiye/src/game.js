@@ -4,7 +4,7 @@ import * as N from 'ningine';
 import { Stage } from './stage.js';
 import { Enemy } from './enemies.js';
 import * as M from '@ningine/assets';
-import { Deeds, Exchange, Vessel, carries, share, shove, areaDamage, pickTarget, pairReaction, heightReach } from '@ningine/gameplay';
+import { Deeds, Exchange, Vessel, Waves, carries, share, shove, loose, blast, areaDamage, pickTarget, pairReaction, heightReach } from '@ningine/gameplay';
 import { Piece, Seed, PIECES, pieceDef, pieceLook } from './pieces.js';
 import { react, happen, burst, shed, EVENT } from './reactions.js';
 import { ORB, SOURCES, TERRAIN, SEED, LEY, GUST, matOf, orbOf } from './evolution.js';
@@ -14,37 +14,23 @@ import { MECH_INFO } from './codex.js';
 const { EL, ICON, FX, creatureLod } = M;
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
-const _gp = new THREE.Vector3(), _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0];
+const _gp = new THREE.Vector3(), _loc = { t: 0, off: 0 }, _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _right = new THREE.Vector3(), _hit = new THREE.Vector3(), _flow = { x: 0, z: 0, dist: 0, link: null, occ: null }, _nrm = [0, 0, 0], _bend = [];
 const HP_G = [0.45, 0.95, 0.5], HP_Y = [1, 0.85, 0.3], HP_R = [1, 0.35, 0.3], HP_OFF = [0.28, 0.26, 0.4], RING_INK = [0.08, 0.06, 0.2], ROUTE = [1, 0.97, 0.86], ROUTE_INK = [0.12, 0.07, 0.26], WHITE = [1, 1, 1], GOLD = [1, 0.85, 0.45];
 const rgbOf = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const ELRGB = {}; for (const k in EL) ELRGB[k] = { c: rgbOf(EL[k].color), hi: rgbOf(EL[k].hi) };
 /** what a wooden bridge is made of: the same timber as a beam */
 const TIMBER = matOf(PIECES.plank);
 
-/** a pre-built (level) bridge: visual deck + nav link. A wooden one is timber like any beam: alight, its wood goes to flame until none is left, and what it touches takes the flame from it */
-class Bridge {
+/** a pre-built (level) bridge: the engine's Span (a nav link and a solid deck) with a look. A wooden one is timber like any beam: alight, its wood goes to flame until none is left, and what it touches takes the flame from it */
+class Bridge extends N.Span {
   constructor(game, o) {
-    this.game = game; this.o = o; const st = game.stage, sa = o.sa !== undefined ? st.walkSurfaces[o.sa] : game.surfAt(o.a[0], o.a[1]), sb = o.sb !== undefined ? st.walkSurfaces[o.sb] : game.surfAt(o.b[0], o.b[1]);
-    this.a = { surf: sa, x: o.a[0], z: o.a[1] }; this.b = { surf: sb, x: o.b[0], z: o.b[1] }; const ya = sa.heightAt(o.a[0], o.a[1]), yb = sb.heightAt(o.b[0], o.b[1]);
-    const dx = o.b[0] - o.a[0], dz = o.b[1] - o.a[1], len = Math.hypot(dx, dz), full = Math.hypot(len, yb - ya); this.len = len; this.kind = o.kind || 'wood'; this.width = o.width ?? 2.2;
-    this.mesh = M.bridgeMesh(game, full + 0.6, this.width, this.kind); this.mesh.position.set((o.a[0] + o.b[0]) / 2, (ya + yb) / 2 + 0.08, (o.a[1] + o.b[1]) / 2); this.mesh.rotation.order = 'YZX'; this.mesh.rotation.y = Math.atan2(-dz, dx); this.mesh.rotation.z = Math.atan2(yb - ya, len); st.root.add(this.mesh);
-    const sag = this.kind === 'wood' ? -full * 0.035 : full * 0.05; this.mid = new THREE.Vector3((o.a[0] + o.b[0]) / 2, (ya + yb) / 2, (o.a[1] + o.b[1]) / 2);
-    this.link = game.nav.addLink(this.a, this.b, { cost: len * (o.costMul ?? 1.1), oneWay: !!o.oneWay, user: { width: this.width * 0.5, yAt: (t, y0, y1) => N.lerp(y0, y1, t) + Math.sin(t * Math.PI) * sag + 0.1 } });
+    const kind = o.kind || 'wood'; super(game.stage, { ...o, sag: (full) => (kind === 'wood' ? -full * 0.035 : full * 0.05) }); this.game = game; this.o = o; this.kind = kind; const st = game.stage, ya = this.ya, yb = this.yb, dx = o.b[0] - o.a[0], dz = o.b[1] - o.a[1];
+    this.mesh = M.bridgeMesh(game, this.full + 0.6, this.width, this.kind); this.mesh.position.set((o.a[0] + o.b[0]) / 2, (ya + yb) / 2 + 0.08, (o.a[1] + o.b[1]) / 2); this.mesh.rotation.order = 'YZX'; this.mesh.rotation.y = Math.atan2(-dz, dx); this.mesh.rotation.z = Math.atan2(yb - ya, this.len); st.root.add(this.mesh);
     this.burning = false; this.alive = true; this.env = 'bridge'; this.id = 'bridge' + game.bridges.length; this.pos = this.mid; this.reach = 0;
     if (this.kind === 'wood') { this.vessel = new Vessel(this, TIMBER); game.exchange.add(this); }   // a stone one is no part of the exchange: nothing the elements do touches it
-    // the deck is solid: things can be built on it, boulders roll across it. a few boxes follow the sag / arch
-    this.ya = ya; this.yb = yb; this.sag = sag; this.ux = dx / len; this.uz = dz / len; this.pitch = Math.abs(yb - ya) / len; this.decks = []; this.link.user.bridge = this;
-    const n = Math.max(2, Math.ceil(full / 3.2)), e = new THREE.Euler(0, 0, 0, 'YZX');
-    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, y0 = this.topAt(t0), y1 = this.topAt(t1), sl = len / n; e.set(0, Math.atan2(-dz, dx), Math.atan2(y1 - y0, sl));
-      this.decks.push(st.physics.add(new N.Body({ shape: 'box', half: [Math.hypot(sl, y1 - y0) / 2 + 0.05, 0.11, this.width / 2], mass: 0, friction: 0.9, pos: [N.lerp(o.a[0], o.b[0], (t0 + t1) / 2), (y0 + y1) / 2 - 0.11, N.lerp(o.a[1], o.b[1], (t0 + t1) / 2)], quat: new THREE.Quaternion().setFromEuler(e), user: { deck: true, bridge: this } }))); }
+    this.layDeck();   // the deck is solid: things can be built on it, boulders roll across it
   }
-  /** height of the walking surface at t∈[0,1] along a→b */
-  topAt(t) { return N.lerp(this.ya, this.yb, t) + Math.sin(t * Math.PI) * this.sag + 0.17; }
-  /** project a world point onto the deck → {t, off (signed lateral)} */
-  locate(x, z, out = {}) { const a = this.a, rx = x - a.x, rz = z - a.z; out.t = (rx * this.ux + rz * this.uz) / this.len; out.off = rx * this.uz - rz * this.ux; return out; }
-  near(x, y, z, r) { if (!this.alive) return false; const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < r + this.width * 0.5 && Math.abs(y - this.mid.y) < r + 2.5; }
   // ── in the exchange ──
-  distTo(x, y, z) { const a = this.a, b = this.b, dx = b.x - a.x, dz = b.z - a.z, t = N.sat(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)); return Math.hypot(a.x + dx * t - x, Math.max(0, Math.abs(y - N.lerp(this.ya, this.yb, t)) - 1.2), a.z + dz * t - z) - this.width * 0.5; }
   take(el, units) { return this.alive ? this.vessel.take(el, units) : 0; }
   /** what meets on its timbers goes back into the world like anything else (steam off a doused deck, a fire the wind tears loose) */
   onReact(rx, d) { this.game.react(this, rx, d); }
@@ -59,7 +45,7 @@ class Bridge {
     if (lit && g.rng.chance(dt * 40)) { const t = g.rng.next(), w = g.rng.range(-0.5, 0.5) * this.width; g.fx.flame({ pos: [N.lerp(a.x, b.x, t), this.mid.y + 0.3, N.lerp(a.z, b.z, t) + w], count: 1, life: [0.4, 0.8], speed: [0.6, 2.2], dir: [0, 1, 0], spread: 0.3, size: [0.6, 1.2], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 }); }
   }
   collapse() {
-    if (!this.alive) return; this.alive = false; const g = this.game, m = this.mesh, ph = g.stage.physics; if (this.vessel) { g.exchange.remove(this); g.burst(this, this.len * 0.4); } g.nav.setLinkEnabled(this.link, false); for (const d of this.decks) ph.remove(d); this.decks.length = 0; this.alive = true; for (const b of ph.bodies) if (b.invMass > 0 && this.near(b.pos.x, b.pos.y, b.pos.z, 2)) b.wake(); this.alive = false; g.navDirty = true; g.audio.play('break'); g.shake(0.3);
+    if (!this.alive) return; this.alive = false; const g = this.game, m = this.mesh; if (this.vessel) { g.exchange.remove(this); g.burst(this, this.len * 0.4); } this.drop(); g.navDirty = true; g.audio.play('break'); g.shake(0.3);
     for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6; g.fx.dust(N.lerp(this.a.x, this.b.x, t), this.mid.y, N.lerp(this.a.z, this.b.z, t), 3, 0x5a4638, 0.9); }
     g.fx.p.emit({ pos: [this.mid.x, this.mid.y, this.mid.z], count: 26, frame: S.shard, blend: 'alpha', life: [0.8, 1.4], speed: [1, 5], dir: [0, 0.6, 0], spread: 1, radius: this.len * 0.4, gravity: 18, size: [0.25, 0.6], color: 0x6a4630, spin: 9 });
     g.eng.tweens.to(m.position, { y: m.position.y - 14 }, 1.1, { ease: N.Ease.quadIn, onDone: () => m.removeFromParent() }); g.eng.tweens.to(m.rotation, { x: 0.9 }, 1.1, { ease: N.Ease.quadIn });
@@ -96,11 +82,11 @@ const HARD = 1.2, WAVE_GROW = 0.15;
 export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, markers: app.markers, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
-    this.rng = new N.RNG((def.seed || 1) * 31 + 7); this.nextId = 1; this.time = 0; this.disposed = false;
+    this.rng = new N.RNG((def.seed || 1) * 31 + 7); this._shove = (t, vx, vy, vz) => this.shove(t, vx, vy, vz); this._spawn = (grp) => this.spawnEnemy(grp); this.nextId = 1; this.time = 0; this.disposed = false;
     this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * 0.22; this.hpScale *= HARD; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + ((def.tier ?? def.id) - 1) * 0.16);
     this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.fixtures = []; this.nodes = []; this.tacT = 0;
     this.log = new BattleLog(this); this.recorder = null; this.spectate = false;   // spectate: a replay is running; the view is free, the battle is not
-    const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.fx = new FX(this); this.fx.wetAt = (x, z, y) => { const lq = st.liquidAt(x, z); return !!lq && y < lq.level + 0.5 && st.ground.crustAt(x, z) < -1e8; };
+    const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.gizmos = new N.Gizmos({ marks: this.particles, pins: this.markers, rig: this.rig, heightAt: (x, z) => st.yAt(x, z), ink: RING_INK, off: HP_OFF }); this.fx = new FX(this); this.fx.wetAt = (x, z, y) => { const lq = st.liquidAt(x, z); return !!lq && y < lq.level + 0.5 && st.ground.crustAt(x, z) < -1e8; };
     // the exchange: every element in this world passes through it, and there is no other way for one to reach anything — orbs, shots, weather, what
     // things leave on each other. Pieces, bridges, creatures, seeds, whirlwinds and a level's scenery are its nodes; so is the ground.
     // Its sources are the only things that make an element (evolution.js: SOURCES, and the materials that say `source`); the rest is carried, or turned
@@ -116,7 +102,7 @@ export class Game {
     this.spawns = def.spawns.map((sp) => { const surf = sp.s !== undefined ? st.walkSurfaces[sp.s] : this.surfAt(sp.x, sp.z), y = surf.heightAt(sp.x, sp.z), m = M.riftMesh(this); m.position.set(sp.x, y - 0.1, sp.z); m.rotation.y = Math.atan2(this.goal.x - sp.x, this.goal.z - sp.z); m.scale.setScalar(1.25); st.root.add(m); return { x: sp.x, z: sp.z, surf, y, mesh: m, fly: !!sp.fly, path: null }; });
     this.setGoals();
     this.lampMax = this.lamp = def.lamp ?? 20; this.mana = def.mana ?? 200; this.manaShown = this.mana;
-    this.phase = 'intro'; this.wave = -1; this.waveT = 0; this.queue = []; this.buildT = 0; this.buildMax = 1; this.navDirty = true; this.navT = 0; this.pathVer = -1; this.ended = false; this.speed = 1;
+    this.phase = 'intro'; this.wave = -1; this.waves = new Waves(def.waves); this.queue = this.waves.queue; this.buildT = 0; this.buildMax = 1; this.navDirty = true; this.navT = 0; this.pathVer = -1; this.ended = false; this.speed = 1;
     // input state
     this.place = null; this.armed = null; this.fling = null; this.selected = null; this.panning = false;
     this.ghosts = {}; this.ghostPos = new THREE.Vector3(); this.ghostYaw = 0;
@@ -133,15 +119,7 @@ export class Game {
     this.camHome = { x: c.x ?? 0, z: c.z ?? 4, dist: c.dist ?? 78, pitch: c.pitch ?? 52, yaw: ((c.yaw ?? 0) * Math.PI) / 180 }; this.frameCamera();
   }
   /** fit the home view to this screen: rifts just under the top HUD, the lamp just above the card bar */
-  frameCamera() {
-    const rig = this.rig, h = this.camHome, H = this.eng.height, top = Math.max(92, H * 0.11), bot = H - 128, o = {};
-    const meas = () => { rig.goal.set(h.x, 0, h.z); rig.goal.y = rig.heightFn(h.x, h.z); rig.goalDist = h.dist; rig.goalPitch = (h.pitch * Math.PI) / 180; rig.goalYaw = rig.yaw = h.yaw; rig.snap(); let s0 = 1e9, s1 = -1e9; for (const p of this.spawns) { const y = this.project({ x: p.x, y: p.y, z: p.z }, o).y; s0 = Math.min(s0, y); s1 = Math.max(s1, y); } const yg = this.project({ x: this.goal.x, y: this.goal.y, z: this.goal.z }, o).y; return yg > s0 ? [s0 - 14, yg + 22] : [yg - 58, s1 + 26]; };
-    for (let i = 0; i < 5; i++) {
-      let [lo, hi] = meas(); const span = hi - lo, want = bot - top; if (span > want * 1.01 || span < want * 0.92) { h.dist = N.clamp((h.dist * span) / want, 60, 98); [lo, hi] = meas(); }
-      const z0 = h.z; h.z = z0 + 1; const k = meas()[1] - hi; h.z = z0 + N.clamp((bot - hi) / (k || -13), -6, 6);
-    }
-    meas(); rig.maxDist = Math.max(rig.maxDist, h.dist + 12);
-  }
+  frameCamera() { const H = this.eng.height; this.rig.frame(this.camHome, this.spawns, { x: this.goal.x, y: this.goal.y, z: this.goal.z }, { w: this.eng.width, h: H, top: Math.max(92, H * 0.11), bot: H - 128 }); }
   /**
    * ley nodes: fixed spots beside the routes where the land itself gives an element (see leyGives) — worth fighting for, often exposed. Which element
    * each one gives is the level's to say (`nodes: [[x, z, el]]`, or `ley: [el, …]` in order); unsaid, they take the elements the level is built round
@@ -188,7 +166,10 @@ export class Game {
     for (const p of T) { const nd = this.nodeAt(p.pos.x, p.pos.z, p.pos.y - p.D.half[1]); p.node = nd && nd.alive ? nd : null; p.onNode = nd;
       for (const q of T) if (p.id < q.id && q.el !== p.el && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 4.4) this.links.push([p, q]); }
   }
-  surfAt(x, z) { const st = this.stage; let best = null, by = -1e9; for (const s of st.walkSurfaces) { const h = s.heightAt(x, z); if (h > by) { by = h; best = s; } } return best || st.walkSurfaces[0]; }
+  surfAt(x, z) { return this.stage.surfAt(x, z); }
+  /** (what the framework's fixtures ask of the world they stand in) the height of the ground, and who walks it */
+  groundAt(x, z) { return this.stage.yAt(x, z); }
+  get creatures() { return this.enemies; }
   shake(a) { if (this.app.opt && this.app.opt.shake === false) return; this.rig.shake(a); }
 
   // ── deeds: every decision that changes the battle passes through `issue`, in a form that can be noted and carried out again ──
@@ -206,26 +187,26 @@ export class Game {
     rig.fly(this.eng.uiTweens, { x: h.x, z: h.z, dist: h.dist, pitch: h.pitch }, 2.6, N.Ease.cubicInOut, () => this.issue({ do: 'ready' }));
   }
   hud() { if (this.hooks.hud) this.hooks.hud(this); }
-  get waveCount() { return this.def.waves.length; }
+  get waveCount() { return this.waves.count; }
+  /** seconds into the wave */
+  get waveT() { return this.waves.t; }
   startWave() {
     if (this.phase !== 'build' || this.ended || this.spectate) return false; this.issue({ do: 'wave' }); this.setSelected(null); return true;
   }
   beginWave() {
-    this.wave++; this.phase = 'wave'; this.log.startWave(); this.waveT = 0; this.queue.length = 0;
-    for (const g of this.def.waves[this.wave]) for (let i = 0; i < g.n; i++) this.queue.push({ t: (g.delay || 0) + i * g.gap + 0.6, g });
-    this.queue.sort((a, b) => a.t - b.t); this.hpScale = this.baseHp * (1 + this.wave * WAVE_GROW); this.audio.play('wave');
+    this.wave = this.waves.begin(); this.phase = 'wave'; this.log.startWave(); this.hpScale = this.baseHp * (1 + this.wave * WAVE_GROW); this.audio.play('wave');
     for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) { this.fx.rift(sp.x, sp.y, sp.z, 2.4); this.fx.kick(sp.x, sp.y, sp.z, 3, 0x6a5a8a, 10); }
     for (const p of this.pieces) p.fresh = false;
     this.hud();
   }
-  spawnActive(sp, wave) { const w = this.def.waves[wave]; if (!w) return false; const i = this.spawns.indexOf(sp); return w.some((g) => (g.sp || 0) % this.spawns.length === i); }
+  spawnActive(sp, wave) { return this.waves.uses(wave, this.spawns.indexOf(sp), this.spawns.length); }
   spawnEnemy(g) {
     const sp = this.spawns[(g.sp || 0) % this.spawns.length];
     const e = new Enemy(this, g.t, sp, { el: g.el, shield: g.shield, hpMul: g.hp, speedMul: g.speed, scale: g.scale, shieldMul: g.shieldMul, rewardMul: g.reward }); this.enemies.push(e); this.audio.play('spawn', 0.8 + this.rng.next() * 0.4); if (this.hooks.spawned) this.hooks.spawned(g.t); return e;
   }
   updateWaves(dt) {
     if (this.phase === 'wave') {
-      this.waveT += dt; while (this.queue.length && this.queue[0].t <= this.waveT) this.spawnEnemy(this.queue.shift().g);
+      this.waves.step(dt, this._spawn);
       if (!this.queue.length && !this.enemies.some((e) => !e.dead)) {
         if (this.wave >= this.waveCount - 1) return this.finish(true);
         this.phase = 'build'; this.buildMax = this.buildT = this.def.buildTime ?? 16; this.log.endWave(); this.addMana(18 + this.wave * 5, this.goal.x, this.goal.y + 3, this.goal.z, 'wave'); this.audio.play('clear'); this.hud();
@@ -291,21 +272,12 @@ export class Game {
   /** a shove, put down to whoever is at work */
   shove(t, vx, vy, vz) { this.log.shove(t); shove(t, vx, vy, vz); }
   /** whatever is loose within r of a point — what walks, what flies, what was built, what rolls: fn(thing, dx, dy, dz: from the point to its middle, d: level distance) */
-  loose(x, y, z, r, fn) {
-    const see = (t, mid) => { const dx = t.pos.x - x, dy = t.pos.y + mid - y, dz = t.pos.z - z, R = r + t.radius; if (dx * dx + dy * dy + dz * dz < R * R) fn(t, dx, dy, dz, Math.hypot(dx, dz)); };
-    for (const e of this.enemies) if (!e.dead) see(e, e.height * 0.5); for (const b of this.stage.physics.bodies) if (b.invMass > 0) see(b, 0);
-  }
+  loose(x, y, z, r, fn) { loose(this.enemies, this.stage.physics.bodies, x, y, z, r, fn); }
   /**
    * A blast: whatever is loose within r of a point is thrown from it. out / up: how hard, for something of unit weight; an `out` below nothing draws in. o.dir: [x, z] — it goes
    * one way rather than all; o.but: whoever blows is not thrown by it. This is all a blast is, whatever set it off: an overload, a seed going up, a keg, a shot landing, a bolt from the sky, a stamp, a gust
    */
-  blast(x, y, z, r, out, up = out, o = null) {
-    const dir = o && o.dir, but = o && o.but;
-    this.loose(x, y, z, r, (t, dx, dy, dz, d) => {
-      if (t === but) return; let ux = dx / d, uz = dz / d; if (dir) { ux = dir[0]; uz = dir[1]; } else if (!(d > 1e-3)) { const a = this.rng.next() * TAU; ux = out > 0 ? Math.cos(a) : 0; uz = out > 0 ? Math.sin(a) : 0; }   // (what stands at the very middle of it goes some way or other)
-      this.shove(t, ux * out, up, uz * out);
-    });
-  }
+  blast(x, y, z, r, out, up = out, o = null) { blast((fn) => this.loose(x, y, z, r, fn), out, up, { dir: o && o.dir, but: o && o.but, rng: this.rng, shove: this._shove }); }
   /**
    * A source lets go of `units` of an element at a point, reaching r (evolve/exchange: Source.release) — every time one does, it is through here.
    * What the element then does to the things it reaches is theirs and the table's; what letting go of it does to what is loose is said once, for
@@ -383,7 +355,7 @@ export class Game {
     // pieces standing on a bridge (level-built or a player's timber) block that crossing the same way they block ground
     for (const p of this.pieces) p.onLink = null;
     for (const L of nav.links) { const u = L.user; if (!u || !u.yAt) continue; if (L.cost0 === undefined) L.cost0 = L.cost; const bl = (L.blockers = L.blockers || []); bl.length = 0; let add = 0; if (!L.enabled) continue;
-      const a = L.a, b = L.b, dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1, ya = a.surf.heightAt(a.x, a.z), yb = b.surf.heightAt(b.x, b.z), hw = u.bridge ? u.bridge.width / 2 : u.width;
+      const a = L.a, b = L.b, dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1, ya = a.surf.heightAt(a.x, a.z), yb = b.surf.heightAt(b.x, b.z), hw = u.span ? u.span.width / 2 : u.width;
       for (const p of this.pieces) { if (!p.alive || p.temp || p.link === L || p.D.fling) continue; const pb = p.body; if (!(pb.sleeping || pb.speed < 0.5)) continue; const rx = pb.pos.x - a.x, rz = pb.pos.z - a.z, t = (rx * dx + rz * dz) / (len * len); if (t < 0.02 || t > 0.98 || Math.abs(rx * dz - rz * dx) / len > hw + 0.25) continue;
         const ext = pb.shape === 'sphere' ? pb.radius : pb.topY() - pb.pos.y, h = pb.pos.y - ext - u.yAt(t, ya, yb); if (h < -0.7 || h > 0.9) continue; p.onLink = L; bl.push({ p, t }); add += p.kind === 'block' || p.D.wall ? 26 : p.D.turret ? 20 : 9; }
       L.cost = L.cost0 + add; }
@@ -391,10 +363,7 @@ export class Game {
     if (this.spawns.some((sp) => { if (sp.fly) return false; const n = nav.node(sp.surf, sp.x, sp.z); return !(n >= 0 && nav.dist[n] < 1e8); })) this.noRouteT = (this.noRouteT || 0) + 0.25; else this.noRouteT = 0;
     if (this.noRouteT > 7) { this.noRouteT = 0; const b = this.bridges.filter((q) => !q.alive && !q.restored).pop(); if (b) { b.restored = true; const nb = this.addBridge({ ...b.o, kind: 'stone' }); nb.mesh.material = M.riftBridgeMat(this); if (nb.mesh.children[0]) nb.mesh.children[0].visible = false; this.fx.rift(b.mid.x, b.mid.y, b.mid.z, 4); this.fx.rift(b.a.x, b.ya, b.a.z, 2); this.fx.rift(b.b.x, b.yb, b.b.z, 2); this.audio.play('wave', 1.3); this.navDirty = true; } }   // (and look again: one crossing may not be enough)
   }
-  navPointNear(x, z, y, rad = 1.3, tol = 1.5) {
-    const nav = this.nav; for (const r of [0, 0.7, 1.4, 2.1]) { if (r > rad + 1e-3) break; for (const s of this.stage.walkSurfaces) for (let k = 0; k < (r ? 8 : 1); k++) { const px = x + Math.cos(k * 0.785) * r, pz = z + Math.sin(k * 0.785) * r; if (nav.walkable(s, px, pz) && (y === null || Math.abs(this.stage.ground.heightOf(s, px, pz) - y) < tol)) return { surf: s, x: px, z: pz }; } }
-    return null;
-  }
+  navPointNear(x, z, y, rad, tol) { return this.stage.navPointNear(x, z, y, rad, tol); }
   /** a timber that comes to rest across a gap becomes a walkable bridge (for better or worse) */
   tryBridge(p) {
     const b = p.body, R = b.R, hx = b.half[0]; if (Math.abs(R[3]) > 0.62 || Math.abs(R[5]) > 0.5) return false;
@@ -429,18 +398,11 @@ export class Game {
     if (gone.length) { this.setGoals(); this.nav.compute(); }
     return raw;
   }
-  routePts(surf, x, z) {
-    const R = this.nav.route(surf, x, z), raw = [];
-    for (const p of R) { if (p.link) { const L = p.link, y0 = p.surf.heightAt(p.x, p.z), y1 = p.to.surf.heightAt(p.to.x, p.to.z); for (let k = 0; k <= 6; k++) { const t = k / 6; raw.push([N.lerp(p.x, p.to.x, t), (L.user && L.user.yAt ? L.user.yAt(t, y0, y1) : N.lerp(y0, y1, t)) + 0.5, N.lerp(p.z, p.to.z, t), 1]); } } else raw.push([p.x, 0, p.z, 0, p.surf]); }
-    // relax the grid staircase, then drop onto the ground
-    for (let it = 0; it < 3; it++) for (let i = 1; i < raw.length - 1; i++) { const a = raw[i - 1], b = raw[i], c = raw[i + 1]; if (b[3] || a[3] || c[3]) continue; b[0] = (a[0] + b[0] * 2 + c[0]) / 4; b[2] = (a[2] + b[2] * 2 + c[2]) / 4; }
-    for (const p of raw) if (!p[3]) { const h = this.stage.ground.heightOf(p[4], p[0], p[2]); p[1] = (h > -1e8 ? h : this.stage.yAt(p[0], p[2])) + 0.62; }
-    return raw;
-  }
+  routePts(surf, x, z) { return this.stage.routeLine(surf, x, z); }
 
   // ── building ──
-  screenRay(px, py) { const e = this.eng, cam = e.camera; _d.set((px / e.width) * 2 - 1, -(py / e.height) * 2 + 1, 0.5).unproject(cam); _o.copy(cam.position); _d.sub(_o).normalize(); }
-  project(v, out = {}) { const e = this.eng; _p.copy(v).project(e.camera); out.x = (_p.x * 0.5 + 0.5) * e.width; out.y = (-_p.y * 0.5 + 0.5) * e.height; out.ok = _p.z < 1; return out; }
+  screenRay(px, py) { this.rig.ray(px, py, this.eng.width, this.eng.height, _o, _d); }
+  project(v, out = {}) { return this.rig.project(v, this.eng.width, this.eng.height, out); }
   pickPiece(px, py, filter, grow = 0.25) { this.screenRay(px, py); const st = this.stage, hb = st.physics.raycast(_o, _d, 600, (b) => b.user instanceof Piece && b.user.alive && (!filter || filter(b.user)), grow); if (!hb) return null; const hg = st.ground.raycast(_o, _d, 600, _hit); if (hg && hg.t < hb.t - 0.6) return null; return hb.body.user; }
   /** where would `kind` land for a pointer at (px,py)? */
   placementAt(px, py, kind, dirYaw) {
@@ -455,7 +417,7 @@ export class Game {
     if (hs && (!hg || hs.t < hg.t + 0.6) && (!hb || hs.t < hb.t) && (!hd || hs.t < hd.t)) { // on top of a standing pillar: a ready-made perch
       const b = hs.body; res.x = b.pos.x; res.z = b.pos.z; res.y = b.user.stand + hy + 0.03; res.perch = b; res.surf = st.ground.below(res.x, res.y, res.z, 1); res.yaw = 0;
     } else if (hd && (!hg || hd.t < hg.t) && (!hb || hd.t < hb.t)) { // on a bridge deck
-      const B = hd.body.user.bridge, fr = D.footR || 0.7, q = B.locate(hd.point.x, hd.point.z, _loc), m = Math.min(0.45, (fr + 0.15) / B.len), t = N.clamp(q.t, m, 1 - m), lim = Math.max(0, B.width / 2 - fr * 0.85 - 0.12), off = kind === 'plank' ? 0 : N.clamp(q.off, -lim, lim);
+      const B = hd.body.user.span, fr = D.footR || 0.7, q = B.locate(hd.point.x, hd.point.z, _loc), m = Math.min(0.45, (fr + 0.15) / B.len), t = N.clamp(q.t, m, 1 - m), lim = Math.max(0, B.width / 2 - fr * 0.85 - 0.12), off = kind === 'plank' ? 0 : N.clamp(q.off, -lim, lim);
       res.x = B.a.x + B.ux * B.len * t + B.uz * off; res.z = B.a.z + B.uz * B.len * t - B.ux * off; res.y = B.topAt(t) + hy + 0.04; res.deck = B; res.surf = B.a.surf; const by = Math.atan2(-B.uz, B.ux); res.yaw = kind === 'plank' ? by : D.turret ? 0 : by;
       if (B.pitch > 0.6) res.why = 'slope'; else if (B.pitch > 0.12 && kind !== 'boulder') res.quat = hd.body.quat;
     } else if (hb && (!hg || hb.t < hg.t)) { // stack on a structure
@@ -656,20 +618,16 @@ export class Game {
     this.drawWorldUi(dt, realDt);
     if (dt > 0 && this.recorder) this.recorder.frame(dt);
     // grass benders
-    const A = this.atm.uniforms.uActors.value; let n = 0; const tx = rig.target.x, tz = rig.target.z;
-    for (const e of this.enemies) { if (n >= 6) break; if (e.dead || e.fly || Math.abs(e.pos.x - tx) > 16 || Math.abs(e.pos.z - tz) > 30) continue; A[n++].set(e.pos.x, e.pos.y, e.pos.z, e.radius * 2.2 + 0.4); }
-    for (const p of this.pieces) { if (n >= 8) break; if (p.D.radius && p.body.speed > 0.5) A[n++].set(p.pos.x, p.pos.y - p.D.radius, p.pos.z, 1.6); }
-    this.atm.uniforms.uActorN.value = n; for (; n < 8; n++) A[n].set(0, -999, 0, 0);
+    const A = _bend; A.length = 0; const tx = rig.target.x, tz = rig.target.z;
+    for (const e of this.enemies) { if (A.length >= 6) break; if (e.dead || e.fly || Math.abs(e.pos.x - tx) > 16 || Math.abs(e.pos.z - tz) > 30) continue; A.push([e.pos.x, e.pos.y, e.pos.z, e.radius * 2.2 + 0.4]); }
+    for (const p of this.pieces) { if (A.length >= 8) break; if (p.D.radius && p.body.speed > 0.5) A.push([p.pos.x, p.pos.y - p.D.radius, p.pos.z, 1.6]); }
+    this.atm.bend(A);
     // creatures: coarser meshes from afar (with slack so that a pinch does not flicker), nothing at all when out of view
     const far = creatureLod.level ? rig.dist > 54 : rig.dist > 60; creatureLod.level = far ? 1 : 0;
   }
   /** after the camera has moved: skip what it cannot see (grass cells, scattered copies, creatures) */
   cull() {
-    if (this.disposed) return; const cam = this.eng.camera, fr = (this._fr = this._fr || new N.THREE.Frustum()), sph = (this._sph = this._sph || new N.THREE.Sphere()), pm = (this._pm = this._pm || new N.THREE.Matrix4());
-    cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    for (const m of this.stage.grassMeshes || []) m.visible = fr.intersectsBox(m.userData.box);
-    if (!this._inst) { const L = (this._inst = []); this.stage.root.traverse((o) => { if (o.userData.inst) L.push(o); }); }
-    N.cullInstances(this._inst, fr);
+    if (this.disposed) return; const fr = this.stage.cull(this.eng.camera), sph = (this._sph = this._sph || new N.THREE.Sphere());
     // the margin keeps the shadows that fall into view
     for (const e of this.enemies) { sph.center.set(e.pos.x, e.pos.y + 0.6, e.pos.z); sph.radius = 1.6 * e.scale + 3; e.group.visible = fr.intersectsSphere(sph); }
   }
@@ -684,7 +642,7 @@ export class Game {
   }
   /** in-world interface: markers, route preview, ghost, range rings, slingshot arc — all one-frame sprites */
   drawWorldUi(dt, realDt) {
-    const cam = this.eng.camera, ps = this.particles, ic = this.iconSprites, t = this.eng.realTime; _right.setFromMatrixColumn(cam.matrixWorld, 0);
+    const cam = this.eng.camera, ps = this.particles, ic = this.iconSprites, t = this.eng.realTime; _right.setFromMatrixColumn(cam.matrixWorld, 0); this.gizmos.face(cam);
     for (const e of this.enemies) e.markers(_right);
     const tac = !!this.app.opt.tac, held = this.place && !orbOf(this.place.kind) ? pieceDef(this.place.kind) : null, holding = !!(held && (held.turret || held.seat));
     // tactical view: scenery that can explain itself wears a small marker; the one being read is lit
@@ -784,17 +742,13 @@ export class Game {
         const l = Math.hypot(_v.x, _v.z) || 1; for (let i = 1; i <= 4; i++) ps.sprite('alpha', b.pos.x - (_v.x / l) * i * 0.45 * (0.5 + f.pow), gy + 0.1, b.pos.z - (_v.z / l) * i * 0.45 * (0.5 + f.pow), 0.5 - i * 0.07, S.dot, WHITE, 0.7); } } }
   }
   /** a row of n pips over a point, the first k·n of them lit */
-  pips(x, y, z, n, k, col, K2) { const w = 0.24 * K2, full = Math.floor(k * n + 1e-6); for (let i = 0; i < n; i++) { const off = (i - (n - 1) / 2) * w; this.markers.sprite('alpha', x + _right.x * off, y, z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7); this.markers.sprite('alpha', x + _right.x * off, y, z + _right.z * off, 0.19 * K2, S.dot, i < full ? col : HP_OFF, 1); } }
-  /** reach of a core drawn on the terrain (it bulges downhill, pinches uphill). strong = the one being placed / selected; light = everyone else in tactical view */
-  rangeRing(x, y, z, r0, col, t, strong = true) {
-    const ps = this.particles, st = this.stage, n = Math.round(r0 * (strong ? 5 : 3)), K = N.clamp(this.rig.dist / 34, 1, 2.8); // marks keep their size on screen as the camera pulls back
-    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * (strong ? 0.22 : 0.1), ca = Math.cos(a), sa = Math.sin(a); let r = r0; for (let k = 0; k < 2; k++) { const h = st.yAt(x + ca * r, z + sa * r); r = r0 + (h > -1e8 ? heightReach(y - h) : 0); } const px = x + ca * r, pz = z + sa * r, h = st.yAt(px, pz), py = (h > -1e8 ? h : y) + 0.6;
-      if (strong) { ps.sprite('alpha', px, py, pz, 0.5 * K, S.dot, RING_INK, 0.55); ps.sprite('alpha', px, py, pz, 0.32 * K, S.dot, col, 1); } else { ps.sprite('alpha', px, py, pz, 0.34 * K, S.dot, RING_INK, 0.4); ps.sprite('alpha', px, py, pz, 0.22 * K, S.dot, col, 0.95); } }
-  }
+  pips(x, y, z, n, k, col, K2) { this.gizmos.pips(x, y, z, n, k, col, K2); }
+  /** reach of a core drawn on the terrain (it bulges downhill, pinches uphill, as the high-ground rule has it). strong = the one being placed / selected; light = everyone else in tactical view */
+  rangeRing(x, y, z, r0, col, t, strong = true) { this.gizmos.reach(x, y, z, r0, col, t, strong, heightReach); }
   /** a dotted round mark on the ground: an interface line, drawn in ink — where something stands, what is chosen, what an orb will reach */
-  hoop(x, y, z, r, col, a = 1, spin = 0, n = 0) { const ps = this.particles, K2 = N.clamp(this.rig.dist / 40, 1, 2.2); n = n || Math.max(8, Math.round(r * 7)); for (let i = 0; i < n; i++) { const an = (i / n) * TAU + spin, px = x + Math.cos(an) * r, pz = z + Math.sin(an) * r; ps.sprite('alpha', px, y, pz, 0.2 * K2, S.dot, RING_INK, 0.5 * a, 0, 1); ps.sprite('alpha', px, y + 0.01, pz, 0.12 * K2, S.dot, col, a, 0, 1); } }
+  hoop(x, y, z, r, col, a = 1, spin = 0, n = 0) { this.gizmos.hoop(x, y, z, r, col, a, spin, n); }
   dispose() {
     this.disposed = true; this.cancelInput(); this.eng.timeScale = 1; for (const e of this.enemies) e.remove(); this.ground.clear(); this.stage.physics.clear(); this.stage.dispose(); this.particles.clear(); this.iconSprites.clear(); this.markers.clear(); this.ribbons.clear(); this.rig.heightFn = null; this.rig.bounds = null;
-    const A = this.atm.uniforms.uActors.value; for (const a of A) a.set(0, -999, 0, 0); this.atm.uniforms.uActorN.value = 0;
+    this.atm.bend(null);
   }
 }
