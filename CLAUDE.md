@@ -37,13 +37,18 @@ npm test                           # 全部测试（需要 playwright 的 Chromi
 node tools/test/evolve.mjs         # 框架的元素规则（纯 node）
 node tools/test/matter.mjs         # 表现守则（纯 node）
 node tools/test/evolve.cjs         # 游戏里的元素演化（需先 build）
-node tools/test/regress.cjs        # bot 打完十一关，对比 tools/test/golden.json
+node tools/test/regress.cjs        # 每关按「设计布防」（关卡的 plan）和「朴素 bot」各打一遍，对比 tools/test/golden.json；plan 必须赢
+node tools/test/play.cjs --levels 3   # 试打一关（默认按 plan，--mode bot 换朴素 bot），逐波报告；--tune "路径=值;…" 临时改数值
 node tools/test/regress.cjs --update   # 有意改了规则或数值之后，重写 golden.json
 ```
 
 ## 约定
 
 - 改了战局逻辑，`golden.json` 的指纹必然变：确认各关仍能打完、没有报错后 `--update`，并在提交说明里写明是有意的。
+- **数值只有一份**：可调的数字都在 `games/jiye/src/balance.js`（`BALANCE`），别处读它，不另写字面量；关卡的起始灵力、血量系数、波次也在那里（`levels`）。
+- **摆好就放手**：每一关都必须有一份 `plan`（每波出击前摆什么），只在备战时动手就能通关；`regress.cjs` 守着这一条。改了关卡或数值，先用 `play.cjs` 确认 plan 仍然赢。
+- 引擎级别的东西不留在游戏里：不涉及规则的世界 / 画面 / 物理工具进 `packages/engine`，不止一个游戏用得上的机制进 `packages/gameplay`，模型和特效进 `packages/assets`。
+- `tools/test/evolve.cjs` 的元素规则检查跑在试验场（`levels/lab.js`，`?level=0`）上，机关按需用 `__g.mech` 现摆：不要让它依赖玩家关卡的坐标。
 - 新的规则要有测试守着它的「一视同仁」：在 `tools/test/evolve.cjs`（游戏）或 `tools/test/evolve.mjs`（框架）里，用至少两种不同的宿主验证同一个结果。
 - 文档跟着代码走：改了规则，同步改所在层的 `README.md` 和图鉴文本（`games/jiye/src/codex.js`）。文档与图鉴用中文，代码注释用英文。
 - 源码是长行风格（一行一件完整的事，注释解释「为什么」），保持一致，不要格式化成短行。

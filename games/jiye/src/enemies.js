@@ -247,7 +247,7 @@ export class Enemy {
 
     // ── steering ──
     this.slow = 1; const gy0 = this.groundY(), lq = this.surf === st.groundSurf ? st.liquidAt(P.x, P.z, gy0) : null;   // (on ice it stands above the water: no wading, no drowning)
-    if (lq && lq.kind !== 'lava' && lq.depth > Math.max(st.def.drownDepth ?? C.drown, this.height * 0.45)) {   // water carries off whatever it nearly covers: the bigger it is, the deeper that has to be
+    if (lq && lq.depth > Math.max(st.def.drownDepth ?? C.drown, this.height * 0.45)) {   // a liquid carries off whatever it nearly covers — water or lava alike: the bigger it is, the deeper that has to be
       g.fx.splash(P.x, lq.level, P.z, 1.6); g.audio.play('splash'); this.vel.set(0, 0, 0); this.hp = 0; this.die({ swept: true }); this.sunk = lq.level; return; }
     this.wade = lq && lq.depth > 0.12 ? lq.kind : null; if (this.wade === 'water') this.slow *= C.wade;   // wading: the water drags at it, and (through the exchange) keeps it wet; lava keeps it burning
     if (this.on('ice') > TRACE) this.slow *= C.chilled;

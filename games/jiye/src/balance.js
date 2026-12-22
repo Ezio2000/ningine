@@ -177,10 +177,10 @@ export const BALANCE = {
     prism: { gather: 16, beam: 1.6, shine: 2.6, beat: 0.3, dmg: 0.8, units: 0.6 },
     mire: { r: 3, every: 2 },
     crystal: { r: 5.5, dmg: 1.5, knock: 6 },
-    gate: { max: 3, hp: 520 },
     gusts: { period: 16, dur: 5, strength: 5, first: 9 },
     storm: { period: 10, wetEvery: 2.2, first: 7, r: 5, dmg: 1.8, units: 2, out: 3.5, outR: 3.5 },
     tide: { low: 0, high: 1.6, lowT: 24, highT: 15, moveT: 5, first: 14 },
+    volcano: { bombs: 3, r: 3.4, dmg: 2.4, out: 5, force: 2.2 },   // what the far mountain throws at each rising tide
     warden: { wardEvery: 11, stompEvery: 8, ward: 7, kin: 3, kinHp: 1.3, stompR: 7, stompOut: 4, stompUp: 7, stompDmg: 45, stompDmgR: 5 },
   },
   // ── the levels: what each starts with, how tough it is, and who comes ──
@@ -209,6 +209,47 @@ export const BALANCE = {
       [['nib', 20, 0.4, 0]],                                                             // a long tight column: the whole trough full of them
       [['brute', 2, 6, 0], ['hex', 2, 4, 0, 4], ['dash', 12, 0.5, 0, 6], ['ray', 5, 1.4, 0, 12]],
       [['brute', 3, 5, 0], ['shell', 3, 3, 0, 4, { shield: 'wind' }], ['nib', 18, 0.45, 0, 8], ['dash', 12, 0.45, 0, 14], ['ray', 6, 1.2, 0, 18]],
+    ] },
+    // tide: the water's levels and its clock (see fixtures.tide)
+    tide: { mana: 130, hp: 3.2, bot: ['volt', 'water', 'ice'], tide: { low: 0, high: 1.45, lowT: 20, highT: 9, moveT: 5, first: 24 }, waves: [
+      [['nib', 12, 0.9, 0]],
+      [['nib', 12, 0.7, 0], ['dash', 8, 0.7, 0, 8]],
+      [['shell', 3, 3.5, 0, 0, { shield: 'water' }], ['nib', 16, 0.6, 0, 3]],
+      [['dash', 18, 0.5, 0], ['ray', 5, 1.5, 0, 6]],
+      [['brute', 2, 6, 0], ['hex', 2, 4, 0, 4], ['nib', 20, 0.5, 0, 5, { el: 'water' }], ['ray', 5, 1.4, 0, 14]],
+      [['brute', 3, 5, 0], ['shell', 3, 3, 0, 4, { shield: 'volt' }], ['dash', 16, 0.45, 0, 8], ['nib', 20, 0.45, 0, 12], ['ray', 7, 1.2, 0, 18], ['hex', 2, 4, 0, 22]],
+    ] },
+    tarn: { mana: 120, hp: 3.2, bot: ['fire', 'stone', 'ice', 'wind'], waves: [
+      [['nib', 10, 0.9, 0], ['nib', 5, 1.2, 1, 4]],
+      [['dash', 10, 0.6, 0], ['nib', 8, 0.9, 1, 3, { el: 'ice' }]],
+      [['shell', 2, 4, 1, 0, { shield: 'ice' }], ['nib', 16, 0.5, 0, 2]],
+      [['ray', 7, 1.2, 0], ['dash', 14, 0.5, 1, 3]],                                      // the wings do not care about the ice; the runners take the shore
+      [['brute', 2, 6, 0], ['hex', 2, 4, 1, 3], ['nib', 18, 0.5, 0, 5, { el: 'ice' }], ['ray', 6, 1.3, 1, 12]],
+      [['brute', 2, 5, 1], ['brute', 1, 5, 0, 2], ['shell', 3, 3, 0, 4, { shield: 'ice' }], ['dash', 14, 0.45, 1, 8], ['nib', 20, 0.45, 0, 12], ['ray', 8, 1.1, 0, 18]],
+    ] },
+    caldera: { mana: 120, hp: 3.4, bot: ['stone', 'water', 'ice', 'wind'], tide: { low: 0, high: 1.8, lowT: 22, highT: 12, moveT: 5, first: 20 }, waves: [
+      [['nib', 12, 0.9, 0]],
+      [['nib', 10, 0.7, 0, 0, { el: 'fire' }], ['dash', 8, 0.7, 0, 6]],
+      [['shell', 3, 3.5, 0, 0, { shield: 'fire' }], ['nib', 16, 0.6, 0, 3]],
+      [['dash', 18, 0.5, 0], ['ray', 6, 1.4, 0, 6, { el: 'fire' }]],
+      [['brute', 2, 6, 0], ['hex', 2, 4, 0, 4], ['nib', 20, 0.5, 0, 5, { el: 'fire' }], ['ray', 6, 1.3, 0, 14]],
+      [['brute', 3, 5, 0], ['shell', 3, 3, 0, 4, { shield: 'fire' }], ['dash', 16, 0.45, 0, 8], ['nib', 20, 0.45, 0, 12, { el: 'fire' }], ['ray', 8, 1.1, 0, 18], ['hex', 2, 4, 0, 22]],
+    ] },
+    isles: { mana: 250, hp: 3.0, bot: ['wind', 'volt', 'stone'], waves: [
+      [['nib', 10, 0.8, 0], ['ray', 3, 1.6, 1, 4, { hp: 0.6 }]],
+      [['dash', 10, 0.7, 0], ['ray', 5, 1.2, 1, 3, { hp: 0.7 }]],
+      [['shell', 2, 3.5, 0], ['nib', 14, 0.6, 0, 3], ['ray', 5, 1.1, 1, 8, { el: 'volt' }]],
+      [['ray', 14, 0.6, 1]],                                                             // nothing but wings
+      [['brute', 2, 5, 0], ['hex', 2, 4, 0, 3], ['nib', 16, 0.5, 0, 4], ['ray', 8, 0.9, 1, 8, { el: 'ice' }]],
+      [['brute', 3, 4.5, 0], ['ray', 12, 0.6, 1, 2], ['dash', 14, 0.45, 0, 6], ['ray', 8, 0.8, 1, 10, { el: 'fire' }], ['hex', 2, 3, 0, 12], ['shell', 3, 2.6, 0, 14]],
+    ] },
+    crown: { mana: 200, lamp: 24, hp: 3.4, bot: ['fire', 'water', 'stone', 'ice', 'volt'], waves: [
+      [['nib', 12, 0.8, 0]],
+      [['dash', 10, 0.6, 0], ['nib', 10, 0.8, 0, 5, { el: 'flora' }]],
+      [['shell', 3, 3.5, 0, 0, { shield: 'ice' }], ['nib', 16, 0.5, 0, 3], ['ray', 5, 1.3, 0, 10, { hp: 0.7 }]],
+      [['brute', 2, 6, 0], ['hex', 2, 4, 0, 4], ['dash', 16, 0.45, 0, 6]],
+      [['brute', 3, 5, 0], ['shell', 3, 3, 0, 4, { shield: 'volt' }], ['nib', 20, 0.45, 0, 8, { el: 'water' }], ['ray', 7, 1.1, 0, 16, { hp: 0.8 }], ['hex', 2, 4, 0, 20]],
+      [['boss', 1, 1, 0, 0, { hp: 0.5 }], ['nib', 16, 0.7, 0, 8], ['dash', 12, 0.6, 0, 22], ['shell', 2, 4, 0, 30, { shield: 'fire' }], ['ray', 6, 1.3, 0, 36, { hp: 0.8 }]],   // the Warden, and those who walk with him
     ] },
   },
 };
@@ -240,5 +281,5 @@ export function tune(path, value) {
 /** what a level file takes from the table: {mana, lamp, hpScale, bot, waves} of `key`, the waves as the groups the game reads */
 export function level(key) {
   const L = BALANCE.levels[key]; if (!L) throw new Error('balance: no level ' + key);
-  return { mana: L.mana, lamp: L.lamp, hpScale: L.hp, bot: L.bot, waves: L.waves.map((w) => w.map(([t, n, gap = 1, sp = 0, delay = 0, extra = {}]) => ({ t, n, gap, sp, delay, ...extra }))) };
+  return { ...L, hpScale: L.hp, waves: L.waves.map((w) => w.map(([t, n, gap = 1, sp = 0, delay = 0, extra = {}]) => ({ t, n, gap, sp, delay, ...extra }))) };
 }

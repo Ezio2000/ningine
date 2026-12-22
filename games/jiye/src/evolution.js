@@ -166,7 +166,7 @@ export const SCENERY = {
   // 黑泥: the deep's ooze, black water standing on dead ground — a puddle that is a source: whatever is done to it is done to water, and the deep presses more up.
   // (It is thick: it parts with a quarter of a unit a round to the feet that wade it, where a puddle parts with half)
   mire: material('mire', { shuns: DERIVED, own: 'water', source: true, wells: 0.1, made: { water: 2 }, hold: { ...PASS, water: 2, _: 1 }, fade: { water: 0, _: 0.3 }, pass: 0.25 }),
-  // standing stones, iron gates: they carry what clings to them, as any rock does
+  // standing stones: they carry what clings to them, as any rock does
   rock: MATS.rock,
 };
 

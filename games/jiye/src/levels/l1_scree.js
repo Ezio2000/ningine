@@ -55,6 +55,7 @@ export default {
     for (const z of SLIDES) { K.push({ x: -0.9, z: z + 0.3 }, { x: -3, z: z - 0.2 }, { x: -4.6, z: z + 0.2 }, { x: -6.1, z: z - 0.1 }); B.push({ kind: 'plank', a: [LIP, z - 3.3], b: [LIP, z + 3.3], on: 'edge', pin: true }); for (const dz of LANES) B.push({ kind: 'boulder', x: LIP - 1.25, z: z + dz }); }
     kegs(g, [...K, { x: 1.2, z: 4.6 }, { x: 1.2, z: 12 }]); setOut(g, B);
   },
+  nodes: [[-2.5, -19.5, 'fire'], [3.5, 14.5, 'water']],   // ley blossoms: where, and of what
   spawns: [{ x: 1.5, z: -28.5 }], goal: { x: 0, z: 22.6 },
   cam: { x: 0, z: 1.5, dist: 82 },
   // one fire core below each chute, a third over the ford; then they are fed. Nothing is touched once a wave is called

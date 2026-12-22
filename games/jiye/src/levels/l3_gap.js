@@ -47,6 +47,7 @@ export default {
     setOut(g, [{ kind: 'boulder', x: -12, z: -9.2 }, { kind: 'boulder', x: -10.2, z: -8.4 }, { kind: 'boulder', x: 10.2, z: -10 }, { kind: 'boulder', x: 12, z: -9.2 }]);   // what lies in the trough, for the wind to roll
     updrafts(g, [{ x: 3, z: 6 }, { x: 2.8, z: 12.2 }]);                                            // two currents on the ledge above the tarn
   },
+  nodes: [[-2, -22, 'stone'], [0.5, 17.5, 'wind']],   // ley blossoms: where, and of what
   spawns: [{ x: -4, z: -28.5 }], goal: { x: 0, z: 22.6 },
   cam: { x: 0, z: 1.5, dist: 84, minY: 2 },
   // stone above the trough (its boulders stay down there, and the wind rolls them), wind on the stack over the ledge; more boulders for the trough as the purse allows

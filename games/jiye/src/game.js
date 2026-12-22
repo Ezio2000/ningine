@@ -85,7 +85,7 @@ export class Game {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, markers: app.markers, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
     this.rng = new N.RNG((def.seed || 1) * 31 + 7); this._shove = (t, vx, vy, vz) => this.shove(t, vx, vy, vz); this._spawn = (grp) => this.spawnEnemy(grp); this.nextId = 1; this.time = 0; this.disposed = false;
     this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * B.difficulty.tierHp; this.hpScale *= HARD; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = B.difficulty.reactBase * (1 + ((def.tier ?? def.id) - 1) * B.difficulty.tierReact);
-    this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.fixtures = []; this.rests = []; this.nodes = []; this.tacT = 0;
+    this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.fixtures = []; this.rests = []; this.calls = []; this.nodes = []; this.tacT = 0;
     this.log = new BattleLog(this); this.recorder = null; this.spectate = false;   // spectate: a replay is running; the view is free, the battle is not
     const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.gizmos = new N.Gizmos({ marks: this.particles, pins: this.markers, rig: this.rig, heightAt: (x, z) => st.yAt(x, z), ink: RING_INK, off: HP_OFF }); this.fx = new FX(this); this.fx.wetAt = (x, z, y) => { const lq = st.liquidAt(x, z); return !!lq && y < lq.level + 0.5 && st.ground.crustAt(x, z) < -1e8; };
     // the exchange: every element in this world passes through it, and there is no other way for one to reach anything — orbs, shots, weather, what
@@ -195,6 +195,7 @@ export class Game {
     if (this.phase !== 'build' || this.ended || this.spectate) return false; this.issue({ do: 'wave' }); this.setSelected(null); return true;
   }
   beginWave() {
+    for (const f of this.calls) f();   // (what a level makes ready as a wave is called)
     this.wave = this.waves.begin(); this.phase = 'wave'; this.log.startWave(); this.hpScale = this.baseHp * (1 + this.wave * WAVE_GROW); this.audio.play('wave');
     for (const sp of this.spawns) if (this.spawnActive(sp, this.wave)) { this.fx.rift(sp.x, sp.y, sp.z, 2.4); this.fx.kick(sp.x, sp.y, sp.z, 3, 0x6a5a8a, 10); }
     for (const p of this.pieces) p.fresh = false;

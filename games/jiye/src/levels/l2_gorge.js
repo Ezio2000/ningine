@@ -50,6 +50,7 @@ export default {
     kegs(g, [{ x: -6.4, z: zA(-8.5) - 4.6 }, { x: 11.6, z: zA(9.5) - 4.6 }, { x: 6.4, z: zB(8.5) - 4.6 }, { x: -12.6, z: zB(-10.5) - 4.6 }]);   // a keg at the head of each: fire there throws whoever is on the deck off it, and lights the deck
     stormBoughs(g, [{ x: -3.5, z: -2.5 }, { x: 4.5, z: -1 }, { x: 0, z: 14 }]);
   },
+  nodes: [[0, -1.5, 'fire'], [-4.5, 15.5, 'flora']],   // ley blossoms: where, and of what
   spawns: [{ x: 0, z: -28.5 }], goal: { x: 0, z: 22.6 },
   cam: { x: 0, z: 1.5, dist: 82, minY: 2 },
   // a fire core on the stack at the far head of each bridge burns it under them; where a ravine narrows, a timber is the short way — and burns too

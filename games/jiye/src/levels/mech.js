@@ -1,4 +1,5 @@
-// Level mechanics — world systems that make each land play differently: gusts, storms, lava tides, resonant crystals, a boss, sliding gates.
+// Level mechanics — world systems that make each land play differently, and the set-pieces a level puts out: bridges that are put up again, boulders and timber
+// dams made of the same pieces a player builds with, gusts, storms, tides, a far volcano, resonant crystals, the Warden.
 // Whatever here gives an element or answers to one does it through the game's exchange (a supply, a release, a fixture that is matter) —
 // never by reaching into a piece or a creature itself; and whatever moves something does it by a shove (game.shove, game.blast). What here *makes* an element says so:
 // its matter is a source (evolution.js: SCENERY), or — weather — it is one declared by name (`game.source`). Nothing else in a level makes any.
@@ -10,6 +11,9 @@ import * as M from '@ningine/assets';
 import { SCENERY } from '../evolution.js';
 import { Fixture } from '../fixture.js';
 import { EVENT } from '../reactions.js';
+import { BALANCE as B } from '../balance.js';
+/** the figures of everything set down here are BALANCE.fixtures */
+const F = B.fixtures;
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
 
@@ -19,7 +23,7 @@ export function spanBridge(game, a, b, o = {}) { return game.addBridge({ ...o, .
 /**
  * What a level sets out of the pieces a player builds with: boulders on a ledge, a block on a brink, a timber dam across a chute. They are pieces like any other — a dam burns
  * through or is broken by whoever it bars, a blast throws the boulders, a gust starts them rolling — and when a fight is over they are set out again as they were.
- * list: [{kind, x, z, yaw?, dy?}], and for a timber {kind: 'plank', a: [x, z], b: [x, z], pin?: it is made fast at both ends, on?: 'edge' (it stands on its edge: a low wall)}
+ * list: [{kind, x, z, yaw?, dy?}], and for a timber {kind: 'plank', a: [x, z], b: [x, z], pin?: it is made fast at both ends, on?: 'edge' (it stands on its edge: a low wall)} — timbers before what they hold
  */
 export function setOut(game, list) {
   const st = game.stage, out = [], up = new THREE.Vector3(0, 1, 0);
@@ -31,7 +35,9 @@ export function setOut(game, list) {
     game.pieces.push(p); game.navDirty = true; return p;
   };
   const set = () => { for (const p of out) if (p.alive) p.destroy(false); out.length = 0; for (const o of list) out.push(one(o)); };
-  set(); game.rests.push(set); return out;
+  // …and as a wave is called, whatever has gone since (a dam that caught the last of a fire, a boulder that rolled off) is made good
+  const mend = () => { list.forEach((o, i) => { const p = out[i], x = o.x ?? (o.a[0] + o.b[0]) / 2, z = o.z ?? (o.a[1] + o.b[1]) / 2; if (p.alive && Math.hypot(p.pos.x - x, p.pos.z - z) < 1.6) return; if (p.alive) p.destroy(false); out[i] = one(o); }); };
+  set(); game.rests.push(set); game.calls.push(mend); return out;
 }
 
 /** a level's wooden bridges are put up again when a fight is over, and what the rift threw across in their place (it holds a way open only while a wave lasts) is gone */
@@ -44,7 +50,7 @@ export function rebuildBridges(game) {
 }
 
 /** 03 · periodic gusts: they push at everything loose, each thing by its weight and as well as the ground holds it; the whole meadow leans */
-export function gusts(game, { period = 16, dur = 5, strength = 5, dirs = [[1, 0.15], [-1, 0.1]], first = 9 } = {}) {
+export function gusts(game, { period = F.gusts.period, dur = F.gusts.dur, strength = F.gusts.strength, dirs = [[1, 0.15], [-1, 0.1]], first = F.gusts.first } = {}) {
   const st = { t: first, on: 0, k: 0, dir: dirs[0], i: 0, warn: 0 }, wind = game.atm.uniforms.uWind.value, base = wind.clone(), ph = game.stage.physics;
   game.gust = st;
   game.tickers.push((dt) => {
@@ -66,7 +72,7 @@ export function gusts(game, { period = 16, dur = 5, strength = 5, dirs = [[1, 0.
  * 04 · storm: rain keeps everything wet — creatures, ground and pieces alike, and by the same amount; and lightning seeks what stands tallest. A bolt is the same bolt wherever it comes
  * down: a charge let go there, for everything round it to take — a 雷核 grows by it, a 炎核 is half blown up by it, a wet crowd is live — and a blast.
  */
-export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
+export function storm(game, { period = F.storm.period, wetEvery = F.storm.wetEvery, first = F.storm.first } = {}) {
   const st = { t: first, pending: null }, post = game.app.post;
   // the rain is a supply of the exchange: it falls on the living, on what lies on the ground, and on everything built — a fire core left out in it is an empty seat before long, and then a water core
   st.source = game.source('storm', ['water', 'volt']);   // the sky: a source of rain and of lightning
@@ -85,16 +91,16 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
     if (game.phase !== 'wave') return; st.t -= dt; if (!st.pending && st.t <= 1.3) st.pending = strikeAt(); if (!st.pending) return;
     const p = st.pending, R = game.fx.rng; if (R.chance(dt * 26)) game.fx.crawl(p.x, p.y, p.z, 2.6, 1, 0xc8b0ff, 0.06); if (R.chance(dt * 14)) game.ribbons.bolt([p.x, p.y + 0.3, p.z], [p.x + R.range(-0.5, 0.5), p.y + R.range(1.2, 2.6), p.z + R.range(-0.5, 0.5)], { width: 0.06, color: 0xe8dcff, life: 0.1, jag: 0.3, forks: 0 });   // the air there is already charged: leaders feel their way up from the ground
     if (st.t > 0) return; st.pending = null; st.t = period * game.rng.range(0.8, 1.2);
-    const top = [p.x + game.rng.range(-5, 5), p.y + 46, p.z - 10], y = foot(p.x, p.z), r = p.wide ?? 5; game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.9, color: 0xe8dcff, life: 0.34, jag: 2.2, forks: 3 }); game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.4, color: 0xffffff, life: 0.3, jag: 1.4, forks: 0 });
+    const top = [p.x + game.rng.range(-5, 5), p.y + 46, p.z - 10], y = foot(p.x, p.z), r = p.wide ?? F.storm.r; game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.9, color: 0xe8dcff, life: 0.34, jag: 2.2, forks: 3 }); game.ribbons.bolt(top, [p.x, p.y, p.z], { width: 0.4, color: 0xffffff, life: 0.3, jag: 1.4, forks: 0 });
     game.fx.kick(p.x, p.y, p.z, 5, 0xd8d0e8, 18); game.fx.crawl(p.x, p.y, p.z, 5, 7, 0xd8c8ff, 0.12); game.fx.stain('volt', p.x, p.y, p.z, 2.4, 5); game.fx.smoke(p.x, p.y + 0.5, p.z, 4, 1.2, 0x4a4458); game.fx.sparks(p.x, p.y + 0.5, p.z, 26, 0xf0e8ff, 12, 10); game.audio.play('thunder'); game.shake(0.7);
     post.tint.setRGB(1.12, 1.1, 1.22); game.eng.uiTweens.to(post.tint, { r: 1, g: 1, b: 1 }, 0.6);
-    game.area(p.x, y + 0.5, p.z, r, 'volt', game.reactBase * 1.8, { gauge: 2, units: 2, air: true, src: st }); game.blast(p.x, y, p.z, 3.5, 3.5); if (p.by) p.by.answered();
+    game.area(p.x, y + 0.5, p.z, r, 'volt', game.reactBase * F.storm.dmg, { gauge: F.storm.units, units: F.storm.units, air: true, src: st }); game.blast(p.x, y, p.z, F.storm.outR, F.storm.out); if (p.by) p.by.answered();
   });
   st.id = st.env = 'storm'; game.storm = st; return st;
 }
 
 /** 06 · lava tide: the molten level breathes — low roads flood and reopen, re-routing the whole battle. (What the lava does to whatever stands in it is the exchange's affair: lava is a supply of fire) */
-export function tide(game, { low = 0, high = 1.6, lowT = 24, highT = 15, moveT = 5, first = 14 } = {}) {
+export function tide(game, { low = F.tide.low, high = F.tide.high, lowT = F.tide.lowT, highT = F.tide.highT, moveT = F.tide.moveT, first = F.tide.first } = {}) {
   const stg = game.stage, st = { phase: 'low', t: first, off: low, warn: false, navT: 0 };
   const apply = () => stg.setLiquidOffset(0, st.off);
   apply(); stg.nav.rebuildBase();
@@ -111,16 +117,32 @@ export function tide(game, { low = 0, high = 1.6, lowT = 24, highT = 15, moveT =
 }
 
 /**
+ * A far volcano that answers each rising tide (a level calls this from `erupt`): a few bombs come down where the column is. A bomb is a boulder like any other — it strikes,
+ * rolls, knocks things about — and it is the mountain's fire: a source, declared. at: [x, y, z] of the crater, for the plume
+ */
+export function eruption(game, at, n = F.volcano.bombs) {
+  const g = game, f = g.fx.p, [vx, vy, vz] = at, V = F.volcano;
+  g.fx.flame({ pos: [vx, vy, vz], count: 40, life: [1.4, 2.6], speed: [10, 34], dir: [0, 1, 0.1], spread: 0.45, gravity: 10, size: [5, 11], grow: 0.4, color: 0xffe080, colorEnd: 0xe03000 });
+  f.emit({ pos: [vx, vy, vz], count: 16, frame: S.smoke, blend: 'alpha', life: [3, 5], speed: [4, 12], dir: [0.2, 1, 0], spread: 0.4, size: [10, 18], grow: 2.4, color: 0x2a2028, alpha: 0.7 });
+  for (let i = 0; i < n; i++) g.eng.tweens.delay(1.2 + i * 0.7, () => {
+    const live = g.enemies.filter((e) => !e.dead && !e.fly), t = live.length ? g.rng.pick(live).pos : { x: g.rng.range(-8, 8), z: g.rng.range(-18, 14) }, tx = t.x + g.rng.range(-2.5, 2.5), tz = t.z + g.rng.range(-2.5, 2.5), ty = Math.max(0, g.stage.yAt(tx, tz));
+    const p = new Piece(g, 'boulder', { x: tx + 12, y: ty + 34, z: tz - 30 }, 0, { life: 9, temp: true }); p.el = 'fire'; p.strikes = g.source('volcano', ['fire']);   // what the mountain throws is the mountain's fire: a source
+    p.kineticMul = V.force; const T2 = 1.9; p.body.vel.set(-12 / T2, (ty - (ty + 34)) / T2 + 12 * T2, 30 / T2); p.body.ang.set(4, 2, 3); g.pieces.push(p);
+    p.trail = g.ribbons.trail({ width: 0.5, color: 0xff8a30, length: 14, alpha: 0.7 }); const tick = (dt) => { if (!p.alive) { p.trail.dead = true; const i2 = g.tickers.indexOf(tick); if (i2 >= 0) g.tickers.splice(i2, 1); return; } p.trail.push(p.pos.x, p.pos.y, p.pos.z); if (g.fx.rng.chance(dt * 40)) { g.fx.flames(p.pos.x, p.pos.y, p.pos.z, 2, 1.2, 0xffd060, 0xc02800, { life: [0.25, 0.5] }); if (g.fx.rng.chance(0.4)) g.fx.smoke(p.pos.x, p.pos.y, p.pos.z, 1, 0.9, 0x2a2428); } if (p.body.grounded && !p.hit) { p.hit = true; g.fx.explosion(p.pos.x, p.pos.y - 0.5, p.pos.z, 2.6, 0xff6020, 0xffe090); g.area(p.pos.x, p.pos.y, p.pos.z, V.r, 'fire', g.reactBase * V.dmg, { gauge: 2, src: p, air: true }); g.blast(p.pos.x, p.pos.y - 0.3, p.pos.z, V.r, V.out); g.audio.play('boom'); g.shake(0.6); p.life = Math.min(p.life, 2.5); } }; g.tickers.push(tick);
+  });
+}
+
+/**
  * 10 · resonant crystals: each is solid with its element, and a source of it. Another that gets into it meets that as it would anywhere — and such a meeting shakes it, as a hard knock does:
  * it rings, and throws all of its own element that is in it at everything round. Then it is still, until that has welled up again.
  */
 class Crystal extends Fixture {
-  struck(jn) { if (jn > 6) this.shaken = true; }
+  struck(jn) { if (jn > F.crystal.knock) this.shaken = true; }
   onReact(rx, d) { super.onReact(rx, d); if (d.amount >= EVENT) this.shaken = true; }
   ring() {
     const g = this.game, { x, y, z, el } = this, e = EL[el], units = this.vessel.draw(el, 99); this.pulse = 1;
-    g.fx.kick(x, y, z, 5.5, 0xd8d0e0, 16); g.fx.m({ pos: [x, y + 1.2, z], count: 22, frame: g.fx.bit(el), blend: el === 'fire' || el === 'volt' ? 'add' : 'alpha', life: [0.4, 0.7], speed: [5.5 * 2.2, 5.5 * 3.2], ringOut: 0.15, drag: 3.2, size: [0.2, 0.38], color: e.hi, colorEnd: e.color, spin: 5 }); g.fx.spray(x, y + 2.4, z, 8, S.shard, e.hi, { speed: [2, 5], size: [0.14, 0.3] }); g.fx.hit(el, x, y + 1.5, z, 2.2); g.audio.play('shatter', 0.6); g.audio.play('shot_' + el, 0.7);
-    g.area(x, y + 0.5, z, 5.5, el, g.reactBase * 1.5, { src: this, dry: true, air: true, lent: { el, units } });
+    g.fx.kick(x, y, z, F.crystal.r, 0xd8d0e0, 16); g.fx.m({ pos: [x, y + 1.2, z], count: 22, frame: g.fx.bit(el), blend: el === 'fire' || el === 'volt' ? 'add' : 'alpha', life: [0.4, 0.7], speed: [5.5 * 2.2, 5.5 * 3.2], ringOut: 0.15, drag: 3.2, size: [0.2, 0.38], color: e.hi, colorEnd: e.color, spin: 5 }); g.fx.spray(x, y + 2.4, z, 8, S.shard, e.hi, { speed: [2, 5], size: [0.14, 0.3] }); g.fx.hit(el, x, y + 1.5, z, 2.2); g.audio.play('shatter', 0.6); g.audio.play('shot_' + el, 0.7);
+    g.area(x, y + 0.5, z, F.crystal.r, el, g.reactBase * F.crystal.dmg, { src: this, dry: true, air: true, lent: { el, units } });
   }
   tick(dt) {
     const g = this.game, m = this.mesh, full = this.vessel.full; if (this.shaken) { this.shaken = false; if (this.vessel.inside(this.el) >= 1) this.ring(); }
@@ -139,51 +161,19 @@ export function resonators(game, list) {
 }
 
 /** 11 · the warden: a colossus whose elemental ward keeps changing; it stomps your stonework and calls kin */
-export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora'], wardEvery = 11, stompEvery = 8 } = {}) {
+export function warden(game, { cycle = ['fire', 'ice', 'volt', 'water', 'flora'], wardEvery = F.warden.wardEvery, stompEvery = F.warden.stompEvery } = {}) {
   const st = { i: 0, ward: 4, stomp: 5 }, src = game.source('warden', cycle);   // the wards it raises it makes: it is a source of those elements, and said to be one
   game.tickers.push((dt) => {
     const boss = game.enemies.find((e) => e.T.boss && !e.dead); if (!boss) return;
     st.ward -= dt; st.stomp -= dt;
     if (st.ward <= 0 && boss.shield <= 0) {
-      st.ward = wardEvery; const el = cycle[st.i++ % cycle.length]; boss.raiseWard(el, 7, src); boss.innate = null; const P = boss.pos, e = EL[el];
+      st.ward = wardEvery; const el = cycle[st.i++ % cycle.length]; boss.raiseWard(el, F.warden.ward, src); boss.innate = null; const P = boss.pos, e = EL[el];
       game.fx.gather(P.x, P.y + 0.4, P.z, 5, 26, game.fx.bit(el), e.color, { lit: el === 'fire' || el === 'volt', lift: 2.4, h: 3, life: 0.55, size: [0.24, 0.44] }); game.fx.kick(P.x, P.y, P.z, 4, 0xd0c8d8, 12); game.audio.play('freeze', 0.5); boss.anim.fire('cast');
-      for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU + st.i; const m = new Enemy(game, k === 0 ? 'dash' : 'nib', { x: P.x + Math.cos(a) * 2.6, z: P.z + Math.sin(a) * 2.6, surf: boss.surf }, { el, hpMul: 1.3 }); game.enemies.push(m); }
+      for (let k = 0; k < F.warden.kin; k++) { const a = (k / F.warden.kin) * TAU + st.i; const m = new Enemy(game, k === 0 ? 'dash' : 'nib', { x: P.x + Math.cos(a) * 2.6, z: P.z + Math.sin(a) * 2.6, surf: boss.surf }, { el, hpMul: F.warden.kinHp }); game.enemies.push(m); }
     }
     if (st.stomp <= 0 && !boss.frozen && boss.stunT <= 0 && !boss.airborne) {
-      st.stomp = stompEvery; const P = boss.pos; boss.anim.fire('attack', { at: { u: 0.5, fn: () => { if (boss.dead) return; game.fx.kick(P.x, P.y, P.z, 7, 0xd8c8a8, 30); game.fx.spray(P.x, P.y + 0.3, P.z, 14, S.chunk, 0x8a7a68, { speed: [3, 8], gravity: 18, size: [0.16, 0.4], spin: 9 }); game.fx.decal(S.crack, P.x, P.y, P.z, 6, 0x2a2018, 4, { alpha: 0.6 }); game.fx.dust(P.x, P.y, P.z, 16, 0xd8c8a8, 1.4); game.shake(1); game.audio.play('boom', 0.6); game.blast(P.x, P.y, P.z, 7, 4, 7, { but: boss }); for (const p of game.pieces) if (p.alive && !p.temp && Math.hypot(p.pos.x - P.x, p.pos.z - P.z) < 5) p.damage(45, boss); } } });
+      st.stomp = stompEvery; const P = boss.pos; boss.anim.fire('attack', { at: { u: 0.5, fn: () => { if (boss.dead) return; game.fx.kick(P.x, P.y, P.z, 7, 0xd8c8a8, 30); game.fx.spray(P.x, P.y + 0.3, P.z, 14, S.chunk, 0x8a7a68, { speed: [3, 8], gravity: 18, size: [0.16, 0.4], spin: 9 }); game.fx.decal(S.crack, P.x, P.y, P.z, 6, 0x2a2018, 4, { alpha: 0.6 }); game.fx.dust(P.x, P.y, P.z, 16, 0xd8c8a8, 1.4); game.shake(1); game.audio.play('boom', 0.6); game.blast(P.x, P.y, P.z, F.warden.stompR, F.warden.stompOut, F.warden.stompUp, { but: boss }); for (const p of game.pieces) if (p.alive && !p.temp && Math.hypot(p.pos.x - P.x, p.pos.z - P.z) < F.warden.stompDmgR) p.damage(F.warden.stompDmg, boss); } } });
     }
   });
   return st;
-}
-
-/**
- * 08 · gates: tap a doorway's portcullis to drop or raise it. At most `max` may be shut at once; enemies will batter a gate that bars the only way. It is iron: what clings to it it
- * hands on, and wet, it is live. `alive` = shut: an open gate is no target, and a broken one is gone.
- */
-class Gate extends Fixture {
-  act() { if (this.cd > 0) return; const S = this.shut; if (!this.alive && S.length >= this.max) S[0].set(false, true); this.set(!this.alive); this.game.audio.play('tap'); }
-  damage(n) {
-    if (!this.alive) return; const g = this.game, { x, y, z, mesh } = this; this.hp -= n; g.fx.sparks(x, y + 1.2, z, 6, 0xffe0a0, 5); if (this.hp > 0) return;
-    this.set(false, true); this.gone = true; g.exchange.remove(this); g.burst(this); g.audio.play('break'); g.shake(0.4); g.fx.dust(x, y, z, 10, 0xc8c0b0, 1); g.eng.tweens.to(mesh.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.3, { ease: N.Ease.backIn, onDone: () => mesh.removeFromParent() });
-  }
-  set(closed, silent) {
-    if (this.alive === closed) return; const g = this.game, ph = g.stage.physics, S = this.shut, i = S.indexOf(this); this.alive = closed; this.cd = 0.5; if (i >= 0) S.splice(i, 1); g.navDirty = true;
-    if (!closed) { ph.remove(this.body); this.body.removed = false; if (this.hp > 0) g.eng.tweens.to(this.mesh.position, { y: this.y + 2.75 }, 0.5, { ease: N.Ease.cubicOut }); if (!silent) g.audio.play('whoosh', 1.3); return; }
-    S.push(this); ph.add(this.body); g.eng.tweens.to(this.mesh.position, { y: this.y }, 0.42, { ease: N.Ease.bounceOut }); if (!silent) { g.audio.play('thud', 0.7); g.eng.tweens.delay(0.2, () => g.fx.dust(this.x, this.y, this.z, 6, 0xd8d0c0, 0.7)); }
-    g.blast(this.x, this.y, this.z, 1.3, 4, 2);   // whatever stands in the doorway is pushed out of it
-  }
-  tick(dt) {
-    const ps = this.game.particles, t = this.game.time, { x, y, z, alive } = this; if (this.cd > 0) this.cd -= dt;
-    ps.sprite('alpha', x, y + 3.9, z, 0.66 + Math.sin(t * 3 + x) * 0.05, S.dot, [0.08, 0.06, 0.2], 0.7); ps.sprite('alpha', x, y + 3.9, z, 0.42, alive ? S.dot : S.star, alive ? [1, 0.55, 0.3] : [0.5, 1, 0.75], 0.95, t);
-    if (alive && this.hp < this.maxHp) { const k = this.hp / this.maxHp; for (let i = 0; i < 5; i++) ps.sprite('alpha', x + (i - 2) * 0.24, y + 3.3, z, 0.18, S.dot, i < Math.ceil(k * 5) ? [1, 0.8, 0.3] : [0.15, 0.12, 0.2], 0.9); }
-  }
-}
-export function gates(game, list, { max = 3, hp = 520 } = {}) {
-  const stg = game.stage, shut = [], out = [];
-  for (const d of list) {
-    const y = stg.yAt(d.x, d.z), w = d.w ?? 3.3, rot = d.rot || 0, mesh = M.gateMesh(game, w, 2.9); mesh.position.set(d.x, y + 2.75, d.z); mesh.rotation.y = rot; stg.root.add(mesh);
-    const body = new N.Body({ shape: 'box', half: [w / 2, 1.45, 0.3], mass: 0, pos: [d.x, y + 1.45, d.z], quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), user: { kind: 'gate' } });
-    out.push(new Gate(game, { env: 'gate', mat: SCENERY.rock, x: d.x, z: d.z, y, h: 1.45, reach: 1.5, mark: 1.6, touch: 44, mesh, body, alive: false, hp, maxHp: hp, footR: 1.5, cd: 0, D: {}, shut, max }));
-  }
-  game.navStampers.push((g, nav) => { for (const gt of out) if (gt.alive) nav.stamp(stg.groundSurf, gt.x, gt.z, 1.5, 55, gt); });
 }

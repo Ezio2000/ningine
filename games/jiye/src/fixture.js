@@ -1,4 +1,4 @@
-// Fixtures — what a level sets down: kegs and braziers, boughs, currents, singing crystals, pools of the mire, gates. The class is the framework's (evolve/fixture.js):
+// Fixtures — what a level sets down: kegs and braziers, boughs, currents, singing crystals, pools of the mire, prisms. The class is the framework's (evolve/fixture.js):
 // matter, a vessel in the exchange, with no word of its own for what an element does to it. What each is made of is a material (evolution.js: SCENERY); what each
 // does with what it holds, and how it looks, is said in levels/region.js and levels/mech.js. Here it only learns which battle it stands in.
 import { Fixture as Matter } from '@ningine/gameplay';

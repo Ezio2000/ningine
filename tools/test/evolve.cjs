@@ -15,7 +15,8 @@ if (!existsSync(join(root, 'game.js'))) { console.error(`no build at ${root}: ru
 
 // helpers every check can use (defined in the page once)
 const HELPERS = `
-  window.world = (level = 1) => { const a = __g; a.eng.stop(); const g = a.openWorld(a.def(level), {}); a.ui.bind(g); g.intro(true); g.mana = 1000; return g; };
+  // (level 0 is the proving ground: a meadow with a river and a few kegs that no player sees, so that no level has to keep its ground where a check expects it)
+  window.world = (level = 0) => { const a = __g; a.eng.stop(); const g = a.openWorld(a.def(level), {}); a.ui.bind(g); g.intro(true); g.mana = 1000; return g; };
   window.checker = () => { const bad = []; const want = (what, got, exp) => { if (got !== exp) bad.push(what + ': ' + got + ', expected ' + exp); }; want.ok = (what, cond, note) => { if (!cond) bad.push(what + (note !== undefined ? ': ' + note : '')); }; want.bad = bad; return want; };
   window.kindOf = (id) => { const p = __g.game.pieceById(id); return p ? p.kind : null; };
   window.wait = (sec) => { const e = __g.eng; e.stop(); e.skipRender = true; for (let i = 0, n = Math.round(sec * 60); i < n; i++) e.step(1 / 60); };   // (nothing here looks at a picture: none is drawn)
@@ -26,6 +27,8 @@ const HELPERS = `
   window.fix = (env) => __g.game.fixtures.filter((f) => f.env === env);
   window.iced = (x, z) => __g.game.stage.ground.crustAt(x, z) > -1e8;
   /** a wave held open with nobody due, for so long */
+  /** the proving ground with three pools of the mire and two singing crystals set down in it */
+  window.cave = () => { const g = world(0); __g.mech.darkMire(g, [{ x: -8, z: 14 }, { x: 8.5, z: 17 }, { x: 5, z: -19.5 }]); __g.mech.resonators(g, [{ x: 4, z: 13.5, el: 'fire' }, { x: -4, z: 9, el: 'ice' }]); return g; };
   window.tick = (sec) => { const g = __g.game, ph = g.phase; g.phase = 'wave'; g.queue.push({ t: 1e9 }); wait(sec); g.queue.length = 0; g.phase = ph; };
 `;
 // each check runs in the page on a fresh world and returns a list of complaints (none: it passed)
@@ -127,9 +130,9 @@ const CHECKS = {
     return want.bad;
   },
   'physics carries the elements: a boulder rolled through fire brings it to a wooden bridge, which burns through and drops what stood on it; a river freezes over': () => {
-    const g = world(2), want = checker(), G = g.ground, st = g.stage, B = g.bridges[0];
+    let g = world(2), G = g.ground, st = g.stage; const want = checker(), B = g.bridges[0];
     // through the fire
-    orb('fire', 0, 16); const bo = put('boulder', 0, 12.5); wait(0.4); g.issue({ do: 'fling', id: bo, v: [0, 2, 9], pow: 0.6 }); let lit = false; for (let i = 0; i < 20 && !lit; i++) { wait(0.1); const p = g.pieceById(bo); lit = !!p && p.vessel.on('fire') > 0.3; } want.ok('a boulder rolled through fire carries it', lit);
+    orb('fire', 0, 17.5); const bo = put('boulder', 0, 14); wait(0.4); g.issue({ do: 'fling', id: bo, v: [0, 2, 9], pow: 0.6 }); let lit = false; for (let i = 0; i < 20 && !lit; i++) { wait(0.1); const p = g.pieceById(bo); lit = !!p && p.vessel.on('fire') > 0.3; } want.ok('a boulder rolled through fire carries it', lit);
     // onto the bridge: a burning boulder and a block set on the deck
     want('the bridge is timber', B.vessel.m.name, 'wood'); const mx = (B.a.x + B.b.x) / 2, mz = (B.a.z + B.b.z) / 2, top = B.topAt(0.5);
     const blk = g.build('block', { x: mx, y: top + 0.95, z: mz + 2, yaw: 0 }), hot = g.build('boulder', { x: mx, y: top + 0.95, z: mz - 1, yaw: 0 }); wait(1); want.ok('the block stands on the deck', Math.abs(blk.baseY - top) < 0.6, blk.baseY - top);
@@ -137,15 +140,15 @@ const CHECKS = {
     wait(6); want.ok('burnt through', !B.alive); want.ok('nobody crosses it now', !B.link.enabled); want.ok('what stood on it fell', !blk.alive || blk.pos.y < y0 - 2, blk.alive ? blk.pos.y - y0 : 'gone');
     // water on the other one puts it out, and the char stays
     const C = g.bridges[1]; C.take('fire', 1); wait(1.5); want.ok('the second bridge burns', C.burning); C.take('water', 2); wait(0.2); want.ok('doused', !C.burning && C.alive); want.ok('but weakened for good', C.charred > 0.2 && C.charred < 1, C.charred); const ch = C.charred; wait(3); want('it does not heal', C.charred, ch);
-    // the river
-    let wz = null; for (let z = -12; z < 3 && wz === null; z += 0.5) { const l = st.liquidAt(2, z, st.yAt(2, z)); if (l && l.depth > 0.98) wz = z; } want.ok('deep water', wz !== null); want.ok('no way through it', !g.nav.walkable(st.groundSurf, 2, wz));
+    // the river (on the proving ground)
+    g = world(0); G = g.ground; st = g.stage; let wz = null; for (let z = -12; z < 3 && wz === null; z += 0.5) { const l = st.liquidAt(2, z, st.yAt(2, z)); if (l && l.depth > 0.98) wz = z; } want.ok('deep water', wz !== null); want.ok('no way through it', !g.nav.walkable(st.groundSurf, 2, wz));
     orb('fire', 2, wz); { const cl = G.at(2, wz); want('fire on the river is steam', cl && cl.type, 'steam'); want.ok('and no fire', !(cl.v.on('fire') > 0)); } G.clear(); orb('ice', 2, wz); wait(0.6); const fl = G.at(2, wz); want('frost lies on it', fl && fl.over, 'water'); want.ok('and carries', iced(2, wz) && g.nav.walkable(st.groundSurf, 2, wz));
     const lv = st.liquidAt(2, wz).level, on = g.build('block', { x: 2, y: lv + 2, z: wz, yaw: 0 }); wait(1.5); want.ok('a block rests on it', Math.abs(on.baseY - lv) < 0.3, on.baseY - lv);
     orb('fire', 2, wz); wait(1.5); want.ok('melted', !iced(2, wz) && !g.nav.walkable(st.groundSurf, 2, wz)); want.ok('and the block went in', !on.alive || on.baseY < lv - 0.3, on.alive ? on.baseY - lv : 'gone');
     return want.bad;
   },
   'one way in: the river, lava, the cold, scenery and seeds all act through the exchange, and nothing else does their work a second time': () => {
-    let g = world(1), want = checker(), st = g.stage; const V = (id) => g.pieceById(id).vessel, wet = (x0, x1, z0, z1, kind, min) => { for (let z = z0; z <= z1; z += 0.5) for (let x = x0; x <= x1; x += 0.5) { const y = st.yAt(x, z), l = st.liquidAt(x, z, y); if (l && l.kind === kind && l.depth > min && l.depth < min + 0.35) return [x, z]; } return null; };
+    let g = world(0), want = checker(), st = g.stage; const V = (id) => g.pieceById(id).vessel, wet = (x0, x1, z0, z1, kind, min) => { for (let z = z0; z <= z1; z += 0.5) for (let x = x0; x <= x1; x += 0.5) { const y = st.yAt(x, z), l = st.liquidAt(x, z, y); if (l && l.kind === kind && l.depth > min && l.depth < min + 0.35) return [x, z]; } return null; };
     want.ok('no side doors', !('elementHooks' in g) && !('fields' in g) && !g.exchange.on && !__g.evolution.RIDER && !__g.hand);
     // the river is a supply: a seat set in a ford fills by itself, a core there is fed (or drained) — and is not broken by the water as well
     const ford = wet(-12, 12, -8, 2, 'water', 0.45); want.ok('a ford', !!ford); const s = put('seat', ford[0], ford[1]), w = put('water', ford[0] + 2.4, ford[1]); wait(1); const hp = g.pieceById(w) && g.pieceById(w).hp, p0 = g.pieceById(s);
@@ -163,14 +166,14 @@ const CHECKS = {
     g = world(6); st = g.stage; const lv = wet(-14, 14, -22, 18, 'lava', 0.3); want.ok('lava', !!lv); if (lv) { const pl = put('plank', lv[0], lv[1]), se = put('seat', lv[0] + 0.4, lv[1] + 1.6); wait(0.4); const el = g.spawnEnemy({ t: 'brute', sp: 0 }); el.pos.x = lv[0]; el.pos.z = lv[1]; el.spawnT = 1; const h0 = el.hp; wait(7);
       want.ok('timber in lava burns away', !g.pieceById(pl)); want.ok('a seat in lava is a fire core (if it is still there)', !g.pieceById(se) || kindOf(se) === 'fire', kindOf(se)); want.ok('a creature in lava burns', el.dead || el.hp < h0); }
     // the killing cold is a supply too
-    g = world(5); st = g.stage; const B = fix('brazier')[0], cold = put('volt', -8, 0), bare = put('seat', -10, 2), warm = put('volt', B.x + 2, B.z), hot = put('fire', -10, -4), wc = put('water', -8, 4); wait(0.5); g.startWave();
+    g = world(5); st = g.stage; const B = fix('brazier')[0], cold = put('volt', -13.5, 6), bare = put('seat', -13, 9.5), warm = put('volt', B.x + 2, B.z), hot = put('fire', -13.5, -9), wc = put('water', -13, 13); wait(0.5); g.startWave();
     const F = (id) => (g.pieceById(id) ? g.pieceById(id).frost : -1); let most = 0; for (let i = 0; i < 20; i++) { wait(2); most = Math.max(most, F(cold)); if (g.phase === 'build') g.startWave(); }   // (the cold only bites while a fight is on)
     want.ok('out in the cold a core frosts over', most > 0.5, most); want('beside a lit brazier it does not', F(warm), 0); want('a fire core does not', F(hot), 0); if (g.pieceById(bare)) want('an empty seat in the cold', kindOf(bare), 'ice'); if (g.pieceById(wc)) want.ok('a water core in the cold is being worn away', kindOf(wc) !== 'water' || g.pieceById(wc).vessel.inside('water') < 4, kindOf(wc));
     // the lake is ice, as a floe is: it carries, it is slick, fire melts through it — and what is in the hole is deep water, for as long as the meltwater lies there; frost closes it
-    g = world(5); st = g.stage; const G = g.ground, lvl = st.liquidAt(1, 1).level, walker = (x, z) => { const e = g.spawnEnemy({ t: 'nib', sp: 0 }); e.pos.set(x, lvl, z); e.vel.set(0, 0, 0); e.spawnT = 1; e.stunT = 99; return e; };
-    const blk = g.pieceById(put('block', 1, 1)), on = walker(-2, 3), thief = walker(1.6, 1.4); wait(1.2); want.ok('the ice carries a block', Math.abs(blk.baseY - lvl) < 0.2, blk.baseY - lvl); want.ok('and whoever walks on it, dry', !on.dead && Math.abs(on.pos.y - lvl) < 0.1 && !on.wet, on.pos.y - lvl); want.ok('and is slick to both', st.ground.gripOf(st.groundSurf, 1, lvl, 1) < 0.5 && st.ground.gripOf(st.groundSurf, 0, st.yAt(0, 15), 15) === 1); want.ok('there is a way across', g.nav.walkable(st.groundSurf, 1, 1));
-    orb('fire', 1, 1); wait(0.6); want.ok('fire melts through', !iced(1, 1) && !g.nav.walkable(st.groundSurf, 1, 1)); want('meltwater is what lies there', G.at(1, 1) && G.at(1, 1).type, 'puddle'); want.ok('the rest of it is whole', iced(-2, 3) && !on.dead); wait(1); want.ok('whoever stood there is gone under', thief.dead); want.ok('and the block with them', !blk.alive || blk.baseY < lvl - 0.4, blk.baseY - lvl);
-    orb('ice', 1, 1); wait(0.5); want.ok('frost closes it', iced(1, 1) && g.nav.walkable(st.groundSurf, 1, 1)); orb('fire', 4, 1); wait(0.6); want.ok('another hole', !iced(4, 1)); wait(14); want.ok('left alone, it closes when the last of the meltwater has gone', iced(4, 1), patches());
+    g = world(5); st = g.stage; const G = g.ground, lvl = st.liquidAt(5.5, 3).level, walker = (x, z) => { const e = g.spawnEnemy({ t: 'nib', sp: 0 }); e.pos.set(x, lvl, z); e.vel.set(0, 0, 0); e.spawnT = 1; e.stunT = 99; return e; };
+    const blk = g.pieceById(put('block', 5.5, 3)), on = walker(2.5, 5.5), thief = walker(6.1, 3.4); wait(1.2); want.ok('the ice carries a block', Math.abs(blk.baseY - lvl) < 0.2, blk.baseY - lvl); want.ok('and whoever walks on it, dry', !on.dead && Math.abs(on.pos.y - lvl) < 0.1 && !on.wet, on.pos.y - lvl); want.ok('and is slick to both', st.ground.gripOf(st.groundSurf, 5.5, lvl, 3) < 0.5 && st.ground.gripOf(st.groundSurf, 0, st.yAt(0, 15), 15) === 1); want.ok('there is a way across', g.nav.walkable(st.groundSurf, 5.5, 3));
+    orb('fire', 5.5, 3); wait(0.6); want.ok('fire melts through', !iced(5.5, 3) && !g.nav.walkable(st.groundSurf, 5.5, 3)); want('meltwater is what lies there', G.at(5.5, 3) && G.at(5.5, 3).type, 'puddle'); want.ok('the rest of it is whole', iced(2.5, 5.5) && !on.dead); wait(1); want.ok('whoever stood there is gone under', thief.dead); want.ok('and the block with them', !blk.alive || blk.baseY < lvl - 0.4, blk.baseY - lvl);
+    orb('ice', 5.5, 3); wait(0.5); want.ok('frost closes it', iced(5.5, 3) && g.nav.walkable(st.groundSurf, 5.5, 3)); orb('fire', 5.5, -1); wait(0.6); want.ok('another hole', !iced(5.5, -1)); wait(14); want.ok('left alone, it closes when the last of the meltwater has gone', iced(5.5, -1), patches());
     return want.bad;
   },
   'no rule beside the rules: a ward is a coat of an element, stone leaves a crystal and nothing else, neighbours earn nothing, a ley blossom is a source, the mire is water': () => {
@@ -203,13 +206,13 @@ const CHECKS = {
     tick(6); want.ok('through a wave it gives to what touches it', made() >= 2, made()); want.ok('the one who came to trample it included', fed > 0, fed); t.hp = 0; t.die();
     tick(60); want('a seat set on it becomes that element\'s core by itself', kindOf(seat), el); const was = made(); g.wiltNode(n); tick(10); want('trampled, it gives nothing', made(), was); g.bloomNodes(); tick(6); want.ok('up again, it gives again', made() > was);
     // ── the mire: black water, a source, and matter like any puddle ──
-    g = world(10); st = g.stage; const M = fix('mire'), P = 2; want('three pools', M.length, 3); near('each as full as it gets', M[0].vessel.on('water'), P); want.ok('the deep is a declared source of water', g.source('mire').makes('water') && !g.source('mire').makes('fire'));
+    g = cave(); st = g.stage; const M = fix('mire'), P = 2; want('three pools', M.length, 3); near('each as full as it gets', M[0].vessel.on('water'), P); want.ok('the deep is a declared source of water', g.source('mire').makes('water') && !g.source('mire').makes('fire'));
     want.ok('a pool is wet, so lightning runs through it as through any puddle', M[0].conducts('volt') > 0);
     const wd = foe(M[0].x, M[0].z); wait(1.2); want.ok('whoever wades it is wet', wd.wet, JSON.stringify(wd.vessel.out)); want.ok('and has carried some of it off', M[0].vessel.on('water') < P, M[0].vessel.on('water')); wd.hp = 0; wd.die();
     const s0 = g.seeds.length; orb('flora', M[0].x, M[0].z); near('green drinks it dry', M[0].vessel.on('water'), 0); want('and dry, it carries no current', M[0].conducts('volt'), 0); want.ok('and seeds come of that', g.seeds.length > s0);
     orb('water', M[2].x, M[2].z); near('water only fills it', M[2].vessel.on('water'), P); orb('stone', M[2].x, M[2].z); near('stone binds it', M[2].vessel.on('water'), 0, 0.05); want.ok('into a crystal of water', gems().some((p) => p.vessel.wears === 'water'));
     orb('ice', M[1].x, M[1].z); want.ok('frost stiffens it', M[1].vessel.on('water') < 0.5, M[1].vessel.on('water'));
-    g = world(10); const far = (m) => Math.min(...g.spawns.map((sp) => Math.hypot(sp.x - m.x, sp.z - m.z))), Q = fix('mire').sort((p, q) => far(q) - far(p))[0]; Q.vessel.lift('water', 9); wait(11); want('emptied, between waves nothing wells up', Q.vessel.on('water'), 0);
+    g = cave(); const far = (m) => Math.min(...g.spawns.map((sp) => Math.hypot(sp.x - m.x, sp.z - m.z))), Q = fix('mire').sort((p, q) => far(q) - far(p))[0]; Q.vessel.lift('water', 9); wait(11); want('emptied, between waves nothing wells up', Q.vessel.on('water'), 0);
     tick(11); want.ok('through a wave the deep presses more up', Q.vessel.on('water') > 0.4, Q.vessel.on('water')); want.ok('and that is on the books', (g.books().by.mire || {}).water > 0.5, JSON.stringify(g.books().by.mire));
     return want.bad;
   },
@@ -306,10 +309,10 @@ const CHECKS = {
     return want.bad;
   },
   'what a level sets down is matter like the rest: its state is what it holds, the one table is all the elements do to it, and nothing beside a core has a say in its pace': () => {
-    let g, st; const want = checker(), go = (lv) => { g = world(lv); st = g.stage; }, rx = (k) => (g.log.react[k] || { n: 0 }).n, V = (f) => f.vessel;
+    let g, st; const want = checker(), go = (lv) => { g = lv === 'cave' ? cave() : world(lv); st = g.stage; }, rx = (k) => (g.log.react[k] || { n: 0 }).n, V = (f) => f.vessel;
     const foe = (x, z, o = {}) => { const e = g.spawnEnemy({ t: 'nib', sp: 0, ...o }); e.pos.x = x; e.pos.z = z; e.pos.y = st.yAt(x, z); e.vel.set(0, 0, 0); e.spawnT = 1; e.stunT = 99; e.hp = e.maxHp = 1e5; return e; };
     // a keg is packed with fire: water puts that out and it is a dud, lightning meets it and it goes off — and all the fire that was in it is thrown about
-    go(1); { const [a, b] = fix('keg'), by = foe(b.x + 1.8, b.z), n = rx('vaporize'), m = rx('overload'); dab(a, 'water', 4); want.ok('water in a keg: steam', rx('vaporize') > n); dab(a, 'fire', 1); wait(1); want.ok('and it is a dud', !a.gone); dab(b, 'volt', 2); want.ok('lightning in a keg: an overload', rx('overload') > m); wait(0.6); want.ok('and off it goes', b.gone); want.ok('its fire is on whoever stood by', by.on('fire') > 0.3, JSON.stringify(by.vessel.out)); want.ok('and it holds none', V(b).empty); }
+    go(0); { const [a, b] = fix('keg'), by = foe(b.x + 1.8, b.z), n = rx('vaporize'), m = rx('overload'); dab(a, 'water', 4); want.ok('water in a keg: steam', rx('vaporize') > n); dab(a, 'fire', 1); wait(1); want.ok('and it is a dud', !a.gone); dab(b, 'volt', 2); want.ok('lightning in a keg: an overload', rx('overload') > m); wait(0.6); want.ok('and off it goes', b.gone); want.ok('its fire is on whoever stood by', by.on('fire') > 0.3, JSON.stringify(by.vessel.out)); want.ok('and it holds none', V(b).empty); }
     // a bough's charge runs out through the water on its bark; lightning fills it
     go(2); { const [a, b] = fix('bough'), c0 = a.charge, n = rx('charged'); dab(a, 'water', 2); wait(2.4); want.ok('water on a charged bough: it beats, and runs down', rx('charged') > n && a.charge < c0 + 0.1, a.charge); V(b).draw('volt', 99); dab(b, 'volt', 6); want.ok('lightning fills an empty one', b.charge > 0.95, b.charge); }
     // a current: more wind and it blows the harder, for a while; and it takes up what reaches it, as the whirl of a 风核 does
@@ -317,16 +320,16 @@ const CHECKS = {
     // a brazier is a bowl of fire: water puts it out as it would any fire, and it flares up again
     go(5); { const B = fix('brazier')[0], n = rx('vaporize'); want.ok('lit', B.lit > 0.9); dab(B, 'water', 3); want.ok('put out, with steam', !(B.lit > 0.05) && rx('vaporize') > n, B.lit); wait(4.5); want.ok('alight again', B.lit > 0.2, B.lit); }
     // a prism keeps what reaches it, and that meets what lies there; its light lays it on the road, on ground and creature alike
-    go(9); { const P = fix('prism')[0]; dab(P, 'water', 2); dab(P, 'fire', 2); want('fire on a wet prism: steam', P.el, 'steam' === P.el ? 'steam' : 'water'); want.ok('it was a meeting', rx('vaporize') > 0); V(P).clear(); dab(P, 'ice', 4); const at = P.at(0.5), e = foe(at[0], at[2]); P.shine(); wait(2.8); want.ok('its beam lays frost on whoever stands there', e.on('ice') > 0 || e.on('frozen') > 0, JSON.stringify(e.vessel.out)); want.ok('out of what it held', V(P).on('ice') < 1, V(P).on('ice')); want.ok('and makes none', !(g.books().by.prism || g.books().by.lens)); }
+    go(8); { const P = fix('prism')[0]; for (const b of fix('bough')) V(b).draw('volt', 99);   /* (the charged boughs of that shelf would answer the frost with lightning: another check) */ dab(P, 'water', 2); dab(P, 'fire', 2); want('fire on a wet prism: steam', P.el, 'steam' === P.el ? 'steam' : 'water'); want.ok('it was a meeting', rx('vaporize') > 0); V(P).clear(); dab(P, 'ice', 4); const at = P.at(0.5), e = foe(at[0], at[2]); P.shine(); wait(2.8); want.ok('its beam lays frost on whoever stands there', e.on('ice') > 0 || e.on('frozen') > 0, JSON.stringify(e.vessel.out)); want.ok('out of what it held', V(P).on('ice') < 1, V(P).on('ice')); want.ok('and makes none', !(g.books().by.prism || g.books().by.lens)); }
     // a singing crystal: another element in it meets its own, and it rings with all it has — which is less for having just rung
-    go(10); { const C = fix('crystal').find((c) => c.el === 'fire'), e = foe(C.x + 3, C.z), h = e.hp, n = rx('vaporize'); dab(C, 'water', 2); wait(0.1); want.ok('water in a crystal of fire: steam', rx('vaporize') > n); want.ok('and it rings: whoever stands round is struck, and alight', e.hp < h && e.on('fire') > 0, JSON.stringify(e.vessel.out)); want.ok('it has nothing left to ring with', V(C).inside('fire') < 1); wait(4.2); want.ok('until that has welled up', V(C).full, V(C).inside('fire')); }
+    go('cave'); { const C = fix('crystal').find((c) => c.el === 'fire'), e = foe(C.x + 3, C.z), h = e.hp, n = rx('vaporize'); dab(C, 'water', 2); wait(0.1); want.ok('water in a crystal of fire: steam', rx('vaporize') > n); want.ok('and it rings: whoever stands round is struck, and alight', e.hp < h && e.on('fire') > 0, JSON.stringify(e.vessel.out)); want.ok('it has nothing left to ring with', V(C).inside('fire') < 1); wait(4.2); want.ok('until that has welled up', V(C).full, V(C).inside('fire')); }
     // a mushroom is green: lightning quickens it, fire eats it flat, and it grows again
-    go(11); { const [a, b] = fix('cap'), n = rx('quicken'); dab(a, 'volt', 1); want.ok('lightning quickens a cap', a.awake && rx('quicken') > n); wait(8); want.ok('for a while', !a.awake && !a.flat); dab(b, 'fire', 1); wait(10); want.ok('fire eats one flat, as it eats a beam: it holds for as long as there is green', b.flat && rx('burning') > 0, JSON.stringify([V(b).in, V(b).out])); wait(16); want.ok('and when it has gone out the cap comes up again', !b.flat, JSON.stringify([V(b).in, V(b).out])); }
+    go(7); { const [a, b] = fix('cap'), n = rx('quicken'); dab(a, 'volt', 1); want.ok('lightning quickens a cap', a.awake && rx('quicken') > n); wait(8); want.ok('for a while', !a.awake && !a.flat); dab(b, 'fire', 1); wait(10); want.ok('fire eats one flat, as it eats a beam: it holds for as long as there is green', b.flat && rx('burning') > 0, JSON.stringify([V(b).in, V(b).out])); wait(16); want.ok('and when it has gone out the cap comes up again', !b.flat, JSON.stringify([V(b).in, V(b).out])); }
     // no haloes: a core keeps its own time beside a vent in spate, under a storm, in the mire — and what each of them gives it is an element, in it or on it
     const pace = (c) => { V(c).out.ice = 0; c.cd = 9; wait(1); return 9 - c.cd; }, same = (what, c) => want.ok(what + ': its pace is its own', Math.abs(pace(c) - 1) < 0.02, pace(c));
     go(6); { const T = fix('vent')[0], c = g.pieceById(put('fire', T.x - 1.6, T.z + 0.6)); wait(0.6); const f0 = V(c).inside('fire'); g.tide.phase = 'high'; g.tide.t = 1e6; wait(6); want.ok('a vent in spate feeds a fire core', V(c).inside('fire') > f0 + 1, V(c).inside('fire')); same('a vent', c); }
     go(4); { const y = g.goal, c = g.pieceById(put('volt', y.x + 3, y.z - 4)); wait(0.6); g.storm.source.supply({ el: 'water', units: 1, every: 1e9 }); const v0 = V(c).inside('volt'); g.phase = 'wave'; g.queue.push({ t: 1e9 }); g.storm.lure = { x: c.pos.x, z: c.pos.z, top: c.pos.y + 2, t: 9, answered() { g.storm.lure = null; } }; g.storm.pending = null; g.storm.t = 0.1; wait(0.3); want.ok('a bolt that comes down on a lightning core is in it', V(c).inside('volt') > v0 + 0.5, V(c).inside('volt') + ' from ' + v0); g.queue.length = 0; g.phase = 'build'; same('a bolt', c); }
-    go(10); { const M = fix('mire')[0], c = g.pieceById(put('stone', M.x - 2.4, M.z)); wait(3); want.ok('the mire soaks what stands in it, a finished core too: and what is wet is live', V(c).on('water') > 0 && c.conducts('volt') > 0, JSON.stringify(V(c).out)); same('the mire', c); }
+    go('cave'); { const M = fix('mire')[0], c = g.pieceById(put('stone', M.x - 2.4, M.z)); wait(3); want.ok('the mire soaks what stands in it, a finished core too: and what is wet is live', V(c).on('water') > 0 && c.conducts('volt') > 0, JSON.stringify(V(c).out)); same('the mire', c); }
     return want.bad;
   },
   'nothing is gone: what clings to a thing or lies in it is the world\'s again when the thing is no more — slain, sold, broken, burst — and stone keeps whatever it binds': () => {
@@ -347,7 +350,7 @@ const CHECKS = {
     // Once a second the books are read: what the world holds may have grown since the last look by what the sources made and what new things were
     // made of — and by nothing else. And whatever is on the list of sources at the end is something that was declared to be one.
     const want = checker(), E = __g.evolution, ok = /^(orb|river|lava|storm|cold|coals|vent|bough|cap|draft|volcano|ley|mire|warden|(crystal|seat|block|plant|flesh):\w+|wall)$/, seen = new Set(); let looks = 0, made = 0;
-    for (const lv of [1, 4, 5, 6, 10]) {
+    for (const lv of [2, 4, 5, 6, 8]) {
       const g = world(lv); g.mana = g.def.mana ?? 200; let prev = g.books(), worst = 0, at = 0;
       const r = autoplay(150, { each: (G, t) => { const b = G.books(), grew = b.held - prev.held, may = b.made - prev.made + (b.born - prev.born); if (grew - may > worst) { worst = grew - may; at = t; } prev = b; looks++; } });
       if (r.err) want.bad.push('level ' + lv + ': ' + r.err); want.ok('level ' + lv + ': the world grew of its own accord', worst < 1e-6, worst.toFixed(4) + ' units at ' + at + 's');
@@ -358,6 +361,29 @@ const CHECKS = {
     for (const k of ['orb', 'river', 'storm', 'cold', 'lava']) want.ok(k + ' is among the sources that gave', seen.has(k), [...seen].join(' '));
     want.ok('cores gave too, each its own element', [...seen].some((k) => k.startsWith('seat:')));
     window.__books = looks + ' looks at the books over five battles, ' + made.toFixed(0) + ' units made by ' + seen.size + ' sources: ' + [...seen].sort().join(' ');
+    return want.bad;
+  },
+  'a liquid is a liquid, and a level\'s set-pieces are pieces: lava carries off what deep water carries off; a dam a level set out burns as a beam you laid does, lets its boulders go, and is put out again': () => {
+    let g = world(0), st = g.stage; const want = checker();
+    // whatever a liquid nearly covers is carried off — the river and the lava alike: one line, two liquids, and by the same depth
+    const deep = (kind, x0, x1, z0, z1) => { for (let z = z0; z <= z1; z += 0.5) for (let x = x0; x <= x1; x += 0.5) { const y = st.yAt(x, z), l = st.liquidAt(x, z, y); if (l && l.kind === kind && l.depth > 1.23) return [x, z]; } return null; };
+    const drop = (at, t = 'nib') => { const e = g.spawnEnemy({ t, sp: 0 }); e.pos.x = at[0]; e.pos.z = at[1]; e.pos.y = st.yAt(at[0], at[1]); e.surf = st.groundSurf; e.vel.set(0, 0, 0); e.spawnT = 1; return e; };
+    const pool = deep('water', -12, 12, -10, 4); want.ok('deep water', !!pool); if (pool) { const n = g.log.ends.swept, a = drop(pool), b = drop(pool, 'dash'); wait(0.3); want.ok('deep water carries a creature off', a.dead && b.dead && g.log.ends.swept === n + 2, g.log.ends.swept - n); }
+    g = world(6); st = g.stage; const pit = deep('lava', -12, 14, -18, 14); want.ok('deep lava', !!pit); if (pit) { const n = g.log.ends.swept, a = drop(pit), b = drop(pit, 'dash'); wait(0.3); want.ok('and so does deep lava', a.dead && b.dead && g.log.ends.swept === n + 2, g.log.ends.swept - n); }
+    // a level's dam is the timber a player lays: it is made of the same wood, burns through in the same time — and then what it held back is on its way
+    g = world(1); st = g.stage; wait(5); const dams = () => g.pieces.filter((p) => p.alive && p.kind === 'plank' && p.anchored), rocks = () => g.pieces.filter((p) => p.alive && p.kind === 'boulder');
+    want('two dams set out', dams().length, 2); want('six boulders behind them', rocks().length, 6); want.ok('and they wait behind them', rocks().every((p) => p.pos.x < -7.5), JSON.stringify(rocks().map((p) => +p.pos.x.toFixed(1))));
+    const D = dams()[0], held = rocks().filter((p) => Math.abs(p.pos.z - D.pos.z) < 4), x0 = held.map((p) => p.pos.x), mine = g.pieceById(put('plank', 5.5, 16)); wait(1);
+    want('a dam is made of what a beam is made of', D.vessel.m.name, mine.vessel.m.name); want.ok('and nobody paid for it', D.spent === 0 && g.refund(D) === 0);
+    D.take('fire', 1); mine.take('fire', 1); let tD = 0, tM = 0; for (let i = 1; i <= 80 && (!tD || !tM); i++) { wait(0.1); if (!tD && !D.alive) tD = i; if (!tM && !mine.alive) tM = i; }
+    want.ok('alight, both burn through', tD > 0 && tM > 0, tD + ' / ' + tM); want.ok('in the same time', Math.abs(tD - tM) <= 3, tD + ' / ' + tM); wait(2.5);
+    want.ok('and what the dam held back has gone down the hill', held.every((p, i) => !p.alive || p.pos.x > x0[i] + 3), JSON.stringify(held.map((p) => +p.pos.x.toFixed(1))));
+    // when the fight is over it is all set out again as it was
+    g = world(1); st = g.stage; for (const k of fix('keg')) { k.gone = true; g.exchange.remove(k); st.physics.remove(k.body); }   // (without the powder: boulders coming down a slide set the kegs on it off, and that fire would let the next lot go as well)
+    wait(5); dams()[0].destroy(false); rocks()[4].destroy(false); wait(6); want('a dam and a boulder gone, and three more down the hill', dams().length + rocks().length, 6);
+    for (const f of g.rests) f(); wait(5); want('the dams are back', dams().length, 2); want('and the boulders', rocks().length, 6); want.ok('behind them', rocks().every((p) => p.pos.x < -7.5), JSON.stringify(rocks().map((p) => +p.pos.x.toFixed(1))));
+    // …and whatever is gone again by the time a wave is called is made good then
+    dams()[1].destroy(false); wait(4); want('a dam lost between waves', dams().length, 1); g.startWave(); wait(0.3); want('is there again as the wave is called', dams().length, 2); want.ok('with its boulders behind it', rocks().filter((p) => p.pos.x < -7.5).length === 6, JSON.stringify(rocks().map((p) => +p.pos.x.toFixed(1))));
     return want.bad;
   },
   'the weather is a supply: in the storm an empty seat fills by itself, and a fire core is put out': () => {
@@ -371,7 +397,7 @@ const BATTLE = `(() => {
   const script = [[5, { do: 'build', kind: 'seat', x: -4, z: 6 }], [6, { do: 'build', kind: 'seat', x: 2, z: 6 }], [7, { do: 'build', kind: 'boulder', x: -8, z: 12 }], [8, { do: 'build', kind: 'seat', x: -1, z: 3 }], [9, { do: 'build', kind: 'block', x: 5, z: 3 }], [10, { do: 'build', kind: 'bud', x: -9, z: 5 }], [11, { do: 'build', kind: 'bud', x: 6, z: 7 }],
     [30, { do: 'orb', el: 'fire', x: -4, z: 6 }], [34, { do: 'orb', el: 'volt', x: 2, z: 6 }], [38, { do: 'orb', el: 'water', x: -1, z: 3 }], [42, { do: 'orb', el: 'flora', x: -9, z: 5 }], [46, { do: 'orb', el: 'water', x: 5, z: 3 }], [50, { do: 'orb', el: 'fire', x: -8, z: 12 }], [60, { do: 'wave' }],
     [200, { do: 'orb', el: 'fire', x: -4, z: 6 }], [260, { do: 'orb', el: 'water', x: 6, z: 7 }], [400, { do: 'fling', n: 2, v: [6, 5, -14], pow: 0.8 }], [500, { do: 'orb', el: 'ice', x: -2, z: -6 }], [700, { do: 'orb', el: 'fire', x: -4, z: 6 }], [900, { do: 'orb', el: 'water', x: 5, z: 3 }], [1000, { do: 'sell', n: 4 }]];
-  const play = (deeds, frames, replayed) => { const a = __g; a.eng.stop(); const g = a.openWorld(a.def(1), {}); a.ui.bind(g); g.intro(true); g.mana = 3000; const log = [], ids = []; g.recorder = { deed: (c) => log.push([f, c]), frame() {} };
+  const play = (deeds, frames, replayed) => { const a = __g; a.eng.stop(); const g = a.openWorld(a.def(0), {}); a.ui.bind(g); g.intro(true); g.mana = 3000; const log = [], ids = []; g.recorder = { deed: (c) => log.push([f, c]), frame() {} };
     let f = 0, k = 0, err = null; a.eng.skipRender = true;
     try { for (; f < frames; f++) { while (k < deeds.length && deeds[k][0] === f) { let c = deeds[k++][1]; if (replayed) { g.perform(c); continue; } c = { ...c }; if (c.n !== undefined) { c.id = ids[c.n]; delete c.n; } if (c.do === 'build') c = { ...c, y: g.stage.yAt(c.x, c.z) + 0.9, yaw: 0 }; else if (c.do === 'orb') c = { ...c, y: g.stage.yAt(c.x, c.z) }; const p = g.issue(c); if (c.do === 'build') ids.push(p.id); } a.eng.step(1 / 60); } } catch (e) { err = e.stack.slice(0, 600); }
     a.eng.skipRender = false; return { hash: a.stateHash(), log, err, kinds: g.pieces.filter((p) => p.alive && !p.temp).map((p) => p.kind + (p.level > 1 ? p.level : '')).sort(), kills: g.log.kills, rx: g.log.reactions, orbs: g.log.orbs, units: [...g.log.units.values()].filter((u) => u.dmg > 0).map((u) => u.kind) }; };
