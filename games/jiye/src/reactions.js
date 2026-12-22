@@ -81,7 +81,7 @@ const WORLD = {
   },
   // fire eating what is green — on a hide, in turf, in a beam, in a ward of leaves: each beat, the fire it has just made of the green (d.amount) flies
   // off it as sparks, and whatever they land on catches
-  burning(g, at, d) { const h = at.host; g.exchange.spill(at.x, at.y + 0.4, at.z, 2.4, 'fire', h.lift ? h.lift('fire', d.amount) : 0, h); },
+  burning(g, at, d) { g.exchange.spill(at.x, at.y + 0.4, at.z, 2.4, 'fire', d.vessel.lift('fire', d.amount), at.host); },
   // a freeze bursts under a blow: the splinters cut everyone round it
   shatter(g, at) {
     g.fx.spikes(at.x, at.y, at.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });

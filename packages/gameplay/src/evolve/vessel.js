@@ -163,7 +163,7 @@ export class Vessel {
     for (let i = 0; i < SLOW.length; i++) {
       const R = SLOW[i], open = this._wear(out, out, R, dt, M.hold(R.a)) + (M.deep && M.seep(R.a) > 0 ? this._wear(out, inn, R, dt, M.hold(R.a)) : 0) + (M.deep && M.seep(R.b) > 0 ? this._wear(inn, out, R, dt, M.store(R.a)) : 0), n = open + this._wear(inn, inn, R, dt, M.store(R.a));
       if (!(n > 0)) continue; moved = true; const W = this._worn || (this._worn = {}), w = (W[R.rx] = (W[R.rx] || 0) + n);
-      if (w >= BEAT) { W[R.rx] = 0; if (h.onReact) h.onReact(R.rx, { el: R.a, with: R.b, amount: w, product: null, inside: !(open > 0), beat: true }, this); }
+      if (w >= BEAT) { W[R.rx] = 0; if (h.onReact) h.onReact(R.rx, { el: R.a, with: R.b, amount: w, product: null, inside: !(open > 0), beat: true, vessel: this }, this); }
     }
     for (const el in inn) { const v = inn[el]; if (!(v > 0)) continue; const l = M.leak(el); if (l > 0) { inn[el] = v - l * dt > EPS ? v - l * dt : 0; if (el === M.own) moved = true; } }
     if (moved) this._settle();
