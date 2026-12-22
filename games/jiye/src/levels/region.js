@@ -7,7 +7,7 @@
 import * as N from 'ningine';
 import { EL } from '@ningine/assets';
 import * as M from '@ningine/assets';
-import { Vessel } from '@ningine/gameplay';
+import { Vessel, carrier } from '@ningine/gameplay';
 import { MIRE } from '../evolution.js';
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
@@ -51,10 +51,9 @@ export function kegs(game, list) {
   }
   const blow = (kg) => game.log.as(kg, undefined, () => {
     if (kg.gone) return; kg.gone = true; kg.fuse = 0; kg.mesh.visible = false; stg.physics.remove(kg.body); kg.body.removed = false;
-    game.fx.explosion(kg.x, kg.y + 0.6, kg.z, 4.2, 0xff8038, 0xfff0b0); game.fx.spray(kg.x, kg.y + 0.8, kg.z, 12, S.shard, 0x8a5a38, { speed: [4, 10], gravity: 16, size: [0.2, 0.5], spin: 10 }); game.fx.embers(kg.x, kg.y + 0.8, kg.z, 18, 0xffc060, 7); game.fx.decal(S.scorch, kg.x, kg.y, kg.z, 4.4, 0x201410, 6); kg.source.release(kg.x, kg.y, kg.z, 3.7, 'fire', 3, kg, { skip: (n) => !n.terrain });
+    game.fx.explosion(kg.x, kg.y + 0.6, kg.z, 4.2, 0xff8038, 0xfff0b0); game.fx.spray(kg.x, kg.y + 0.8, kg.z, 12, S.shard, 0x8a5a38, { speed: [4, 10], gravity: 16, size: [0.2, 0.5], spin: 10 }); game.fx.embers(kg.x, kg.y + 0.8, kg.z, 18, 0xffc060, 7); game.fx.decal(S.scorch, kg.x, kg.y, kg.z, 4.4, 0x201410, 6); game.release(kg.source, kg.x, kg.y, kg.z, 3.7, 'fire', 3, kg, { skip: (n) => !n.terrain });
     game.audio.play('boom'); game.shake(0.6);
-    game.area(kg.x, kg.y + 0.5, kg.z, 4.2, 'fire', game.reactBase * 1.8, { gauge: 2, src: kg, air: true }); stg.physics.explode(kg.x, kg.y - 0.2, kg.z, 4.6, 6.5, 0.8);
-    for (const e of game.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - kg.x, dz = e.pos.z - kg.z, d = Math.hypot(dx, dz); if (d < 4.2) e.knock((dx / (d || 1)) * 5, 6.5, (dz / (d || 1)) * 5); }
+    game.area(kg.x, kg.y + 0.5, kg.z, 4.2, 'fire', game.reactBase * 1.8, { gauge: 2, src: kg, air: true }); game.blast(kg.x, kg.y, kg.z, 4.2, 5, 6.5);
     for (const o of out) if (!o.gone && Math.hypot(o.x - kg.x, o.z - kg.z) < 4.4) o.fuse = 0.22;   // chain
   });
   const prev = stg.physics.onImpact;
@@ -311,7 +310,7 @@ export function darkMire(game, list) {
   const out = list.map((m, i) => {
     const y = stg.yAt(m.x, m.z), r = m.r ?? 3;
     const n = { x: m.x, z: m.z, y, r, k: 1, id: 'mire' + i, env: 'mire', source: src, pos: { x: m.x, y: y + 0.2, z: m.z }, reach: r * 0.8,
-      take(el, units) { return this.vessel.take(el, units); }, offers(O, had) { this.vessel.offers(O, had); }, lift(el, u) { return this.vessel.lift(el, u); }, back(el, u) { this.vessel.back(el, u); },
+      ...carrier, take(el, units) { return this.vessel.take(el, units); },   // (what it passes on, and that lightning runs through it, is its matter's to say — as for any puddle)
       gives(b) { return !b.terrain && !b.ground; },                      // (it wets what stands in it, not the ground it lies on)
       onReact(rx, d) { game.react(this, rx, d); } };                   // a meeting in it is a meeting like any other: what it leaves is the world's, and what it does there is that reaction's row
     n.vessel = new Vessel(n, MIRE.mat); n.vessel.out.water = src.make('water', MIRE.pool); game.exchange.add(n); return n;
@@ -319,7 +318,7 @@ export function darkMire(game, list) {
   game.tickers.push((dt) => {
     const t = game.time;
     for (const m of out) {
-      const v = m.vessel, was = v.on('water'); v.update(dt);
+      const v = m.vessel, was = v.on('water'); game.log.as(m, undefined, () => v.update(dt));
       if (game.phase === 'wave' && v.on('water') < MIRE.pool) v.out.water = v.on('water') + src.make('water', Math.min(MIRE.pool - v.on('water'), MIRE.wells * dt));   // the deep presses more up
       const full = N.sat(v.on('water') / MIRE.pool); if (was > 0.3 && full * MIRE.pool <= 0.3) { game.fx.kick(m.x, m.y, m.z, m.r * 1.4, 0x6a4a9a, 10); game.audio.play('shatter', 1.4); }   // it has just been emptied
       m.full = full; m.k = N.damp(m.k, full, 3, dt); const k = m.k;

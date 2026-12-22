@@ -69,7 +69,7 @@ export function storm(game, { period = 10, wetEvery = 2.2, first = 7 } = {}) {
       if (p.ward) { p.ward.hit(); return; }
       if (p.rod) { for (const q of game.pieces) if (q.alive && q.D.turret && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 3.2) { q.boost = 8; game.fx.arcs(q.pos.x, q.pos.y + 1.4, q.pos.z, 1.2, 3, 0xe8dcff, 0.08, 0.2); } }
       else for (const q of game.pieces) if (q.alive && !q.temp && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 2.4) q.damage(70, st);
-      game.stage.physics.explode(p.x, p.y - 0.3, p.z, 3.5, p.rod ? 0.6 : 3.5, 0.6);
+      game.blast(p.x, p.y, p.z, 3.5, p.rod ? 0.6 : 3.5);   // where it strikes it is a blast like any other: what is loose there is thrown, whatever it is
     }
   });
   st.id = st.env = 'storm'; game.storm = st; return st;

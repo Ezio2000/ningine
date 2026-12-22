@@ -17,16 +17,20 @@
 // The host is whatever the vessel belongs to. It is told, and decides what that means in its world — all optional:
 //   onReact(rx, {el, with, amount, product, inside}, vessel)   two elements met on it (inside: in its heart rather than on its surface).
 //                                      product: what they left that does not stay here — an element, or 'seed' | 'blast' | 'scatter' | 'crystal'
-//                                      (a scatter or a crystal is of the element `with`, and `amount` of it)
+//                                      (a scatter or a crystal is of the element `with`, and `amount` of it).
+//                                      With `beat: true` it is no meeting but a pair that lies together here and wears (lightning in water, fire
+//                                      in what is green): told each time `amount` more of it has gone — on anything, by the same measure
 //   onTurn({el, at, to}, vessel)       enough has gathered: become `to` (and give the vessel its new material: vessel.become)
 //   canTurn(turn, vessel) → bool       a last word on whether it may
 //   onSpent(vessel)                    nothing is left of what it was (material.spent says what it falls back to)
 //   onStep(level, was, vessel)         it passed one of its material's steps, up or down
-import { meeting, SLOW } from '../elements/reactions.js';
+import { meeting, SLOW, RUNS } from '../elements/reactions.js';
 
 const EPS = 1e-4, DEPTH = 4, TEMPER = 0.5;
 /** less than this of an element on a surface is a trace: it is not passed on */
 const TRACE = 0.15;
+/** a pair that lies together and wears is told to the host each time it has worn this much of each other on the thing: one beat of that reaction */
+const BEAT = 0.4;
 const top = (o) => { let b = null, v = EPS; for (const e in o) if (o[e] > v) { v = o[e]; b = e; } return b; };
 
 export class Vessel {
@@ -67,9 +71,17 @@ export class Vessel {
    * what it lets go of, this round, to whatever touches it: push [el, units, …] — of each element on its surface, what its material passes, and never
    * more than is there. had: {el: units} it was handed earlier in this round (exchange.step) — that much it does not pass on until the next
    */
-  offers(O, had = null) { const o = this.out, M = this.m; for (const el in o) { const v = o[el] - ((had && had[el]) || 0); if (v > TRACE) { const u = Math.min(M.pass(el), v); if (u > 0) O.push(el, u); } } }
-  /** take up to `units` of `el` off its surface, to be given elsewhere → what came off */
-  lift(el, units) { const o = this.out, v = o[el] || 0, u = Math.min(v, units); if (!(u > 0)) return 0; o[el] = v - u > EPS ? v - u : 0; return u; }
+  offers(O, had = null) {
+    const o = this.out, M = this.m; for (const el in o) { const v = o[el] - ((had && had[el]) || 0); if (v > TRACE) { const u = Math.min(M.pass(el), v); if (u > 0) O.push(el, u); } }
+    for (const el in RUNS) if (!(o[el] > TRACE) && this.in[el] > 0 && this.conducts(el) > 0) O.push(el, Math.min(M.pass(el), this.in[el]));   // what it conducts gets out of its inside as well: water on a thing is the way out for the charge in it
+  }
+  /**
+   * how far beyond itself (metres) it carries `el` to the next thing that carries it too: as far as its matter conducts — while something that element
+   * runs through lies on it, or it is made of that (lightning and anything wet: a puddle, a soaked beam, a drenched creature, a river). 0: it does not
+   */
+  conducts(el) { const far = this.m.conduct(el), via = far > 0 ? RUNS[el] : null; if (via) for (let i = 0; i < via.length; i++) if (this.out[via[i]] > TRACE || this.m.made[via[i]] > 0) return far; return 0; }
+  /** take up to `units` of `el` off its surface, to be given elsewhere → what came off. (What it conducts, and has none of on its surface, comes out of its inside) */
+  lift(el, units) { const o = this.out, v = o[el] || 0, u = Math.min(v, units); if (!(u > 0)) return this.in[el] > 0 && this.conducts(el) > 0 ? this.draw(el, units) : 0; o[el] = v - u > EPS ? v - u : 0; return u; }
   /** what was lifted and not taken after all is back where it lay (it does not arrive anew: it never left) */
   back(el, units) { if (units > 0) this.out[el] = (this.out[el] || 0) + units; }
   /** take up to `units` of `el` out of its inside, to be given elsewhere → what came out. (If that was the last of what it lives on, it falls back) */
@@ -108,12 +120,6 @@ export class Vessel {
         if (R.on && R[R.on] !== el) continue; const used = Math.min(have, u * R.each), left = R.leaves ? Math.min(used * (R.gain ?? 1) + (R.plus || 0), u + used) : 0;
         layer[y] = have - used > EPS ? have - used : 0; amount = R.leaves ? left : u; u = 0;
         if (left > EPS) { if (M.carries(R.leaves, inside)) Y.push(R.leaves, left, R); else product = R.leaves; }
-      } else if (R.turns) {
-        if (R.a === el) {                                                    // what lay there becomes what has come
-          if (R.per) { amount = Math.min(have, u * R.per); layer[y] = have - amount > EPS ? have - amount : 0; Y.push(el, u + amount, null); u = 0; }   // measure for measure — and all of it goes on to meet what is left
-          else { layer[y] = 0; u += have; amount = have; }
-        } else if (R.both) { amount = R.per ? Math.min(u, have * R.per) : u; Y.push(y, amount, null); u = u - amount > EPS ? u - amount : 0; }   // what has come becomes what lay there
-        else continue;
       } else {
         if ((R.moves || R.fixes) && (inside || R.a !== el)) continue;        // wind and stone act as they arrive, and only on what lies open to them
         const mine = R.a === el, A = mine ? u : have, B = mine ? have : u, n = Math.min(A, B / R.per), ub = n * R.per;
@@ -149,22 +155,27 @@ export class Vessel {
   }
   /** time passes: the surface fades and sinks in; the inside leaks */
   update(dt) {
-    const M = this.m, out = this.out, inn = this.in; let moved = false;
+    const M = this.m, h = this.host, out = this.out, inn = this.in; let moved = false;
     for (const el in out) { const v = out[el]; if (v > 0) { const w = v - M.fade(el) * dt; out[el] = w > EPS ? w : 0; } }
     if (M.deep) for (const el in out) { const v = out[el], s = v > EPS ? M.seep(el) : 0; if (s > 0) { const q = Math.min(v, s * dt); out[el] = v - q > EPS ? v - q : 0; this._sink(el, q, 0); moved = true; } }
     // what lies together and wears: on the surface, inside — and across the two, where the matter lets the one on the surface in (flame on timber)
-    for (let i = 0; i < SLOW.length; i++) { const R = SLOW[i]; if (this._wear(out, out, R, dt, M.hold(R.a)) | this._wear(inn, inn, R, dt, M.store(R.a)) | (M.deep && M.seep(R.a) > 0 && this._wear(out, inn, R, dt, M.hold(R.a))) | (M.deep && M.seep(R.b) > 0 && this._wear(inn, out, R, dt, M.store(R.a)))) moved = true; }
+    // (and each beat of it is told to the host, like a meeting: what a charge in the wet or a fire in the green does round the thing is the world's to say, wherever the two lie)
+    for (let i = 0; i < SLOW.length; i++) {
+      const R = SLOW[i], open = this._wear(out, out, R, dt, M.hold(R.a)) + (M.deep && M.seep(R.a) > 0 ? this._wear(out, inn, R, dt, M.hold(R.a)) : 0) + (M.deep && M.seep(R.b) > 0 ? this._wear(inn, out, R, dt, M.store(R.a)) : 0), n = open + this._wear(inn, inn, R, dt, M.store(R.a));
+      if (!(n > 0)) continue; moved = true; const W = this._worn || (this._worn = {}), w = (W[R.rx] = (W[R.rx] || 0) + n);
+      if (w >= BEAT) { W[R.rx] = 0; if (h.onReact) h.onReact(R.rx, { el: R.a, with: R.b, amount: w, product: null, inside: !(open > 0), beat: true, vessel: this }, this); }
+    }
     for (const el in inn) { const v = inn[el]; if (!(v > 0)) continue; const l = M.leak(el); if (l > 0) { inn[el] = v - l * dt > EPS ? v - l * dt : 0; if (el === M.own) moved = true; } }
     if (moved) this._settle();
   }
-  /** `a` in one layer and `b` in another (or the same) lie together and wear: so much a second of both — or, if `b` turns, of `b`, and `a` is the more for it (as far as there is room: `cap`) → whether any went */
+  /** `a` in one layer and `b` in another (or the same) lie together and wear: so much a second of both — or, if `b` turns, of `b`, and `a` is the more for it (as far as there is room: `cap`) → how much went */
   _wear(la, lb, R, dt, cap) {
-    const a = la[R.a], b = lb[R.b]; if (!(a > EPS) || !(b > EPS)) return false;
-    if (R.turns) { const n = Math.min(b, R.slow * dt); lb[R.b] = b - n > EPS ? b - n : 0; la[R.a] = Math.max(a, Math.min(cap, a + n)); return true; }
-    const n = Math.min(a, b, R.slow * dt); la[R.a] = a - n > EPS ? a - n : 0; lb[R.b] = b - n > EPS ? b - n : 0; return true;
+    const a = la[R.a], b = lb[R.b]; if (!(a > EPS) || !(b > EPS)) return 0;
+    if (R.turns) { const n = Math.min(b, R.slow * dt); lb[R.b] = b - n > EPS ? b - n : 0; la[R.a] = Math.max(a, Math.min(cap, a + n)); return n; }
+    const n = Math.min(a, b, R.slow * dt); la[R.a] = a - n > EPS ? a - n : 0; lb[R.b] = b - n > EPS ? b - n : 0; return n;
   }
   /** nothing clings to it and nothing is inside (the material stays) */
-  clear() { this.out = {}; this.in = {}; this.level = 1; this._turned = null; }
+  clear() { this.out = {}; this.in = {}; this.level = 1; this._turned = null; this._worn = null; }
   /**
    * What would `units` of `el` do to it now? Nothing is changed. → {took, turn, spent, level, reacts, temper}
    * turn: the first threshold it would cross ({el, at, to}); spent: it would fall back; level: where its steps would stand; reacts: the meetings on the way;
@@ -176,3 +187,10 @@ export class Vessel {
     v.out = { ...this.out }; v.in = { ...this.in }; v.level = this.level; rec.took = v.take(el, units); if (!rec.turn && !rec.spent) rec.temper = v.temper; return rec;
   }
 }
+
+/**
+ * What a thing with a `vessel` is to an exchange, beyond where it stands and what it takes: what it passes on, parts with, takes back and conducts
+ * is its vessel's to say — the same for everything. `carries(Class)` gives a class these (any it defines itself, it keeps); an object can spread `carrier`
+ */
+export const carrier = { offers(O, had) { this.vessel.offers(O, had); }, lift(el, units) { return this.vessel.lift(el, units); }, back(el, units) { this.vessel.back(el, units); }, conducts(el) { return this.vessel.conducts(el); } };
+export function carries(Class) { const P = Class.prototype; for (const k in carrier) if (!Object.prototype.hasOwnProperty.call(P, k)) P[k] = carrier[k]; return Class; }

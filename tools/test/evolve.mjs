@@ -1,9 +1,9 @@
 // Framework test — elemental evolution, with made-up materials that belong to no game. Plain node, no browser:
 //   node tools/test/evolve.mjs
 import assert from 'node:assert/strict';
-import { meeting, pairReaction } from '../../packages/gameplay/src/elements/reactions.js';
+import { meeting, pairReaction, RUNS } from '../../packages/gameplay/src/elements/reactions.js';
 import { material, Material } from '../../packages/gameplay/src/evolve/material.js';
-import { Vessel } from '../../packages/gameplay/src/evolve/vessel.js';
+import { Vessel, carrier, carries } from '../../packages/gameplay/src/evolve/vessel.js';
 import { Exchange, Source } from '../../packages/gameplay/src/evolve/exchange.js';
 
 let n = 0; const test = (name, fn) => { fn(); n++; console.log('ok    ' + name); };
@@ -21,7 +21,7 @@ const soil = material('soil', { hold: { wind: 0, stone: 0, _: 6 }, fade: 0.3, cr
 const thing = (mat) => { const h = { log: [], kind: mat.name }; h.v = new Vessel(h, mat);
   h.onTurn = (t, v) => { h.log.push('turn:' + t.to); h.kind = t.to; if (t.to.startsWith('lamp:')) v.become(lamp(t.el)); };
   h.onSpent = (v) => { h.log.push('spent'); h.kind = v.m.spent; if (h.kind === 'cup') v.become(cup); };
-  h.onStep = (lv, was) => h.log.push(`step:${was}>${lv}`); h.onReact = (rx, d) => { h.log.push(`${rx}${d.inside ? '*' : ''}${d.product ? '→' + d.product : ''}`); h.last = d; }; return h; };
+  h.onStep = (lv, was) => h.log.push(`step:${was}>${lv}`); h.onReact = (rx, d) => { h.log.push(`${rx}${d.inside ? '*' : ''}${d.beat ? '~' : ''}${d.product ? '→' + d.product : ''}`); h.last = d; if (d.beat) h.beaten = (h.beaten || 0) + d.amount; }; return h; };   // (~: no meeting but a beat of two that lie together and wear; beaten: how much those beats told of in all)
 
 /** a thing with a place: a node of an exchange */
 const node = (x, z, mat, more = {}) => { const h = thing(mat); return Object.assign(h, { pos: { x, y: 0, z }, reach: 0.5, take: (el, u, src, how) => { h.how = how; h.from = src; return h.v.take(el, u); } }, more); };
@@ -54,6 +54,12 @@ test('meetings: who uses up whom and by what measure, what one becomes, what wea
   assert.equal(pairReaction('water', 'fire'), 'vaporize'); assert.equal(pairReaction('volt', 'water'), 'charged'); assert.equal(pairReaction('wind', 'ice'), 'swirl'); assert.equal(pairReaction('fire', 'fire'), null); assert.equal(pairReaction('wind', 'stone'), null);
 });
 
+test('the table has no way of meeting that nothing uses: what turns into another turns as it wears, never at a stroke', () => {
+  const ALL = ['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora', 'steam', 'quicken', 'frozen']; let rows = 0;
+  for (const x of ALL) for (const y of ALL) { const m = meeting(x, y); if (!m) continue; rows++; const ways = [m.per !== undefined && !m.moves && !m.fixes, m.each !== undefined, m.slow !== undefined, !!m.moves, !!m.fixes].filter(Boolean).length; assert.equal(ways, 1, `${x}+${y} meets in one of the five ways`); if (m.turns) assert.ok(m.slow > 0, `${x}+${y}: turning is a slow thing`); assert.equal(m.both, undefined); }
+  assert.ok(rows > 30);
+});
+
 test('量变: the surface takes what it can hold, and it fades', () => {
   const h = thing(soil), v = h.v;
   assert.equal(v.take('water', 2), 2); assert.equal(v.on('water'), 2); assert.equal(v.wears, 'water'); v.take('water', 9); assert.equal(v.on('water'), 6, 'no more than it holds');
@@ -71,18 +77,18 @@ test('反应: what meets on a surface uses each other up, or becomes one', () =>
   h = thing(soil); v = h.v; v.take('flora', 2); v.take('volt', 1); near(v.on('flora'), 1.2); assert.equal(v.on('volt'), 0); near(v.on('quicken'), 1.2, 'lightning in what is green: eight tenths of it, and four more, is quickened'); v.take('volt', 1); near(v.on('quicken'), 1.2, 'lightning sets that off, and wears nothing of it'); assert.equal(v.on('volt'), 0); v.take('flora', 1); near(v.on('flora'), 1.2, 'so does more green'); assert.deepEqual(h.log, ['quicken', 'aggravate', 'spread']);
   h = thing(soil); v = h.v; v.take('ice', 3); v.take('fire', 1); near(v.on('ice'), 1); near(v.on('water'), 2, 'a small fire leaves meltwater — which does not freeze straight back onto what is left of the ice'); assert.deepEqual(h.log, ['melt']);
   h = thing(soil); v = h.v; v.take('ice', 2); v.take('fire', 3); assert.equal(v.on('ice'), 0); near(v.on('fire'), 0); near(v.on('water'), 1); near(v.on('steam'), 1); assert.deepEqual(h.log, ['melt', 'vaporize'], 'a big one goes on to boil some of the meltwater off: one meeting sets off the next');
-  h = thing(soil.with('still', { fade: 0 })); v = h.v; v.take('flora', 2); v.take('fire', 1); near(v.on('fire'), 1); near(v.on('flora'), 2, 'fire and green do nothing as they meet'); for (let i = 0; i < 50; i++) v.update(0.1); near(v.on('flora'), 1, 'the fire eats it, two tenths a second'); near(v.on('fire'), 2, 'and is the more for it, unit for unit'); assert.deepEqual(h.log, []);
+  h = thing(soil.with('still', { fade: 0 })); v = h.v; v.take('flora', 2); v.take('fire', 1); near(v.on('fire'), 1); near(v.on('flora'), 2, 'fire and green do nothing as they meet'); for (let i = 0; i < 50; i++) v.update(0.1); near(v.on('flora'), 1, 'the fire eats it, two tenths a second'); near(v.on('fire'), 2, 'and is the more for it, unit for unit'); assert.deepEqual(h.log, ['burning~', 'burning~'], 'each four tenths it has eaten is told as a beat of burning'); near(h.last.amount, 0.4);
   h = thing(soil); v = h.v; v.take('water', 1); v.take('flora', 0.4); near(v.on('water'), 0.2, 'green drinks twice its measure'); assert.deepEqual(h.log, ['bloom→seed']);
 });
 
 test('lightning and water: side by side they wear each other away, wherever that is', () => {
   // on a surface: a live puddle is live for as long as both last
   let h = thing(soil.with('still', { fade: 0 })), v = h.v; v.take('water', 3); v.take('volt', 1); near(v.on('water'), 3); near(v.on('volt'), 1, 'nothing happens as they meet'); assert.deepEqual(h.log, []);
-  for (let i = 0; i < 10; i++) v.update(0.1); near(v.on('volt'), 0.6, 'four tenths a second of each'); near(v.on('water'), 2.6); for (let i = 0; i < 20; i++) v.update(0.1); assert.equal(v.on('volt'), 0); near(v.on('water'), 2, 'the lesser is gone, and the wearing stops');
+  for (let i = 0; i < 10; i++) v.update(0.1); near(v.on('volt'), 0.6, 'four tenths a second of each'); near(v.on('water'), 2.6); for (let i = 0; i < 20; i++) v.update(0.1); assert.equal(v.on('volt'), 0); near(v.on('water'), 2, 'the lesser is gone, and the wearing stops'); assert.deepEqual(h.log, ['charged~', 'charged~'], 'and each four tenths of it was a beat of the charge'); assert.ok(h.last.beat && !h.last.inside); near(h.last.amount, 0.4);
   // inside: a lightning lamp kept in water is drained, falls back to a cup, and the water that keeps coming makes a water lamp of it
   h = thing(cup); v = h.v; v.take('volt', 4); assert.equal(h.kind, 'lamp:volt'); const seen = [h.kind];
   for (let t = 0; t < 400 && h.kind !== 'lamp:water'; t++) { if (t % 10 === 0) v.take('water', 1); v.update(0.1); if (seen[seen.length - 1] !== h.kind) seen.push(h.kind); }
-  assert.deepEqual(seen, ['lamp:volt', 'cup', 'lamp:water'], 'no rule was written for a lamp in a river: it is the same wearing, in its heart');
+  assert.deepEqual(seen, ['lamp:volt', 'cup', 'lamp:water'], 'no rule was written for a lamp in a river: it is the same wearing, in its heart'); assert.ok(h.log.includes('charged*~'), 'and the same beats, told from its heart');
 });
 
 test('渗透 and 质变: the surplus goes in, and enough of it makes the thing something else', () => {
@@ -124,7 +130,7 @@ test('burning: timber is made of what fire eats — the flame is the wood, unit 
   v.take('fire', 0.4); let was = all(); for (let i = 0; i < 100; i++) { v.update(0.1); const now = all(); assert.ok(now <= was + 1e-9, 'flame and wood together never grow'); was = now; }
   near(v.on('fire'), 1, 'a flame on timber grows, as far as the beam holds'); near(v.inside('flora'), 2, 'by what it has eaten of the wood: two tenths a second, the same as it eats leaves anywhere'); assert.equal(v.inside('fire'), 0, 'there is no room for flame in solid wood');
   v.take('water', 1); assert.equal(v.on('fire'), 0, 'doused'); v.update(5); near(v.inside('flora'), 2, 'what has burnt does not come back'); assert.equal(w.kind, 'wood');
-  v.take('fire', 1); for (let i = 0; i < 98; i++) v.update(0.1); assert.equal(w.kind, 'wood'); for (let i = 0; i < 8; i++) v.update(0.1); assert.equal(w.kind, 'ash', 'ten seconds more'); assert.deepEqual(w.log, ['vaporize→steam', 'spent'], 'and it is told so once');
+  v.take('fire', 1); for (let i = 0; i < 98; i++) v.update(0.1); assert.equal(w.kind, 'wood'); for (let i = 0; i < 8; i++) v.update(0.1); assert.equal(w.kind, 'ash', 'ten seconds more'); assert.deepEqual(w.log.filter((l) => !l.endsWith('~')), ['vaporize→steam', 'spent'], 'and it is told so once'); assert.ok(w.beaten > 3.6 - 1e-6 && w.beaten <= 4 + 1e-6, `four of wood went in beats of burning (${w.beaten}): the same beat a fire in leaves on bare ground gives`);
   // the same wood lights what touches it, and what it hands on it no longer has
   const ex = new Exchange({ period: 0.5 }), a = ex.add(node(0, 0, wood)), b = ex.add(node(0.8, 0, soil.with('still', { fade: 0 }))); a.offers = (O, had) => a.v.offers(O, had); a.lift = (el, u) => a.v.lift(el, u); a.back = (el, u) => a.v.back(el, u);
   a.v.take('fire', 1); for (let i = 0; i < 300; i++) { ex.step(0.1); a.v.update(0.1); } assert.ok(b.v.on('fire') > 0.5, 'the neighbour is alight');
@@ -240,6 +246,22 @@ test('conduction: what a thing conducts crosses to the next thing that conducts 
   ex.step(0.5); near(near1.v.on('volt'), 0.5, 'a gap of 1.5 is within what both carry'); assert.equal(far.v.on('volt'), 0, 'three metres is not'); assert.equal(short.v.on('volt'), 0, 'the lesser of the two decides'); assert.equal(dry.v.on('volt'), 0, 'and what does not conduct is not reached');
   assert.equal(near1.v.on('water'), 0, 'only what is conducted crosses: the water stays where it is');
   near(ex.lean('fire').x, 0); ex.wind.x = 1; const ex2 = new Exchange({ carried: { fire: 1 }, drift: 3 }); ex2.wind.z = -0.5; near(ex2.lean('fire').z, -1.5); near(ex2.lean('water').z, 0, 'the wind shifts only what it carries');
+});
+
+test('whatever is wet conducts, and for no other reason: a number of the matter, read off what lies on a thing and what it is made of', () => {
+  const rock = material('rock', { hold: 2, fade: 0, conduct: { volt: 1.5 } }), hide = material('hide', { hold: { steam: 0, _: 2 }, fade: 0, pass: 0.5, conduct: { volt: 1.5 } }), dull = material('dull', { hold: 2, fade: 0 });
+  const pond = material('pond', { hold: 6, fade: 0, shuns: ['water'], made: { water: 1 }, store: { water: 1, _: 0 }, conduct: { volt: 2.6 } });
+  assert.deepEqual(RUNS.volt, ['water', 'steam'], 'lightning runs through water, and through cloud: said once, beside the table');
+  for (const m of [rock, hide]) { const v = thing(m).v; assert.equal(v.conducts('volt'), 0, m.name + ': dry, it carries nothing across'); v.take('water', 1); assert.equal(v.conducts('volt'), 1.5, m.name + ': wet, it carries lightning as far as its matter says'); assert.equal(v.conducts('fire'), 0, 'and nothing else'); v.lift('water', 0.9); assert.equal(v.conducts('volt'), 0, 'damp is not wet'); }
+  { const v = thing(rock).v; v.take('steam', 1); assert.equal(v.conducts('volt'), 1.5, 'a cloud on it does as well as water'); }
+  assert.equal(thing(pond).v.conducts('volt'), 2.6, 'what is made of water is wet with nothing lying on it'); { const v = thing(dull).v; v.take('water', 2); assert.equal(v.conducts('volt'), 0, 'and matter that conducts nothing does not, however wet'); }
+  // in an exchange, through the node every host shares (carrier): two wet things of different matter with a gap between them, and a dry one as near
+  const ex = new Exchange({ period: 0.5 }), put = (x, m) => { const h = node(x, 0, m); h.vessel = h.v; return ex.add(Object.assign(h, carrier)); }, a = put(0, rock), b = put(2.2, hide), c = put(-2.2, hide);
+  a.v.take('water', 1); b.v.take('water', 1); a.v.take('volt', 1); ex.step(0.5); assert.ok(b.v.on('volt') > 0, 'lightning crosses from wet stone to wet hide'); assert.equal(c.v.on('volt'), 0, 'not to the dry hide'); near(a.v.on('volt') + b.v.on('volt'), 1, 'and what crossed is gone from where it was');
+  class Host { constructor(m) { this.vessel = new Vessel(this, m); } lift() { return -1; } } carries(Host); const hh = new Host(rock); hh.vessel.take('water', 1); assert.equal(hh.conducts('volt'), 1.5, 'a class is given the same node'); assert.equal(hh.lift('water', 1), -1, 'and keeps what it says itself');
+  // the charge in something wet gets out of its heart too: water on it is the way out
+  const lv = thing(lamp('volt').with('lamp:volt', { conduct: { volt: 1.5 } })).v; lv.fill('volt', 4); let O = []; lv.offers(O); assert.deepEqual(O, [], 'a dry lightning lamp keeps its charge'); lv.take('water', 1); O = []; lv.offers(O); assert.deepEqual(O, ['water', 0.5, 'volt', 0.5], 'a wet one lets it out, as much a round as its matter passes');
+  near(lv.lift('volt', 0.5), 0.5, 'and what is taken of it comes out of its store'); near(lv.inside('volt'), 3.5);
 });
 
 test('supply: the world keeps giving to whatever it reaches', () => {

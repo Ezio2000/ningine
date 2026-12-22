@@ -130,9 +130,9 @@ export class FX {
         this.spikes(x, y, z, 1.5, 7, 0xd8d0ff, { h: 1.0, colorEnd: 0x7a58ff }); this.spikes(x, y, z, 2.7, 10, 0xc8ecff, { h: 0.7, delay: 0.1, colorEnd: 0x8a68ff });
         this.crawl(x, y, z, 3, 5, 0x9070ff); this.forks(x, my, z, 3, 0xa880ff, 1.1, 1.2);
         this.m({ pos: [x, y + 0.5, z], count: 10, frame: S.flake, life: [0.6, 1.1], speed: [2, 6], ringOut: 0.3, drag: 2.5, size: [0.18, 0.34], color: 0xe8e0ff, spin: 5 }); this.decal(S.frost, x, y, z, 3.6, 0xdcd4ff, 1.8, { alpha: 0.7, grow: 1.2 }); break;
-      case 'charged': case 'chargedTick': { // water carries the current: arcs crawl over the wet target and jump off it
-        const k = type === 'charged' ? 1 : 0.7; this.arcs(x, my, z, 1.5 * k, 4, 0x9a68ff, 0.12, 0.15); this.forks(x, my, z, 3, 0xb088ff, 0.9 * k, 0.7); this.sparks(x, my, z, 6, 0xc0a0ff, 6, 3);
-        this.crawl(x, y, z, 1.4 * k, 2, 0x9a68ff, 0.08); this.drops(x, my, z, 5, 0.7, 0xb8dcff); break; }
+      case 'charged': // water carries the current: with each beat arcs crawl over the wet thing and jump off it
+        this.arcs(x, my, z, 1.05, 4, 0x9a68ff, 0.12, 0.15); this.forks(x, my, z, 3, 0xb088ff, 0.63, 0.7); this.sparks(x, my, z, 6, 0xc0a0ff, 6, 3);
+        this.crawl(x, y, z, 1, 2, 0x9a68ff, 0.08); this.drops(x, my, z, 5, 0.7, 0xb8dcff); break;
       case 'frozen': // water meets ice: the target is locked in a crown of ice
         this.spikes(x, y, z, 0.85, 7, 0xe8fbff, { h: 1.7, life: 1.5, colorEnd: 0x58b8f0, stagger: 0.12 }); this.spikes(x, y, z, 1.35, 6, 0xc8f2ff, { h: 0.9, life: 1.2, delay: 0.08, colorEnd: 0x58b8f0 });
         this.stain('ice', x, y, z, 1.5, 2.4); this.m({ pos: [x, my, z], count: 10, frame: [S.flake, S.star], life: [0.6, 1.1], speed: [0.5, 2.5], drag: 2, size: [0.16, 0.34], color: 0xffffff, spin: 3 }); this.puff(x, y + 0.3, z, 4, 1.1, 0xbfe6f4, 0.28, 0.25); break;
@@ -150,9 +150,8 @@ export class FX {
         this.gather(x, my, z, 1.4, 8, S.chunk, 0xd8b070, { lift: 0.2, life: 0.3, size: [0.14, 0.26] }); this.gather(x, my, z, 1.2, 6, this.bit(el), c.color, { lit: !!LIT[el], lift: 0.2, life: 0.3, size: [0.2, 0.32] });
         this.m({ pos: [x, my + 0.2, z], count: 1, frame: S.facet, life: [0.7, 0.7], size: [0.3, 0.3], grow: 3.2, color: c.hi, colorEnd: 0xffb428, sEase: 1, rot: 0, fadeIn: 0.25, fadeOut: 0.35, delay: [0.22, 0.22] });
         this.spikes(x, y, z, 0.9, 5, c.color, { h: 0.9, life: 0.8, colorEnd: 0xffb428, delay: 0.2 }); this.stain('stone', x, y, z, 1, 2); break; }
-      case 'burning': case 'burnTick': { // fire catches on what is green and keeps eating
-        const big = type === 'burning'; this.flames(x, y + 0.3, z, big ? 14 : 4, 1.1, 0xffd060, 0xd02800, { radius: 0.45, spread: 0.5 });
-        this.embers(x, y + 0.5, z, big ? 8 : 2, 0xffc050, 3.5); if (big) { this.stain('fire', x, y, z, 1.25, 3); this.spray(x, y + 0.6, z, 6, [S.leaf, S.petal], 0xffa030, { speed: [1, 3], gravity: 2, size: [0.16, 0.28], colorEnd: 0x201008 }); this.smoke(x, y + 0.6, z, 3, 0.8, 0x3a3030); } break; }
+      case 'burning': // fire eats what is green: with each beat it flares, and sparks fly off
+        this.flames(x, y + 0.3, z, 4, 1.1, 0xffd060, 0xd02800, { radius: 0.45, spread: 0.5 }); this.embers(x, y + 0.5, z, 2, 0xffc050, 3.5); break;
       case 'bloom': // water feeds what is green: a bud bursts open
         this.m({ pos: [x, my, z], count: 1, frame: S.flower, life: [0.65, 0.65], size: [0.4, 0.4], grow: 4.2, color: 0xf4ffa0, colorEnd: 0x6ac020, sEase: 1, spin: 2.5, fadeOut: 0.45 });
         this.spikes(x, y, z, 0.7, 5, 0x6ab828, { frame: S.sprout, h: 1.0, life: 0.9, stagger: 0.2 }); this.spray(x, my, z, 9, [S.leaf, S.petal], 0xa8e850, { speed: [1.5, 4], gravity: 5, size: [0.18, 0.34], spin: 6 });

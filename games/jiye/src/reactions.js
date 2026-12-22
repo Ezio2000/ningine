@@ -7,13 +7,15 @@
 //   1. what it left that cannot stay there goes back into the world — always, whatever its size, and never more than there was of it (`leave`):
 //      an element the thing cannot carry is spilt round it · what the wind lifted comes down wider · what stone bound is a crystal · green that
 //      drank is a seed
-//   2. if it was big enough to be an event (EVENT, and not the quiet work of weather: game.hush), it is logged, shown and heard, the thing it
+//   2. if it was big enough to be an event (EVENT — however the element came: a shot, rain, a river, the patch next door), it is logged, shown and heard, the thing it
 //      happened on is told what that means to itself (`host.feel`, optional: the living are hurt, held, jolted), and the reaction's row is run
 //      (`happen`). A row acts on the world through what is already there — blows, shoves, the exchange — so what it throws about is elements
 //      again, and may meet and react in its turn.
-// A few reactions are not meetings but what a pair lying together comes to (a charge ticking in something wet, fire eating green on a hide), or
-// what a carrier makes of what reached it (a seed set off, moving air taking something up): whoever notices says so with `game.event(host, rx, d)`,
-// and from there it is the same road — the same log, the same row.
+// Two reactions are no single meeting but a pair that lies together and wears (a charge in something wet, fire eating what is green): the vessel
+// tells its host each beat of that (d.beat), wherever the two lie, and the beat comes here like a meeting — so a live puddle arcs as a drenched
+// creature does, and a burning beam throws sparks as a burning hide does. A few more are what a carrier makes of what reached it (a seed set off,
+// moving air taking something up, ice bursting under a blow): whoever notices says so with `game.event(host, rx, d)`, and from there it is the same
+// road — the same log, the same row.
 //
 // What it asks of a host is where it is, and nothing about what it is: `pos` {x,y,z}, and optionally `reach` (how far it extends), `baseY` (its
 // foot, if pos is its middle), `height` / `halfH` (how tall), `lift(el, units)` (so a row can take from it what it throws), `feel(rx, d)`.
@@ -30,9 +32,7 @@ const SEEDS = 14;
 export const seen = (el) => (el === 'quicken' ? 'flora' : el === 'frozen' ? 'ice' : el);
 const NOT_GROUND = { skip: (n) => n.terrain || n.ground }, ONLY_GROUND = { skip: (n) => !n.terrain };
 /** what each reaction sounds like: [sound, pitch, volume] */
-const SOUND = { vaporize: ['hiss'], melt: ['hiss', 1.4], condense: ['plip', 0.7, 0.6], frozen: ['freeze', 1.2], overload: ['boom'], superconduct: ['shatter', 1.3], charged: ['zap'], chargedTick: ['zap', 1.2], shatter: ['shatter'], swirl: ['gust'], crystal: ['coin', 0.8, 0.6], burning: ['ignite'], bloom: ['puff', 1.3], quicken: ['zap', 1.6], aggravate: ['zap', 1.4], burgeon: ['boom', 0.8], hyperbloom: ['zap', 1.4] };
-/** reactions the 岩嶂 does not answer: the ones that only keep ticking, and the ones that leave nothing lying */
-const UNANSWERED = { chargedTick: 1, burnTick: 1, crystal: 1, shatter: 1 };
+const SOUND = { vaporize: ['hiss'], melt: ['hiss', 1.4], condense: ['plip', 0.7, 0.6], frozen: ['freeze', 1.2], overload: ['boom'], superconduct: ['shatter', 1.3], charged: ['zap', 1.2], shatter: ['shatter'], swirl: ['gust'], crystal: ['coin', 0.8, 0.6], burning: ['ignite'], bloom: ['puff', 1.3], quicken: ['zap', 1.6], aggravate: ['zap', 1.4], burgeon: ['boom', 0.8], hyperbloom: ['zap', 1.4] };
 
 /** where something happened, read off whatever it happened on: its foot (x, y, z), how far it extends (r), its middle and its top */
 function placeOf(h) { const P = h.pos, y = h.baseY ?? P.y, tall = h.height ?? (h.halfH ? h.halfH * 2 : 0.5); return { x: P.x, y, z: P.z, r: h.reach || 1, mid: y + tall * 0.6, top: y + tall, host: h }; }
@@ -48,8 +48,8 @@ function around(g, at, r, fn, self = false) {
 const WORLD = {
   // fire and lightning: a blast. It throws what is loose, knocks down whoever stands in it, and breaks pieces off wards, whatever they are made of
   overload(g, at) {
-    g.stage.physics.explode(at.x, at.y - 0.3, at.z, 4.2, 5.5, 0.7);
-    around(g, at, 3.2, (o, dx, dz, dd) => { o.knock((dx / (dd || 1)) * 6 || g.rng.range(-3, 3), 5.5, (dz / (dd || 1)) * 6 || g.rng.range(-3, 3)); o.stun(0.5); o.crackWard(2.5); }, true);
+    g.blast(at.x, at.y, at.z, 3.2, 6, 5.5);
+    around(g, at, 3.2, (o) => { o.stun(0.5); o.crackWard(2.5); }, true);
     g.area(at.x, at.y, at.z, 3.2, 'fire', g.reactBase * 1.9, { air: true, dry: true });
   },
   // lightning through frost: everything round is brittle for a while — whatever strikes rather than burns hits it far harder — and wards crack
@@ -74,13 +74,14 @@ const WORLD = {
     const h = at.host; around(g, at, 2.6, (o) => { o.damage(g.reactBase * 0.7, 'flora', { gauge: 0 }); o.hinder(0.6, 1); });
     g.exchange.spill(at.x, at.y + 0.5, at.z, 2.6, 'flora', h.lift ? h.lift('flora', 0.5) : 0, h, NOT_GROUND);
   },
-  // a charge in something wet: it jumps to the wet round it — to more of them, and further, where there is standing water to carry it
-  chargedTick(g, at) {
-    const wet = g.ground.at(at.x, at.z, at.y), pool = (wet && wet.v.on('water') > 0) || !!g.stage.liquidAt(at.x, at.z, at.y), cap = pool ? 5 : 2; let n = 0;
-    around(g, at, pool ? 6.5 : 4.2, (o) => { if (n >= cap || !o.wet) return; n++; o.center(_v); g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(g.reactBase * 0.3, 'volt', { gauge: 0 }); });
+  // a charge in something wet — a drenched creature, a live puddle, a soaked seat, the heart of a 雷核 the river got into: each beat of their wearing
+  // (d.beat), it jumps to the wet round it. (No further where there is standing water: there the charge itself runs on, by conduction, and whoever it reaches beats too)
+  charged(g, at) {
+    let n = 0; around(g, at, 4.2, (o) => { if (n >= 2 || !o.wet) return; n++; o.center(_v); g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(g.reactBase * 0.3, 'volt', { gauge: 0 }); });
   },
-  // fire eating what is green: the sparks that fly off are that fire (d.amount of it), and whatever they land on catches
-  burnTick(g, at, d) { g.exchange.spill(at.x, at.y + 0.4, at.z, 2.4, 'fire', d.amount || 0, at.host); },
+  // fire eating what is green — on a hide, in turf, in a beam, in a ward of leaves: each beat, the fire it has just made of the green (d.amount) flies
+  // off it as sparks, and whatever they land on catches
+  burning(g, at, d) { g.exchange.spill(at.x, at.y + 0.4, at.z, 2.4, 'fire', d.vessel.lift('fire', d.amount), at.host); },
   // a freeze bursts under a blow: the splinters cut everyone round it
   shatter(g, at) {
     g.fx.spikes(at.x, at.y, at.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
@@ -89,8 +90,7 @@ const WORLD = {
   },
   // fire reaches a knot of green: it goes up, and throws what it held — the fire stays where it burst, with what is left of the green to eat
   burgeon(g, at) {
-    const h = at.host; g.area(at.x, at.y, at.z, 3.6, 'flora', g.reactBase * 3, { src: h, air: true, dry: true }); g.stage.physics.explode(at.x, at.y - 0.3, at.z, 4.5, 6, 0.8);
-    around(g, at, 3.6, (o, dx, dz, dd) => o.knock((dx / (dd || 1)) * 6, 5, (dz / (dd || 1)) * 6), true);
+    const h = at.host; g.area(at.x, at.y, at.z, 3.6, 'flora', g.reactBase * 3, { src: h, air: true, dry: true }); g.blast(at.x, at.y, at.z, 3.6, 6, 5);
     if (h.lift) { g.exchange.spill(at.x, at.y, at.z, 3.6, 'fire', h.lift('fire', 99), h, ONLY_GROUND); g.exchange.spill(at.x, at.y, at.z, 3.6, 'flora', h.lift('flora', 99), h); }
   },
   // lightning reaches a knot of green: it flies at whoever is nearest the lamp, and carries its green there
@@ -128,21 +128,15 @@ function leave(g, at, d) {
  */
 export function react(g, host, rx, d, event = true) {
   leave(g, placeOf(host), d);
-  if (event && d.amount >= EVENT && !g.hush) happen(g, host, rx, d);
+  if (event && d.amount >= EVENT) happen(g, host, rx, d);
 }
-/** a reaction happens at `host`: it is logged, shown and heard, the host feels it, the world round it gets that reaction's row — and the 岩嶂 answers */
+/** a reaction happens at `host`: it is logged, shown and heard, the host feels it, and the world round it gets that reaction's row */
 export function happen(g, host, rx, d = {}) {
   const at = placeOf(host);
   g.log.as(undefined, g.log.reaction(rx, at.x, at.z), () => {
     g.fx.reaction(rx, at.x, at.y, at.z, seen(d.with)); const s = SOUND[rx]; if (s) g.audio.play(s[0], s[1], s[2]);
     if (host.feel) host.feel(rx, d);
     const row = WORLD[rx]; if (row) row(g, at, d);
-    // 岩嶂 is a source of stone, and answers a reaction within its reach with a little of it, thrown where it happened: stone binds what the
-    // reaction left lying there — the puddle, the embers, the meltwater — into a crystal. (Not what is on the living: that is for whoever strikes them)
-    if (!UNANSWERED[rx]) {
-      let w = null, wd = 5.5; for (const p of g.pieces) { if (!p.alive || !p.D.wall || p === host || g.time < (p.cryT || 0)) continue; const dd = Math.hypot(p.pos.x - at.x, p.pos.z - at.z); if (dd < wd) { wd = dd; w = p; } }
-      if (w) { w.cryT = g.time + 1.2; w.recoil = 1; g.fly(w.pos.x, w.pos.y + w.D.half[1], w.pos.z, at.x, at.y + 0.3, at.z, 4, S.facet, 0xffc24a); g.emit(w, at.x, at.y + 0.3, at.z, 1.8, 'stone', 1, w); }
-    }
     if (g.hooks.reaction) g.hooks.reaction(rx);
   });
 }

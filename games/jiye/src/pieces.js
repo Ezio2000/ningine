@@ -3,7 +3,7 @@
 // What a piece shows of the elements is matter, too: drips off a wet one, rime on a cold one, flames where it burns — never a light laid over it.
 import * as N from 'ningine';
 import * as M from '@ningine/assets';
-import { Ballistic, Homing, Zone, Vessel } from '@ningine/gameplay';
+import { Ballistic, Homing, Zone, Vessel, carries } from '@ningine/gameplay';
 const EL = M.EL;
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
@@ -40,16 +40,10 @@ export class Piece {
   // ── in the exchange: a piece takes what reaches it, and passes on what clings to it — as everything does, by the numbers of what it is made of ──
   get reach() { return this.footR; }
   distTo(x, y, z) { return this.game.stage.physics.pointDist(this.body, x, y, z, _n3); }
-  /** what reaches it goes to its vessel — if it is more than its matter shrugs off, and that goes for rain and a river as for a shot */
-  take(el, units, src, how) { if (!this.alive) return 0; const g = this.game, quiet = how === 'supply'; if (quiet) g.hush++; const got = this.vessel.take(el, units); if (quiet) g.hush--; return got; }
-  /** what clings to it — and, while it is wet, the lightning inside it too: water is the way out for a charge (a 雷核 standing in a river makes the river live, and is the poorer for it) */
-  offers(O, had) { const v = this.vessel; v.offers(O, had); if (v.on('volt') <= 0.15 && v.on('water') > 0.25 && v.inside('volt') > 0) O.push('volt', Math.min(v.m.pass('volt'), v.inside('volt'))); }
-  lift(el, units) { const v = this.vessel, u = v.lift(el, units); return u > 0 || el !== 'volt' || !(v.on('water') > 0.25) ? u : v.draw(el, units); }
-  back(el, units) { this.vessel.back(el, units); }
+  /** what reaches it goes to its vessel — if it is more than its matter shrugs off, and that goes for rain and a river as for a shot. (What it passes on, parts with and conducts is its vessel's to say, as for everything: carries) */
+  take(el, units) { return this.alive ? this.vessel.take(el, units) : 0; }
   /** who it touches: whatever is near enough — but the ground only while it is moving over it (what lies still on the ground keeps what clings to it; what rolls or slides smears it off). The same for every piece */
   gives(b) { return !b.terrain || (this.body.grounded && this.body.speed > 3); }
-  /** a wet piece carries lightning on to the next wet thing */
-  conducts(el) { return el === 'volt' && this.vessel.on('water') > 0.25 ? 1.5 : 0; }
   /** the source it is, if its matter is one (a core, a device, a grown plant, a wall): of its own element, and of nothing else */
   get source() { const m = this.vessel.m; return m.source ? this.game.sourceOf(m) : this.strikes || null; }   // (strikes: what a source threw strikes as that source — a 岩核's boulder)
   /** how much there is in it of what fire turns into fire (a beam; 0 for anything that does not burn) */
@@ -163,7 +157,7 @@ export class Piece {
   }
   /** what clings to a piece shows as that matter coming off it: drips, rime, licks of flame, sparks, leaves */
   shed(dt) {
-    const g = this.game, o = this.vessel.out, b = this.body, rng = g.fx.rng; let any = false;   // (a look only: it draws nothing from the battle's own random numbers) for (const el in o) if (o[el] > 0.2) { any = true; break; } if (!any) return;
+    const g = this.game, o = this.vessel.out, b = this.body, rng = g.fx.rng; let any = false; /* (a look only: it draws nothing from the battle's own random numbers) */ for (const el in o) if (o[el] > 0.2) { any = true; break; } if (!any) return;
     const hx = b.half ? b.half[0] : b.radius, hy = this.halfH, hz = b.half ? b.half[2] : b.radius, top = b.pos.y + hy + (this.D.turret ? 1.4 : 0);
     for (const el in o) { const v = o[el]; if (!(v > 0.2) || el === this.el || (el === 'fire' && this.fuel) || !rng.chance(dt * (2 + 5 * Math.min(1, v)))) continue; const x = b.pos.x + rng.range(-hx, hx), z = b.pos.z + rng.range(-hz, hz), y = rng.range(b.pos.y - hy * 0.2, top);
       if (el === 'water') g.fx.p.emit({ pos: [x, y, z], count: 1, frame: S.drop, blend: 'alpha', life: [0.4, 0.6], vel: [0, -0.5, 0], gravity: 9, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
@@ -238,6 +232,7 @@ export class Piece {
     }
   }
 }
+carries(Piece);
 const _n3 = [0, 0, 0];
 // ── element devices ──
 Piece.prototype.updatePlant = function (dt) {
@@ -255,8 +250,8 @@ Piece.prototype.updatePlant = function (dt) {
     if (g.rng.chance(dt * 1.5)) fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 1, frame: S.dot, blend: 'alpha', life: [1, 1.8], speed: [0.2, 0.6], dir: [0.4, 1, 0], spread: 0.6, size: [0.06, 0.1], color: 0xffffff });
     if (!wave || !near(D.reach).length) return; const R = 4.4;
     fx.kick(P.x, gy, P.z, R, 0xe4f0e4); fx.whirl(P.x, gy, P.z, R * 0.8, 16, 0xe8fff4, { speed: 12, h: 2.4, rise: 4 }); fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 26, frame: S.dot, blend: 'alpha', life: [0.8, 1.6], speed: [3, 9], dir: [0, 0.5, 0], spread: 1, drag: 2, size: [0.08, 0.16], color: 0xffffff }); g.audio.play('gust'); g.audio.play('whoosh', 1.4);
-    g.area(P.x, gy + 0.5, P.z, R, 'wind', D.dmg * g.dmgScale, { gauge: 1, src: this, air: true }); g.stage.physics.explode(P.x, gy - 0.3, P.z, R, 5, 0.7);
-    for (const e of g.enemies) { if (e.dead || e.T.boss) continue; const dx = e.pos.x - P.x, dz = e.pos.z - P.z, d = Math.hypot(dx, dz); if (d < R + e.radius && Math.abs(e.pos.y - gy) < 4) { e.knock((dx / (d || 1)) * 10, 6, (dz / (d || 1)) * 10); e.stun(1.5); } }
+    g.area(P.x, gy + 0.5, P.z, R, 'wind', D.dmg * g.dmgScale, { gauge: 1, src: this, air: true }); g.blast(P.x, gy, P.z, R, 10, 6);
+    for (const e of g.enemies) if (!e.dead && Math.hypot(e.pos.x - P.x, e.pos.z - P.z) < R + e.radius && Math.abs(e.pos.y - gy) < 4) e.stun(1.5);
     g.log.lose(this, 'used'); this.destroy(false); return;
   }
   if (k !== 'thorn') {
@@ -277,7 +272,7 @@ Piece.prototype.updateDevice = function (dt) {
       if (rng.chance(dt * 14)) { const a = rng.next() * TAU, r = R * Math.sqrt(rng.next()), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, y = g.stage.yAt(x, z); if (y > -1e8 && Math.abs(y - gy) < 2) fx.m({ pos: [x, y + 0.5, z], count: 1, frame: S.crown, life: [0.25, 0.25], size: [0.16, 0.16], grow: 3, color: 0xbfe2ff, alpha: 0.8, sEase: 1, fadeOut: 0.6 }); }   // its spray comes down all over the ground it keeps wet
       if (this.cd > 0) return; this.cd = D.cd; let any = false;
       for (const o of g.enemies) if (inField(o, R)) { any = true; source.give(o, 'water', 1, this); o.hinder(0.85, 1.3, true); if (wave) o.damage(this.dmg, 'water', { gauge: 0, src: this, silent: true }); if (rng.chance(0.5)) fx.splash(o.pos.x, o.pos.y + 0.1, o.pos.z, 0.5); }
-      g.emit(this, P.x, gy + 0.4, P.z, R, 'water'); source.release(P.x, gy, P.z, R * 0.95, 'water', 1, this, ONLY_GROUND); /* it keeps the ground around it wet */ if (any) { temper(P.x, gy + 0.4, P.z, R); fx.drops(P.x, P.y + 1.5, P.z, 6, 1.1); } break; }
+      g.emit(this, P.x, gy + 0.4, P.z, R, 'water'); g.release(source, P.x, gy, P.z, R * 0.95, 'water', 1, this, ONLY_GROUND); /* it keeps the ground around it wet */ if (any) { temper(P.x, gy + 0.4, P.z, R); fx.drops(P.x, P.y + 1.5, P.z, 6, 1.1); } break; }
     case 'lantern': { // 霜灯: a pool of cold that chills and slows
       if (rng.chance(dt * 22)) { const a = rng.next() * TAU, r = R * Math.sqrt(rng.next()); fx.p.emit({ pos: [P.x + Math.cos(a) * r, gy + rng.range(1.5, 3), P.z + Math.sin(a) * r], count: 1, frame: S.flake, life: [1, 1.6], vel: [0.3, -1.4, 0.2], size: [0.12, 0.24], color: 0xffffff, spin: 2, fadeIn: 0.2 }); }
       if (rng.chance(dt * 3)) { const a = rng.next() * TAU, r = R * Math.sqrt(rng.next()), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, y = g.stage.yAt(x, z); if (y > -1e8 && Math.abs(y - gy) < 2) fx.decal(S.frost, x, y + 0.4, z, rng.range(0.9, 1.6), 0xeaf8ff, 2.2, { alpha: 0.55, grow: 1.2, fadeIn: 0.3 }); }   // rime keeps forming on the ground it chills
@@ -332,8 +327,8 @@ class Lob extends Ballistic { // ballistic arc with trail; explodes on arrival
     else if (o.spore && g.rng.chance(dt * 30)) g.fx.p.emit({ pos: [this.p.x, this.p.y, this.p.z], count: 1, frame: [S.leaf, S.dot], blend: 'alpha', life: [0.4, 0.8], speed: [0.2, 1], gravity: 2, size: [0.1, 0.2], color: o.color, spin: 6 });
     if (u >= 1) { this.dead = true; this.trail.dead = true; const p = this.to;
       if (o.spore) { g.fx.spikes(p.x, p.y, p.z, o.radius * 0.55, 5, 0x7ab838, { frame: S.vine, h: 1.1, life: 0.9, stagger: 0.2 }); g.fx.spikes(p.x, p.y, p.z, o.radius * 0.9, 6, 0x8ac838, { frame: S.sprout, h: 0.7, life: 0.8, delay: 0.1, stagger: 0.2 }); g.fx.m({ pos: [p.x, p.y + 0.5, p.z], count: 3, frame: S.flower, radius: o.radius * 0.5, life: [0.5, 0.7], size: [0.2, 0.3], grow: 3.4, color: o.hi, colorEnd: o.color, sEase: 1, spin: 2, fadeOut: 0.5, delay: [0, 0.25] }); g.fx.m({ pos: [p.x, p.y + 0.5, p.z], count: 12, frame: S.dot, radius: o.radius * 0.8, life: [1, 1.8], speed: [0.1, 0.6], gravity: -0.5, size: [0.05, 0.11], color: 0xf4ff9a, fadeIn: 0.2 }); g.fx.p.emit({ pos: [p.x, p.y + 0.4, p.z], count: 14, frame: [S.leaf, S.dot, S.petal], blend: 'alpha', life: [0.7, 1.3], speed: [1, 3.5], ringOut: 0.6, drag: 2, gravity: 2, size: [0.16, 0.34], color: o.color, colorEnd: o.hi, spin: 6 }); g.audio.play('puff'); }
-      else { g.fx.explosion(p.x, p.y, p.z, o.radius * 0.6, o.color, o.hi); g.fx.flame({ pos: [p.x, p.y + 0.15, p.z], count: 10, radius: o.radius * 0.6, flatSpawn: true, life: [0.4, 0.7], speed: [0.4, 1.6], dir: [0, 1, 0], spread: 0.3, size: [0.35, 0.7], grow: 0.3, color: o.hi, colorEnd: 0xb02000, gravity: -2.5, delay: [0.15, 0.75] }); g.stage.physics.explode(p.x, p.y, p.z, o.radius, 1.6, 0.5); g.audio.play('boom', 1.1); g.shake(0.12); }
-      g.area(p.x, p.y, p.z, o.radius, o.el, o.dmg, { gauge: 1, src: o.src, source: o.source, lent: o.lent, air: true }); if (o.el === 'fire') o.source.release(p.x, p.y, p.z, o.radius, 'fire', 2, o.src, ONLY_GROUND); }
+      else { g.fx.explosion(p.x, p.y, p.z, o.radius * 0.6, o.color, o.hi); g.fx.flame({ pos: [p.x, p.y + 0.15, p.z], count: 10, radius: o.radius * 0.6, flatSpawn: true, life: [0.4, 0.7], speed: [0.4, 1.6], dir: [0, 1, 0], spread: 0.3, size: [0.35, 0.7], grow: 0.3, color: o.hi, colorEnd: 0xb02000, gravity: -2.5, delay: [0.15, 0.75] }); g.blast(p.x, p.y, p.z, o.radius, 1.6); g.audio.play('boom', 1.1); g.shake(0.12); }
+      g.area(p.x, p.y, p.z, o.radius, o.el, o.dmg, { gauge: 1, src: o.src, source: o.source, lent: o.lent, air: true }); if (o.el === 'fire') g.release(o.source, p.x, p.y, p.z, o.radius, 'fire', 2, o.src, ONLY_GROUND); }
   }
 }
 class Bolt extends Homing { // fast homing orb
@@ -342,7 +337,7 @@ class Bolt extends Homing { // fast homing orb
     const g = this.g, o = this.o, t = this.tgt, _v = this.aim, d = this.dir;
     if (this.step(dt)) { this.dead = true; this.trail.dead = true; if (!t.dead) t.damage(o.dmg, o.el, { gauge: 1, src: o.src, source: o.source, lent: o.lent, dx: d.x, dz: d.z }); g.fx.hit(o.el, _v.x, _v.y, _v.z, 0.8); g.audio.play('plip', 0.9 + g.rng.next() * 0.4);
       if (o.splash) for (const e of g.enemies) if (e !== t && !e.dead && Math.hypot(e.pos.x - t.pos.x, e.pos.z - t.pos.z) < o.splash) e.applyElement(o.el, 1, o.src, o.source); g.emit(o.source, _v.x, _v.y, _v.z, 1.5, o.el, 0.5, o.src);
-      if (o.puddle && !t.fly && !t.airborne && o.src && g.time > (o.src.puddleT || 0)) { o.src.puddleT = g.time + 2.8; o.source.release(t.pos.x, t.pos.y, t.pos.z, 2.4, 'water', 2, o.src, ONLY_GROUND); }
+      if (o.puddle && !t.fly && !t.airborne && o.src && g.time > (o.src.puddleT || 0)) { o.src.puddleT = g.time + 2.8; g.release(o.source, t.pos.x, t.pos.y, t.pos.z, 2.4, 'water', 2, o.src, ONLY_GROUND); }
       return; }
     this.trail.push(this.p.x, this.p.y, this.p.z); if (o.el === 'water' && g.rng.chance(dt * 45)) g.fx.p.emit({ pos: [this.p.x, this.p.y, this.p.z], count: 1, frame: S.drop, blend: 'alpha', life: [0.3, 0.55], speed: [0.2, 1], gravity: 9, size: [0.08, 0.16], color: o.hi, stretch: 0.05 }); g.particles.sprite('alpha', this.p.x, this.p.y, this.p.z, 0.7, o.el === 'water' ? S.bubble : S.leaf, COLS(o.hi), 0.95, o.el === 'water' ? 0 : this.t * 9);
   }
@@ -351,9 +346,6 @@ class Vortex extends Zone { // pulls enemies & loose bodies inward, swirls, then
   constructor(g, x, y, z, o) { super(x, y, z, o, 2.4, 0.75); this.g = g; this.o = o; this.id = 'vx' + g.nextId++; this.by = g.log.creditOf(o.src); this.el = null; this.pos = { x, y, z }; this.reach = o.radius * 0.8; this.vessel = new Vessel(this, AIR); g.exchange.add(this); g.audio.play('whoosh'); if (o.lent) this.take(o.lent.el, o.lent.units); }   // a tempered core's whirl is born with what the core lent it
   /** embers make a fire-whirl, a puddle a rain-spout, an ice sheet a blizzard, a live puddle a storm — whatever it spins over, or is thrown into it. It carries it like anything else, and is out what it hands on */
   take(el, units) { if (this.dead) return 0; const got = this.vessel.take(el, units); if (got) this.look(); return got; }
-  offers(O, had) { this.vessel.offers(O, had); }
-  lift(el, units) { return this.vessel.lift(el, units); }
-  back(el, units) { this.vessel.back(el, units); }
   onReact(rx, d) { this.g.react(this, rx, d); }
   /** moving air that takes an element up is that reaction — wind on something that carries one — and does to those round it what that does anywhere */
   look() { const el = this.vessel.wears; if (el === this.el) return; this.el = el; if (el) this.g.log.as(this, undefined, () => this.g.event(this, 'swirl', { with: el })); }
@@ -369,7 +361,7 @@ class Vortex extends Zone { // pulls enemies & loose bodies inward, swirls, then
       if (this.el) g.log.as(this, undefined, () => { g.area(this.x, this.y, this.z, R, this.el, o.dmg * 0.7, { src: this, air: true, dry: true }); g.exchange.spill(this.x, this.y + 0.8, this.z, R, this.el, this.vessel.lift(this.el, 1), this); }); }   // each beat throws a unit of what it carries at whoever is in it
     if (this.el && g.rng.chance(dt * 30)) { const a = g.rng.next() * TAU, r = R * g.rng.range(0.2, 0.9); g.fx.p.emit({ pos: [this.x + Math.cos(a) * r, this.y + g.rng.range(0.3, 2.6), this.z + Math.sin(a) * r], count: 1, frame: g.fx.bit(this.el), blend: this.el === 'fire' || this.el === 'volt' ? 'add' : 'alpha', life: [0.35, 0.6], vel: [-Math.sin(a) * 8, 2, Math.cos(a) * 8], size: [0.25, 0.5], color: c.hi, colorEnd: c.color, spin: 4 }); }
     if (this.over) { this.dead = true; g.exchange.remove(this); for (const el in this.vessel.out) g.exchange.spill(this.x, this.y + 0.4, this.z, R, el, this.vessel.lift(el, 99), this);   // what it still carries comes down where it stops
-      g.fx.kick(this.x, this.y, this.z, R * 1.2, 0xe0e8dc); g.fx.whirl(this.x, this.y, this.z, R, 14, 0xe8fff4, { speed: 12, h: 2.4, rise: 3 }); g.stage.physics.explode(this.x, this.y - 0.5, this.z, R, 4, 0.7); for (const e of g.enemies) { if (e.dead) continue; const dx = e.pos.x - this.x, dz = e.pos.z - this.z, d = Math.hypot(dx, dz); if (d < R) e.knock((dx / (d || 1)) * 7, 4.5, (dz / (d || 1)) * 7); } g.audio.play('gust'); }
+      g.fx.kick(this.x, this.y, this.z, R * 1.2, 0xe0e8dc); g.fx.whirl(this.x, this.y, this.z, R, 14, 0xe8fff4, { speed: 12, h: 2.4, rise: 3 }); g.blast(this.x, this.y, this.z, R, 7, 4.5); g.audio.play('gust'); }
   }
 }
 const _cc = new THREE.Color(), _ca = [0, 0, 0];
@@ -389,7 +381,6 @@ export class Seed {
   }
   update(dt) { this.t += dt; this.mesh.position.copy(this.body.pos); this.mesh.quaternion.copy(this.body.quat); const k = 1 + Math.max(0, this.t - 4.5) * 0.25 * (1 + Math.sin(this.t * 22) * 0.3); this.mesh.scale.setScalar(Math.min(k, 1.6) * Math.min(1, this.t * 3 + 0.05)); if (this.t > 6 || this.body.removed) this.pop('bloom'); }
   take(el, units) { if (this.dead || this.t < 0.25 || el === 'flora') return 0; const v = this.vessel, got = v.take(el, units); if (!got) return 0; if (v.on('fire') > 0) this.pop('burgeon'); else if (v.on('volt') > 0) this.pop('hyperbloom'); return got; }
-  lift(el, units) { return this.vessel.lift(el, units); }
   /**
    * It goes off. Set off by fire or lightning, that is a reaction like any other, and what it does to the world is that reaction's row (reactions.js:
    * burgeon, hyperbloom) — thrown with what the seed holds. Left alone it only opens: a puff of its green on whoever is near
@@ -402,4 +393,5 @@ export class Seed {
 }
 /** a source that only wets (lights, frosts) the ground lets go of this to nothing else */
 const ONLY_GROUND = { skip: (n) => !n.terrain };
+carries(Vortex); carries(Seed);
 export { Lob, Bolt, Vortex };
