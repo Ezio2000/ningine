@@ -75,7 +75,7 @@ export class Enemy {
   // ── its ward: a coat of one element outside its flesh — matter, not a rule (evolution.js: wardOf) ──
   /** it puts on a ward `units` thick. from: the source that makes it (none: it came into the world wearing it) */
   raiseWard(el, units, from = null) {
-    const w = (this.ward = new Vessel(this.wardHost || (this.wardHost = { onReact: (rx, d) => this.game.react(this, rx, d) }), wardOf(el, units)));   // (a meeting on the coat is a meeting like any other: what it leaves goes back to the world round the wearer, and what it does there is that reaction's row)
+    const w = (this.ward = new Vessel(this, wardOf(el, units)));   // (a meeting on the coat is a meeting like any other: what it leaves goes back to the world round the wearer, and what it does there is that reaction's row)
     this.shieldEl = el; this.shieldMax = units; if (from) w.out[el] = from.make(el, units); else w.coat(el, units);
   }
   /** how much of its ward is left */
@@ -83,7 +83,7 @@ export class Enemy {
   /** while the ward stands, whatever reaches the wearer — a shot, an orb, rain, the river it wades, what a neighbour brushes onto it — reaches the coat: the one table does the rest */
   wardTake(el, units, src) {
     const g = this.game; return g.log.as(src && src.creature ? src.laid[el] : src, src && src.rx, () => {
-      const was = this.shield, got = this.ward.take(el, units); if (this.ward && this.shield < was - TRACE) g.fx.spray(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z, 4, N.SPR.facet, EL[this.shieldEl].hi, { speed: [1.5, 4], size: [0.14, 0.28], spin: 9 });
+      const was = this.shield, got = this.ward.take(el, units); if (got) this.laid[el] = g.log.who; if (this.ward && this.shield < was - TRACE) g.fx.spray(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z, 4, N.SPR.facet, EL[this.shieldEl].hi, { speed: [1.5, 4], size: [0.14, 0.28], spin: 9 });
       this.wardWorn(); return got;
     });
   }
@@ -96,12 +96,15 @@ export class Enemy {
   wardWorn() {
     const w = this.ward; if (!w || this.dead || w.on(this.shieldEl) > TRACE) return; const g = this.game; this.ward = null;
     this.stunT = 2.2; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2);
-    for (const k in w.out) if (k !== this.shieldEl && w.out[k] > TRACE && !this.dead) this.take(k, w.out[k], null, 'spill');
+    for (const k in w.out) if (k !== this.shieldEl && w.out[k] > TRACE && !this.dead) g.log.as(this.laid[k], undefined, () => this.take(k, w.out[k], null, 'spill'));
   }
   /** it passes on what clings to it, like anything else: one that is on fire sets light to what it brushes against, one that waded the river wets the seat it stops at and tramples out the fire it walks through, one that carries a charge makes the next puddle live. Whatever it hands on is gone from it */
-  offers(O, had) { if (!this.dead) this.vessel.offers(O, had); }
-  /** what it carries across a gap is what its outside carries: the ward while one stands, its hide when none does */
-  conducts(el) { return (this.ward || this.vessel).conducts(el); }
+  offers(O, had) { if (!this.dead) this.outside.offers(O, had); }
+  lift(el, units) { return this.outside.lift(el, units); }
+  back(el, units) { this.outside.back(el, units); }
+  conducts(el) { return this.outside.conducts(el); }
+  /** what the world touches of it: its ward while one stands, its hide when none does. What reaches it, what it hands on, what runs through it and what is seen on it are all of this one layer — what lies under a ward stays under it */
+  get outside() { return this.ward || this.vessel; }
   /**
    * Two elements met on it. The table has done its work on the elements already, and what the meeting does to the world round it is the same as
    * anywhere (game.react). Here is only what it is to something alive, before that: a blow that lands harder, a freeze that takes hold (or does
@@ -111,7 +114,7 @@ export class Enemy {
   onReact(rx, d) {
     if (d.beat) return this.game.log.as(this.laid[d.el] || this.laid[d.with], undefined, () => this.game.react(this, rx, d));   // a pair wearing on it (a charge in the wet, fire in the green): the beat belongs to whoever laid its trigger
     let event = d.amount >= EVENT;
-    if (event) {
+    if (event && d.vessel === this.vessel) {   // (on its hide: what happens on its ward is not on the one inside)
       if (this.innate && (d.el === this.innate || d.with === this.innate)) this.innateCd = 2.5;
       if (rx === 'vaporize') this.mult = Math.max(this.mult, d.el === 'fire' ? 1.5 : 2);
       else if (rx === 'melt') this.mult = Math.max(this.mult, d.el === 'fire' ? 2 : 1.5);   // (if that was the freeze it stood in, it is free when the last of it is gone: elements)
@@ -141,7 +144,7 @@ export class Enemy {
   /** a blow that strikes rather than burns lands on something frozen: the ice bursts → true if it was */
   shatter() { if (!(this.frozenT > 0)) return false; this.thaw(); this.game.event(this, 'shatter'); return true; }
   /** fire and something green (or quickened) lie on it together: it burns. (The table has the fire eating it; the beats of that come as onReact) */
-  get alight() { return this.on('fire') > TRACE && (this.on('flora') > TRACE || this.on('quicken') > TRACE); }
+  get alight() { const o = this.outside.out; return o.fire > TRACE && (o.flora > TRACE || o.quicken > TRACE); }
   /** what clings to it, as time passes: it wears off; what it is by nature comes back; what lies side by side on it wears as it does anywhere (vessel.update) */
   elements(dt) {
     const g = this.game, v = this.vessel, el = this.innate; v.update(dt); if (this.ward) { this.ward.update(dt); this.wardWorn(); }   // (what lies on a ward wears it as it would wear anything: lightning in a ward of water, fire in one of green)
@@ -156,12 +159,12 @@ export class Enemy {
 
   /** what it carries shows as that matter coming off it: it drips, smoulders, crackles, sheds leaves and snow (the icons over its head say which, and how much is left) */
   shed(dt) {
-    const g = this.game, ag = this.vessel.out, R = g.fx.rng, P = this.pos, h = this.height, r = this.radius, S = N.SPR, at = () => [P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8];
-    if (ag.water > 0 && this.innate !== 'water' && R.chance(dt * 7)) g.fx.p.emit({ pos: at(), count: 1, frame: S.drop, blend: 'alpha', life: [0.35, 0.55], vel: [0, -0.5, 0], gravity: 10, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
-    if (ag.fire > 0 && this.innate !== 'fire' && R.chance(dt * (this.alight ? 18 : 8))) { g.fx.p.emit({ pos: at(), count: 1, frame: S.flame, life: [0.3, 0.55], speed: [0.4, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.3, 0.6], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); if (this.alight && R.chance(0.15)) g.fx.smoke(P.x, P.y + h, P.z, 1, 0.6, 0x2a2428); }
-    if (ag.volt > 0 && this.innate !== 'volt' && R.chance(dt * 5)) { const q = at(); g.fx.forks(q[0], q[1], q[2], 1, 0xb088ff, 0.7, 0.1); }
-    if (ag.flora > 0 && this.innate !== 'flora' && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: this.quick ? S.sprout : S.leaf, blend: 'alpha', life: [0.6, 1], speed: [0.3, 1], gravity: 2.5, size: [0.12, 0.22], color: this.quick ? 0xb8f030 : 0x96d838, spin: 5 });
-    if ((ag.ice > 0 || this.frozenT > 0) && this.innate !== 'ice' && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: S.flake, blend: 'alpha', life: [0.6, 1], vel: [0, -0.4, 0], gravity: 0.8, size: [0.12, 0.22], color: 0xffffff, spin: 2, fadeIn: 0.2 });
+    const g = this.game, ag = this.outside.out, own = this.ward ? this.shieldEl : this.innate, R = g.fx.rng, P = this.pos, h = this.height, r = this.radius, S = N.SPR, at = () => [P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8];
+    if (ag.water > 0 && own !== 'water' && R.chance(dt * 7)) g.fx.p.emit({ pos: at(), count: 1, frame: S.drop, blend: 'alpha', life: [0.35, 0.55], vel: [0, -0.5, 0], gravity: 10, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
+    if (ag.fire > 0 && own !== 'fire' && R.chance(dt * (this.alight ? 18 : 8))) { g.fx.p.emit({ pos: at(), count: 1, frame: S.flame, life: [0.3, 0.55], speed: [0.4, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.3, 0.6], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); if (this.alight && R.chance(0.15)) g.fx.smoke(P.x, P.y + h, P.z, 1, 0.6, 0x2a2428); }
+    if (ag.volt > 0 && own !== 'volt' && R.chance(dt * 5)) { const q = at(); g.fx.forks(q[0], q[1], q[2], 1, 0xb088ff, 0.7, 0.1); }
+    if (ag.flora > 0 && own !== 'flora' && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: this.quick ? S.sprout : S.leaf, blend: 'alpha', life: [0.6, 1], speed: [0.3, 1], gravity: 2.5, size: [0.12, 0.22], color: this.quick ? 0xb8f030 : 0x96d838, spin: 5 });
+    if ((ag.ice > 0 || this.frozenT > 0) && own !== 'ice' && R.chance(dt * 4)) g.fx.p.emit({ pos: at(), count: 1, frame: S.flake, blend: 'alpha', life: [0.6, 1], vel: [0, -0.4, 0], gravity: 0.8, size: [0.12, 0.22], color: 0xffffff, spin: 2, fadeIn: 0.2 });
     if (this.superT > 0 && R.chance(dt * 3)) g.fx.p.emit({ pos: at(), count: 1, frame: S.crack, blend: 'alpha', life: [0.3, 0.5], size: [0.3, 0.5], color: 0xd8d0ff, fadeIn: 0.1 });
   }
   // ── blows ──
@@ -410,11 +413,11 @@ export class Enemy {
     const grp = this.group; grp.position.copy(P); _q.setFromUnitVectors(_up, _v.copy(this.tilt).lerp(_up, 0.45).normalize()); grp.quaternion.setFromAxisAngle(_up, this.yaw).premultiply(_q);
   }
   /** what clings to it, for the icons over its head */
-  list(out) { out.length = 0; const o = this.vessel.out; if (this.superT > 0) out.push('superconduct'); if (this.frozenT > 0) out.push('ice'); for (let i = 0; i < SHOWN.length; i++) { const e = SHOWN[i]; if (o[e] > 0.05 && !(e === 'ice' && this.frozenT > 0)) out.push(e); } if (this.quick) out.push('quicken'); return out; }
+  list(out) { out.length = 0; const o = this.outside.out, own = this.ward ? this.shieldEl : null;   /* (what its ward is made of has an icon of its own) */ if (this.superT > 0) out.push('superconduct'); if (this.frozenT > 0) out.push('ice'); for (let i = 0; i < SHOWN.length; i++) { const e = SHOWN[i]; if (o[e] > 0.05 && e !== own && !(e === 'ice' && this.frozenT > 0)) out.push(e); } if (this.quick) out.push('quicken'); return out; }
   /** element icons + health pips, drawn as one-frame sprites */
   markers(camRight) {
     if (this.dead || this.spawnT < 0.5) return; const g = this.game, P = this.pos, y = P.y + this.height + 0.55, ic = g.iconSprites;
-    this.list(_list); const n = _list.length, s = 0.78, now = g.time, seen = this._seen || (this._seen = {}), ag = this.vessel.out;
+    this.list(_list); const n = _list.length, s = 0.78, now = g.time, seen = this._seen || (this._seen = {}), ag = this.outside.out;
     for (const k in seen) if (!_list.includes(k)) delete seen[k];
     for (let i = 0; i < n; i++) { const k = _list[i], off = (i - (n - 1) / 2) * s * 0.98, t0 = seen[k] ?? (seen[k] = now), pop = 1 + 0.7 * Math.max(0, 1 - (now - t0) / 0.2), low = ag[k] !== undefined && ag[k] < 0.32 && k !== this.innate, al = low ? 0.4 + 0.6 * Math.abs(Math.sin(now * 9)) : 1, bob = Math.sin(now * 2.4 + i * 1.3 + this.id) * 0.05, ex = EL[k === 'frozen' ? 'ice' : k === 'quicken' ? 'flora' : k] || EL.phys;
       const px = P.x + camRight.x * off, pz = P.z + camRight.z * off; ic.sprite('alpha', px, y + 0.5 + bob, pz, s * pop, ICON[k], WHITE, al); }

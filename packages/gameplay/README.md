@@ -76,7 +76,7 @@ v.take('water', 4);           // 渗进去和火相遇：host.onReact('vaporize'
 v.take('wind', 2);            // 风不留下：把表面的东西掀走 → host.onReact('swirl', {product: 'scatter', with: 'water', amount})
 v.take('volt', 4);            // 雷和火会炸；换成水核，它就留在里面：v.temper === 'volt'
 v.draw('volt', 0.5);          // 从内部取出半份去给别人（淬随一发炮弹出去）→ 取到多少；v.lift(el, n) 是从表面取
-v.conducts('volt');           // 它把雷带过空隙多远（米）：表面有水或蒸汽、或者它本身是水做的，就是材质的 conduct；否则 0。导电的东西，里面的那种元素也顺着出去（offers / lift）
+v.conducts('volt');           // 它把雷带过空隙多远（米）：表面有水或蒸汽、或者它本身是水做的，就是材质的 conduct；否则 0。导电的东西，里面的那种元素也顺着出去（offers / lift；材质的 pass 再小，也拦不住它顺着水走）
 v.foresee('water', 8)         // 不改动任何东西地预演 → {turn, spent, level, reacts, temper}
 new Vessel(host, ward).coat('fire', 5);   // 一样东西生来裹着一层元素（护盾）：记在 Vessel.born 名下；之后它和任何表面一样，只听那张表的
 v.update(dt);                 // 表面消退、继续下渗、内部流失；并排待着的互相磨——每磨掉 0.4 份：host.onReact('charged' | 'burning', {beat: true, amount, inside, …})，在什么东西上都是这一拍

@@ -15,7 +15,8 @@
 // amount) off the surface to be given elsewhere, `back` returns what was not taken; `draw` takes a set amount out of the inside.
 //
 // The host is whatever the vessel belongs to. It is told, and decides what that means in its world — all optional:
-//   onReact(rx, {el, with, amount, product, inside}, vessel)   two elements met on it (inside: in its heart rather than on its surface).
+//   onReact(rx, {el, with, amount, product, inside, vessel})   two elements met on it (inside: in its heart rather than on its surface;
+//                                      vessel: this one — a host may wear more than one, flesh and a ward over it, and what is taken of a meeting is taken where it happened).
 //                                      product: what they left that does not stay here — an element, or 'seed' | 'blast' | 'scatter' | 'crystal'
 //                                      (a scatter or a crystal is of the element `with`, and `amount` of it).
 //                                      With `beat: true` it is no meeting but a pair that lies together here and wears (lightning in water, fire
@@ -31,6 +32,8 @@ const EPS = 1e-4, DEPTH = 4, TEMPER = 0.5;
 const TRACE = 0.15;
 /** a pair that lies together and wears is told to the host each time it has worn this much of each other on the thing: one beat of that reaction */
 const BEAT = 0.4;
+/** what a thing conducts runs on out of it by at least this much a round, however closely its matter holds what clings to it (a ward passes nothing on; a wet one is live all the same) */
+const RUN = 0.5;
 const top = (o) => { let b = null, v = EPS; for (const e in o) if (o[e] > v) { v = o[e]; b = e; } return b; };
 
 export class Vessel {
@@ -72,9 +75,11 @@ export class Vessel {
    * more than is there. had: {el: units} it was handed earlier in this round (exchange.step) — that much it does not pass on until the next
    */
   offers(O, had = null) {
-    const o = this.out, M = this.m; for (const el in o) { const v = o[el] - ((had && had[el]) || 0); if (v > TRACE) { const u = Math.min(M.pass(el), v); if (u > 0) O.push(el, u); } }
-    for (const el in RUNS) if (!(o[el] > TRACE) && this.in[el] > 0 && this.conducts(el) > 0) O.push(el, Math.min(M.pass(el), this.in[el]));   // what it conducts gets out of its inside as well: water on a thing is the way out for the charge in it
+    const o = this.out, M = this.m; for (const el in o) { const v = o[el] - ((had && had[el]) || 0); if (v > TRACE) { const u = Math.min(this._gives(el), v); if (u > 0) O.push(el, u); } }
+    for (const el in RUNS) if (!(o[el] > TRACE) && this.in[el] > 0 && this.conducts(el) > 0) O.push(el, Math.min(this._gives(el), this.in[el]));   // what it conducts gets out of its inside as well: water on a thing is the way out for the charge in it
   }
+  /** how much of `el` it hands on a round: what its matter passes — but what it conducts runs on whatever its matter keeps to itself, so never less than RUN of that */
+  _gives(el) { const p = this.m.pass(el); return p < RUN && this.conducts(el) > 0 ? RUN : p; }
   /**
    * how far beyond itself (metres) it carries `el` to the next thing that carries it too: as far as its matter conducts — while something that element
    * runs through lies on it, or it is made of that (lightning and anything wet: a puddle, a soaked beam, a drenched creature, a river). 0: it does not
@@ -112,7 +117,7 @@ export class Vessel {
    */
   _meet(layer, el, u, Y, inside, of) {
     const h = this.host, M = this.m;
-    for (const y in layer) { const R = layer[y] > EPS && y !== el ? meeting(el, y) : null; if (R && R.on && R[R.on] === el && !(of && (y === of.a || y === of.b))) { const amount = u; u = 0; if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product: null, inside }, this); return u; } }   // what it only sets off comes first: lightning that finds something quickened is spent on that
+    for (const y in layer) { const R = layer[y] > EPS && y !== el ? meeting(el, y) : null; if (R && R.on && R[R.on] === el && !(of && (y === of.a || y === of.b))) { const amount = u; u = 0; if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product: null, inside, vessel: this }, this); return u; } }   // what it only sets off comes first: lightning that finds something quickened is spent on that
     for (const y in layer) {
       const have = layer[y]; if (!(have > EPS) || y === el) continue; if (!(u > 0)) break; if (of && (y === of.b || (of.each !== undefined && y === of.a))) continue;
       const R = meeting(el, y); if (!R || R.slow) continue; let amount, product = R.product || null;   // (a slow pair only lies together: update wears it)
@@ -128,7 +133,7 @@ export class Vessel {
         if (R.leaves) { const left = R.of === 'a' ? n : ub; if (M.carries(R.leaves, inside)) Y.push(R.leaves, left, R); else product = R.leaves; amount = left; }   // it stays if this matter can carry it; else it is the world's
         else amount = ub;
       }
-      if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product, inside }, this);
+      if (h.onReact) h.onReact(R.rx, { el, with: y, amount, product, inside, vessel: this }, this);
     }
     return u;
   }

@@ -271,6 +271,16 @@ const CHECKS = {
     G.clear(); wait(0.1); const burnt = foe(x, z); for (let i = 0; i < 6 && !(burnt.on('fire') > 1.5); i++) dab(burnt, 'fire', 2); const v1 = rx('vaporize'); wait(2.4); want.ok('so does rain on a creature that burns', rx('vaporize') > v1, JSON.stringify(burnt.vessel.out));
     return want.bad;
   },
+  'what the world touches of a thing is its outermost layer: a ward hands on, conducts, burns, shows and is answered for as a bare hide does, and what lies under it stays there': () => {
+    const g = world(), want = checker(), st = g.stage; const foe = (x, z, o = {}) => { const e = g.spawnEnemy({ t: 'nib', sp: 0, ...o }); e.pos.x = x; e.pos.z = z; e.pos.y = st.yAt(x, z); e.vel.set(0, 0, 0); e.spawnT = 1; e.stunT = 99; e.hp = e.maxHp = 1e6; return e; };
+    const got = (e, el) => { let n = 0; const tk = e.take.bind(e); e.take = (e2, u, ...a) => { const r = tk(e2, u, ...a); if (e2 === el) n += r; return r; }; return () => n; }, gone = (...es) => { for (const e of es) { e.hp = 0; e.die(); } g.ground.clear(); wait(0.1); };
+    const wet = { hide: () => { const e = foe(-6, 8); dab(e, 'water', 2); return e; }, ward: () => foe(-6, 8, { t: 'shell', shield: 'water' }) }, green = { hide: () => { const e = foe(-6, 8); dab(e, 'flora', 2); return e; }, ward: () => foe(-6, 8, { t: 'shell', shield: 'flora' }), 'ward of fire': () => foe(-6, 8, { t: 'shell', shield: 'fire' }) };
+    for (const k in wet) { const a = wet[k](), b = foe(-6 + a.radius + 1.7, 8); dab(b, 'water', 2); const n = got(b, 'volt'); g.log.as('orb', undefined, () => dab(a, 'volt', 2)); want.ok(k + ': the charge on it shows', a.list([]).includes('volt'), a.list([]).join()); const d0 = g.log.row('orb').dmg; wait(1.6); want.ok(k + ': wet, it carries lightning on', n() > 0.3, n()); want.ok(k + ': and what the charge does is put down to whoever laid it', g.log.row('orb').dmg > d0); gone(a, b); }
+    for (const k in green) { const a = green[k](), b = foe(-6 + a.radius + 1.6, 8), n = got(b, 'fire'); dab(a, k === 'ward of fire' ? 'flora' : 'fire', 2); wait(4.2); want.ok(k + ': sparks fly off it', n() > 0.3, n()); gone(a, b); }
+    const h = foe(-6, 8); dab(h, 'fire', 2); let O = []; h.offers(O); want('a burning hide hands its fire on', O[0], 'fire'); h.raiseWard('ice', 5); O = []; h.offers(O); want('under a ward it does not', O.length, 0); want('nor does it show', h.list([]).includes('fire'), false); want.ok('it is still there', h.on('fire') > 0); gone(h);
+    const v = foe(-6, 8, { t: 'shell', shield: 'volt' }), b = foe(-3.4, 8); dab(b, 'water', 2); O = []; v.offers(O); want('a ward of lightning, dry, keeps to itself', O.length, 0); dab(v, 'water', 2); const n = got(b, 'volt'); wait(1.2); want.ok('drenched, it runs out into the wet round it, and is the thinner for it', n() > 0.3 && v.shield < 4.6, n() + ' ' + v.shield); gone(v, b);
+    return want.bad;
+  },
   'nothing makes an element but a source: through whole battles the world never holds more than its sources made and its things were made of': () => {
     // Five lands, each with its own way of giving (a river, rain and lightning, cold and braziers, lava and its vents, singing crystals), played by the bot.
     // Once a second the books are read: what the world holds may have grown since the last look by what the sources made and what new things were
