@@ -11,6 +11,7 @@ import { ORB, SOURCES, TERRAIN, SEED, LEY, GUST, matOf, orbOf } from './evolutio
 import { Ground } from './ground.js';
 import { BattleLog } from './battlelog.js';
 import { MECH_INFO } from './codex.js';
+import { BALANCE as B } from './balance.js';
 const { EL, ICON, FX, creatureLod } = M;
 const { THREE } = N;
 const S = N.SPR, TAU = Math.PI * 2;
@@ -70,21 +71,21 @@ const FROST = [0.82, 0.96, 1], DIMC = [0.62, 0.62, 0.74], AMBER = [1, 0.7, 0.22]
 /** what the wind bears along from one thing to the next, and how readily */
 const CARRIED = { fire: 1, steam: 1 };
 /** how many crystals, and how many bloom seeds, may lie about at once */
-const GEMS = 10, SEEDS = 14;
+const GEMS = B.gem.max, SEEDS = B.seed.max;
 /** the least stone has to bind for a crystal to hold together, and how near another of the same (a crystal, a seed) has to lie for a new one to grow onto it instead */
-const GEM_MIN = 0.4, JOIN = 2.6;
+const GEM_MIN = B.gem.min, JOIN = B.gem.join;
 /** a shot deals with those it hits itself: what it lets go of besides is for everything it did not strike */
 const NOT_LIVING = { skip: (n) => n.creature };
 /** how far out of its way (in path cost) an enemy will go to trample a ley blossom before the lamp */
-const LURE = 12;
+const LURE = B.ley.lure;
 /** overall toughness of enemies, and how much each wave adds */
-const HARD = 1.2, WAVE_GROW = 0.15;
+const HARD = B.difficulty.hard, WAVE_GROW = B.difficulty.waveGrow;
 export class Game {
   constructor(app, def, hooks = {}) {
     Object.assign(this, { app, def, hooks, eng: app.eng, atm: app.atm, particles: app.particles, iconSprites: app.iconSprites, markers: app.markers, ribbons: app.ribbons, audio: app.audio, rig: app.rig });
     this.rng = new N.RNG((def.seed || 1) * 31 + 7); this._shove = (t, vx, vy, vz) => this.shove(t, vx, vy, vz); this._spawn = (grp) => this.spawnEnemy(grp); this.nextId = 1; this.time = 0; this.disposed = false;
-    this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * 0.22; this.hpScale *= HARD; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = 20 * (1 + ((def.tier ?? def.id) - 1) * 0.16);
-    this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.fixtures = []; this.nodes = []; this.tacT = 0;
+    this.hpScale = def.hpScale ?? 1 + ((def.tier ?? def.id) - 1) * B.difficulty.tierHp; this.hpScale *= HARD; this.baseHp = this.hpScale; this.dmgScale = 1; this.reactBase = B.difficulty.reactBase * (1 + ((def.tier ?? def.id) - 1) * B.difficulty.tierReact);
+    this.enemies = []; this.pieces = []; this.projectiles = []; this.seeds = []; this.bridges = []; this.floaters = []; this.tickers = []; this.navStampers = []; this.fixtures = []; this.rests = []; this.nodes = []; this.tacT = 0;
     this.log = new BattleLog(this); this.recorder = null; this.spectate = false;   // spectate: a replay is running; the view is free, the battle is not
     const st = (this.stage = new Stage(this, def)); this.eng.scene.add(st.root); this.nav = st.nav; this.gizmos = new N.Gizmos({ marks: this.particles, pins: this.markers, rig: this.rig, heightAt: (x, z) => st.yAt(x, z), ink: RING_INK, off: HP_OFF }); this.fx = new FX(this); this.fx.wetAt = (x, z, y) => { const lq = st.liquidAt(x, z); return !!lq && y < lq.level + 0.5 && st.ground.crustAt(x, z) < -1e8; };
     // the exchange: every element in this world passes through it, and there is no other way for one to reach anything — orbs, shots, weather, what
@@ -92,7 +93,7 @@ export class Game {
     // Its sources are the only things that make an element (evolution.js: SOURCES, and the materials that say `source`); the rest is carried, or turned
     const ex = (this.exchange = new Exchange({ period: 0.5, carried: CARRIED, drift: 2.5 })); this.ground = ex.add(new Ground(this)); this.sources = { river: ex.sourceOf(TERRAIN.water), lava: ex.sourceOf(TERRAIN.lava) }; for (const k in SOURCES) this.sources[k] = ex.source(k, SOURCES[k]);
     // what the land itself keeps giving: whatever stands in its water is kept wet, whatever stands in its lava is kept burning
-    this.sources.river.supply({ el: 'water', units: 1, every: 0.9, by: 'terrain', reach: (n) => (n.soaksIn && n.soaksIn('water') ? 1 : 0) }); this.sources.lava.supply({ el: 'fire', units: 1, every: 0.5, by: 'lava', reach: (n) => (n.soaksIn && n.soaksIn('lava') ? 1 : 0) });
+    this.sources.river.supply({ el: 'water', units: B.matter.river.units, every: B.matter.river.every, by: 'terrain', reach: (n) => (n.soaksIn && n.soaksIn('water') ? 1 : 0) }); this.sources.lava.supply({ el: 'fire', units: B.matter.lava.units, every: B.matter.lava.every, by: 'lava', reach: (n) => (n.soaksIn && n.soaksIn('lava') ? 1 : 0) });
     // goal + shrine
     const gs = def.goal.s !== undefined ? st.walkSurfaces[def.goal.s] : this.surfAt(def.goal.x, def.goal.z);
     this.goal = { x: def.goal.x, z: def.goal.z, surf: gs, y: gs.heightAt(def.goal.x, def.goal.z) };
@@ -101,7 +102,7 @@ export class Game {
     // spawn rifts
     this.spawns = def.spawns.map((sp) => { const surf = sp.s !== undefined ? st.walkSurfaces[sp.s] : this.surfAt(sp.x, sp.z), y = surf.heightAt(sp.x, sp.z), m = M.riftMesh(this); m.position.set(sp.x, y - 0.1, sp.z); m.rotation.y = Math.atan2(this.goal.x - sp.x, this.goal.z - sp.z); m.scale.setScalar(1.25); st.root.add(m); return { x: sp.x, z: sp.z, surf, y, mesh: m, fly: !!sp.fly, path: null }; });
     this.setGoals();
-    this.lampMax = this.lamp = def.lamp ?? 20; this.mana = def.mana ?? 200; this.manaShown = this.mana;
+    this.lampMax = this.lamp = def.lamp ?? B.economy.lamp; this.mana = def.mana ?? B.economy.mana; this.manaShown = this.mana;
     this.phase = 'intro'; this.wave = -1; this.waves = new Waves(def.waves); this.queue = this.waves.queue; this.buildT = 0; this.buildMax = 1; this.navDirty = true; this.navT = 0; this.pathVer = -1; this.ended = false; this.speed = 1;
     // input state
     this.place = null; this.armed = null; this.fling = null; this.selected = null; this.panning = false;
@@ -133,7 +134,7 @@ export class Game {
   }
   // ── ley blossoms: a prize for you, a lure for them. Anything that can strike will leave the road to trample one, and a few blows are enough ──
   initNode(n) {
-    const g = this; n.alive = true; n.ley = true; n.kind = 'ley'; n.env = 'ley'; n.rgb = ELRGB[n.el].hi; n.id = 'ley' + this.nodes.indexOf(n); n.maxHp = n.hp = 26 * this.baseHp; n.footR = 0.9; n.mark = 0.8; n.touch = 46; n.D = {}; n.wilt = 0; n.hpT = -99;
+    const g = this; n.alive = true; n.ley = true; n.kind = 'ley'; n.env = 'ley'; n.rgb = ELRGB[n.el].hi; n.id = 'ley' + this.nodes.indexOf(n); n.maxHp = n.hp = B.ley.hp * this.baseHp; n.footR = 0.9; n.mark = 0.8; n.touch = 46; n.D = {}; n.wilt = 0; n.hpT = -99;
     n.body = { pos: new THREE.Vector3(n.x, n.y + 0.4, n.z), mass: 1, applyImpulse() {} };
     n.damage = (d) => { if (!n.alive) return; n.hp -= d; n.hpT = g.time; g.fx.p.emit({ pos: [n.x, n.y + 0.7, n.z], count: 7, frame: S.petal, blend: 'add', life: [0.5, 0.9], speed: [1.5, 4], dir: [0, 1, 0], spread: 1, gravity: 6, size: [0.2, 0.36], color: EL[n.el].hi, spin: 6 }); if (n.hp <= 0) g.wiltNode(n); };
   }
@@ -209,13 +210,13 @@ export class Game {
       this.waves.step(dt, this._spawn);
       if (!this.queue.length && !this.enemies.some((e) => !e.dead)) {
         if (this.wave >= this.waveCount - 1) return this.finish(true);
-        this.phase = 'build'; this.buildMax = this.buildT = this.def.buildTime ?? 16; this.log.endWave(); this.addMana(18 + this.wave * 5, this.goal.x, this.goal.y + 3, this.goal.z, 'wave'); this.audio.play('clear'); this.hud();
+        this.phase = 'build'; this.buildMax = this.buildT = this.def.buildTime ?? B.economy.buildTime; this.log.endWave(); this.addMana(B.economy.waveBonus + this.wave * B.economy.waveBonusGrow, this.goal.x, this.goal.y + 3, this.goal.z, 'wave'); this.audio.play('clear'); this.hud();
       }
     } // the next wave waits for the player to call it
   }
   finish(win) {
     if (this.ended) return; this.ended = true; this.phase = win ? 'won' : 'lost'; this.log.close(); const g = this.goal, rig = this.rig; this.cancelInput();
-    const k = this.lamp / this.lampMax, stars = win ? (k >= 0.85 ? 3 : k >= 0.45 ? 2 : 1) : 0;
+    const k = this.lamp / this.lampMax, stars = win ? (k >= B.economy.stars[0] ? 3 : k >= B.economy.stars[1] ? 2 : 1) : 0;
     if (!this.spectate) rig.fly(this.eng.uiTweens, { x: g.x, z: g.z - 3, dist: this.camHome.dist * 0.6 }, 1.8);
     if (win) { this.audio.play('win'); for (let i = 0; i < 7; i++) this.eng.uiTweens.delay(i * 0.22, () => { const R = this.fx.rng, a = R.next() * TAU, r = R.range(1, 5), c = R.pick([0xffe080, 0x8ae8ff, 0xff9ac8, 0xb0ff90]); this.fx.sparks(g.x + Math.cos(a) * r, g.y + R.range(4, 7), g.z + Math.sin(a) * r, 22, c, 9, 6); this.fx.spray(g.x + Math.cos(a) * r, g.y + 5, g.z + Math.sin(a) * r, 10, [S.petal, S.star], c, { speed: [2, 6], gravity: 4, size: [0.16, 0.3] }); }); for (const e of this.enemies) if (!e.dead) e.die(); }
     else { this.audio.play('lose'); this.fx.explosion(g.x, g.y + 1, g.z, 3, 0x6040c0, 0xc0b0ff); this.shake(1); this.eng.tweens.to(this.shrine.flame.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.6, { ease: N.Ease.backIn }); }
@@ -361,7 +362,7 @@ export class Game {
       L.cost = L.cost0 + add; }
     nav.compute(); this.navDirty = false; this.navT = 0.25;
     if (this.spawns.some((sp) => { if (sp.fly) return false; const n = nav.node(sp.surf, sp.x, sp.z); return !(n >= 0 && nav.dist[n] < 1e8); })) this.noRouteT = (this.noRouteT || 0) + 0.25; else this.noRouteT = 0;
-    if (this.noRouteT > 7) { this.noRouteT = 0; const b = this.bridges.filter((q) => !q.alive && !q.restored).pop(); if (b) { b.restored = true; const nb = this.addBridge({ ...b.o, kind: 'stone' }); nb.mesh.material = M.riftBridgeMat(this); if (nb.mesh.children[0]) nb.mesh.children[0].visible = false; this.fx.rift(b.mid.x, b.mid.y, b.mid.z, 4); this.fx.rift(b.a.x, b.ya, b.a.z, 2); this.fx.rift(b.b.x, b.yb, b.b.z, 2); this.audio.play('wave', 1.3); this.navDirty = true; } }   // (and look again: one crossing may not be enough)
+    if (this.noRouteT > 7) { this.noRouteT = 0; const b = this.bridges.filter((q) => !q.alive && !q.restored).pop(); if (b) { b.restored = true; const nb = this.addBridge({ ...b.o, kind: 'stone' }); nb.rift = b; nb.mesh.material = M.riftBridgeMat(this); if (nb.mesh.children[0]) nb.mesh.children[0].visible = false; this.fx.rift(b.mid.x, b.mid.y, b.mid.z, 4); this.fx.rift(b.a.x, b.ya, b.a.z, 2); this.fx.rift(b.b.x, b.yb, b.b.z, 2); this.audio.play('wave', 1.3); this.navDirty = true; } }   // (and look again: one crossing may not be enough)
   }
   navPointNear(x, z, y, rad, tol) { return this.stage.navPointNear(x, z, y, rad, tol); }
   /** a timber that comes to rest across a gap becomes a walkable bridge (for better or worse) */
@@ -508,14 +509,14 @@ export class Game {
   /** free pre-placed piece (level set-pieces) */
   spawnPiece(kind, x, z, yaw = 0, dy = 0) { const D = pieceDef(kind), y = this.stage.yAt(x, z) + (D.radius || D.half[1]) + 0.05 + dy, p = new Piece(this, kind, { x, y, z }, yaw); p.spent = 0; this.pieces.push(p); this.navDirty = true; return p; }
   /** what taking a piece back returns: all of it for anything put down since the last wave ended, 60% once it has stood through a fight. (What the elements made of it was never bought) */
-  refund(p) { return p.fresh ? p.spent : Math.round(p.spent * 0.6); }
+  refund(p) { return p.fresh ? p.spent : Math.round(p.spent * B.economy.refund); }
   sell(p) { if (!p || !p.alive) return; this.issue({ do: 'sell', id: p.id }); this.setSelected(null); }
   setSelected(p) { if (this.selected === p && !p) return; this.selected = p; if (this.hooks.select) this.hooks.select(p); }
   cancelInput() { if (this.place) this.endPlace(undefined, undefined, true); this.fling = null; this.armed = null; this.span = null; this.hideSpanGhost(); this.setSelected(null); }
   // ── timbers are drawn onto the world: press at one end, drag to the other; they cost by the metre ──
   spanPoint(px, py, out) { this.screenRay(px, py); const hg = this.stage.ground.raycast(_o, _d, 600, _hit); if (!hg) return false; out.x = hg.point.x; out.y = hg.point.y; out.z = hg.point.z; return true; }
   updateSpan() {
-    const sp = this.span, a = sp.a, b = sp.b, st = this.stage; let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); const MAX = 9.5;
+    const sp = this.span, a = sp.a, b = sp.b, st = this.stage; let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); const MAX = B.economy.plankMax;
     if (d > MAX) { const k = MAX / d; b.x = a.x + dx * k; b.z = a.z + dz * k; const y = st.yAt(b.x, b.z); if (y > -1e8) b.y = y; dx *= k; dz *= k; d = MAX; }
     Object.assign(sp, this.measureSpan(a, b));
     sp.risk = Math.abs(b.y - a.y) / d > 0.6 ? 'slope' : ''; sp.why = d < 1.4 ? 'short' : this.mana < sp.cost ? 'mana' : !st.inPlay(a.x, a.z, 0.5) || !st.inPlay(b.x, b.z, 0.5) ? 'bounds' : ''; sp.ok = !sp.why;
@@ -523,7 +524,7 @@ export class Game {
   /** what a timber from a to b comes to: length, price, and whether it has nothing under its middle (then it will be a bridge) */
   measureSpan(a, b) {
     const st = this.stage, d = Math.hypot(b.x - a.x, b.z - a.z), len = d + 0.7, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, gm = st.yAt(mx, mz);
-    return { d, len, cost: Math.max(PIECES.plank.cost, Math.round(len * 2.2)), gap: d > 1.6 && (gm < (a.y + b.y) / 2 - 0.9 || !this.nav.walkable(st._surf, mx, mz)) };
+    return { d, len, cost: Math.max(PIECES.plank.cost, Math.round(len * B.economy.plankPerMetre)), gap: d > 1.6 && (gm < (a.y + b.y) / 2 - 0.9 || !this.nav.walkable(st._surf, mx, mz)) };
   }
   buildSpan() { return this.issue({ do: 'span', a: { ...this.span.a }, b: { ...this.span.b } }); }
   putSpan({ a, b }) {
@@ -601,7 +602,7 @@ export class Game {
       // the wind the exchange carries things on: a level's gusts when they blow, else a third of the breeze that bends its grass
       { const w = this.atm.uniforms.uWind.value, gk = this.gust ? this.gust.k : 0, ew = this.exchange.wind; if (gk > 0.1) { ew.x = this.gust.dir[0] * gk; ew.z = this.gust.dir[1] * gk; } else { const k = 0.3 * Math.min(1, w.z); ew.x = w.x * k; ew.z = w.y * k; } }
       if (!this.ended) this.updateWaves(dt);
-      if (this.phase !== this._ph) { const was = this._ph; this._ph = this.phase; if (this.phase === 'build' && was === 'wave') { this.bloomNodes(); for (const f of this.fixtures) if (f.rest) f.rest(); } }   // the fight is over: what was trampled comes up again, what was used up is set out again
+      if (this.phase !== this._ph) { const was = this._ph; this._ph = this.phase; if (this.phase === 'build' && was === 'wave') { this.bloomNodes(); for (const f of this.fixtures) if (f.rest) f.rest(); for (const f of this.rests) f(); } }   // the fight is over: what was trampled comes up again, what was used up is set out again
       for (const f of this.fixtures) if (!f.gone) log.as(f, undefined, () => f.update(dt));
       const E = this.enemies; for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; e.update(dt); log.control(e, dt); if (e.removed) E.splice(i, 1); }
       const P = this.pieces; for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; if (p.alive) { log.as(p, undefined, () => p.update(dt)); if (p.flingCd > 0) p.flingCd -= dt; } if (!p.alive) { if (this.selected === p) this.setSelected(null); P.splice(i, 1); } }

@@ -32,12 +32,13 @@
 //   the living                 only a surface: what clings to a creature meets what reaches it next, by the same table as everything else
 import { material as matter, DERIVED } from '@ningine/gameplay';
 import { KINDS, PIECES, DEVICES, PLANTS, ELS } from './kinds.js';
+import { BALANCE as B } from './balance.js';
 import { PIECE_INFO } from './codex.js';
 
 export { ELS };
 export const EL_NAME = { fire: '炎', water: '水', volt: '雷', ice: '冰', wind: '风', stone: '岩', flora: '草', steam: '汽' };
 /** an element orb — a source: what it costs, how much it lets go of, and how far that reaches from where it lands */
-export const ORB = { cost: 30, units: 4, r: 2.4 };
+export const ORB = B.orb;
 /** an orb as something held in the hand, beside the cards (which are kinds of piece): '@fire' */
 export const orb = (el) => '@' + el;
 /** the element of an orb held in the hand (null for a card) */
@@ -50,7 +51,7 @@ export const BASE_HAND = ['seat', 'block', 'bud', 'boulder', 'plank'];
  * is a number of its matter like any other: a metre and a half for whatever stands or walks, further over the ground (GROUND). There is no other
  * way to conduct: a soaked beam, a drenched creature, a ward of water, a pool of the mire and a puddle all do it because they are wet
  */
-const CONDUCT = { volt: 1.5 };
+const CONDUCT = { volt: B.matter.conduct };
 const material = (name, d) => matter(name, { conduct: CONDUCT, ...d });
 
 // ── what pieces are made of ──
@@ -58,21 +59,21 @@ const material = (name, d) => matter(name, { conduct: CONDUCT, ...d });
 // Wind and stone never lie on anything hard (hold 0): they do their work as they arrive — unless the thing drinks them (a seat, a block, a bud).
 const PASS = { wind: 0, stone: 0 };
 /** what fire eats: there is this much of it in a beam (fire eats two tenths a second, wherever it finds it: five seconds), and in a patch of turf */
-const WOOD = 1, GRASS = 1;
+const WOOD = B.matter.wood, GRASS = B.matter.grass;
 /** how a flame lies on what is green all through (timber, a mushroom): it eats in, and holds — lighting whatever touches it — for as long as there is some of that left */
 const BURNS = { fade: { fire: 0.1, _: 0.25 }, pass: 0.25 };
 // a core, a device: it has become its element. It lives on its store of it — more and it grows, the element that undoes it drains it, with none left it is a seat
 // (a block) again — and it is a source of it: what it shoots it makes. A splash smaller than 1 does nothing to it either way: it takes an orb, rain, a river or
 // standing in a fire. There is room in it for its own element and for no other: what else gets at it meets that one, or lies on it — frost slows it, wet it is live —
 // and is gone after a while
-const turned = (el, spent) => material(spent + ':' + el, { own: el, source: true, shuns: DERIVED, hold: 1, fade: 0.1, pour: 0.5, store: { [el]: 20, _: 0 }, steps: [9, 17], spent, proof: 1 });
+const turned = (el, spent) => material(spent + ':' + el, { own: el, source: true, shuns: DERIVED, hold: 1, fade: 0.1, pour: 0.5, store: { [el]: B.growth.store, _: 0 }, steps: B.growth.steps, spent, proof: B.growth.proof });
 const MATS = {
   // 灵座: made to be filled. What its surface cannot hold pours in, and the rest follows; a little that is not added to drains away again
-  seat: material('seat', { shuns: DERIVED, hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 20, leak: 0.1, turns: ELS.map((el) => ({ el, at: 3, to: el })) }),
+  seat: material('seat', { shuns: DERIVED, hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: B.growth.store, leak: 0.1, turns: ELS.map((el) => ({ el, at: B.growth.turnAt.seat, to: el })) }),
   // 灵芽: drinks as a seat does, but only what a plant can come of
-  bud: material('bud', { only: Object.keys(PLANTS), hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 6, leak: 0.08, turns: Object.keys(PLANTS).map((el) => ({ el, at: 2, to: PLANTS[el].name })) }),
+  bud: material('bud', { only: Object.keys(PLANTS), hold: 1, fade: 0.1, pour: 1, seep: 0.5, store: 6, leak: 0.08, turns: Object.keys(PLANTS).map((el) => ({ el, at: B.growth.turnAt.bud, to: PLANTS[el].name })) }),
   // 石垒: stone. Nothing pours into it; what stays on it sinks in slowly, so it has to be kept wet (or hot, or charged) for a while
-  stone: material('stone', { shuns: DERIVED, hold: 2, fade: 0.12, seep: 0.3, store: 6, leak: 0.03, turns: ELS.map((el) => ({ el, at: 3, to: DEVICES[el].name })) }),
+  stone: material('stone', { shuns: DERIVED, hold: 2, fade: 0.12, seep: 0.3, store: 6, leak: 0.03, turns: ELS.map((el) => ({ el, at: B.growth.turnAt.block, to: DEVICES[el].name })) }),
   // 滚石: a carrier. Nothing gets in, but what it has rolled through stays on it a long time — and it hands on all of it at a touch
   rock: material('rock', { shuns: DERIVED, hold: { ...PASS, _: 2.5 }, fade: 0.06, pass: 1 }),
   // 晶石: an element bound in stone — any element, steam and a freeze too. It holds more than a boulder picks up, and keeps it longer
@@ -84,7 +85,7 @@ const MATS = {
   // a plant that makes no element of its own (蜜露花): its leaves still carry what lands on them
   plant: material('plant', { shuns: DERIVED, hold: { ...PASS, _: 1 }, fade: 0.25 }),
   // 岩嶂: stone through and through, and a source of it (it bites back with stone). Nothing drives that out
-  wall: material('wall', { own: 'stone', source: true, shuns: DERIVED, hold: 1, fade: 0.2, store: { stone: 20, _: 0 }, proof: 1 }),
+  wall: material('wall', { own: 'stone', source: true, shuns: DERIVED, hold: 1, fade: 0.2, store: { stone: B.growth.store, _: 0 }, proof: B.growth.proof }),
 };
 const CORE = {}, DEVICE = {}, PLANT = {};
 for (const el of ELS) { CORE[el] = turned(el, 'seat'); DEVICE[el] = el === 'stone' ? MATS.wall : turned(el, 'block'); }
@@ -102,11 +103,11 @@ export const matOf = (D) => (D.mat === 'core' ? CORE[D.el] : D.mat === 'device' 
 // as the meltwater lies in the hole.
 // What lies on it, it hands to whatever stands in it half a unit a round — lightning nearly a whole one: it does not seep, it runs — but no freeze: that is
 // frozen fast to where it is
-const GROUND = { hold: { ...PASS, _: 6 }, pass: { volt: 0.9, frozen: 0, _: 0.5 }, conduct: { volt: 2.6 } };
+const GROUND = { hold: { ...PASS, _: 6 }, pass: { volt: 0.9, frozen: 0, _: 0.5 }, conduct: { volt: B.matter.groundConduct } };
 /** how fast a freeze thaws where it lies on the ground */
-const THAW = 0.3;
+const THAW = B.matter.thaw;
 /** how much of itself a liquid has to meet what falls on it at any one place (as much as an orb of anything could use up), and how thick a lake's ice is */
-const POOL = 8, SHEET = 3;
+const POOL = B.matter.pool, SHEET = B.matter.sheet;
 const WANES = { ice: 0.3, volt: 0.9, steam: 0.45, frozen: THAW, _: 0.3 };
 /** by what is there: 'turf' | 'soil', or the kind of liquid that lies there ('water' | 'lava'), or — a liquid that is frozen over — 'ice' */
 export const TERRAIN = {
@@ -137,8 +138,8 @@ const WARDS = {};
 /** the matter of a ward of `el`, `units` thick */
 export const wardOf = (el, units) => WARDS[el + units] || (WARDS[el + units] = material('ward:' + el, { shuns: DERIVED, hold: { _: 2, [el]: units, ...PASS }, fade: { _: 0.2, [el]: 0 }, pass: 0 }));
 /** how much of a ward a heavy blow knocks off (a number of the matter, as hardness is: ice and rock are brittle, the rest gives). What is knocked off is not gone: it lands round the wearer */
-const BRITTLE = { ice: 1.6, stone: 1.6 };
-export const brittle = (el) => BRITTLE[el] ?? 0.5;
+const BRITTLE = B.creature.brittleWard;
+export const brittle = (el) => BRITTLE[el] ?? BRITTLE.other;
 
 // ── what a level sets down is made of ──
 // Each of these is matter like the rest: a vessel in the exchange (fixture.js), whose state — is it lit, is it charged, is it awake, is it spent — is nothing but what it
@@ -171,7 +172,7 @@ export const SCENERY = {
 
 // ── what a ley blossom gives ──
 /** a ley blossom is a source of one element: while a wave is on and it stands, it gives `units` of it every `every` seconds to whatever touches it — what stands within `reach` of it, and whoever is trampling it */
-export const LEY = { every: 5, units: 1, reach: 1.2 };
+export const LEY = B.ley;
 
 // ── what else stands in the exchange ──
 /** a whirlwind: moving air takes up fire, water, frost or lightning, holds it while it turns, and hands it to whatever it turns over */
@@ -184,7 +185,7 @@ export const SEED = material('seed', { only: ['flora', 'fire', 'volt', 'quicken'
  * Wind let go at a point is a gust: it throws what is loose away from there — bodies and whatever walks alike — by how much of it was let go.
  * {out, up}: the shove one unit gives something of unit mass, at the centre (an orb's four units: 7 out, 4.5 up). Whoever lets it go: game.release
  */
-export const GUST = { wind: { out: 1.75, up: 1.125 } };
+export const GUST = { wind: B.gust };
 
 // ── sources ──
 /**

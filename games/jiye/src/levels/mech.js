@@ -5,6 +5,7 @@
 import * as N from 'ningine';
 import { EL } from '@ningine/assets';
 import { Enemy } from '../enemies.js';
+import { Piece, PIECES } from '../pieces.js';
 import * as M from '@ningine/assets';
 import { SCENERY } from '../evolution.js';
 import { Fixture } from '../fixture.js';
@@ -14,6 +15,33 @@ const S = N.SPR, TAU = Math.PI * 2;
 
 /** build a bridge along a→b, trimmed to the walkable rims of the two surfaces it joins */
 export function spanBridge(game, a, b, o = {}) { return game.addBridge({ ...o, ...N.fitSpan(game.stage, a, b, o) }); }
+
+/**
+ * What a level sets out of the pieces a player builds with: boulders on a ledge, a block on a brink, a timber dam across a chute. They are pieces like any other — a dam burns
+ * through or is broken by whoever it bars, a blast throws the boulders, a gust starts them rolling — and when a fight is over they are set out again as they were.
+ * list: [{kind, x, z, yaw?, dy?}], and for a timber {kind: 'plank', a: [x, z], b: [x, z], pin?: it is made fast at both ends, on?: 'edge' (it stands on its edge: a low wall)}
+ */
+export function setOut(game, list) {
+  const st = game.stage, out = [], up = new THREE.Vector3(0, 1, 0);
+  const one = (o) => {
+    if (o.kind !== 'plank') return game.spawnPiece(o.kind, o.x, o.z, o.yaw || 0, o.dy || 0);
+    const D = PIECES.plank, a = o.a, b = o.b, ya = st.yAt(a[0], a[1]), yb = st.yAt(b[0], b[1]), dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.on === 'edge' ? Math.PI / 2 : 0, Math.atan2(-dz, dx), Math.atan2(yb - ya, d), 'YZX'));
+    const p = new Piece(game, 'plank', { x: (a[0] + b[0]) / 2, y: (ya + yb) / 2 + (o.on === 'edge' ? D.half[2] : D.half[1]) + 0.02, z: (a[1] + b[1]) / 2 }, 0, { quat: q, len: d + 0.7 }); p.spent = 0; p._triedLink = true;
+    if (o.pin) { p.body.setMass(0); p.body.vel.set(0, 0, 0); p.body.ang.set(0, 0, 0); p.anchored = true; }
+    game.pieces.push(p); game.navDirty = true; return p;
+  };
+  const set = () => { for (const p of out) if (p.alive) p.destroy(false); out.length = 0; for (const o of list) out.push(one(o)); };
+  set(); game.rests.push(set); return out;
+}
+
+/** a level's wooden bridges are put up again when a fight is over, and what the rift threw across in their place (it holds a way open only while a wave lasts) is gone */
+export function rebuildBridges(game) {
+  game.rests.push(() => {
+    for (const b of [...game.bridges]) if (b.rift && b.alive) { b.alive = false; b.drop(); b.mesh.removeFromParent(); b.rift.restored = false; }
+    for (const b of [...game.bridges]) if (!b.alive && b.kind === 'wood' && !b.restored) { b.restored = true; game.addBridge(b.o); game.fx.dust(b.mid.x, b.mid.y, b.mid.z, 8, 0xe0d0b0, 0.9); }
+    game.navDirty = true;
+  });
+}
 
 /** 03 · periodic gusts: they push at everything loose, each thing by its weight and as well as the ground holds it; the whole meadow leans */
 export function gusts(game, { period = 16, dur = 5, strength = 5, dirs = [[1, 0.15], [-1, 0.1]], first = 9 } = {}) {

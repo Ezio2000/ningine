@@ -1,4 +1,5 @@
-// 01 · 霁野原 — rolling meadow, a river with two fords. Teaches: fire / water / lightning, wet enemies, boulders.
+// 试验场 — a proving ground, not on the map: a rolling meadow, a river with two fords, a few powder kegs. tools/test/evolve.cjs holds the rules of the elements
+// to account here (`world()`), so that no level a player sees has to keep its ground where a test expects it; `?level=0` opens it for debugging.
 import * as N from 'ningine';
 import { ss, lerp, bump, mesa, pdist, channel, vista, w, THEMES, inPlay } from './common.js';
 import * as M from '@ningine/assets';
@@ -9,7 +10,7 @@ const fords = [[-8, -1.8], [9.5, -1.4]];
 const WL = -0.5, T = THEMES.meadow;
 
 export default {
-  id: 1, key: 'meadow', hpScale: 2.0, glyph: 'flora', medal: ['#9be36a', '#2e8a4a'], seed: 11, size: [30, 62], theme: T,
+  id: 0, key: 'lab', hpScale: 2.0, glyph: 'flora', medal: ['#9be36a', '#2e8a4a'], seed: 11, size: [30, 62], theme: T,
   height(x, z, c) {
     const n = c.noise;
     let h = n.fbm2(x * 0.045, z * 0.045, 4) * 1.5 + n.n2(x * 0.016 + 3, z * 0.016) * 1.6 + 0.6;

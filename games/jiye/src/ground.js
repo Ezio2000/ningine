@@ -20,6 +20,7 @@
 import * as N from 'ningine';
 import { Vessel, carries } from '@ningine/gameplay';
 import { TERRAIN } from './evolution.js';
+import { BALANCE } from './balance.js';
 const S = N.SPR, TAU = Math.PI * 2;
 const COL = { water: [0.1, 0.32, 0.58], sheen: [0.4, 0.66, 0.9], waterHi: [0.82, 0.93, 1], ice: [0.66, 0.86, 0.96], iceHi: [1, 1, 1], iceDeep: [0.4, 0.66, 0.84], soot: [0.09, 0.06, 0.05], fire: [1, 0.44, 0.1], fireHi: [1, 0.84, 0.4], volt: [0.76, 0.6, 1], growth: [0.24, 0.46, 0.14], leaf: [0.56, 0.84, 0.3], steam: [0.93, 0.96, 0.98], live: [0.2, 0.22, 0.56] };
 /** what a patch of each sort does counts as that reaction's work */
@@ -28,7 +29,7 @@ const PATCH_RX = { shock: 'charged', steam: 'vaporize' };
 const DRIFT = 2.2;
 const CAP = 26, MAX_R = 2.7, SCORCH = 22;
 /** how well ice holds what stands on it or moves over it, of 1 — a frozen puddle, a floe, a lake's */
-const SLICK = 0.2;
+const SLICK = BALANCE.matter.slick;
 const NOWHERE = -1e9;
 let NEXT = 1;
 

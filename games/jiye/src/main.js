@@ -8,8 +8,11 @@ import { record, playback, fingerprint } from './replay.js';
 import * as EVOLUTION from './evolution.js';
 import * as GAMEPLAY from '@ningine/gameplay';
 const { BASE_HAND, EL_NAME, ORB, orbOf } = EVOLUTION;
-import { LEVELS } from './levels/index.js';
+import { LEVELS, HIDDEN } from './levels/index.js';
+import * as MECH from './levels/mech.js';
+import * as REGION from './levels/region.js';
 import { Thumbs } from './thumbs.js';
+import { BALANCE, TUNED, tune } from './balance.js';
 
 /** the two elements whose meeting is each reaction (for the first-time toast) */
 const RX_OF = { vaporize: ['fire', 'water'], melt: ['fire', 'ice'], overload: ['fire', 'volt'], superconduct: ['ice', 'volt'], charged: ['water', 'volt'], frozen: ['water', 'ice'], burning: ['fire', 'flora'], bloom: ['water', 'flora'], quicken: ['volt', 'flora'] };
@@ -47,15 +50,15 @@ class App {
     for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, () => { this.audio.unlock(); this.startMusic(); }, { passive: true });
     eng.events.on('quality', (q) => { if (this.game) this.game.stage.setQuality(q); store.set('q', q); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden || !this.playing) return; if (this.replay) this.replay.play(false); else if (!this.game.ended) this.pause(true); });
-    window.__g = this; this.q = q; this.evolution = EVOLUTION; this.gameplay = GAMEPLAY;   // for tools/test and the console
+    window.__g = this; this.q = q; this.evolution = EVOLUTION; this.gameplay = GAMEPLAY; this.balance = BALANCE; this.tuned = TUNED; window.tune = tune; this.mech = { ...MECH, ...REGION };   // (mech: what a level can set down, so that a test can set it down anywhere)   // for tools/test and the console
     eng.start();
-    const lv = +q.get('level');
-    setTimeout(() => { warmCreatures(['nib', 'dash']); if (lv) this.load(lv, false); else this.home(true); }, 30);
+    const lv = q.has('level') ? +q.get('level') : null;
+    setTimeout(() => { warmCreatures(['nib', 'dash']); if (lv !== null) this.load(lv, false); else this.home(true); }, 30);
   }
   get playing() { return this.game && !this.attract && !this.eng.paused; }
   /** the battle's state fingerprint right now (for tools/test) */
   stateHash() { return this.game ? fingerprint(this.game) : 0; }
-  def(id) { return LEVELS.find((l) => l.id === id) || LEVELS[0]; }
+  def(id) { return LEVELS.find((l) => l.id === id) || HIDDEN.find((l) => l.id === id) || LEVELS[0]; }
   applyTheme(th) { const p = th.post || {}; this.post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, p.vignette ?? 0.3); this.post.mBright.uniforms.th.value = p.threshold ?? 0.84; this.post.tint.setRGB(1, 1, 1); }
   /** do `fn` (which puts another world on stage) behind a fade */
   behindFade(fn) {

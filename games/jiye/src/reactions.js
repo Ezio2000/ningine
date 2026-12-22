@@ -23,10 +23,12 @@
 import * as N from 'ningine';
 import { expose } from '@ningine/gameplay';
 import { Bolt } from './pieces.js';
+import { BALANCE as B } from './balance.js';
+const R = B.reactions;
 const S = N.SPR, TAU = Math.PI * 2, _v = new N.THREE.Vector3();
 
 /** a meeting that uses up less than this is no event: what it left still goes back into the world, but nothing is logged, shown, or done to what stands round */
-export const EVENT = 0.3;
+export const EVENT = B.reactions.event;
 /** what an element looks like, and strikes as, where it has no look of its own (something quickened is green with a charge in it; a freeze is ice) */
 export const seen = (el) => (el === 'quicken' ? 'flora' : el === 'frozen' ? 'ice' : el);
 const NOT_GROUND = { skip: (n) => n.terrain || n.ground }, ONLY_GROUND = { skip: (n) => !n.terrain };
@@ -47,56 +49,56 @@ function around(g, at, r, fn, self = false) {
 const WORLD = {
   // fire and lightning: a blast. It throws what is loose, knocks down whoever stands in it, and breaks pieces off wards, whatever they are made of
   overload(g, at) {
-    g.blast(at.x, at.y, at.z, 3.2, 6, 5.5);
-    around(g, at, 3.2, (o) => { o.stun(0.5); o.crackWard(2.5); }, true);
-    g.area(at.x, at.y, at.z, 3.2, 'fire', g.reactBase * 1.9, { air: true, dry: true });
+    const T = R.overload; g.blast(at.x, at.y, at.z, T.r, T.out, T.up);
+    around(g, at, T.r, (o) => { o.stun(T.stun); o.crackWard(T.crack); }, true);
+    g.area(at.x, at.y, at.z, T.r, 'fire', g.reactBase * T.dmg, { air: true, dry: true });
   },
   // lightning through frost: everything round is brittle for a while — whatever strikes rather than burns hits it far harder — and wards crack
   superconduct(g, at) {
-    around(g, at, 3.6, (o) => { o.superT = 12; o.crackWard(1); }, true);
-    g.area(at.x, at.y, at.z, 3.4, 'ice', g.reactBase * 0.7, { air: true, dry: true });
+    const T = R.superconduct; around(g, at, T.r, (o) => { o.superT = T.hold; o.crackWard(T.crack); }, true);
+    g.area(at.x, at.y, at.z, T.dmgR, 'ice', g.reactBase * T.dmg, { air: true, dry: true });
   },
   // wind on anything that carries an element: what is loose round it is drawn in, those alive are struck with that element, and for a while take more of it.
   // (What the wind lifted comes down on them besides: leave)
   swirl(g, at, d) {
-    const el = seen(d.with); if (!el) return; g.blast(at.x, at.mid, at.z, 3.8, -2.5, 0);
-    around(g, at, 3.8, (o, dx, dz) => { expose(o, el, g.time + 6); if (o !== at.host) o.damage(g.reactBase * 0.7, el, { gauge: 0, dx, dz }); }, true);
+    const el = seen(d.with), T = R.swirl; if (!el) return; g.blast(at.x, at.mid, at.z, T.r, -T.pull, 0);
+    around(g, at, T.r, (o, dx, dz) => { expose(o, el, g.time + T.hold); if (o !== at.host) o.damage(g.reactBase * T.dmg, el, { gauge: 0, dx, dz }); }, true);
   },
   // lightning into something quickened: the charge in it answers — a second bolt forks off to the nearest, and takes some of that charge with it
   aggravate(g, at, d) {
-    let best = null, bd = 6; around(g, at, 6, (o, dx, dz, dd) => { if (dd < bd) { bd = dd; best = o; } }); if (!best) return;
-    const lent = { el: 'volt', units: d.vessel.lift('volt', 0.5) }; best.center(_v);
+    const T = R.aggravate; let best = null, bd = T.r; around(g, at, T.r, (o, dx, dz, dd) => { if (dd < bd) { bd = dd; best = o; } }); if (!best) return;
+    const lent = { el: 'volt', units: d.vessel.lift('volt', T.units) }; best.center(_v);
     g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.24, color: 0xd8ff9a, life: 0.2, jag: 0.5, forks: 1 }); g.fx.hit('volt', _v.x, _v.y, _v.z, 0.8);
-    best.damage(g.reactBase * 0.9, 'volt', { gauge: 0, lent });
+    best.damage(g.reactBase * T.dmg, 'volt', { gauge: 0, lent });
   },
   // green into something quickened: thorns burst out of it — some of the green that was there is on those beside it now
   spread(g, at, d) {
-    const h = at.host; around(g, at, 2.6, (o) => { o.damage(g.reactBase * 0.7, 'flora', { gauge: 0 }); o.hinder(0.6, 1); });
-    g.exchange.spill(at.x, at.y + 0.5, at.z, 2.6, 'flora', d.vessel.lift('flora', 0.5), h, NOT_GROUND);
+    const h = at.host, T = R.spread; around(g, at, T.r, (o) => { o.damage(g.reactBase * T.dmg, 'flora', { gauge: 0 }); o.hinder(T.slow[0], T.slow[1]); });
+    g.exchange.spill(at.x, at.y + 0.5, at.z, T.r, 'flora', d.vessel.lift('flora', T.units), h, NOT_GROUND);
   },
   // a charge in something wet — a drenched creature, a live puddle, a soaked seat, the heart of a 雷核 the river got into: each beat of their wearing
   // (d.beat), it jumps to the wet round it. (No further where there is standing water: there the charge itself runs on, by conduction, and whoever it reaches beats too)
   charged(g, at) {
-    let n = 0; around(g, at, 4.2, (o) => { if (n >= 2 || !o.wet) return; n++; o.center(_v); g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(g.reactBase * 0.3, 'volt', { gauge: 0 }); });
+    const T = R.charged; let n = 0; around(g, at, T.r, (o) => { if (n >= T.most || !o.wet) return; n++; o.center(_v); g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(g.reactBase * T.dmg, 'volt', { gauge: 0 }); });
   },
   // fire eating what is green — on a hide, in turf, in a beam, in a ward of leaves: each beat, the fire it has just made of the green (d.amount) flies
   // off it as sparks, and whatever they land on catches
-  burning(g, at, d) { g.exchange.spill(at.x, at.y + 0.4, at.z, 2.4, 'fire', d.vessel.lift('fire', d.amount), at.host); },
+  burning(g, at, d) { g.exchange.spill(at.x, at.y + 0.4, at.z, R.burning.r, 'fire', d.vessel.lift('fire', d.amount), at.host); },
   // a freeze is broken — by stone, or by a blow as heavy: the splinters cut everyone round it. (They are ice, and land on whatever stands there: leave)
   shatter(g, at) {
     g.fx.spikes(at.x, at.y, at.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
     g.fx.p.emit({ pos: [at.x, at.y + 0.8, at.z], count: 14, frame: S.crystal, blend: 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.4, drag: 1.5, gravity: 6, size: [0.2, 0.4], color: 0xd8f6ff, spin: 9 });
-    around(g, at, 3, (o, dx, dz) => o.damage(g.reactBase * 0.8, 'ice', { gauge: 0, dx, dz }));
+    around(g, at, R.shatter.r, (o, dx, dz) => o.damage(g.reactBase * R.shatter.dmg, 'ice', { gauge: 0, dx, dz }));
   },
   // fire reaches a knot of green: it goes up — the fire stays where it burst, with what is left of the green to eat (what else it held is let go of as it is no more: burst)
   burgeon(g, at) {
-    const h = at.host; g.area(at.x, at.y, at.z, 3.6, 'flora', g.reactBase * 3, { src: h, air: true, dry: true }); g.blast(at.x, at.y, at.z, 3.6, 6, 5);
-    if (h.lift) g.exchange.spill(at.x, at.y, at.z, 3.6, 'fire', h.lift('fire', 99), h, ONLY_GROUND);
+    const h = at.host, T = R.burgeon; g.area(at.x, at.y, at.z, T.r, 'flora', g.reactBase * T.dmg, { src: h, air: true, dry: true }); g.blast(at.x, at.y, at.z, T.r, T.out, T.up);
+    if (h.lift) g.exchange.spill(at.x, at.y, at.z, T.r, 'fire', h.lift('fire', 99), h, ONLY_GROUND);
   },
   // lightning quickens a knot of green: it flies at whoever is nearest the lamp, and carries most of what it is there
   hyperbloom(g, at) {
-    const h = at.host, t = g.pickTarget(at.x, at.z, 14, 'flora'); if (!t) return; const el = h.vessel ? h.vessel.wears : null;
-    g.projectiles.push(new Bolt(g, new N.THREE.Vector3(at.x, at.y, at.z), t, { el: 'flora', dmg: g.reactBase * 3.4, src: h, lent: el ? { el, units: h.lift(el, 99) } : null, color: 0xb8f060, hi: 0xe8ffb0, speed: 17, rx: 'hyperbloom' }));
+    const h = at.host, T = R.hyperbloom, t = g.pickTarget(at.x, at.z, T.reach, 'flora'); if (!t) return; const el = h.vessel ? h.vessel.wears : null;
+    g.projectiles.push(new Bolt(g, new N.THREE.Vector3(at.x, at.y, at.z), t, { el: 'flora', dmg: g.reactBase * T.dmg, src: h, lent: el ? { el, units: h.lift(el, 99) } : null, color: 0xb8f060, hi: 0xe8ffb0, speed: T.speed, rx: 'hyperbloom' }));
   },
 };
 
