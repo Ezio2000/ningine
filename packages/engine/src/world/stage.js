@@ -22,7 +22,7 @@ export class Stage {
     this.host = host; this.def = def; this.opts = opts; this.eng = host.eng; this.atm = host.atm; this.root = new THREE.Group(); this.root.name = 'stage';
     this.noise = new Noise(def.seed || 1); this.rng = new RNG((def.seed || 1) * 7919);
     this.W = def.size[0]; this.D = def.size[1]; this.blockers = []; this.staticBodies = []; this.updaters = []; this.grassBenders = [];
-    this.crusts = []; this.turf = [];   // crusts: solid sheets lying on a liquid ({x, z, r, level}); turf: where grass was sown (see grassAt)
+    this.turf = [];   // where grass was sown (see grassAt)
     this.build();
   }
   build() {
@@ -42,7 +42,7 @@ export class Stage {
       const s = new Surface({ id: this.surfaces.length + 1, x0: isl.rect[0], z0: isl.rect[1], w: isl.rect[2], d: isl.rect[3], res: 1, heightFn: hf, maskFn: mask, thickness: isl.thickness ?? 3 });
       s.isl = isl; this.surfaces.push(s); this.walkSurfaces.push(s); this.islands.push(s);
     }
-    this.ground = new Ground(this.surfaces);
+    this.ground = new Ground(this.surfaces, this.groundSurf);
     // ── terrain meshes ──
     const T = th.tex, tex = this.opts.groundTexture, texs = [tex(T[0][0], T[0][1], 1), tex(T[1][0], T[1][1], 2), tex(T[2][0], T[2][1], 3), tex(T[3][0], T[3][1], 4)];
     this.texs = texs;
@@ -61,11 +61,13 @@ export class Stage {
     this.waters = [];
     for (const w of def.water || []) {
       const base = typeof w.level === 'function' ? (x, z) => w.level(x, z, ctx) : () => w.level;
-      const wo = { def: w, kind: w.kind || 'water', offset: 0, solid: !!w.solid };
+      const wo = { def: w, kind: w.kind || 'water', offset: 0, frozen: !!w.frozen, holed: null };
       wo.levelFn = (x, z) => base(x, z) + wo.offset;
       const r = w.rect || [-W / 2 - 80, -D / 2 - 80, W + 160, D + 160];
-      wo.mesh = buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 1.1, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0 });
+      wo.mesh = buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 1.1, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0, frozen: wo.frozen });
       this.root.add(wo.mesh); this.waters.push(wo);
+      // frozen over from shore to shore: a sheet lies on all of it, but for the holes in it (`holed(x, z)`: whoever owns the stage says where those are)
+      if (wo.frozen) this.ground.crusts.push((x, z) => { const lv = wo.levelFn(x, z); return lv > this.groundSurf.rawHeight(x, z) && !(wo.holed && wo.holed(x, z)) ? lv : -1e9; });
     }
     // ── sky & clouds ──
     this.sky = buildSky(atm, th.sky); this.root.add(this.sky);
@@ -79,17 +81,15 @@ export class Stage {
     // ── physics ──
     this.physics = new PhysicsWorld({ ground: this.ground, gravity: -24 });
     this.physics.killY = (def.killY ?? -30);
-    const fl = this.waters.find((w) => !w.solid && (w.kind === 'water' || w.kind === 'lava'));
+    const fl = this.waters.find((w) => w.kind === 'water' || w.kind === 'lava');
     if (fl) this.physics.fluid = { levelFn: (x, z) => { const g = this.heightFn(x, z), lv = fl.levelFn(x, z); return lv > g ? lv : -1e9; }, flowFn: fl.def.flow ? (x, z, o) => { fl.def.flow(x, z, o, ctx); o[0] *= fl.def.flowSpeed ?? 2.5; o[1] *= fl.def.flowSpeed ?? 2.5; } : null, drag: fl.kind === 'lava' ? 5 : 2.2 };
     for (const b of this.staticBodies) this.physics.add(b);
   }
-  /** liquid depth at a point on the ground surface: {depth, kind} */
+  /** the liquid over a point of the ground surface, if there is any: {depth, kind, level, frozen}. (y: measured from there, rather than from the bed) */
   liquidAt(x, z, y) {
-    for (const w of this.waters) { if (w.solid) continue; const lv = w.levelFn(x, z); if (lv < -1e8) continue; const d = lv - (y ?? this.heightFn(x, z)); if (d > 0) return { depth: d, kind: w.kind, level: lv }; }
+    for (const w of this.waters) { const lv = w.levelFn(x, z); if (lv < -1e8) continue; const d = lv - (y ?? this.heightFn(x, z)); if (d > 0) return { depth: d, kind: w.kind, level: lv, frozen: w.frozen }; }
     return null;
   }
-  /** the solid sheet (ice on a river, say) covering the liquid at a point, if there is one: {x, z, r, level} */
-  crustAt(x, z) { const C = this.crusts; for (let i = 0; i < C.length; i++) { const c = C[i], dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < c.r * c.r) return c; } return null; }
   /** does grass grow here? (asks the rules every addGrass was given: the blades themselves are only drawn) */
   grassAt(x, z) {
     const T = this.turf; if (!T.length) return false; const y = this.yAt(x, z); if (y < -1e8) return false; const surf = this._surf, sl = this.slopeAt(x, z), lq = surf === this.groundSurf ? this.liquidAt(x, z, y) : null;
@@ -101,15 +101,17 @@ export class Stage {
     if (Math.abs(x) > W / 2 - 0.5 || Math.abs(z) > D / 2 - 0.5) { if (!def.walkOutside || !def.walkOutside(x, z)) return 0; }
     if (!s.inside(x, z)) return 0;
     if (s.maskFn && s.maskFn(x, z) > -0.7) return 0;
-    const slope = s.slopeAt(x, z); if (slope > (def.maxSlope ?? 0.85)) return 0;
-    let cost = 1 + slope * 1.6;
-    if (s === this.groundSurf) { const lq = this.liquidAt(x, z, s.rawHeight(x, z)); if (lq) { if (lq.kind === 'lava') return lq.depth > 0.05 ? 0 : cost; if (this.crustAt(x, z)) cost += 0.6; /* frozen over: it carries */ else if (lq.depth > (def.maxWade ?? 0.95)) return 0; else if (lq.depth > 0.12) cost += 1.4; } }
+    let cost = 1; const wet = s === this.groundSurf, bed = s.rawHeight(x, z);
+    if (!(wet && this.ground.crustAt(x, z) > bed)) {   // (a solid sheet over a liquid is level footing, whatever lies under it)
+      const slope = s.slopeAt(x, z); if (slope > (def.maxSlope ?? 0.85)) return 0; cost += slope * 1.6;
+      const lq = wet ? this.liquidAt(x, z, bed) : null; if (lq) { if (lq.depth > (lq.kind === 'lava' ? 0.05 : def.maxWade ?? 0.95)) return 0; if (lq.depth > 0.12) cost += 1.4; }
+    }
     for (const b of this.blockers) if ((b.s === s || !b.s) && (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 0.3) * (b.r + 0.3)) return 0;
     if (def.walkMod) cost = def.walkMod(s, x, z, cost);
     return cost;
   }
-  /** topmost standable height at (x,z) for decoration (ground extends beyond the surface rect) */
-  yAt(x, z) { let y = -1e9, surf = null; for (const s of this.islands) { const h = s.heightAt(x, z); if (h > y) { y = h; surf = s; } } if (this.def.ground !== false || this.def.groundMesh !== false) { const h = this.heightFn(x, z); if (h > y) { y = h; surf = this.groundSurf; } } this._surf = surf; return y; }
+  /** topmost standable height at (x,z), a sheet of ice included (ground extends beyond the surface rect) */
+  yAt(x, z) { let y = -1e9, surf = null; for (const s of this.islands) { const h = s.heightAt(x, z); if (h > y) { y = h; surf = s; } } if (this.def.ground !== false || this.def.groundMesh !== false) { const h = this.ground.crusts.length ? Math.max(this.heightFn(x, z), this.ground.crustAt(x, z)) : this.heightFn(x, z); if (h > y) { y = h; surf = this.groundSurf; } } this._surf = surf; return y; }
   slopeAt(x, z) { const e = 0.6, f = (a, b) => this.yAt(a, b); return Math.hypot(f(x + e, z) - f(x - e, z), f(x, z + e) - f(x, z - e)) / (2 * e); }
   inPlay(x, z, m = 0) { return Math.abs(x) < this.W / 2 - m && Math.abs(z) < this.D / 2 - m; }
 

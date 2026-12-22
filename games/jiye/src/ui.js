@@ -293,7 +293,6 @@ export class UI {
     const v = p.vessel, M = v.m, n = EL_NAME; let tx = '', e = null;
     if (M.own) { e = M.own; const next = M.steps[v.level - 1]; tx = `${n[e]} ${v.inside(e).toFixed(1)}${next ? ' / ' + next : ''}`; }
     else { const b = v.brewing; if (b && b.k > 0.02) { e = b.turn.el; tx = `${n[e]} ${(b.k * b.turn.at).toFixed(1)} / ${b.turn.at}  →  ${pieceInfo(b.turn.to).name || '烧毁'}`; } else if (v.wears) { e = v.wears; tx = `沾着${n[e]}`; } }
-    const tp = p.temper; if (tp) tx += `  ·  淬${n[tp]} ${v.inside(tp).toFixed(1)}`;
     const w = M.own && v.wears && v.wears !== M.own ? v.wears : null; if (w) tx += `  ·  沾着${n[w]}`;
     if (tx !== this._stk) { this._stk = tx; this.stk.textContent = tx; this.stk.classList.toggle('on', !!tx); this.stk.style.setProperty('--c', e ? EL[e].css : 'rgba(255,255,255,.3)'); }
   }
@@ -308,7 +307,7 @@ export class UI {
     const k = g.phase === 'build' && g.wave >= 0 ? N.sat(g.buildT / g.buildMax) : g.phase === 'wave' ? 0 : 1; this.waveArc.style.strokeDashoffset = (188.5 * (1 - k)).toFixed(1);
   }
   /** what the orb in hand would do where it is held, in a few words: the first piece it would turn, or raise, or else just its name */
-  orbSays(r) { const n = EL_NAME[r.orb] + '珠'; for (const h of r.hits) if (h.turn) return `${pieceInfo(h.p.kind).name} → ${pieceInfo(h.turn).name}`; for (const h of r.hits) if (h.level !== h.p.level) return `${pieceInfo(h.p.kind).name} ${h.level > h.p.level ? '升到' : '降到'} ${h.level} 级`; for (const h of r.hits) if (h.temper) return `${pieceInfo(h.p.kind).name} 淬入${EL_NAME[h.temper]}`; return r.hits.length ? `${n} · 还不够` : n; }
+  orbSays(r) { const n = EL_NAME[r.orb] + '珠'; for (const h of r.hits) if (h.turn) return `${pieceInfo(h.p.kind).name} → ${pieceInfo(h.turn).name}`; for (const h of r.hits) if (h.level !== h.p.level) return `${pieceInfo(h.p.kind).name} ${h.level > h.p.level ? '升到' : '降到'} ${h.level} 级`; return r.hits.some((h) => h.works) ? `${n} · 还不够` : n; }
   // ── overlays ──
   pause(on) { this.pauseV.classList.toggle('on', on); if (on) this.hideHint(); }
   settings(on) { this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }

@@ -15,8 +15,9 @@
 //   leak    what the inside loses a second
 //   proof   an amount that arrives all at once and is smaller than this does not touch it at all (a splash beads off a finished core) —
 //           however it comes: rain and a river are held to it like a shot
-//   made    {element: amount}: what it is made of — this lies inside it from the first (the grass in turf, the wood in timber). It is all
-//           the element a thing ever has of its own: when fire has turned the wood of a beam to flame, there is no more
+//   made    {element: amount}: what it is made of — this lies inside it from the first (the grass in turf, the wood in timber), or, if the matter
+//           has no inside (no store), open on its surface, where everything can get at it (a river, a pool, a sheet of ice). It is all the element a
+//           thing ever has of its own: when fire has turned the wood of a beam to flame, there is no more — unless it is a source, and wells
 //   turns   [{el, at, to}]: with `at` of `el` inside, the thing becomes `to` (the host's word for what that is)   质变 · thresholds
 //   own     the element the thing is: it goes straight inside, and the thing lives on what it keeps of it
 //   steps   [amount, …] of `own` inside: each one passed is a level gained (and lost again when it drains below)
@@ -25,6 +26,8 @@
 //   source  true: a thing of this matter is a source of its `own` element (evolve/exchange.js: Source) — it brings that element forth out of
 //           nothing. This is the one privilege there is, and it has to be written here to be had; anything else only carries elements or turns
 //           one into another
+//   wells   a source only: how much of its own element comes forth in it again a second, until it is full of it (a spring fills, a brazier flares up
+//           again, a creature of fire is soon alight once more). See Exchange.sourceOf
 // Everything that is "per element" may be one number for all, or {fire: 1, water: 0.5, _: 0} with `_` for the rest.
 const NONE = Object.freeze([]), NOTHING = Object.freeze({});
 const per = (v, d) => { if (v === undefined || v === null) return () => d; if (typeof v === 'number') return () => v; const rest = v._ ?? d; return (el) => v[el] ?? rest; };
@@ -35,10 +38,11 @@ export class Material {
   constructor(name, d = {}) {
     if (d.feeds !== undefined || least(d.fade) < 0) throw new Error(`material ${name}: nothing makes an element but a source — an element that grows on it has to come of what it is made of (made), or of a source`);
     if (d.source && !d.own) throw new Error(`material ${name}: a source is a source of its own element — say which (own)`);
+    if (d.wells && !d.source) throw new Error(`material ${name}: nothing makes an element but a source — only a source wells (source)`);
     this.name = name; this.def = d;
     this.hold = per(d.hold, 1); this.fade = per(d.fade, 0.2); this.pour = per(d.pour, 0); this.seep = per(d.seep, 0); this.pass = per(d.pass, 0.5); this.leak = per(d.leak, 0); this.creep = per(d.creep, 0); this.conduct = per(d.conduct, 0);
     this.store = per(d.store, 0); this.deep = most(d.store) > 0; this.made = d.made || NOTHING;
-    this.proof = d.proof ?? 0; this.own = d.own ?? null; this.turns = d.turns || NONE; this.steps = d.steps || NONE; this.spent = d.spent ?? null; this.source = !!d.source;
+    this.proof = d.proof ?? 0; this.own = d.own ?? null; this.turns = d.turns || NONE; this.steps = d.steps || NONE; this.spent = d.spent ?? null; this.source = !!d.source; this.wells = d.wells ?? 0;
     this.only = d.only ? new Set(d.only) : null; this.shuns = d.shuns ? new Set(d.shuns) : null;
   }
   /** does it take this element at all? */

@@ -11,7 +11,8 @@ export * from './combat/moments.js';
 export * from './status/control.js';
 // Projectiles — how shots travel
 export * from './projectiles/projectiles.js';
-// Character control — knockback, crowd separation, walking constrained to walkable ground
+// Force and character control — the one shove everything loose answers to; crowd separation, walking constrained to walkable ground
+export * from './control/force.js';
 export * from './control/motor.js';
 // Elemental evolution — materials, vessels (cling → react → sink in → become something else) and the exchange elements travel through
 export * from './evolve/material.js';

@@ -1,11 +1,8 @@
-// Motor helpers for agents that walk a surface and can be thrown about: knockback, keeping apart, sliding along what cannot be walked.
+// Motor helpers for agents that walk a surface: keeping apart, sliding along what cannot be walked. (What throws them about is force.js, as for everything loose.)
 // An agent is {pos, vel, mass, radius, airborne, link, dead?, fly?}.
 
 /** gravity on agents in flight (the same pull the rigid bodies feel) */
 export const GRAVITY = 24;
-
-/** shove an agent: heavier ones move less; enough lift takes it off its feet (and off any bridge it was crossing) */
-export function knock(agent, vx, vy, vz) { const k = 1 / Math.max(0.6, Math.sqrt(agent.mass)); agent.vel.x += vx * k; agent.vel.z += vz * k; if (vy > 0) { agent.vel.y = Math.max(agent.vel.y, vy * k); if (vy * k > 2.5) { agent.airborne = true; agent.link = null; } } }
 
 /** how hard the crowd pushes `self` apart from the others on the ground → out.x, out.z (lighter agents give way to heavier ones) */
 export function separation(self, others, out) {

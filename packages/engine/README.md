@@ -28,13 +28,13 @@ const atm = new N.Atmosphere(); atm.attach(eng.scene);
 | | `render/sky` `render/post` | 天穹与流动的云、可铺在脚下的云海层；泛光、调色、暗角、MSAA |
 | **Mesh** | `mesh/geom` `mesh/sdf` | 放样管、车削体、噪声软盒、团块；`SDFModel` 用圆锥胶囊与椭球做有机建模，surface nets 网格化并自动蒙皮 |
 | **Animation** | `animation/animator` | 程序骨骼动画：加权基础片段的缓入缓出混合、步幅同步、一次性叠加层、弹簧骨、受击冲量 |
-| **Physics** | `physics/physics` | 自研刚体：盒/球、多层高度场接触、SAT + 面裁剪流形、带热启动的顺序冲量、休眠、流体浮力与水流、爆炸、射线 |
+| **Physics** | `physics/physics` | 自研刚体：盒/球、多层高度场接触、SAT + 面裁剪流形、带热启动的顺序冲量、休眠、流体浮力与水流、射线。地面抓不抓得住由地面说（`Ground.gripOf`），它不认识冰 |
 | **Navigation** | `navigation/nav` | 自由寻路：每层一张代价栅格、跨层链接、Dijkstra 距离场、双线性任意角度流向；建筑只是「更贵」而非不可通行；可设多个目标，各带起步代价（`d0`），用来做“宁可绕路也要先去”的诱饵 |
 | **World** | `world/terrain` | 连续高度场 `Surface`、多层 `Ground`、四层 splat 地表材质（岩层纹、发光层）、带岩石底面的浮岛网格 |
-| | `world/water` | 由地形深度驱动的风格化水/熔岩/冰面：等宽岸线泡沫、双相流动、焦散、熔壳、可升降液面、冰洞 |
+| | `world/water` | 由地形深度驱动的风格化水/熔岩/冰面：等宽岸线泡沫、双相流动、焦散、熔壳、可升降液面、整片冰面与冰洞（`frozen` / `uHoles`） |
 | | `world/vegetation` | 把很多东西便宜地画出来：随风起伏并被角色压弯的实例化草、`instanced()` 与逐副本剔除、泊松撒点 |
 | | `world/camera` | 2.5D 俯视相机：阻尼平移/缩放/环绕旋转、边界、震屏、电影式飞行 |
-| | `world/stage` | `Stage`：把一份世界定义（尺寸、高度函数、地表分层、浮岛、水体、主题、装饰回调）变成地形、水、天空、寻路与物理；地表贴图由调用方注入。可查询某处是否长草（`grassAt`）；液面上可以盖一层承重的硬壳（`crusts` / `crustAt`，例如结冰的河面），寻路把它当作可走的地面 |
+| | `world/stage` | `Stage`：把一份世界定义（尺寸、高度函数、地表分层、浮岛、水体、主题、装饰回调）变成地形、水、天空、寻路与物理；地表贴图由调用方注入。可查询某处是否长草（`grassAt`）；水体写 `frozen: true` 就是从岸到岸结了冰，`holed(x, z)` 说哪里有洞。液面上那层承重的硬壳就是那里的地面（`Ground.crusts` / `crustAt`）：走的、掉的、滚的、瞄准的、寻路的都一样 |
 | **Audio** | `audio/audio` | 无资源合成器：音色配方、共享延迟混响、生成式环境音乐 |
 
 ## 重演

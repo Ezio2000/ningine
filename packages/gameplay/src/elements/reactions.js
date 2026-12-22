@@ -7,26 +7,26 @@
 //   water puts out twice its measure of fire · fire melts twice its measure of ice · fire and lightning, lightning and ice go one for one ·
 //   green drinks twice its measure of water · wind lifts, and stone binds, half its measure ·
 //   frost and water: whichever comes to the other is used up and takes eight tenths of its measure of the other with it. No ice comes of it: what
-//   they leave is a freeze — twice what went of the other — that holds for a while and thaws; fire melts it at twice its measure, lightning in it sets off superconduct ·
+//   they leave is a freeze — twice what went of the other — that holds for a while and thaws; fire melts it at twice its measure, lightning in it sets off superconduct,
+//   and stone breaks twice its measure of it into splinters: ice again, and it flies ·
 //   lightning and green: the same eight tenths, and what they leave is something quickened — which lightning and green then set off without wearing it ·
 //   lightning and water wear each other down, four tenths a second · fire eats what is green (or quickened), two tenths a second, and is the more for it
-// There are five ways two elements can meet, and what a meeting leaves is an element again — so one meeting can set off the next:
-//   {rx, a, b, per, leaves?, of?, product?}  they use each other up: one unit of `a` does away with `per` units of `b`.
-//                                        `leaves`: the element that is left as they go (steam, meltwater) — as much as was used of `b`, or of `a`
-//                                        with `of: 'a'`. It stays where the two met if the matter there can carry it (and does not meet again
-//                                        the `b` it came of); if not, it is handed back to the world.
-//                                        `product`: something that is no element (a seed, a blast) — the host puts it into the world
-//   {rx, a, b, each, leaves?, gain?, plus?, on?}  whichever of the two arrives is used up, and takes `each` units of the other with it for each of its
-//                                        own. `leaves`: what the two are then — `gain` × what went of the other, and `plus` (never more than went
-//                                        in). With `on: 'a'` only `a` arriving does this (lightning sets off what is quickened; nothing is lost of it)
-//   {rx, a, b, slow, turns?}             nothing happens as they meet: they lie side by side — and for as long as they do, each wears the other
-//                                        away, `slow` units a second of both (lightning in water: the water is live, and both are going). With
-//                                        `turns`, `b` goes that fast and `a` is the more for it (fire in what is green: it burns). A vessel tells
-//                                        its host each beat of that wearing, as it tells it a meeting — on a creature, a puddle, a beam alike
-//   {rx, a, per, moves: true}            `a` never stays: arriving, it lifts `per` units of whatever lies on the surface and throws it wider
-//                                        (wind). The host is handed a 'scatter' of that element
-//   {rx, a, per, fixes: true}            `a` never stays: arriving, it binds `per` units of whatever lies on the surface into something solid
-//                                        (stone). The host is handed a 'crystal' of that element
+// There are three ways two elements can meet, and what a meeting leaves is an element again — so one meeting can set off the next:
+//   {rx, a, b, per}     they use each other up: one unit of `a` does away with `per` units of `b`
+//   {rx, a, b, each}    whichever of the two arrives is used up, and takes `each` units of the other with it for each of its own (none, with 0: it only
+//                       sets off what is there)
+//   {rx, a, b, slow}    nothing happens as they meet: they lie side by side — and for as long as they do, each wears the other away, `slow` units a second
+//                       of both (lightning in water: the water is live, and both are going). With `turns`, `b` goes that fast and `a` is the more for it
+//                       (fire in what is green: it burns). A vessel tells its host each beat of that wearing, as it tells it a meeting
+// What they leave:
+//   leaves    an element — as much as was used of `b` (or of `a`, with `of: 'a'`); after `each`, `gain` × what went of the other, and `plus`, but never more
+//             than went in. It stays where the two met if the matter there can carry it (and does not meet again the one it came of); if not, it is the world's
+//   product   what does not stay where they met, whatever the matter there: the host puts it into the world. Something that is no element (a seed, a blast),
+//             an element that flies off (splinters of ice), or some of `b` itself: thrown wider (a scatter), or bound into something solid (a crystal)
+// And who does it to whom:
+//   on: 'a'   only `a` does this, as it arrives; `b` coming to where `a` lies does nothing
+//   open      it gets only at what lies open on a thing, not at what is inside
+// Wind and stone are a pair with everything (no `b`): neither ever stays, and both do the one thing they do as they arrive.
 // Pairs that are not listed lie side by side and do nothing to each other — which is how a cloud comes to be a thundercloud.
 const MEET = {}, MOVER = {};
 for (const m of [
@@ -35,6 +35,7 @@ for (const m of [
   { rx: 'frozen', a: 'ice', b: 'water', each: 0.8, leaves: 'frozen', gain: 2 },
   { rx: 'melt', a: 'fire', b: 'frozen', per: 2, leaves: 'water' },
   { rx: 'superconduct', a: 'volt', b: 'frozen', each: 0, on: 'a' },
+  { rx: 'shatter', a: 'stone', b: 'frozen', per: 2, on: 'a', product: 'ice' },
   { rx: 'condense', a: 'ice', b: 'steam', per: 2, leaves: 'water' },
   { rx: 'burning', a: 'fire', b: 'flora', slow: 0.2, turns: true },
   { rx: 'burning', a: 'fire', b: 'quicken', slow: 0.2, turns: true },
@@ -48,8 +49,8 @@ for (const m of [
   { rx: 'charged', a: 'volt', b: 'water', slow: 0.4 },
 ]) MEET[m.a + '+' + m.b] = MEET[m.b + '+' + m.a] = Object.freeze(m);
 for (const m of [
-  { rx: 'swirl', a: 'wind', per: 0.5, moves: true, product: 'scatter' },
-  { rx: 'crystal', a: 'stone', per: 0.5, fixes: true, product: 'crystal' },
+  { rx: 'swirl', a: 'wind', per: 0.5, on: 'a', open: true, product: 'scatter' },
+  { rx: 'crystal', a: 'stone', per: 0.5, on: 'a', open: true, product: 'crystal' },
 ]) MOVER[m.a] = Object.freeze(m);
 /** every pair that wears itself away while it lies together: [{rx, a, b, slow}] */
 export const SLOW = Object.values(MEET).filter((m, i, all) => m.slow && all.indexOf(m) === i);

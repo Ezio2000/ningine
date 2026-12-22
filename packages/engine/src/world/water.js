@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { GLSL_ENV } from '../render/env.js';
 
+/** how many holes a frozen sheet can show at once */
+const HOLES = 10;
+
 const W_VERT = /* glsl */ `
 #include <common>
 #include <shadowmap_pars_vertex>
@@ -26,7 +29,7 @@ const W_FRAG = /* glsl */ `
 ${GLSL_ENV}
 uniform vec3 uShallow, uDeep, uFoam, uSpark;
 uniform vec4 uWParams; // depthRange, foamWidth, flowSpeed, emissive
-uniform float uFrozen, uCrust; uniform vec4 uHoles[6];
+uniform float uFrozen, uCrust; uniform vec4 uHoles[${HOLES}];
 varying vec3 vWorldPos; varying float vDepth; varying vec2 vFlow;
 void main(){
   vec2 uv = vWorldPos.xz; float t = uTime * uWParams.z;
@@ -82,7 +85,7 @@ void main(){
   }
   // frozen sheet, with melt holes (xz, radius, _)
   float hole = 0.0, rim = 0.0;
-  for (int i = 0; i < 6; i++) { float r = uHoles[i].z; if (r > 0.01) { float dd = length(vWorldPos.xz - uHoles[i].xy) + (n - 0.5) * 0.9; hole = max(hole, 1.0 - smoothstep(r - 0.35, r, dd)); rim = max(rim, smoothstep(0.35, 0.0, abs(dd - r))); } }
+  for (int i = 0; i < ${HOLES}; i++) { float r = uHoles[i].z; if (r > 0.01) { float dd = length(vWorldPos.xz - uHoles[i].xy) + (n - 0.5) * 0.9; hole = max(hole, 1.0 - smoothstep(r - 0.35, r, dd)); rim = max(rim, smoothstep(0.35, 0.0, abs(dd - r))); } }
   float frz = uFrozen * (1.0 - hole);
   col = mix(col, mix(uDeep * 0.75, uShallow, 0.25 + 0.2 * n) + uSpark * rib * 0.2, hole * uFrozen);
   vec3 ice = mix(vec3(0.66, 0.84, 0.97), vec3(0.93, 0.98, 1.0), smoothstep(0.35, 0.7, n)) * (0.8 + 0.2 * shadow);
@@ -97,9 +100,9 @@ void main(){
 
 /**
  * Build a water mesh over a rect. levelFn(x,z) → water surface y (or < -1e8 for none), groundFn(x,z), flowFn(x,z,out[2]).
- * style: {shallow, deep, foam, spark, depthRange, foamWidth, speed, emissive, wave}
+ * style: {shallow, deep, foam, spark, depthRange, foamWidth, speed, emissive, wave}. frozen: a sheet of ice lies on it, but for the holes in `uHoles` (x, z, radius)
  */
-export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flowFn, style = {}, rise = 0 }) {
+export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flowFn, style = {}, rise = 0, frozen = false }) {
   const nx = Math.round(w / res) + 1, nz = Math.round(d / res) + 1, n = nx * nz;
   const pos = new Float32Array(n * 3), dep = new Float32Array(n), flow = new Float32Array(n * 2), ok = new Uint8Array(n), f2 = [0, 0];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -123,8 +126,8 @@ export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flow
       uShallow: { value: new THREE.Color(style.shallow ?? 0x5fd8d0) }, uDeep: { value: new THREE.Color(style.deep ?? 0x2a7fc0) },
       uFoam: { value: new THREE.Color(style.foam ?? 0xffffff) }, uSpark: { value: new THREE.Color(style.spark ?? 0xffffff) },
       uWParams: { value: new THREE.Vector4(style.depthRange ?? 1.6, style.foamWidth ?? 0.35, style.speed ?? 1, style.emissive ?? 0) },
-      uTimeW: atm.uniforms.uTime, uWave: { value: style.wave ?? 0.04 }, uFrozen: { value: style.frozen ?? 0 }, uCrust: { value: style.crust ?? 0 }, uLevelOffset: { value: 0 },
-      uHoles: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+      uTimeW: atm.uniforms.uTime, uWave: { value: style.wave ?? 0.04 }, uFrozen: { value: frozen ? 1 : 0 }, uCrust: { value: style.crust ?? 0 }, uLevelOffset: { value: 0 },
+      uHoles: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) },
     }),
     vertexShader: W_VERT, fragmentShader: W_FRAG, lights: true, transparent: true, depthWrite: false, extensions: { derivatives: true },
   });

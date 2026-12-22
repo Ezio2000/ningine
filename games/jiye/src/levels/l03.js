@@ -40,7 +40,7 @@ export default {
     S.updaters.push((dt) => { const k = 0.7 + (S.game.gust ? S.game.gust.k * 3.2 : 0); for (const m of S.mills) m.rotor.rotation.z += dt * k; });
   },
   init(g) {
-    gusts(g, { period: 17, dur: 5.5, strength: 11 });
+    gusts(g, { period: 17, dur: 5.5, strength: 5 });
     updrafts(g, [{ x: 1, z: -2.6 }, { x: 7.5, z: 8 }, { x: 0.6, z: 11 }]);   // one current on the road, two beside it for whoever gets pushed
     for (const [x, z] of [[-8, -6.4], [8.5, 6.6], [-6, 16.6], [7, 16.8]]) g.spawnPiece('boulder', x, z);
   },

@@ -63,7 +63,7 @@ export class PhysicsWorld {
   constructor({ ground = null, gravity = -22 } = {}) {
     this.bodies = []; this.ground = ground; this.gravity = gravity; this.contacts = []; this.cache = new Map(); this.iterations = 8;
     this.fluid = null; // {levelFn(x,z), flowFn(x,z,out[2]), drag}
-    this.killY = -60; this.onImpact = null; this.onKill = null; this.windFn = null; this._pool = []; this.stats = { contacts: 0, awake: 0 };
+    this.killY = -60; this.onImpact = null; this.onKill = null; this._pool = []; this.stats = { contacts: 0, awake: 0 };
   }
   add(b) { this.bodies.push(b); return b; }
   remove(b) { b.removed = true; const i = this.bodies.indexOf(b); if (i >= 0) this.bodies.splice(i, 1); }
@@ -76,7 +76,6 @@ export class PhysicsWorld {
       const b = B[i]; if (b.invMass === 0 || b.sleeping) continue; awake++;
       b.vel.y += g * b.gravityScale * h;
       if (this.fluid) this._fluid(b, h);
-      if (this.windFn) this.windFn(b, h);
       const ld = Math.exp(-b.linDamp * h), ad = Math.exp(-(b.angDamp + (b.grounded ? b.rollDamp : 0)) * h); b.vel.multiplyScalar(ld); b.ang.multiplyScalar(ad);
       b.grounded = false; b.maxImpact = 0;
     }
@@ -139,16 +138,16 @@ export class PhysicsWorld {
   _groundContacts(a) {
     const G = this.ground, p = a.pos;
     if (a.shape === 'sphere') {
-      const s = G.below(p.x, p.y, p.z, a.radius * 0.9); if (!s) return; const hgt = G.y; s.normalAt(p.x, p.z, _n);
-      const d = (p.y - hgt) * _n.y, pen = a.radius - d; if (pen > -0.02) { const c = this._contact(a, null, p.x - _n.x * a.radius, p.y - _n.y * a.radius, p.z - _n.z * a.radius, _n.x, _n.y, _n.z, pen); c.surf = s; a.grounded = true; }
+      const s = G.below(p.x, p.y, p.z, a.radius * 0.9); if (!s) return; const hgt = G.y; G.normalOf(s, p.x, p.z, _n, hgt);
+      const d = (p.y - hgt) * _n.y, pen = a.radius - d; if (pen > -0.02) { const c = this._contact(a, null, p.x - _n.x * a.radius, p.y - _n.y * a.radius, p.z - _n.z * a.radius, _n.x, _n.y, _n.z, pen); c.grip = G.gripOf(s, p.x, hgt, p.z); a.grounded = true; }
       return;
     }
-    const S = a.samples(); let found = 0;
+    const S = a.samples(); let found = 0, grip = 1;   // (how the ground holds is asked once, under its middle)
     for (let i = 0; i < S.length; i++) {
       a.toWorld(S[i], _w); const s = G.below(_w[0], Math.max(_w[1], p.y - 0.2), _w[2], 0.9); if (!s) continue; const hgt = G.y;
-      if (_w[1] > hgt + 0.03) continue; s.normalAt(_w[0], _w[2], _n);
+      if (_w[1] > hgt + 0.03) continue; G.normalOf(s, _w[0], _w[2], _n, hgt);
       const pen = (hgt - _w[1]) * _n.y; if (pen > (s.thickness < 1e8 ? s.thickness : 3)) continue;
-      const c = this._contact(a, null, _w[0], _w[1], _w[2], _n.x, _n.y, _n.z, pen); c.surf = s; found++;
+      const c = this._contact(a, null, _w[0], _w[1], _w[2], _n.x, _n.y, _n.z, pen); if (!found++) grip = G.gripOf(s, p.x, hgt, p.z); c.grip = grip;
     }
     if (found) a.grounded = true;
   }
@@ -247,7 +246,7 @@ export class PhysicsWorld {
       const t1 = c.t1, t2 = c.t2; if (Math.abs(n[1]) < 0.9) { const l = Math.hypot(n[2], n[0]); t1[0] = n[2] / l; t1[1] = 0; t1[2] = -n[0] / l; } else { const l = Math.hypot(n[1], n[2]); t1[0] = 0; t1[1] = n[2] / l; t1[2] = -n[1] / l; }
       t2[0] = n[1] * t1[2] - n[2] * t1[1]; t2[1] = n[2] * t1[0] - n[0] * t1[2]; t2[2] = n[0] * t1[1] - n[1] * t1[0];
       c.mn = this._effMass(c, n); c.mt1 = this._effMass(c, t1); c.mt2 = this._effMass(c, t2);
-      c.mu = b ? Math.sqrt(a.friction * b.friction) : a.friction * (c.surf && c.surf.friction !== undefined ? c.surf.friction : 1);
+      c.mu = b ? Math.sqrt(a.friction * b.friction) : a.friction * c.grip;
       const vn = this._relVel(c, n); c.vn0 = vn; const e = b ? Math.max(a.restitution, b.restitution) : a.restitution;
       c.bias = Math.min(4, (0.2 / h) * Math.max(c.depth - 0.012, 0)) + (vn < -1.5 ? -e * vn : 0);
       c.impactTh = 0.6 * (a.mass || 1);
@@ -281,14 +280,6 @@ export class PhysicsWorld {
     let d2 = -this._relVel(c, c.t2) * c.mt2; const o2 = c.jt2; c.jt2 = Math.max(-mx, Math.min(mx, o2 + d2)); d2 = c.jt2 - o2; if (d2 !== 0) this._apply(c, c.t2[0] * d2, c.t2[1] * d2, c.t2[2] * d2);
   }
   // ── queries & helpers ──
-  /** radial impulse (explosions, gusts). strength = impulse at centre for mass 1 */
-  explode(x, y, z, radius, strength, lift = 0.5) {
-    for (const b of this.bodies) {
-      if (b.invMass === 0) continue; const dx = b.pos.x - x, dy = b.pos.y - y, dz = b.pos.z - z, d = Math.hypot(dx, dy, dz); if (d > radius + b.radius) continue;
-      const k = strength * Math.max(0, 1 - d / (radius + b.radius)) * Math.min(b.mass, 3), il = 1 / (d || 1);
-      b.applyImpulse(dx * il * k, (dy * il + lift) * k, dz * il * k, b.pos.x - dx * 0.2, b.pos.y - 0.2, b.pos.z - dz * 0.2);
-    }
-  }
   overlapSphere(x, y, z, r, cb) { for (let i = 0; i < this.bodies.length; i++) { const b = this.bodies[i], rr = r + b.radius, dx = b.pos.x - x, dy = b.pos.y - y, dz = b.pos.z - z; if (dx * dx + dy * dy + dz * dz < rr * rr) cb(b); } }
   /** exact-ish closest distance from point to body surface (negative inside); writes outward normal to out */
   pointDist(b, x, y, z, out) {

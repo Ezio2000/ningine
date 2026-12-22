@@ -4,9 +4,9 @@ window.ff = (sec, step = 1 / 60) => { const e = __g.eng; e.stop(); e.skipRender 
 window.put = (kind, x, z, yaw = 0, dy = 0) => { const g = __g.game, y = g.stage.yAt(x, z); g.mana += 1000; const p = g.build(kind, { x, y: y + 0.9 + dy, z, yaw }); g.mana -= 1000; return p.id; };
 // throw an element orb at the ground, as a drag would (the `orb` deed), at no cost: orb('fire', x, z)
 window.orb = (el, x, z) => { const g = __g.game; g.mana += __g.evolution.ORB.cost; return g.issue({ do: 'orb', el, x, y: g.stage.yAt(x, z), z }); };
-// what a piece is and what it holds: vessel(id) → {kind, level, temper, on: {el: amount} (surface), in: {…} (inside)}
-window.vessel = (id) => { const p = __g.game.pieceById(id); if (!p) return null; const r = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v > 1e-3).map(([k, v]) => [k, +v.toFixed(2)])); return { kind: p.kind, level: p.level, temper: p.temper, on: r(p.vessel.out), in: r(p.vessel.in) }; };
-// what lies on the ground: patches() → [[type, x, z, {el: amount}], …]
+// what a piece is and what it holds: vessel(id) → {kind, level, on: {el: amount} (surface), in: {…} (inside)}
+window.vessel = (id) => { const p = __g.game.pieceById(id); if (!p) return null; const r = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v > 1e-3).map(([k, v]) => [k, +v.toFixed(2)])); return { kind: p.kind, level: p.level, on: r(p.vessel.out), in: r(p.vessel.in) }; };
+// what lies on the ground: ground() → [[type, x, z, {el: amount}], …]
 window.ground = () => __g.game.ground.list.map((f) => [f.type, +f.x.toFixed(1), +f.z.toFixed(1), Object.fromEntries(Object.entries(f.v.out).filter(([, v]) => v > 1e-2).map(([k, v]) => [k, +v.toFixed(2)]))]);
 // the books: how much of every element the world holds, and where all of it came from — books() → {held, made, born, by: {source: {el: units}}}
 // (held never grows by more than made + born do: only a source makes an element. tools/test/evolve.cjs holds a whole battle to that)

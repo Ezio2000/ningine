@@ -6,7 +6,9 @@
 // A meeting comes here from whatever it happened on (every vessel's host: `onReact(rx, d) → game.react(this, rx, d)`), and two things follow:
 //   1. what it left that cannot stay there goes back into the world — always, whatever its size, and never more than there was of it (`leave`):
 //      an element the thing cannot carry is spilt round it · what the wind lifted comes down wider · what stone bound is a crystal · green that
-//      drank is a seed
+//      drank is a seed — and where that comes to nothing (too little of it, too many about) the two lie where they lay, as if they had not met.
+//      Nothing is gone but what nobody was there to take.
+//      (The same goes for a thing itself: when it is no more, all it held is spilt where it stood — `burst`)
 //   2. if it was big enough to be an event (EVENT — however the element came: a shot, rain, a river, the patch next door), it is logged, shown and heard, the thing it
 //      happened on is told what that means to itself (`host.feel`, optional: the living are hurt, held, jolted), and the reaction's row is run
 //      (`happen`). A row acts on the world through what is already there — blows, shoves, the exchange — so what it throws about is elements
@@ -14,20 +16,17 @@
 // Two reactions are no single meeting but a pair that lies together and wears (a charge in something wet, fire eating what is green): the vessel
 // tells its host each beat of that (d.beat), wherever the two lie, and the beat comes here like a meeting — so a live puddle arcs as a drenched
 // creature does, and a burning beam throws sparks as a burning hide does. A few more are what a carrier makes of what reached it (a seed set off,
-// moving air taking something up, ice bursting under a blow): whoever notices says so with `game.event(host, rx, d)`, and from there it is the same
-// road — the same log, the same row.
+// moving air taking something up): whoever notices says so with `game.event(host, rx, d)`, and from there it is the same road — the same log, the same row.
 //
 // What it asks of a host is where it is, and nothing about what it is: `pos` {x,y,z}, and optionally `reach` (how far it extends), `baseY` (its
 // foot, if pos is its middle), `height` / `halfH` (how tall), `lift(el, units)` (so a row can take from it what it throws), `feel(rx, d)`.
 import * as N from 'ningine';
 import { expose } from '@ningine/gameplay';
-import { Seed, Bolt } from './pieces.js';
+import { Bolt } from './pieces.js';
 const S = N.SPR, TAU = Math.PI * 2, _v = new N.THREE.Vector3();
 
 /** a meeting that uses up less than this is no event: what it left still goes back into the world, but nothing is logged, shown, or done to what stands round */
 export const EVENT = 0.3;
-/** how many bloom seeds may lie about at once */
-const SEEDS = 14;
 /** what an element looks like, and strikes as, where it has no look of its own (something quickened is green with a charge in it; a freeze is ice) */
 export const seen = (el) => (el === 'quicken' ? 'flora' : el === 'frozen' ? 'ice' : el);
 const NOT_GROUND = { skip: (n) => n.terrain || n.ground }, ONLY_GROUND = { skip: (n) => !n.terrain };
@@ -57,10 +56,11 @@ const WORLD = {
     around(g, at, 3.6, (o) => { o.superT = 12; o.crackWard(1); }, true);
     g.area(at.x, at.y, at.z, 3.4, 'ice', g.reactBase * 0.7, { air: true, dry: true });
   },
-  // wind on anything that carries an element: those round are pulled in, struck with it, and for a while take more of it. (What the wind lifted comes down on them besides: leave)
+  // wind on anything that carries an element: what is loose round it is drawn in, those alive are struck with that element, and for a while take more of it.
+  // (What the wind lifted comes down on them besides: leave)
   swirl(g, at, d) {
-    const el = seen(d.with); if (!el) return;
-    around(g, at, 3.8, (o, dx, dz, dd) => { expose(o, el, g.time + 6); if (o === at.host) return; o.damage(g.reactBase * 0.7, el, { gauge: 0, dx, dz }); o.knock((-dx / (dd || 1)) * 2.5, 0, (-dz / (dd || 1)) * 2.5); }, true);
+    const el = seen(d.with); if (!el) return; g.blast(at.x, at.mid, at.z, 3.8, -2.5, 0);
+    around(g, at, 3.8, (o, dx, dz) => { expose(o, el, g.time + 6); if (o !== at.host) o.damage(g.reactBase * 0.7, el, { gauge: 0, dx, dz }); }, true);
   },
   // lightning into something quickened: the charge in it answers — a second bolt forks off to the nearest, and takes some of that charge with it
   aggravate(g, at, d) {
@@ -82,21 +82,21 @@ const WORLD = {
   // fire eating what is green — on a hide, in turf, in a beam, in a ward of leaves: each beat, the fire it has just made of the green (d.amount) flies
   // off it as sparks, and whatever they land on catches
   burning(g, at, d) { g.exchange.spill(at.x, at.y + 0.4, at.z, 2.4, 'fire', d.vessel.lift('fire', d.amount), at.host); },
-  // a freeze bursts under a blow: the splinters cut everyone round it
+  // a freeze is broken — by stone, or by a blow as heavy: the splinters cut everyone round it. (They are ice, and land on whatever stands there: leave)
   shatter(g, at) {
     g.fx.spikes(at.x, at.y, at.z, 1.6, 7, 0xeaffff, { h: 1.1, colorEnd: 0x8fe6ff, life: 0.6 });
     g.fx.p.emit({ pos: [at.x, at.y + 0.8, at.z], count: 14, frame: S.crystal, blend: 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.4, drag: 1.5, gravity: 6, size: [0.2, 0.4], color: 0xd8f6ff, spin: 9 });
     around(g, at, 3, (o, dx, dz) => o.damage(g.reactBase * 0.8, 'ice', { gauge: 0, dx, dz }));
   },
-  // fire reaches a knot of green: it goes up, and throws what it held — the fire stays where it burst, with what is left of the green to eat
+  // fire reaches a knot of green: it goes up — the fire stays where it burst, with what is left of the green to eat (what else it held is let go of as it is no more: burst)
   burgeon(g, at) {
     const h = at.host; g.area(at.x, at.y, at.z, 3.6, 'flora', g.reactBase * 3, { src: h, air: true, dry: true }); g.blast(at.x, at.y, at.z, 3.6, 6, 5);
-    if (h.lift) { g.exchange.spill(at.x, at.y, at.z, 3.6, 'fire', h.lift('fire', 99), h, ONLY_GROUND); g.exchange.spill(at.x, at.y, at.z, 3.6, 'flora', h.lift('flora', 99), h); }
+    if (h.lift) g.exchange.spill(at.x, at.y, at.z, 3.6, 'fire', h.lift('fire', 99), h, ONLY_GROUND);
   },
-  // lightning reaches a knot of green: it flies at whoever is nearest the lamp, and carries its green there
+  // lightning quickens a knot of green: it flies at whoever is nearest the lamp, and carries most of what it is there
   hyperbloom(g, at) {
-    const h = at.host, t = g.pickTarget(at.x, at.z, 14, 'flora'); if (!t) return;
-    g.projectiles.push(new Bolt(g, new N.THREE.Vector3(at.x, at.y, at.z), t, { el: 'flora', dmg: g.reactBase * 3.4, src: h, lent: { el: 'flora', units: h.lift ? h.lift('flora', 99) : 0 }, color: 0xb8f060, hi: 0xe8ffb0, speed: 17, rx: 'hyperbloom' }));
+    const h = at.host, t = g.pickTarget(at.x, at.z, 14, 'flora'); if (!t) return; const el = h.vessel ? h.vessel.wears : null;
+    g.projectiles.push(new Bolt(g, new N.THREE.Vector3(at.x, at.y, at.z), t, { el: 'flora', dmg: g.reactBase * 3.4, src: h, lent: el ? { el, units: h.lift(el, 99) } : null, color: 0xb8f060, hi: 0xe8ffb0, speed: 17, rx: 'hyperbloom' }));
   },
 };
 
@@ -113,22 +113,27 @@ function scatter(g, at, el, amount) {
   const each = rest / (spots.length / 3); if (!spots.length || each < 0.15) return;
   for (let i = 0; i < spots.length; i += 3) g.ground.land(spots[i], spots[i + 1], spots[i + 2], Math.max(0.9, at.r * 0.8), el, each, { sure: true, one: true });
 }
-/** what a meeting left that cannot stay where the two met: back into the world — that amount, and no more */
+/** what a meeting left that does not stay where the two met: back into the world — that amount, and no more, and none of it lost on the way → false: nothing came of the meeting after all */
 function leave(g, at, d) {
-  const p = d.product; if (!p || !(d.amount > 0)) return;
-  if (p === 'seed') { if (d.amount >= EVENT && g.seeds.length < SEEDS) g.seeds.push(new Seed(g, at.x + g.rng.range(-0.5, 0.5), at.y + 0.3, at.z + g.rng.range(-0.5, 0.5), d.amount)); }   // green that drank: a seed, of that measure
-  else if (p === 'scatter') scatter(g, at, d.with, d.amount);                                 // wind: it comes down wider
-  else if (p === 'crystal') g.crystal(at.x, at.top, at.z, d.with, d.amount);                  // stone: a crystal, with that much in it
-  else if (p !== 'blast') g.exchange.spill(at.x, at.y + 0.5, at.z, at.r + 1.4, p, d.amount, at.host);   // an element this thing cannot carry: for whatever stands round. (A blast is no matter: it is the reaction's row)
+  const p = d.product; if (!p || p === 'blast' || !(d.amount > 0)) return true;               // (a blast is no matter: it is the reaction's row)
+  if (p === 'scatter') { scatter(g, at, d.with, d.amount); return true; }                     // wind: it comes down wider
+  if (p === 'seed' || p === 'crystal') {                                                      // green that drank: a seed, of that measure. Stone: a crystal, with that much in it
+    if (p === 'seed' ? g.sprout(at.x, at.y, at.z, d.amount) : g.crystal(at.x, at.top, at.z, d.with, d.amount)) return true;
+    for (const el in d.used) if (d.vessel.m.carries(el, d.inside)) d.vessel.back(el, d.used[el], d.inside); return false;   // it did not hold together: what went into it lies where it lay
+  }
+  g.exchange.spill(at.x, at.y + 0.5, at.z, at.r + 1.4, p, d.amount, at.host); return true;    // an element this thing cannot carry: for whatever stands round
 }
+/** a thing lets go of [el, units, …] where it stands, r wide: it falls to whatever is there */
+export function shed(g, host, all, r = 0) { if (!all.length) return; const at = placeOf(host); for (let i = 0; i < all.length; i += 2) g.exchange.spill(at.x, at.y + 0.5, at.z, r || at.r + 1.4, all[i], all[i + 1], host); }
+/** a thing is no more — broken, burnt, slain, taken back, worn out: everything it held, on it and in it, is let go of. (Whatever wears a coat over its hide lets go of both) */
+export function burst(g, host, r = 0) { for (const v of [host.ward, host.vessel]) if (v) shed(g, host, v.drain(), r); }
 
 /**
  * Two elements have met on `host` (its vessel says so). → what they left goes back into the world; and if that was an event, it happens.
  * event: false — the host says it was nothing to see (something that has only just thawed is not frozen again)
  */
 export function react(g, host, rx, d, event = true) {
-  leave(g, placeOf(host), d);
-  if (event && d.amount >= EVENT) happen(g, host, rx, d);
+  if (leave(g, placeOf(host), d) && event && d.amount >= EVENT) happen(g, host, rx, d);
 }
 /** a reaction happens at `host`: it is logged, shown and heard, the host feels it, and the world round it gets that reaction's row */
 export function happen(g, host, rx, d = {}) {
