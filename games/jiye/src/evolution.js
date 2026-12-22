@@ -123,7 +123,7 @@ export const fleshOf = (el) => (el ? ELEMENTAL[el] : FLESH);
 // (and the steam is the world's), fire melts a ward of ice, lightning in a ward of water wears both away, fire eats a ward of green, wind tears
 // half its measure off any of them and throws it at whoever stands near, stone binds as much into a crystal. More of its own element only mends it.
 // Nothing on that table touches stone: a ward of stone is rock, and goes the way rock goes — by being struck (BRITTLE, below).
-// It hands nothing on (pass 0) and does not wear off by itself; what else lands on it lies there a little while, as on any hard thing
+// It hands nothing on (pass 0) — but lightning runs through it while it is wet, as through anything wet — and does not wear off by itself; what else lands on it lies there a little while, as on any hard thing
 const WARDS = {};
 /** the matter of a ward of `el`, `units` thick */
 export const wardOf = (el, units) => WARDS[el + units] || (WARDS[el + units] = material('ward:' + el, { shuns: ['steam', 'quicken', 'frozen'], hold: { _: 2, [el]: units, ...PASS }, fade: { _: 0.2, [el]: 0 }, pass: 0 }));

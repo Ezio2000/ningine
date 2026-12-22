@@ -63,16 +63,16 @@ const WORLD = {
     around(g, at, 3.8, (o, dx, dz, dd) => { expose(o, el, g.time + 6); if (o === at.host) return; o.damage(g.reactBase * 0.7, el, { gauge: 0, dx, dz }); o.knock((-dx / (dd || 1)) * 2.5, 0, (-dz / (dd || 1)) * 2.5); }, true);
   },
   // lightning into something quickened: the charge in it answers — a second bolt forks off to the nearest, and takes some of that charge with it
-  aggravate(g, at) {
+  aggravate(g, at, d) {
     let best = null, bd = 6; around(g, at, 6, (o, dx, dz, dd) => { if (dd < bd) { bd = dd; best = o; } }); if (!best) return;
-    const h = at.host, lent = { el: 'volt', units: h.lift ? h.lift('volt', 0.5) : 0 }; best.center(_v);
+    const lent = { el: 'volt', units: d.vessel.lift('volt', 0.5) }; best.center(_v);
     g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.24, color: 0xd8ff9a, life: 0.2, jag: 0.5, forks: 1 }); g.fx.hit('volt', _v.x, _v.y, _v.z, 0.8);
     best.damage(g.reactBase * 0.9, 'volt', { gauge: 0, lent });
   },
   // green into something quickened: thorns burst out of it — some of the green that was there is on those beside it now
-  spread(g, at) {
+  spread(g, at, d) {
     const h = at.host; around(g, at, 2.6, (o) => { o.damage(g.reactBase * 0.7, 'flora', { gauge: 0 }); o.hinder(0.6, 1); });
-    g.exchange.spill(at.x, at.y + 0.5, at.z, 2.6, 'flora', h.lift ? h.lift('flora', 0.5) : 0, h, NOT_GROUND);
+    g.exchange.spill(at.x, at.y + 0.5, at.z, 2.6, 'flora', d.vessel.lift('flora', 0.5), h, NOT_GROUND);
   },
   // a charge in something wet — a drenched creature, a live puddle, a soaked seat, the heart of a 雷核 the river got into: each beat of their wearing
   // (d.beat), it jumps to the wet round it. (No further where there is standing water: there the charge itself runs on, by conduction, and whoever it reaches beats too)
