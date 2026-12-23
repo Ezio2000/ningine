@@ -1,32 +1,14 @@
-// Portrait renderer — snapshots real in-game models (cores, pieces, creatures) into small canvases for cards, previews and the codex.
+// Portraits — real in-game models (cores, pieces, creatures) as small canvases for cards, previews and the codex. (The picture-taking is the engine's: N.Snapshots)
 import * as N from 'ningine';
 import * as M from '@ningine/assets';
 const { makeCreature, creatureLod, EL } = M;
 import { ETYPES } from './enemies.js';
 import { pieceDef, pieceLook } from './pieces.js';
 const { THREE } = N;
-const NEUTRAL = { sunDir: [0.5, 0.75, 0.55], sun: 0xfff6e6, sky: 0xd6e6ff, ground: 0xa89a90, shadow: 0x7a84cc, fog: 0xffffff, fog2: 0xffffff, fogParams: [900, 1800, -500, 0.0001], cloud: [0.01, 0, 0.01, 0] };
 
 export class Thumbs {
-  constructor(app) { this.app = app; this.cache = new Map(); this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(24, 1, 0.1, 100); this.rt = null; }
-  _snap(obj, size, dir = [0.55, 0.5, 1], pad = 1.12, lift = 0) {
-    const { eng, atm } = this.app, r = eng.renderer, px = size, u = atm.uniforms;
-    if (!this.rt || this.rt.width !== px) { if (this.rt) this.rt.dispose(); this.rt = new THREE.WebGLRenderTarget(px, px, { depthBuffer: true, samples: 4, type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace }); }
-    // neutral studio light, then put the level's atmosphere back
-    const keep = {}; for (const k of ['uSunDir', 'uSunColor', 'uSkyColor', 'uGroundColor', 'uShadowColor', 'uFogColor', 'uFogColor2', 'uFogParams', 'uCloudParams']) keep[k] = u[k].value.clone();
-    atm.apply(NEUTRAL);
-    this.scene.add(obj); obj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), rad = Math.max(s.x, s.y, s.z) * 0.5 * pad, d = rad / Math.tan((this.cam.fov * Math.PI) / 360);
-    const v = new THREE.Vector3(...dir).normalize(); this.cam.position.copy(c).addScaledVector(v, d); this.cam.position.y += lift; this.cam.lookAt(c); this.cam.updateMatrixWorld();
-    const prevRT = r.getRenderTarget(), col = new THREE.Color(); r.getClearColor(col); const a = r.getClearAlpha(), sm = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
-    r.setRenderTarget(this.rt); r.setClearColor(0x000000, 0); r.clear(); r.render(this.scene, this.cam);
-    const buf = new Uint8Array(px * px * 4); r.readRenderTargetPixels(this.rt, 0, 0, px, px, buf);
-    r.setRenderTarget(prevRT); r.setClearColor(col, a); r.shadowMap.autoUpdate = sm; this.scene.remove(obj);
-    for (const k in keep) u[k].value.copy(keep[k]);
-    const cv = N.makeCanvas(px), ctx = cv.getContext('2d'), img = ctx.createImageData(px, px);
-    for (let y = 0; y < px; y++) img.data.set(buf.subarray((px - 1 - y) * px * 4, (px - y) * px * 4), y * px * 4);
-    ctx.putImageData(img, 0, 0); return cv;
-  }
+  constructor(app) { this.app = app; this.cache = new Map(); this.shots = new N.Snapshots(app.eng.renderer, app.atm); }
+  _snap(obj, size, dir, pad, lift) { return this.shots.take(obj, size, dir, pad, lift); }
   /** a fresh canvas each call (DOM nodes can't be shared), drawn from one cached render */
   _get(key, make, size, dir, pad) { let src = this.cache.get(key); if (!src) { const lod = creatureLod.level; creatureLod.level = 0; try { src = this._snap(make(), size, dir, pad); creatureLod.level = lod; } catch (e) { creatureLod.level = lod; src = N.makeCanvas(size); } this.cache.set(key, src); } const c = N.makeCanvas(src.width); c.getContext('2d').drawImage(src, 0, 0); return c; }
   piece(kind, size = 192) {

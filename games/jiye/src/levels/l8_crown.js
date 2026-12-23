@@ -1,0 +1,66 @@
+// 8 · 天穹神木 · 三道天桥 — the finale. A high root-shelf cut by three dry ravines, each crossed by one wooden bridge; the road zigzags from bridge to bridge. A bridge that
+// burns through drops whoever is on it ten metres — the small ones do not get up, and the Warden loses a fifth of himself each time — and the only way out of a ravine is a
+// ledge back up to the side they came from. Teaches: everything at once — bridges as the weapon, the Warden's changing wards, kegs, boughs, a prism, perches.
+import * as N from 'ningine';
+import { ss, lerp, bump, vista, THEMES, inPlay } from './common.js';
+import * as M from '@ningine/assets';
+import { kegs, stormBoughs, prisms } from './region.js';
+import { spanBridge, rebuildBridges, warden } from './mech.js';
+import { level } from '../balance.js';
+
+const T = THEMES.crown, TOP = 8, FLOOR = -2, HW = 3.3;
+/** the three ravines: where each lies, where its bridge is, and which way the ledge out of it climbs (along its north wall, away from the bridge) */
+const RAV = [{ z: -14, bx: -8, dir: 1 }, { z: 0, bx: 8, dir: -1 }, { z: 13.5, bx: -6, dir: 1 }];
+/** a stack beside each bridge: out of reach of whatever walks, and far enough from the road that a stamp does not clear it */
+const STACKS = [[-15, -7.2], [15, 6.6], [-13.6, 20.2]];
+
+export default {
+  id: 8, key: 'crown', glyph: 'lamp', medal: ['#d8ffe8', '#2a8a6a'], seed: 89, size: [36, 66], theme: T, killY: -40, ...level('crown'),
+  height(x, z, c) {
+    const n = c.noise;
+    let h = TOP + n.fbm2(x * 0.05, z * 0.05, 4) * 0.4 + bump(x, z, 0, 25.5, 8) * 1.2;
+    for (const [sx, sz] of STACKS) h += N.mesa(c, x, z, sx, sz, 2.1, 0.9, 0.5) * 3.4;
+    for (const r of RAV) {
+      const dz = z - r.z, inside = ss(HW + 0.7, HW, Math.abs(dz)), u = N.sat((x * r.dir - 3) / 13.5);       // u: how far up its ledge
+      h = lerp(h, FLOOR + (TOP + 0.1 - FLOOR) * u * ss(-0.2, -0.9, dz) + n.n2(x * 0.3, z * 0.3) * 0.15 * (1 - u), inside);
+    }
+    return h + vista(c, x, z, { peak: 40, rise: 12, start: 4 });
+  },
+  splat(x, z, y, ny, o, c) {
+    const rock = Math.min(1, ss(0.86, 0.66, ny) + ss(7, 5.5, y) * 0.7), moss = ss(0.2, 0.6, c.noise.n2(x * 0.09 + 4, z * 0.09)) * 0.6;
+    o[0] = (1 - rock) * (1 - moss * 0.5); o[1] = rock * 1.5; o[2] = ss(6, 0, y) * 0.8; o[3] = moss * (1 - rock) * 0.6;
+  },
+  decorate(S, c) {
+    const n = c.noise, g = S.game, brink = (z) => RAV.some((r) => Math.abs(z - r.z) < HW + 2.2), near = (x, z) => RAV.some((r) => Math.hypot(x - r.bx, z - r.z) < 9) || STACKS.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 5), road = (x, z) => Math.abs(x) < 10 && !brink(z);
+    S.addGrass(9000, { colors: T.grass.colors, tip: T.grass.tip, where: (x, z, y, sl) => sl < 0.6 && y > 7 });
+    S.addFlowers(420, { colors: [0xffffff, 0xc8ffe0, 0xa8f0ff, 0xfff0a0], where: (x, z, y, sl) => sl < 0.4 && y > 7 && n.n2(x * 0.09, z * 0.09 + 7) > 0.05 });
+    S.addTrees('broadleaf', 7, { rect: inPlay(S, 1), minDist: 6, scale: [0.9, 1.3], where: (x, z, y, sl) => sl < 0.4 && y > 7 && y < 9.5 && !brink(z) && !near(x, z) && Math.abs(x) > 10.5 && Math.hypot(x, z - 25.5) > 7 });
+    S.addTrees('broadleaf', 40, { seed: 150, minDist: 7, rect: [-110, -130, 220, 250], where: (x, z, y, sl) => !S.inPlay(x, z, -3) && sl < 0.5 && y > 7 && y < 26 && !brink(z), scale: [1.6, 3] });
+    S.addTrees('bush', 20, { minDist: 2.6, where: (x, z, y, sl) => sl < 0.5 && y > 7 && y < 9.5 && !brink(z) && !near(x, z) && !road(x, z) });
+    S.addRocks(20, { where: (x, z, y, sl) => y > 7 && y < 9.5 && sl < 1 && !brink(z) && !near(x, z) && !road(x, z) && Math.hypot(x, z - 25.5) > 6, scale: [0.4, 1.2] });
+    S.addRocks(26, { where: (x, z, y, sl) => y < 0 && sl < 0.6 && RAV.every((r) => Math.abs(x - r.bx) > 4), scale: [0.5, 1.4], minDist: 4 });
+    S.addRocks(40, { rect: [-110, -130, 220, 250], where: (x, z) => !S.inPlay(x, z, -6), scale: [1.5, 4.5], minDist: 9 });
+    for (const [x, z, r] of [[-3.4, 22.6, 0.3], [3.4, 22.8, -0.3]]) S.addProp(M.lantern(g, 0xc8ffe8), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
+    S.addProp(M.arch(g, 4.4, 3.6, true), { x: 0, z: -24.5, rot: 0.1, collider: [[0.5, 1.8, 0.5, -2.2, 1.8, 0], [0.5, 1.8, 0.5, 2.2, 1.8, 0]] }); S.blockers.push({ x: -2.2, z: -24.7, r: 0.7, s: null }, { x: 2.2, z: -24.3, r: 0.7, s: null });
+  },
+  init(g) {
+    for (const r of RAV) spanBridge(g, [r.bx, r.z - 6.5], [r.bx, r.z + 6.5], { kind: 'wood', width: 3.2 });
+    rebuildBridges(g);
+    kegs(g, RAV.map((r) => ({ x: r.bx + 2.6 * r.dir, z: r.z - HW - 1.6 })));                 // a keg at the near head of each bridge
+    stormBoughs(g, [{ x: -1, z: -7.5 }, { x: 1.5, z: 6.6 }]);                                 // a charged bough on each shelf between the ravines
+    prisms(g, [{ a: [6.5, -9.4], b: [-5.5, -6.8] }]);                                         // the old beam-work looks along the first shelf
+    warden(g);
+  },
+  nodes: [[-2.5, -9, 'fire'], [4, 8.6, 'water'], [5, 19.5, 'ice']],   // ley blossoms: where, and of what
+  spawns: [{ x: 0, z: -29.5 }], goal: { x: 0, z: 25 },
+  cam: { x: 0, z: 1.5, dist: 88, minY: 6 },
+  // fire on the stack by each bridge (the bridge burns under them), water and stone by the lamp for whatever the Warden wears; then all of it fed
+  plan: [
+    [['seat', -15, -7.2, 'fire'], ['seat', 15, 6.6, 'fire'], ['orb', 'fire', -15, -7.2, 1]],
+    [['seat', -13.6, 20.2, 'fire'], ['orb', 'fire', -15, -7.2, 1]],
+    [['seat', 6, 22.5, 'water'], ['orb', 'fire', 15, 6.6, 2], ['orb', 'fire', -13.6, 20.2, 1]],
+    [['seat', 10, 23.5, 'stone'], ['orb', 'stone', 10, 23.5, 2], ['orb', 'fire', -15, -7.2, 1], ['orb', 'fire', -13.6, 20.2, 1], ['orb', 'water', 6, 22.5, 2]],
+    [['orb', 'fire', -13.6, 20.2, 2], ['orb', 'stone', 10, 23.5, 2], ['orb', 'water', 6, 22.5, 2], ['seat', -8, 24.5, 'ice'], ['orb', 'ice', -8, 24.5, 2]],
+    [['orb', 'fire', 15, 6.6, 1], ['seat', 13.5, 21.5, 'flora'], ['orb', 'flora', 13.5, 21.5, 2], ['orb', 'ice', -8, 24.5, 2], ['seat', -4.5, 27.5, 'volt'], ['orb', 'volt', -4.5, 27.5, 2], ['seat', 4, 28, 'fire'], ['orb', 'fire', 4, 28, 2]],
+  ],
+};

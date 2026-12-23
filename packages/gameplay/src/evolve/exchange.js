@@ -13,7 +13,7 @@
 //             gone from the giver: an amount with two neighbours is shared between them, never doubled
 //
 // So an element is made by a source, and by nothing else; everything after that carries it or turns it into another (elements/reactions.js).
-// The exchange knows no element and no material: it only finds who is near whom and hands amounts over. What a thing does with what it is handed
+// The exchange knows no element, and of matter only whether it is a source: it finds who is near whom and hands amounts over. What a thing does with what it is handed
 // is its own business — though all of them do it with a Vessel. There is no other way in: whatever is to answer to an element is a node here.
 //
 // A node is anything with a place. It answers to (all but `take` or `offers` optional):
@@ -31,6 +31,7 @@
 //   gave(el, taken, node)         something it offered was taken (for its own books: a node with no `lift` is taken at its word — and whatever it
 //                                 says, its offer is that much smaller for the rest of the round: nobody can give what it has given already)
 //   conducts(el) → metres         how far beyond itself it carries this element to another that conducts it too (wet things, lightning)
+//   vessel, wells() → bool        something made of a matter that wells (sourceOf): does it just now? (always, if it does not say)
 /** the share of a release that arrives at k = distance / reach: all of it close in, a quarter at the rim */
 export const share = (k) => (k <= 0.4 ? 1 : 1 - 0.75 * Math.min(1, (k - 0.4) / 0.6));
 
@@ -73,7 +74,7 @@ export class Exchange {
    * full wind adds to the reach of something it carries
    */
   constructor({ period = 0.5, carried = {}, drift = 2.5 } = {}) { this.period = period; this.carried = carried; this.drift = drift; this.nodes = []; this.supplies = []; this.sources = new Map(); this.wind = { x: 0, z: 0 }; this.t = period; this._dirty = false; }
-  add(node) { node._out = false; this.nodes.push(node); return node; }
+  add(node) { node._out = false; this.nodes.push(node); if (node.vessel && node.vessel.m.source) this.sourceOf(node.vessel.m); return node; }
   /** take a node out (safe while a round is under way: it is skipped from now on, and dropped before the next) */
   remove(node) { node._out = true; this._dirty = true; }
   /**
@@ -81,6 +82,16 @@ export class Exchange {
    * `els`: the elements it may make (none given: any). Everything it makes is counted in its `made`.
    */
   source(name, els = null) { let s = this.sources.get(name); if (!s) this.sources.set(name, (s = new Source(this, name, els))); return s; }
+  /**
+   * The source a matter is (material.source): one for all that is made of it, under the matter's name, and of its own element only. What is made of a matter that
+   * wells (material.wells) keeps itself: a unit at a time its element comes forth in it again, until it is full. That is a supply like any other — what it
+   * reaches is whatever is made of that matter — so it meets what lies there, as rain would
+   */
+  sourceOf(m) {
+    const s = this.source(m.name, [m.own]);
+    if (m.wells > 0 && !s.keeps) { s.keeps = m; s.supply({ el: m.own, units: 1, every: 1 / m.wells, reach: (n) => (n.vessel && n.vessel.m === m && !n.vessel.full && (!n.wells || n.wells()) ? 1 : 0) }); }
+    return s;
+  }
   /** everything every source has made so far: {element: units} — all the element there has ever been in this world, besides what things are made of */
   get made() { const out = {}; for (const s of this.sources.values()) for (const e in s.made) out[e] = (out[e] || 0) + s.made[e]; return out; }
   /** distance from a node's surface to a point */

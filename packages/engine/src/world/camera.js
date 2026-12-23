@@ -42,6 +42,24 @@ export class TopDownRig {
     this._v.copy(this.target); this._v.x += Math.sin(t * 1.3) * s * 0.35; this._v.y += Math.sin(t * 1.7 + 1) * s * 0.35; this._v.z += Math.cos(t * 1.1) * s * 0.2;
     c.lookAt(this._v); c.updateMatrixWorld();
   }
+  /** a world point → screen pixels: out {x, y, ok (in front of the camera)} for a view w × h */
+  project(v, w, h, out = {}) { const p = this._p || (this._p = new THREE.Vector3()); p.copy(v).project(this.camera); out.x = (p.x * 0.5 + 0.5) * w; out.y = (-p.y * 0.5 + 0.5) * h; out.ok = p.z < 1; return out; }
+  /** the ray under a screen pixel of a view w × h: origin → o, unit direction → d */
+  ray(px, py, w, h, o, d) { const cam = this.camera; d.set((px / w) * 2 - 1, -(py / h) * 2 + 1, 0.5).unproject(cam); o.copy(cam.position); d.sub(o).normalize(); return d; }
+  /**
+   * Fit a home view to a screen: `home` {x, z, dist, pitch (deg), yaw (rad)} is adjusted (distance and z) until the world points `far` sit just under screen row `top`
+   * and the point `near` just above row `bot` — or the other way round if the view looks at them from behind. The rig is left at that view.
+   * view: {w, h, top, bot, minDist = 60, maxDist = 98, pad = [14, 22, 58, 26]: pixels kept clear beyond far / near, and near / far when reversed}
+   */
+  frame(home, far, near, view) {
+    const h = home, o = {}, { top, bot, minDist = 60, maxDist = 98, pad = [14, 22, 58, 26] } = view;
+    const meas = () => { this.goal.set(h.x, 0, h.z); this.goal.y = this.heightFn(h.x, h.z); this.goalDist = h.dist; this.goalPitch = (h.pitch * Math.PI) / 180; this.goalYaw = this.yaw = h.yaw; this.snap(); let s0 = 1e9, s1 = -1e9; for (const p of far) { const y = this.project(p, view.w, view.h, o).y; s0 = Math.min(s0, y); s1 = Math.max(s1, y); } const yg = this.project(near, view.w, view.h, o).y; return yg > s0 ? [s0 - pad[0], yg + pad[1]] : [yg - pad[2], s1 + pad[3]]; };
+    for (let i = 0; i < 5; i++) {
+      let [lo, hi] = meas(); const span = hi - lo, want = bot - top; if (span > want * 1.01 || span < want * 0.92) { h.dist = clamp((h.dist * span) / want, minDist, maxDist); [lo, hi] = meas(); }
+      const z0 = h.z; h.z = z0 + 1; const k = meas()[1] - hi; h.z = z0 + clamp((bot - hi) / (k || -13), -6, 6);
+    }
+    meas(); this.maxDist = Math.max(this.maxDist, h.dist + 12); return h;
+  }
   /** eased cinematic move; props: {x,z,dist,pitch(deg),yaw(deg)} */
   fly(tweens, props, dur, ease = Ease.cubicInOut, onDone) {
     const from = { x: this.goal.x, z: this.goal.z, dist: this.goalDist, pitch: this.goalPitch, yaw: this.goalYaw };

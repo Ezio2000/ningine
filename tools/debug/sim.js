@@ -4,9 +4,9 @@ window.ff = (sec, step = 1 / 60) => { const e = __g.eng; e.stop(); e.skipRender 
 window.put = (kind, x, z, yaw = 0, dy = 0) => { const g = __g.game, y = g.stage.yAt(x, z); g.mana += 1000; const p = g.build(kind, { x, y: y + 0.9 + dy, z, yaw }); g.mana -= 1000; return p.id; };
 // throw an element orb at the ground, as a drag would (the `orb` deed), at no cost: orb('fire', x, z)
 window.orb = (el, x, z) => { const g = __g.game; g.mana += __g.evolution.ORB.cost; return g.issue({ do: 'orb', el, x, y: g.stage.yAt(x, z), z }); };
-// what a piece is and what it holds: vessel(id) → {kind, level, temper, on: {el: amount} (surface), in: {…} (inside)}
-window.vessel = (id) => { const p = __g.game.pieceById(id); if (!p) return null; const r = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v > 1e-3).map(([k, v]) => [k, +v.toFixed(2)])); return { kind: p.kind, level: p.level, temper: p.temper, on: r(p.vessel.out), in: r(p.vessel.in) }; };
-// what lies on the ground: patches() → [[type, x, z, {el: amount}], …]
+// what a piece is and what it holds: vessel(id) → {kind, level, on: {el: amount} (surface), in: {…} (inside)}
+window.vessel = (id) => { const p = __g.game.pieceById(id); if (!p) return null; const r = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v > 1e-3).map(([k, v]) => [k, +v.toFixed(2)])); return { kind: p.kind, level: p.level, on: r(p.vessel.out), in: r(p.vessel.in) }; };
+// what lies on the ground: ground() → [[type, x, z, {el: amount}], …]
 window.ground = () => __g.game.ground.list.map((f) => [f.type, +f.x.toFixed(1), +f.z.toFixed(1), Object.fromEntries(Object.entries(f.v.out).filter(([, v]) => v > 1e-2).map(([k, v]) => [k, +v.toFixed(2)]))]);
 // the books: how much of every element the world holds, and where all of it came from — books() → {held, made, born, by: {source: {el: units}}}
 // (held never grows by more than made + born do: only a source makes an element. tools/test/evolve.cjs holds a whole battle to that)
@@ -35,6 +35,34 @@ window.autoplay = (maxSec = 400, opts = {}) => {
   } catch (x) { err = x.stack.slice(0, 1400); }
   e.skipRender = false; try { e.step(1 / 60); } catch (x) { err = err || x.stack.slice(0, 900); }
   return { level: g.def.id, phase: g.phase, wave: g.wave, lamp: g.lamp, time: +g.time.toFixed(0), kills: g.log.kills, swept: g.log.ends.swept, fell: g.log.ends.fell, react: g.log.reactions, pieces: g.pieces.length, alive: g.enemies.filter((e2) => !e2.dead).length, err, log: opts.log ? log : undefined };
+};
+// the level's own answer: plays `def.plan` — for each wave, what to put down before calling it — and never touches anything while a wave is on. A step is
+//   [kind, x, z, el?, n = 1]   a piece (it lands on whatever is there: the ground, a block), then n orbs of `el` at its foot
+//   ['orb', el, x, z, n = 1]   orbs at the ground there          ['plank', ax, az, bx, bz]   a timber drawn from a to b          ['wait', sec]   let the world settle
+// → what autoplay returns, and `skipped`: the steps there was no mana for. opts: {log: a line per wave, each(g, t), stop(g, t): leave off when it says so — call again to go on}
+window.solve = (maxSec = 500, opts = {}) => {
+  const g = __g.game, e = __g.eng, st = g.stage, E = __g.evolution, plan = g.def.plan || [], skipped = [], log = []; let err = null; e.stop(); e.skipRender = true;
+  const settle = (sec) => { for (let i = 0, n = Math.round(sec * 30); i < n; i++) e.step(1 / 30); };
+  const topAt = (x, z) => { let y = st.yAt(x, z); for (const p of g.pieces) { if (!p.alive || p.temp || p.D.radius) continue; const b = p.body; if (Math.abs(b.pos.x - x) < b.half[0] + 0.05 && Math.abs(b.pos.z - z) < b.half[2] + 0.05 && Math.abs(b.R[4]) > 0.9) y = Math.max(y, b.topY()); } return y; };
+  const orbs = (el, x, y, z, n, s) => { for (let i = 0; i < n; i++) { if (g.mana < E.ORB.cost) { skipped.push(s.join(' ')); return; } g.issue({ do: 'orb', el, x, y, z }); } };
+  const act = (s) => {
+    const k = s[0];
+    if (k === 'wait') return settle(s[1]);
+    if (k === 'orb') { const y = st.yAt(s[2], s[3]), lq = st.liquidAt(s[2], s[3], y); return orbs(s[1], s[2], lq ? lq.level : y, s[3], s[4] || 1, s); }
+    if (k === 'plank') { const a = { x: s[1], y: st.yAt(s[1], s[2]), z: s[2] }, b = { x: s[3], y: st.yAt(s[3], s[4]), z: s[4] }; if (g.mana < g.measureSpan(a, b).cost) return skipped.push(s.join(' ')); g.issue({ do: 'span', a, b }); return settle(0.3); }
+    const D = E.pieceDef(k); if (g.mana < D.cost) return skipped.push(s.join(' ')); const p = g.build(k, { x: s[1], y: topAt(s[1], s[2]) + (D.radius || D.half[1]) + 0.04, z: s[2], yaw: 0 }); settle(0.5);
+    if (s[3] && p && p.alive) orbs(s[3], p.pos.x, p.baseY, p.pos.z, s[4] || 1, s);
+  };
+  try {
+    let t = 0; if (g.phase === 'intro') g.issue({ do: 'ready' });
+    while (!g.ended && t < maxSec) {
+      if (g.phase === 'build') { const L = g.log, was = log[log.length - 1]; if (was) { was.lampEnd = g.lamp; was.kills = L.kills - was.k0; was.swept = L.ends.swept - was.s0; was.fell = L.ends.fell - was.f0; was.secs = +(g.time - was.t).toFixed(0); } for (const s of plan[g.wave + 1] || []) act(s); settle(0.5); g.startWave(); log.push({ wave: g.wave + 1, t: +g.time.toFixed(0), mana: g.mana, lamp: g.lamp, pieces: g.pieces.length, k0: L.kills, s0: L.ends.swept, f0: L.ends.fell }); }
+      for (let i = 0; i < 30; i++) e.step(1 / 30); t += 1; if (opts.each) opts.each(g, t); if (opts.stop && opts.stop(g, t)) break;
+    }
+    const was = log[log.length - 1], L = g.log; if (was) { was.lampEnd = g.lamp; was.kills = L.kills - was.k0; was.swept = L.ends.swept - was.s0; was.fell = L.ends.fell - was.f0; was.secs = +(g.time - was.t).toFixed(0); }
+  } catch (x) { err = x.stack.slice(0, 1400); }
+  e.skipRender = false; try { e.step(1 / 60); } catch (x) { err = err || x.stack.slice(0, 900); }
+  return { level: g.def.id, phase: g.phase, wave: g.wave, lamp: g.lamp, time: +g.time.toFixed(0), kills: g.log.kills, swept: g.log.ends.swept, fell: g.log.ends.fell, react: g.log.reactions, pieces: g.pieces.length, mana: g.mana, alive: g.enemies.filter((e2) => !e2.dead).length, skipped, err, log: opts.log ? log.map(({ k0, s0, f0, ...r }) => r) : undefined };
 };
 // placement audit: sample the screen, draw a dot per sample (green = can build, colour = reason it can't)
 window.probe = (kind = 'fire', step = 13) => {

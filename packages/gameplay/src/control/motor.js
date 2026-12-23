@@ -1,11 +1,11 @@
-// Motor helpers for agents that walk a surface and can be thrown about: knockback, keeping apart, sliding along what cannot be walked.
-// An agent is {pos, vel, mass, radius, airborne, link, dead?, fly?}.
+// Motor — how an agent that walks gets about: keeping apart from the crowd, a step kept on walkable ground, a stride over a surface (grip, the pull of a slope,
+// being carried off an edge by a shove), a fall and a landing, the crossing of a link, and what it runs into (rigid bodies push it out, and strike it).
+// (What throws it about is force.js, as for everything loose.) None of this knows what the agent is, or what a landing or a blow means to it: those come back to the caller.
+// An agent is {pos, vel, mass, radius, height, surf, airborne, link, dead?, fly?}; the world is the engine's: a Ground, a NavField, a PhysicsWorld.
+import { THREE, damp, dampAngle, lerp } from 'ningine';
 
 /** gravity on agents in flight (the same pull the rigid bodies feel) */
 export const GRAVITY = 24;
-
-/** shove an agent: heavier ones move less; enough lift takes it off its feet (and off any bridge it was crossing) */
-export function knock(agent, vx, vy, vz) { const k = 1 / Math.max(0.6, Math.sqrt(agent.mass)); agent.vel.x += vx * k; agent.vel.z += vz * k; if (vy > 0) { agent.vel.y = Math.max(agent.vel.y, vy * k); if (vy * k > 2.5) { agent.airborne = true; agent.link = null; } } }
 
 /** how hard the crowd pushes `self` apart from the others on the ground → out.x, out.z (lighter agents give way to heavier ones) */
 export function separation(self, others, out) {
@@ -21,4 +21,83 @@ export function separation(self, others, out) {
 export function walkStep(nav, surf, P, nx, nz, out) {
   if (!nav.walkable(surf, nx, nz) && nav.walkable(surf, P.x, P.z)) { if (nav.walkable(surf, nx, P.z)) nz = P.z; else if (nav.walkable(surf, P.x, nz)) nx = P.x; else { nx = P.x; nz = P.z; } }
   out.x = nx; out.z = nz; return out;
+}
+
+/**
+ * An agent off its feet, for one step: it falls. ground: the engine's Ground. floor: the height below which it is out of the world.
+ * → 1: it has come down — a.surf is what it stands on, its pace is halved, out.vy is how fast it hit and out.y where · -1: it has fallen out of the world · 0: still in the air
+ */
+export function fall(a, ground, dt, floor, out) {
+  const P = a.pos; a.vel.y -= GRAVITY * dt; P.addScaledVector(a.vel, dt);
+  const s = ground.below(P.x, P.y + 0.4, P.z, 0.5), gy = ground.y;
+  if (s && P.y <= gy) { out.vy = -a.vel.y; out.y = gy; P.y = gy; a.airborne = false; a.surf = s; a.vel.y = 0; a.vel.x *= 0.5; a.vel.z *= 0.5; return 1; }
+  return P.y < floor ? -1 : 0;
+}
+
+/**
+ * An agent on a link (a bridge, a ramp: {a, b, user: {yAt?}}), for one step: `pace` metres a second along it (0: it is held), spread a little to one side (a.linkOff)
+ * but back on the line at both ends. It steps off at the far end onto that surface; a shove harder than `loosen` takes it off the link and into the air.
+ * It reads and keeps a.link, a.linkFrom, a.linkTo, a.linkT
+ */
+export function cross(a, dt, pace, loosen = 3.5) {
+  const L = a.link, f = a.linkFrom, b = a.linkTo, P = a.pos, len = Math.hypot(b.x - f.x, b.z - f.z) || 1;
+  if (pace) a.linkT += (pace * dt) / len;
+  const t = Math.min(1, a.linkT), ya = f.surf.heightAt(f.x, f.z), yb = b.surf.heightAt(b.x, b.z);
+  const off = a.linkOff * Math.min(1, t * len, (1 - t) * len);   // spread out on the deck, back on the line at both ends: only the end points themselves are sure to be walkable
+  P.x = lerp(f.x, b.x, t) + off * (b.z - f.z) / len; P.z = lerp(f.z, b.z, t) - off * (b.x - f.x) / len; P.y = L.user && L.user.yAt ? L.user.yAt(t, ya, yb) : lerp(ya, yb, t);
+  a.yaw = dampAngle(a.yaw, Math.atan2(b.x - f.x, b.z - f.z), 8, dt);
+  if (t >= 1) { a.surf = b.surf; a.link = null; }
+  if (Math.hypot(a.vel.x, a.vel.z) > loosen) { a.link = null; a.airborne = true; } // knocked off the bridge
+  const dr = Math.exp(-5.5 * dt); a.vel.x *= dr; a.vel.z *= dr;   // a deck grips like the ground does: light shoves fade instead of adding up to a fall
+}
+
+const _n = new THREE.Vector3(), _st = { x: 0, z: 0 };
+/**
+ * An agent on its feet, for one step over the surface it stands on: it walks (wx, wz: the heading it wants, `pace`: how fast), and what it was shoved with carries it
+ * on — into water, off cliffs, off islands: walking is kept to walkable ground, a shove is not. The ground says how well it holds (Ground.gripOf: ice is slick), a slope
+ * pulls at whatever is sliding, and `stiff` (frozen: it cannot brace) slides freely. It may end the step in the air (a.airborne), over a drop or thrown upward.
+ * ground, nav: the engine's Ground and NavField → out.x, out.z: the pace it walked at
+ */
+export function stride(a, ground, nav, dt, wx, wz, pace, stiff, out) {
+  const P = a.pos, s = a.surf, sf = ground.gripOf(s, P.x, P.y, P.z), fr = (stiff ? 0.5 : 5.5) * sf; ground.normalOf(s, P.x, P.z, _n);   // (ice is slick: the ground says so, to a creature as to a block)
+  const kv = Math.hypot(a.vel.x, a.vel.z); if (stiff || sf < 0.6 || kv > 1.2) { const sl = stiff || sf < 0.6 ? 1 : 0.25; let px = _n.x, pz = _n.z;
+    const back = px * wx + pz * wz; if (back < 0) { const k = back / (wx * wx + wz * wz); px -= wx * k; pz -= wz * k; }   // a slope carries a walker aside or along, never back against its own steps: on ice that pull can equal a chilled walker's pace and hold it for good
+    a.vel.x += px * GRAVITY * 0.8 * sl * dt; a.vel.z += pz * GRAVITY * 0.8 * sl * dt; }
+  const dr = Math.exp(-fr * dt); a.vel.x *= dr; a.vel.z *= dr;
+  let mvx = wx * pace, mvz = wz * pace;
+  if (sf < 0.6) { a.slipX = damp(a.slipX ?? mvx, mvx, 1.6, dt); a.slipZ = damp(a.slipZ ?? mvz, mvz, 1.6, dt); mvx = a.slipX; mvz = a.slipZ; } else { a.slipX = mvx; a.slipZ = mvz; }
+  // walking is constrained to walkable cells (slide along obstacles); whoever was thrown onto a bad one may step off it
+  walkStep(nav, s, P, P.x + mvx * dt, P.z + mvz * dt, _st); let nx = _st.x, nz = _st.z;
+  // knockback is not: it can shove them into water, off cliffs, off islands
+  nx += a.vel.x * dt; nz += a.vel.z * dt;
+  const hNew = ground.heightOf(s, nx, nz);
+  if (hNew < -1e8 || hNew < P.y - 1.4) { P.x = nx; P.z = nz; a.airborne = true; a.vel.y = Math.max(a.vel.y, 0.5); a.vel.x += mvx * 0.3; a.vel.z += mvz * 0.3; }
+  else if (hNew > P.y + 1.1 && Math.hypot(a.vel.x, a.vel.z) > 0.3) { a.vel.x *= -0.3; a.vel.z *= -0.3; } // slammed into a wall
+  else { P.x = nx; P.z = nz; P.y = damp(P.y, hNew, 22, dt); if (Math.abs(P.y - hNew) > 0.6) P.y = hNew; }
+  if (a.vel.y > 2.5) a.airborne = true; else a.vel.y = 0;
+  out.x = mvx; out.z = mvz; return out;
+}
+
+const _nrm = [0, 0, 0], _bv = [0, 0, 0];
+/**
+ * What an agent runs into, for one step: every rigid body it overlaps (measured at height cy, by its radius) pushes it out sideways — or, if the agent is heavy
+ * (mass ≥ 4) and the body loose, is shouldered aside by it (o.shove) — and a loose body that closes on it faster than o.hard strikes it: o.struck(body, closing speed,
+ * nrm: the unit normal from the body to the agent, d: how far its surface is). o.skip(body): bodies that are not in its way. physics, nav: the engine's
+ */
+export function contacts(a, physics, nav, dt, cy, o) {
+  const P = a.pos, r = a.radius, B = physics.bodies, hard = o.hard ?? 2.2;
+  for (let i = 0; i < B.length; i++) {
+    const b = B[i]; if (b.sensor || o.skip(b)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+    const d = physics.pointDist(b, P.x, cy, P.z, _nrm); if (d > r) continue;
+    const pen = r - d; let nx = _nrm[0], nz = _nrm[2]; const nl = Math.hypot(nx, nz);
+    if (b.invMass > 0 && !b.sleeping) {
+      b.velAt(P.x - _nrm[0] * d, cy - _nrm[1] * d, P.z - _nrm[2] * d, _bv);
+      const rvx = _bv[0] - a.vel.x, rvy = _bv[1] - a.vel.y, rvz = _bv[2] - a.vel.z, closing = rvx * _nrm[0] + rvy * _nrm[1] + rvz * _nrm[2];
+      if (closing > hard) o.struck(b, closing, _nrm, d);
+    }
+    if (nl > 0.05 && _nrm[1] < 0.75) { nx /= nl; nz /= nl; const heavy = a.mass >= 4 && b.invMass > 0;
+      if (heavy) { o.shove(b, -nx * 40 * dt, 0, -nz * 40 * dt); P.x += nx * pen * 0.3; P.z += nz * pen * 0.3; }
+      else { const tx = P.x + nx * pen, tz = P.z + nz * pen; if (a.fly || nav.walkable(a.surf, tx, tz)) { P.x = tx; P.z = tz; } }
+    }
+  }
 }

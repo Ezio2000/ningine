@@ -52,13 +52,32 @@ export class Surface {
   slopeAt(x, z) { const e = this.res; const hx = this.rawHeight(x + e, z) - this.rawHeight(x - e, z), hz = this.rawHeight(x, z + e) - this.rawHeight(x, z - e); return Math.hypot(hx, hz) / (2 * e); }
 }
 
-/** A set of surfaces: resolves "which ground is under this point" for multi-layer worlds. */
+/**
+ * A set of surfaces: resolves "which ground is under this point" for multi-layer worlds.
+ * wet: the one of them that liquids lie on. Where a liquid is frozen over, the sheet on it is the ground there — for what walks, falls, rolls or is aimed at it alike.
+ */
 export class Ground {
-  constructor(surfaces) { this.surfaces = surfaces; this._n = new THREE.Vector3(); }
+  constructor(surfaces, wet = null) {
+    this.surfaces = surfaces; this.wet = wet;
+    /** the solid sheets that lie on a liquid. Each is a function: (x, z) → the height of its top, or NO_GROUND where it does not reach (or has a hole) */
+    this.crusts = [];
+    /** what makes ground slippery, if whoever owns it has anything to say about that: (x, y, z) → how well it holds there, 0..1 */
+    this.slick = null;
+  }
+  /** the top of the sheet over the liquid at a point (NO_GROUND: none lies there) */
+  crustAt(x, z) { let y = NONE; for (const c of this.crusts) { const h = c(x, z); if (h > y) y = h; } return y; }
+  /** height of surface `s` at a point, with the sheet that lies there; and the way it faces (y: its height, if that is known already) */
+  heightOf(s, x, z) { const h = s.heightAt(x, z); return s === this.wet && h > NONE && this.crusts.length ? Math.max(h, this.crustAt(x, z)) : h; }
+  normalOf(s, x, z, out, y = this.heightOf(s, x, z)) { return s === this.wet && y > s.rawHeight(x, z) + 1e-3 ? out.set(0, 1, 0) : s.normalAt(x, z, out); }
+  /** how well it holds what lies on it or walks over it, of 1 */
+  gripOf(s, x, y, z) { return (s.friction ?? 1) * (this.slick ? this.slick(x, y, z) : 1); }
   /** highest surface at (x,z) whose top is <= y + tol. returns surface or null; height in this.y */
   below(x, y, z, tol = 0.6) {
     let best = null, by = NONE;
-    for (const s of this.surfaces) { const h = s.heightAt(x, z); if (h > by && h <= y + tol) { by = h; best = s; } }
+    for (const s of this.surfaces) {
+      const h = s.heightAt(x, z); if (h > by && h <= y + tol) { by = h; best = s; }
+      if (s === this.wet && h > NONE && this.crusts.length) { const c = this.crustAt(x, z); if (c > by && c <= y + tol) { by = c; best = s; } }   // (seen from beneath, a sheet is no ground: the bed is)
+    }
     this.y = by; return best;
   }
   /** topmost surface at (x,z) */
@@ -70,11 +89,11 @@ export class Ground {
     for (let i = 0; i < 700 && t < maxT; i++) {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
       for (const s of this.surfaces) {
-        const h = s.heightAt(x, z);
+        const h = this.heightOf(s, x, z);
         if (h > NONE && y <= h && y > h - Math.min(s.thickness, 6) - step * 2) {
           let a = prevT, b = t; // bisect
-          for (let k = 0; k < 8; k++) { const m = (a + b) / 2, hm = s.heightAt(o.x + d.x * m, o.z + d.z * m); if (hm > NONE && o.y + d.y * m <= hm) b = m; else a = m; }
-          out.set(o.x + d.x * b, 0, o.z + d.z * b); const hh = s.heightAt(out.x, out.z); out.y = hh > NONE ? hh : o.y + d.y * b;
+          for (let k = 0; k < 8; k++) { const m = (a + b) / 2, hm = this.heightOf(s, o.x + d.x * m, o.z + d.z * m); if (hm > NONE && o.y + d.y * m <= hm) b = m; else a = m; }
+          out.set(o.x + d.x * b, 0, o.z + d.z * b); const hh = this.heightOf(s, out.x, out.z); out.y = hh > NONE ? hh : o.y + d.y * b;
           return { point: out, surface: s, t: b };
         }
       }

@@ -34,7 +34,7 @@
 
 | 层 | 位置 | 包名 | 说明 |
 | --- | --- | --- | --- |
-| 游戏 | [`games/jiye`](games/jiye) | `jiye` | 《霁野》——元素演化 × 刚体物理塔防，十一关，竖屏全触屏 |
+| 游戏 | [`games/jiye`](games/jiye) | `jiye` | 《霁野》——元素演化 × 刚体物理塔防，八关，竖屏全触屏。每关一种物理奇观；所有可调数值集中在 `src/balance.js` |
 | 玩法框架 | [`packages/gameplay`](packages/gameplay) | `@ningine/gameplay` | 不止一个游戏用得上的规则与机制：不画画面、不出声音、不认识任何素材 |
 | 素材库 | [`packages/assets`](packages/assets) | `@ningine/assets` | 全部运行时生成的角色、建筑、自然物、材质、贴图、特效、音效、图标、主题 |
 | 引擎 | [`packages/engine`](packages/engine) | `ningine` | 渲染后端为 three.js，其余自研：风格化渲染、程序化世界、SDF 建模与骨骼动画、刚体物理、自由寻路、合成音频 |
@@ -66,7 +66,7 @@ npx serve dist       # 或任意静态服务器
 npm run dev          # 未压缩 + sourcemap，监听改动
 npm run preview      # 另外打包素材预览 → dist/preview/
 npm run check        # 只做分层检查
-npm test             # 元素演化规则单测 + 表现守则 + 回归测试（bot 打完十一关，对比战局指纹）+ 演化测试 + 素材测试（需要 playwright）
+npm test             # 元素演化规则单测 + 表现守则 + 回归测试（每关按「设计布防」和「朴素 bot」各打一遍，对比战局指纹；设计布防必须放手通关）+ 演化测试 + 素材测试（需要 playwright）
 ```
 
 工具的完整说明见 [`tools/README.md`](tools/README.md)。
@@ -74,4 +74,5 @@ npm test             # 元素演化规则单测 + 表现守则 + 回归测试（
 ## 新增一个游戏
 
 在 `games/` 下建目录（`package.json` 依赖三个包，入口 `src/main.js`，页面 `index.html`），然后 `node tools/build/build.mjs <目录名>`。
-游戏里只放这个游戏独有的东西：关卡、数值表、单位行为、界面、流程。发现某段规则第二个游戏也要用，就把它下沉到玩法框架；某个模型或特效要复用，就下沉到素材库。
+游戏里只放这个游戏独有的东西：关卡、数值表、单位行为、界面、流程。发现某段规则第二个游戏也要用，就把它下沉到玩法框架；某个模型或特效要复用，就下沉到素材库；和画面、世界、物理打交道却不涉及任何规则的（地形怎么塑、桥怎么架、镜头怎么取景、世界里的标记怎么画），下沉到引擎。
+《霁野》已经这样做过一轮：地形塑形词汇、`Span`、`Gizmos`、`Snapshots`、相机取景在引擎里；行走单位的位移（`motor`）、推力与爆炸、波次时钟、`Fixture` 在框架里；关卡机关的模型和「附着物往下掉」的表现在素材库里。

@@ -2,10 +2,11 @@
 // It depends on the engine only: no gameplay rules, no game. A game picks what it needs and wires it to its own rules.
 // Characters — SDF creatures, auto-skinned
 export * from './characters/creatures.js';
-// Buildings — structures, elemental cores, landmarks
+// Buildings — structures, elemental cores, landmarks, the fixtures a level sets down
 export * from './buildings/structures.js';
 export * from './buildings/cores.js';
 export * from './buildings/landmarks.js';
+export * from './buildings/fixtures.js';
 // Nature — trees, rocks, plants, and the stage dressing that plants them
 export * from './nature/trees.js';
 export * from './nature/rocks.js';

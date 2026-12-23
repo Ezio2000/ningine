@@ -97,7 +97,5 @@ export function coreMesh(ctx, el, dev = null) {
   const crystal = new THREE.Mesh(crystalGeo(el), mat(ctx, 'cry' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.7, rimColor: e.hi, spec: 0.9 }))); crystal.position.y = 2.2; if (dev) crystal.scale.setScalar(0.62); group.add(crystal);
   const band = new THREE.Mesh(bandGeo(0.4, 0.04), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); band.position.y = 0.66; group.add(band);
   const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(orbitGeo(0.5 + i * 0.16, 3 + i, 0.075), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
-  return { group, crystal, rings, head, ped, band };
+  return { group, crystal, rings, head, ped };
 }
-/** a core that carries a second element shows it: the outer orbit of shards and the band at its waist take that element's colour (null: back to its own) */
-export function temperCore(ctx, core, el, temper) { const k = temper || el, e = EL[k], m = mat(ctx, 'ring' + k, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 })); core.rings[1].material = m; core.band.material = m; }

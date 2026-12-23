@@ -43,7 +43,7 @@ export const THEMES = {
     sky: { zenith: 0x4a90e4, horizon: 0xdcf0ff, cloud: 0xffffff, cloudShade: 0xb8ccf0, cover: 0.4 },
     tex: [['snow', ['#c6d4ec', '#d2def2', '#dfe8f5', '#eef3fa']], ['rock', ['#4c5670', '#6a7690', '#94a0b8', '#ccd6e4']], ['dirt', ['#7c8498', '#949cb0', '#b0b8c8', '#d0d8e0']], ['snow', ['#8ec0e4', '#a6d4ee', '#c0e4f6', '#def2fc']]],
     post: { bloom: 0.6, threshold: 0.93, saturation: 1.1, contrast: 1.05, vignette: 0.28 },
-    water: { shallow: 0x8ad8f0, deep: 0x2a70b8, foam: 0xffffff, spark: 0xffffff, depthRange: 1.2, foamWidth: 0.3, frozen: 1 },
+    water: { shallow: 0x8ad8f0, deep: 0x2a70b8, foam: 0xffffff, spark: 0xffffff, depthRange: 1.2, foamWidth: 0.3 },
     grass: { colors: [0x9ab4c0, 0xb0c8d0, 0xc8dce0], tip: 0xf4fbff },
     ambient: 'snow', music: MUSIC.frost,
   }),

@@ -12,14 +12,14 @@ const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what || ''} ${
 // a toy world: a cup that drinks anything and becomes what it drank, the lamp it becomes, slow stone, timber, plain ground
 const ELS = ['fire', 'water', 'ice', 'flora', 'volt'];
 const cup = material('cup', { hold: 1, fade: 0.1, pour: 1, store: 20, leak: 0.1, turns: ELS.map((el) => ({ el, at: 3, to: 'lamp:' + el })) });
-const lamp = (el) => material('lamp:' + el, { own: el, shuns: ['steam'], hold: 1, fade: 0.1, pour: 0.5, store: 20, steps: [9, 17], spent: 'cup', proof: 1 });
+const lamp = (el) => material('lamp:' + el, { own: el, shuns: ['steam'], hold: 1, fade: 0.1, pour: 0.5, store: { [el]: 20, _: 0 }, steps: [9, 17], spent: 'cup', proof: 1 });
 const stone = material('stone', { hold: 2, fade: 0, seep: 0.5, store: 6, turns: [{ el: 'water', at: 3, to: 'spring' }] });
 // timber is made of something fire turns into more fire: that — and nothing else — is why it burns
-const wood = material('wood', { only: ['fire', 'water'], own: 'flora', made: { flora: 4 }, store: { flora: 4, _: 0 }, hold: 1, fade: { fire: 0.1, _: 0.25 }, seep: { fire: 1 }, pass: 0.25, spent: 'ash' });
+const wood = material('wood', { only: ['fire', 'water'], own: 'flora', made: { flora: 4 }, store: { flora: 4, _: 0 }, hold: 1, fade: { fire: 0.1, _: 0.25 }, pass: 0.25, spent: 'ash' });
 const soil = material('soil', { hold: { wind: 0, stone: 0, _: 6 }, fade: 0.3, creep: { fire: 0.5 } });
 /** a host that does what a game would: swaps materials on a turn, writes everything down */
 const thing = (mat) => { const h = { log: [], kind: mat.name }; h.v = new Vessel(h, mat);
-  h.onTurn = (t, v) => { h.log.push('turn:' + t.to); h.kind = t.to; if (t.to.startsWith('lamp:')) v.become(lamp(t.el)); };
+  h.onTurn = (t, v) => { h.log.push('turn:' + t.to); h.kind = t.to; if (t.to.startsWith('lamp:')) h.shed = v.become(lamp(t.el)); };
   h.onSpent = (v) => { h.log.push('spent'); h.kind = v.m.spent; if (h.kind === 'cup') v.become(cup); };
   h.onStep = (lv, was) => h.log.push(`step:${was}>${lv}`); h.onReact = (rx, d) => { h.log.push(`${rx}${d.inside ? '*' : ''}${d.beat ? '~' : ''}${d.product ? '→' + d.product : ''}`); h.last = d; if (d.beat) h.beaten = (h.beaten || 0) + d.amount; }; return h; };   // (~: no meeting but a beat of two that lie together and wear; beaten: how much those beats told of in all)
 
@@ -27,7 +27,7 @@ const thing = (mat) => { const h = { log: [], kind: mat.name }; h.v = new Vessel
 const node = (x, z, mat, more = {}) => { const h = thing(mat); return Object.assign(h, { pos: { x, y: 0, z }, reach: 0.5, take: (el, u, src, how) => { h.how = how; h.from = src; return h.v.take(el, u); } }, more); };
 
 test('a material: one number for all elements, or one each', () => {
-  assert.ok(cup instanceof Material); assert.equal(cup.hold('fire'), 1); assert.equal(wood.fade('fire'), 0.1); assert.equal(wood.fade('water'), 0.25); assert.equal(wood.seep('fire'), 1); assert.equal(wood.seep('water'), 0); assert.equal(cup.pass('fire'), 0.5, 'what a thing hands on by touch is a number of its material, too');
+  assert.ok(cup instanceof Material); assert.equal(cup.hold('fire'), 1); assert.equal(wood.fade('fire'), 0.1); assert.equal(wood.fade('water'), 0.25); assert.equal(stone.seep('water'), 0.5); assert.equal(wood.seep('water'), 0); assert.equal(cup.pass('fire'), 0.5, 'what a thing hands on by touch is a number of its material, too');
   assert.ok(wood.takes('fire')); assert.ok(!wood.takes('volt')); assert.ok(material('rock', { shuns: ['wind'] }).takes('fire')); assert.ok(!material('rock', { shuns: ['wind'] }).takes('wind'));
   assert.ok(cup.lets('fire')); assert.ok(!soil.lets('fire'), 'nothing gets into plain ground'); assert.ok(stone.lets('water')); assert.ok(!wood.lets('fire'), 'flame gets into timber but finds no room to stay'); assert.ok(!wood.lets('water'));
   assert.equal(wood.store('flora'), 4); assert.equal(wood.store('fire'), 0); assert.ok(wood.deep); assert.ok(!soil.deep); assert.equal(wood.made.flora, 4); assert.ok(soil.carries('water')); assert.ok(!soil.carries('wind')); assert.ok(!soil.carries('water', true)); assert.ok(cup.carries('water', true));
@@ -37,7 +37,7 @@ test('a material: one number for all elements, or one each', () => {
 
 test('no material makes an element: none grows on it by itself, and only what says so is a source', () => {
   assert.throws(() => material('magic', { fade: { fire: -0.5 } }), /nothing makes an element but a source/); assert.throws(() => material('magic', { fade: -1 }), /source/); assert.throws(() => material('magic', { feeds: { fire: 1 } }), /source/);
-  assert.throws(() => material('spring', { source: true }), /own/); assert.ok(material('spring', { own: 'water', source: true }).source); assert.ok(!cup.source); assert.ok(!lamp('fire').source);
+  assert.throws(() => material('spring', { own: 'water', wells: 1 }), /source/, 'nothing wells up but in a source'); assert.throws(() => material('spring', { source: true }), /own/); assert.ok(material('spring', { own: 'water', source: true }).source); assert.ok(!cup.source); assert.ok(!lamp('fire').source);
 });
 
 test('meetings: who uses up whom and by what measure, what one becomes, what wears away, what wind and stone do to anything', () => {
@@ -46,7 +46,7 @@ test('meetings: who uses up whom and by what measure, what one becomes, what wea
   // the measures: one table of them, for whatever the two meet on
   const m = (a, b) => { const r = meeting(a, b); return r.a + ':' + r.per; };
   assert.equal(m('fire', 'water'), 'water:2', 'water puts out twice its measure of fire'); assert.equal(m('fire', 'ice'), 'fire:2'); assert.equal(m('flora', 'water'), 'flora:2'); assert.equal(m('fire', 'volt'), 'fire:1'); assert.equal(m('ice', 'volt'), 'volt:1');
-  assert.ok(meeting('wind', 'fire').moves); assert.equal(meeting('ice', 'wind'), meeting('wind', 'fire'), 'wind does the same to everything'); assert.equal(meeting('wind', 'fire').per, 0.5); assert.ok(meeting('stone', 'volt').fixes); assert.equal(meeting('wind', 'stone'), null); assert.equal(meeting('wind', 'wind'), null);
+  assert.equal(meeting('wind', 'fire').product, 'scatter'); assert.equal(meeting('ice', 'wind'), meeting('wind', 'fire'), 'wind does the same to everything'); assert.equal(meeting('wind', 'fire').per, 0.5); assert.equal(meeting('stone', 'volt').product, 'crystal'); assert.ok(meeting('wind', 'ice').open && meeting('wind', 'ice').on === 'a', 'as it arrives, and only with what lies open'); assert.equal(meeting('wind', 'stone'), null); assert.equal(meeting('wind', 'wind'), null);
   { const f = meeting('ice', 'water'); assert.equal(f.each, 0.8, 'frost and water: whichever comes takes eight tenths of its measure of the other'); assert.equal(f.leaves, 'frozen', 'and what they leave is no ice: a freeze, that thaws'); assert.equal(f.gain, 2); assert.equal(meeting('fire', 'frozen').rx, 'melt'); assert.equal(meeting('volt', 'frozen').rx, 'superconduct'); const q = meeting('flora', 'volt'); assert.equal(q.each, 0.8); assert.equal(q.leaves, 'quicken'); assert.equal(q.plus, 0.4); }
   assert.equal(meeting('volt', 'quicken').rx, 'aggravate'); assert.equal(meeting('quicken', 'flora').rx, 'spread'); assert.equal(meeting('quicken', 'water').rx, 'bloom'); assert.equal(meeting('fire', 'flora').slow, 0.2, 'fire eats what is green, two tenths a second'); assert.ok(meeting('fire', 'flora').turns); assert.equal(meeting('fire', 'quicken').rx, 'burning'); assert.equal(meeting('fire', 'fire'), null);
   assert.equal(meeting('volt', 'water').slow, 0.4, 'lightning and water do nothing as they meet: they wear each other away'); assert.equal(meeting('ice', 'volt').rx, 'superconduct');
@@ -56,7 +56,7 @@ test('meetings: who uses up whom and by what measure, what one becomes, what wea
 
 test('the table has no way of meeting that nothing uses: what turns into another turns as it wears, never at a stroke', () => {
   const ALL = ['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora', 'steam', 'quicken', 'frozen']; let rows = 0;
-  for (const x of ALL) for (const y of ALL) { const m = meeting(x, y); if (!m) continue; rows++; const ways = [m.per !== undefined && !m.moves && !m.fixes, m.each !== undefined, m.slow !== undefined, !!m.moves, !!m.fixes].filter(Boolean).length; assert.equal(ways, 1, `${x}+${y} meets in one of the five ways`); if (m.turns) assert.ok(m.slow > 0, `${x}+${y}: turning is a slow thing`); assert.equal(m.both, undefined); }
+  for (const x of ALL) for (const y of ALL) { const m = meeting(x, y); if (!m) continue; rows++; const ways = [m.per, m.each, m.slow].filter((w) => w !== undefined).length; assert.equal(ways, 1, `${x}+${y} meets in one of the three ways`); if (m.turns) assert.ok(m.slow > 0, `${x}+${y}: turning is a slow thing`); assert.equal(m.both, undefined); }
   assert.ok(rows > 30);
 });
 
@@ -88,7 +88,8 @@ test('lightning and water: side by side they wear each other away, wherever that
   // inside: a lightning lamp kept in water is drained, falls back to a cup, and the water that keeps coming makes a water lamp of it
   h = thing(cup); v = h.v; v.take('volt', 4); assert.equal(h.kind, 'lamp:volt'); const seen = [h.kind];
   for (let t = 0; t < 400 && h.kind !== 'lamp:water'; t++) { if (t % 10 === 0) v.take('water', 1); v.update(0.1); if (seen[seen.length - 1] !== h.kind) seen.push(h.kind); }
-  assert.deepEqual(seen, ['lamp:volt', 'cup', 'lamp:water'], 'no rule was written for a lamp in a river: it is the same wearing, in its heart'); assert.ok(h.log.includes('charged*~'), 'and the same beats, told from its heart');
+  assert.deepEqual(seen, ['lamp:volt', 'cup', 'lamp:water'], 'no rule was written for a lamp in a river: it is the same wearing, of what lies on it and what lies in it'); assert.ok(h.log.includes('charged~'), 'and the same beats');
+  h = thing(cup); v = h.v; v.take('volt', 3); v.take('water', 3); v.out = {}; for (let i = 0; i < 20; i++) v.update(0.1); assert.ok(h.log.includes('charged*~'), 'where both have got in, they are told from its heart');
 });
 
 test('渗透 and 质变: the surplus goes in, and enough of it makes the thing something else', () => {
@@ -156,15 +157,31 @@ test('wind moves, stone fixes: they act on what lies open as they arrive, and do
   v.take('wind', 4); assert.deepEqual(h.log, ['swirl→scatter'], 'more of it arriving does'); assert.equal(v.on('fire'), 0); near(v.inside('wind'), 2, 'and the rest of it is drunk');
   // neither gets at what is inside
   h = thing(lamp('water')); h.v.fill('water', 6); h.v.take('stone', 6); near(h.v.inside('water'), 6); assert.deepEqual(h.log, []);
+  // a freeze, stone breaks — on ground, on hide, on a stone alike: twice its measure of it, into splinters of ice that do not stay. And it is only stone coming that does it: a freeze that comes to a coat of stone leaves that be
+  for (const m of [soil, material('hide', { hold: { wind: 0, stone: 0, _: 2 }, fade: 0 }), stone]) { h = thing(m); h.v.out.frozen = 2; h.v.take('stone', 0.5); near(h.v.on('frozen'), 1, m.name); assert.equal(h.log[0], 'shatter→ice', m.name); near(h.last.amount, 1); assert.deepEqual(h.last.used, { stone: 0.5, frozen: 1 }, 'a host is told what went into it'); }
+  h = thing(material('coat', { hold: 6, fade: 0 })); h.v.coat('stone', 4); h.v.take('frozen', 2); near(h.v.on('stone'), 4); near(h.v.on('frozen'), 2); assert.deepEqual(h.log, []);
 });
 
-test('temper: what a turned thing keeps besides its own element', () => {
-  const h = thing(cup), v = h.v; assert.equal(v.temper, null); v.take('water', 4); assert.equal(h.kind, 'lamp:water'); assert.equal(v.temper, null);
-  v.take('volt', 1.6); near(v.inside('volt'), 0.3); assert.equal(v.temper, null, 'too little to tell'); v.take('volt', 4); assert.equal(v.temper, 'volt', 'no meeting between them: it lies beside the water'); near(v.inside('water'), 4);
-  v.take('fire', 9); assert.ok(h.log.includes('overload→blast'), 'what fights its temper meets it like anything else: on the surface the fire found the lightning'); assert.ok(h.log.includes('vaporize*→steam'), 'and inside, the water');
-  const t = thing(cup); t.v.take('ice', 4); t.v.take('flora', 4); assert.equal(t.v.temper, 'flora'); t.v.become(lamp('ice').with('leaky', { leak: { _: 0.1, ice: 0 } })); t.v.update(60); assert.equal(t.v.temper, null, 'where the material lets it leak, a temper that is not kept up drains away'); near(t.v.inside('ice'), 4);
-  // a chain nobody wrote down: fire on a frost lamp tempered with green — the fire melts into its heart, the meltwater sprouts the green kept there, and what fire is left outside eats the leaves
-  const c = thing(cup); c.v.take('ice', 4); c.v.take('flora', 4); c.log.length = 0; c.v.take('fire', 2); assert.deepEqual(c.log, ['melt*', 'bloom*→seed']); near(c.v.inside('ice'), 3); near(c.v.inside('flora'), 1, 'the green drank all the meltwater there was'); assert.equal(c.v.inside('water'), 0); for (let i = 0; i < 20; i++) c.v.update(0.1); assert.ok(c.v.on('flora') < 1 && c.v.on('fire') > 0, 'and the fire left on it is eating the leaves on it');
+test('what a thing is made of lies in the heart of it — or open, if it has none; and its own element meets what lies on it before it gets there', () => {
+  const pool = material('pool', { own: 'water', made: { water: 4 }, hold: { wind: 0, stone: 0, water: 4, _: 2 }, fade: 0 }), ice = material('sheet', { own: 'ice', made: { ice: 3 }, hold: 6, fade: 0 });
+  let v = thing(pool).v; near(v.on('water'), 4, 'a pool is all surface'); assert.equal(v.inside('water'), 0); assert.ok(v.full); near(thing(wood).v.inside('flora'), 4); v.take('fire', 4); near(v.on('water'), 2, 'so what falls on it meets it at once'); near(v.on('steam'), 2); assert.ok(!v.full);
+  v.take('water', 9); near(v.on('water'), 4, 'and it holds no more of itself than it was'); v.out.steam = 0; assert.equal(v.take('water', 1), 0, 'full, it takes no more of that: whoever would hand it some keeps it'); v = thing(pool).v; v.take('stone', 2); near(v.on('water'), 3, 'stone and wind get at it too'); v.take('wind', 2); near(v.on('water'), 2);
+  v = thing(ice).v; v.take('fire', 1.5); assert.equal(v.on('ice'), 0, 'a sheet of ice melted through'); near(v.on('water'), 3); v.take('ice', 1); near(v.on('frozen'), 1.6, 'and frost closes it again');
+  // on a lamp, a pool, a coat: what is a thing's own is held to the table like anything else
+  for (const [h, own] of [[thing(lamp('fire')), 'fire'], [thing(material('ember', { own: 'fire', hold: 4, fade: 0 })), 'fire']]) { h.v.out.water = 1; h.v.take(own, 4); assert.equal(h.v.on('water'), 0, 'fire that comes to something of fire dries it first'); near(h.v.on('fire') + h.v.inside('fire'), 2, 'and is that much the less'); assert.equal(h.log[0].split('→')[0], 'vaporize'); }
+  const w = thing(lamp('wind')); w.v.out.fire = 1; w.v.take('wind', 4); assert.deepEqual(w.log, ['swirl→scatter'], 'wind into a lamp of wind blows off what clings to it, on the way in'); near(w.v.inside('wind'), 2);
+  // when it is no more, all of it comes out: from both, once
+  const c = thing(cup); c.v.take('water', 2.5); const all = c.v.drain(); assert.deepEqual(all, ['water', 1, 'water', 1.5]); assert.ok(c.v.empty); assert.deepEqual(c.v.drain(), []);
+  const born = Vessel.born; thing(wood).v.foresee('fire', 1); near(Vessel.born - born, 4, 'to look at what would happen brings nothing into the world');
+});
+
+test('what a thing has become it holds, and nothing else: another element meets it, or lies on the outside of it and wears off', () => {
+  for (const [own, other] of [['ice', 'flora'], ['water', 'wax']]) { const h = thing(cup), v = h.v; v.take(own, 4); assert.equal(h.kind, 'lamp:' + own); h.log.length = 0; v.take(other, 6); near(v.inside(other), 0, 'no room for it in there'); near(v.on(other), 1, 'as much as its surface can hold'); near(v.inside(own), 4); assert.deepEqual(h.log, []); v.update(20); assert.ok(v.on(other) === 0 && v.inside(own) === 4, 'and that wears off'); }
+  // what had gathered beside the element that turned it is handed back: it is not gone, and it is not kept
+  const c = thing(cup); c.v.take('ice', 3); c.v.take('flora', 4); assert.equal(c.kind, 'lamp:flora'); assert.deepEqual(c.shed.map((x) => (typeof x === 'number' ? +x.toFixed(6) : x)), ['ice', 2]); near(c.v.inside('ice'), 0); near(c.v.on('ice'), 1, 'what clung to it still does');
+  // what lies on a thing and what lies in it wear each other as if they lay together: green on a lamp of fire burns, fire on a lamp of green eats it to the last
+  const f = thing(cup); f.v.take('fire', 4); f.v.take('flora', 2); for (let i = 0; i < 60; i++) f.v.update(0.1); assert.ok(f.v.on('flora') === 0 && f.v.inside('fire') > 4, 'and the fire is the more for it'); assert.ok(f.log.includes('burning~'));
+  const g = thing(cup); g.v.take('flora', 4); g.v.take('fire', 1); for (let i = 0; i < 400 && g.kind !== 'cup'; i++) g.v.update(0.1); assert.equal(g.kind, 'cup', 'burnt out');
 });
 
 // ── the exchange ──
@@ -271,6 +288,15 @@ test('supply: the world keeps giving to whatever it reaches', () => {
   for (let i = 0; i < 200; i++) { ex.step(0.1); a.v.update(0.1); b.v.update(0.1); }
   assert.equal(a.kind, 'lamp:water'); assert.equal(a.how, 'supply'); assert.equal(a.from, 'rain'); assert.equal(b.kind, 'cup'); assert.ok(b.v.empty);
   near(sky.made.water, 10, 'ten showers on the one thing they reached'); rain.off = true; const was = a.v.sum; for (let i = 0; i < 50; i++) ex.step(0.1); assert.equal(a.v.sum, was); near(sky.made.water, 10);
+});
+
+test('a source that wells keeps itself: a unit at a time, until it is full, in whatever is made of it — and what comes forth meets what lies there', () => {
+  const ex = new Exchange(), ember = material('ember', { own: 'fire', source: true, wells: 0.5, made: { fire: 2 }, hold: { fire: 2, _: 2 }, fade: 0 }), spring = material('spring', { own: 'water', source: true, wells: 1, store: { water: 3, _: 0 }, pour: 1, hold: 1, fade: 0 });
+  const put = (x, m, more) => { const h = node(x, 0, m, more); h.vessel = h.v; return ex.add(h); }, a = put(0, ember), b = put(20, ember), s = put(40, spring), asleep = put(60, spring, { wells: () => false });
+  assert.deepEqual([...ex.sources.keys()].sort(), ['ember', 'spring'], 'a matter that is a source is on the list as soon as a thing of it is in the world'); assert.equal(ex.sourceOf(ember), ex.source('ember')); near(ex.source('ember').total, 0);
+  for (let i = 0; i < 100; i++) ex.step(0.1); near(a.v.on('fire'), 2); near(ex.source('ember').total, 0, 'a full one brings nothing forth'); near(s.v.inside('water'), 3); near(ex.source('spring').total, 3, 'what it makes is on the books'); assert.ok(asleep.v.empty, 'one that does not well just now stays as it is');
+  a.v.take('water', 1); assert.equal(a.v.on('fire'), 0, 'put out'); for (let i = 0; i < 45; i++) ex.step(0.1); near(a.v.on('fire'), 2, 'it is up again by itself, in its own time'); near(b.v.on('fire'), 2); near(ex.source('ember').total, 2);
+  a.v.lift('fire', 9); a.v.out.water = 0.5; for (let i = 0; i < 20; i++) ex.step(0.1); assert.equal(a.v.on('water'), 0, 'and what wells up in it dries it, as fire that came from anywhere would'); assert.equal(a.log.at(-1).split('→')[0], 'vaporize');
 });
 
 test('a thing that is not round, and the ground that is everywhere', () => {

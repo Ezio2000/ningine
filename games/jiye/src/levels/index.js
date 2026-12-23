@@ -1,13 +1,13 @@
-import l01 from './l01.js';
-import l02 from './l02.js';
-import l03 from './l03.js';
-import l04 from './l04.js';
-import l05 from './l05.js';
-import l06 from './l06.js';
-import l07 from './l07.js';
-import l08 from './l08.js';
-import l09 from './l09.js';
-import l10 from './l10.js';
-import l11 from './l11.js';
-// play order: the indoor hall comes eighth, the Warden's tree is the finale (file names keep their original numbers)
-export const LEVELS = [l01, l02, l03, l04, l05, l06, l07, l11, l08, l09, l10];
+// The levels, in play order — and the proving ground the tests use (not on the map).
+import scree from './l1_scree.js';
+import gorge from './l2_gorge.js';
+import gap from './l3_gap.js';
+import tide from './l4_tide.js';
+import tarn from './l5_tarn.js';
+import caldera from './l6_caldera.js';
+import isles from './l7_isles.js';
+import crown from './l8_crown.js';
+import lab from './lab.js';
+export const LEVELS = [scree, gorge, gap, tide, tarn, caldera, isles, crown];
+/** worlds that can be opened by id but are not shown: 0 is the proving ground */
+export const HIDDEN = [lab];

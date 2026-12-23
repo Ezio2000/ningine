@@ -7,9 +7,9 @@ export const heightDamage = (dh) => Math.max(0.8, Math.min(1.3, 1 + dh * (dh > 0
 
 /**
  * Elemental damage to every target in a radius. A target is {dead, pos, radius, height, damage(amount, el, opts)}.
- * o: {gauge, src, source, flat} — flat keeps the blast to one storey instead of a sphere. (gauge, src and source are handed on to each target as they are.)
+ * o: {gauge, src, source, silent, flat} — flat keeps the blast to one storey instead of a sphere. (The rest is handed on to each target as it is.)
  */
 export function areaDamage(targets, x, y, z, r, el, dmg, o = {}) {
   const E = targets;
-  for (let i = 0; i < E.length; i++) { const e = E[i]; if (e.dead) continue; const dx = e.pos.x - x, dz = e.pos.z - z, rr = r + e.radius; if (dx * dx + dz * dz > rr * rr) continue; const dy = e.pos.y + e.height * 0.5 - y; if (Math.abs(dy) > (o.flat ? 3.6 : r + 2.2)) continue; e.damage(dmg, el, { gauge: o.gauge ?? 1, src: o.src, source: o.source, dx, dz }); }
+  for (let i = 0; i < E.length; i++) { const e = E[i]; if (e.dead) continue; const dx = e.pos.x - x, dz = e.pos.z - z, rr = r + e.radius; if (dx * dx + dz * dz > rr * rr) continue; const dy = e.pos.y + e.height * 0.5 - y; if (Math.abs(dy) > (o.flat ? 3.6 : r + 2.2)) continue; e.damage(dmg, el, { gauge: o.gauge ?? 1, src: o.src, source: o.source, silent: o.silent, dx, dz }); }
 }

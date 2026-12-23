@@ -73,6 +73,20 @@ export class FX {
     this.p.emit({ grow: 0.3, gravity: -2.5, ...o, frame: S.flame, blend: 'add', count: Math.max(1, Math.round(n * 0.6)), size: [size[0] * 0.5, size[1] * 0.55], color: o.color ?? 0xffd060, colorEnd: 0xff8a20 });
   }
   flames(x, y, z, n, k = 1, hi = 0xffd060, dark = 0x9a1c08, o = {}) { this.flame({ pos: [x, y, z], count: n, radius: o.radius ?? 0.2 * k, flatSpawn: o.flat, life: o.life ?? [0.35, 0.75], speed: [0.5, 2.4 * k], dir: [0, 1, 0], spread: o.spread ?? 0.6, size: [0.35 * k, 0.8 * k], color: hi, colorEnd: dark, gravity: -3, drag: 1, delay: o.delay }); }
+  /**
+   * What clings to a thing shows as that matter coming off it: one mote of `el` at a point — a drip, a flake of rime, a lick of flame, a spark, a leaf, a wisp of
+   * moving air, a crumb of stone. Whoever carries it — a piece, a creature — says where and how often. o: {quick: the green is quickened, hot: it is properly alight}
+   */
+  cling(el, x, y, z, o = {}) {
+    const rng = this.rng, pos = [x, y, z];
+    if (el === 'water') this.p.emit({ pos, count: 1, frame: S.drop, blend: 'alpha', life: [0.4, 0.6], vel: [0, -0.5, 0], gravity: 9, size: [0.1, 0.18], stretch: 0.06, color: 0x7cc4ff });
+    else if (el === 'ice' || el === 'frozen') this.p.emit({ pos, count: 1, frame: rng.chance(0.5) ? S.flake : S.crystal, blend: 'alpha', life: [0.7, 1.2], vel: [0, -0.3, 0], gravity: 0.6, size: [0.12, 0.24], color: 0xeaffff, spin: 2, fadeIn: 0.2 });
+    else if (el === 'fire') { this.flame({ pos, count: 1, life: [0.3, 0.6], speed: [0.4, 1.4], dir: [0, 1, 0], spread: 0.3, size: [0.3, 0.6], grow: 0.3, color: 0xffd060, colorEnd: 0xc02800, gravity: -2.5 }); if (o.hot && rng.chance(0.2)) this.smoke(x, y, z, 1, 0.6, 0x2a2428); }
+    else if (el === 'volt') this.forks(x, y, z, 1, 0xb088ff, 0.65, 0.1);
+    else if (el === 'flora' || el === 'quicken') this.p.emit({ pos, count: 1, frame: o.quick || el === 'quicken' ? S.sprout : S.leaf, blend: 'alpha', life: [0.7, 1.2], speed: [0.3, 1], gravity: 2, size: [0.12, 0.2], color: o.quick || el === 'quicken' ? 0xb8f030 : 0x96d838, spin: 5 });
+    else if (el === 'wind') this.p.emit({ pos, count: 1, frame: S.gust, blend: 'alpha', life: [0.4, 0.6], speed: [1, 2.5], size: [0.4, 0.7], color: 0xd8fff0, alpha: 0.6, fadeIn: 0.2 });
+    else if (el === 'stone') this.p.emit({ pos, count: 1, frame: S.chunk, blend: 'alpha', life: [0.5, 0.8], vel: [0, 0.6, 0], gravity: 9, size: [0.08, 0.16], color: 0xd8b070, spin: 6 });
+  }
   drops(x, y, z, n, k = 1, color = 0x58b4ff) { this.spray(x, y, z, n, S.drop, color, { speed: [1.6 * k, 4.6 * k], size: [0.12, 0.26], stretch: 0.06, spin: 0 }); }
 
   /** element-flavoured impact: each element has its own silhouette, not just its own colour */
