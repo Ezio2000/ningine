@@ -1,54 +1,134 @@
-// ningine/audio — tiny procedural synth: layered SFX recipes + generative ambient music (no audio assets)
+// Web Audio mixer. The clock for every fade, retrigger and loop is the audio device, independent of simulation speed.
+function gain(to, value = 1) { const g = to.context.createGain(); g.gain.value = value; g.connect(to); return g; }
+function fade(node, value, seconds) {
+  const p = node.gain, now = node.context.currentTime;
+  const current = p.value; p.cancelScheduledValues(now); p.setValueAtTime(current, now);
+  p.linearRampToValueAtTime(value, now + seconds);
+}
+
+// Keep one previous score for alternating scenes. A late decode may never replace a newer selection.
+class Loop {
+  constructor(audio, to, remember) {
+    this.audio = audio; this.out = gain(to); this.remember = remember; this.positions = new Map();
+    this.target = this.current = this.previous = this.request = null;
+  }
+  async set(clip, level = 1) {
+    if (this.level !== level) { this.level = level; fade(this.out, level, 0.35); }
+    if (clip === this.target) return;
+    this.target = clip; this.request?.abort(); this.request = null;
+    if (!clip) { this.retire(0.25); return; }
+    if (this.current?.clip === clip) return;
+    const request = (this.request = new AbortController());
+    const buffer = this.previous?.clip === clip ? this.previous.buffer : await this.audio.load(clip.src, request.signal);
+    if (request.signal.aborted) return;
+    this.request = null;
+    if (!buffer) { this.target = null; this.retire(0.5); return; }
+    this.retire(0.9);
+    const c = this.audio.ctx, source = c.createBufferSource(), bus = gain(this.out, 0), offset = this.positions.get(clip) || 0;
+    source.buffer = buffer; source.loop = true; source.connect(bus); source.start(c.currentTime, offset);
+    this.current = { clip, source, bus, started: c.currentTime - offset };
+    fade(bus, 1, 1.1);
+  }
+  retire(seconds) {
+    if (!this.current) return;
+    const { clip, source, bus, started } = this.current, now = this.audio.ctx.currentTime;
+    this.positions.set(clip, (now - started + seconds) % source.buffer.duration);
+    if (this.remember) this.previous = { clip, buffer: source.buffer };
+    this.current = null;
+    fade(bus, 0, seconds); source.stop(now + seconds); source.onended = () => bus.disconnect();
+  }
+}
+
 export class Audio {
-  constructor() { this.ctx = null; this.muted = false; this.vol = 0.6; this._last = {}; this.music = null; }
-  /** must be called from a user gesture */
-  unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+  constructor({ baseURL = '' } = {}) {
+    this.baseURL = baseURL; this.ctx = null; this.muted = this.hidden = this.sfxOff = false;
+    this.voices = new Set(); this.last = new Map(); this.recipes = {}; this.pending = null;
+  }
+  define(src, recipes) { this.bankURL = src; this.recipes = recipes; }
+  async load(src, signal) {
     try {
-      const AC = window.AudioContext || window.webkitAudioContext; const c = (this.ctx = new AC());
-      this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : this.vol;
-      const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; this.master.connect(comp); comp.connect(c.destination);
-      // shared feedback-delay "space"
-      this.wet = c.createGain(); this.wet.gain.value = 0.28; const d = c.createDelay(1); d.delayTime.value = 0.31; const fb = c.createGain(); fb.gain.value = 0.42; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
-      this.wet.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(this.master);
-      const len = c.sampleRate, buf = c.createBuffer(1, len, c.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1; this.noise = buf;
-    } catch (e) { this.ctx = null; }
+      const r = await fetch(this.baseURL + src, { signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const data = await r.arrayBuffer();
+      if (signal?.aborted) return null;
+      // Bound decoded stereo memory on high sample rate devices. This context never produces sound.
+      const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const decoder = OC ? (this.decoder ||= new OC(2, 1, 32000)) : this.ctx;
+      return decoder ? await decoder.decodeAudioData(data) : null;
+    } catch (err) { if (!signal?.aborted) console.warn('Audio unavailable:', src, err); return null; }
   }
-  setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : this.vol, this.ctx.currentTime, 0.05); }
-  _env(g, t, a, d, peak) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
-  /** tone: {f, f2 (glide to), type, a, d, v, wet, delay} */
-  tone(o) {
-    const c = this.ctx; if (!c) return; const t = c.currentTime + (o.delay || 0), osc = c.createOscillator(), g = c.createGain();
-    osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(o.f, t); if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + (o.a || 0.005) + (o.d || 0.2));
-    this._env(g, t, o.a || 0.005, o.d || 0.2, o.v ?? 0.2); osc.connect(g); g.connect(this.master); if (o.wet) { const w = c.createGain(); w.gain.value = o.wet; g.connect(w); w.connect(this.wet); }
-    osc.start(t); osc.stop(t + (o.a || 0.005) + (o.d || 0.2) + 0.05);
+  /** Predecode just the effects before the first tap. No live context until a user gesture. */
+  prepare() {
+    if (!this.bankURL || this.bank || this.sfxOff || !(window.AudioContext || window.webkitAudioContext)) return;
+    if (!this.ctx && !(window.OfflineAudioContext || window.webkitOfflineAudioContext)) return;
+    return this.loading ||= this.load(this.bankURL).then((buffer) => { this.bank = buffer; this.loading = null; });
   }
-  /** filtered noise burst: {f, f2, q, type, a, d, v, wet, delay} */
-  hiss(o) {
-    const c = this.ctx; if (!c) return; const t = c.currentTime + (o.delay || 0), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = this.noise; s.loop = true; f.type = o.type || 'bandpass'; f.Q.value = o.q ?? 1; f.frequency.setValueAtTime(o.f, t); if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + (o.a || 0.005) + (o.d || 0.2));
-    this._env(g, t, o.a || 0.005, o.d || 0.2, o.v ?? 0.2); s.connect(f); f.connect(g); g.connect(this.master); if (o.wet) { const w = c.createGain(); w.gain.value = o.wet; g.connect(w); w.connect(this.wet); }
-    s.start(t, Math.random()); s.stop(t + (o.a || 0.005) + (o.d || 0.2) + 0.05);
+  unlock() {
+    if (this.hidden) return;
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      try {
+        const c = new AC(), comp = c.createDynamicsCompressor();
+        comp.threshold.value = -10; comp.knee.value = 12; comp.ratio.value = 6; comp.release.value = 0.22; comp.connect(c.destination);
+        this.master = gain(comp, this.muted ? 0 : 0.9); this.effects = gain(this.master); this.score = gain(this.master);
+        this.music = new Loop(this, this.score, true); this.ambience = new Loop(this, this.effects, false); this.ctx = c;
+      } catch { return; }
+    }
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    this.prepare();
   }
-  /** play a named recipe (registered via define) with rate limiting */
-  play(name, p = 1, v = 1) {
-    if (!this.ctx || this.muted || this.sfxOff) return; const now = this.ctx.currentTime, r = this.recipes[name]; if (!r) return;
-    if (this._last[name] && now - this._last[name] < (r.gap ?? 0.05)) return; this._last[name] = now; r.fn(this, p, v);
+  setHidden(hidden) {
+    this.hidden = hidden;
+    if (!this.ctx) return;
+    if (hidden) { this.clearSfx(); this.ctx.suspend().catch(() => {}); }
+    else this.ctx.resume().catch(() => {});
   }
-  define(recipes) { this.recipes = Object.assign(this.recipes || {}, recipes); }
-  /** generative ambient: scale = semitone offsets, root Hz, mood 0..1 (density) */
-  startMusic({ root = 220, scale = [0, 2, 4, 7, 9], tempo = 0.5, pad = 'sine', bright = 1 } = {}) {
-    this.stopMusic(); const c = this.ctx; if (!c) return; const self = this; let step = 0, alive = true; const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.5, c.currentTime, 1.5); g.connect(this.master); const gw = c.createGain(); gw.gain.value = 0.5; g.connect(gw); gw.connect(this.wet);
-    const note = (deg, oct, dur, vol, type, at) => { const f = root * Math.pow(2, (scale[((deg % scale.length) + scale.length) % scale.length] + 12 * (oct + Math.floor(deg / scale.length))) / 12); const o = c.createOscillator(), e = c.createGain(); o.type = type; o.frequency.value = f; e.gain.setValueAtTime(0.0001, at); e.gain.exponentialRampToValueAtTime(vol, at + Math.min(0.4, dur * 0.3)); e.gain.exponentialRampToValueAtTime(0.0001, at + dur); o.connect(e); e.connect(g); o.start(at); o.stop(at + dur + 0.05); };
-    const prog = [[0, 2, 4], [3, 5, 7], [1, 3, 5], [4, 6, 8]];
-    const tick = () => {
-      if (!alive) return; const t = c.currentTime + 0.05, bar = Math.floor(step / 8) % prog.length, ch = prog[bar];
-      if (step % 8 === 0) for (const d of ch) note(d, -1, tempo * 9, 0.035, pad, t);
-      if (step % 8 === 0) note(ch[0], -2, tempo * 8, 0.06, 'sine', t);
-      if (Math.random() < 0.55 * bright) note(ch[(Math.random() * 3) | 0] + ((Math.random() * 3) | 0) * (Math.random() < 0.3 ? 1 : 0), Math.random() < 0.3 ? 1 : 0, tempo * 2.5, 0.045, 'triangle', t + (Math.random() < 0.3 ? tempo / 2 : 0));
-      step++; self.music.timer = setTimeout(tick, tempo * 1000);
-    };
-    this.music = { stop() { alive = false; clearTimeout(this.timer); g.gain.setTargetAtTime(0, c.currentTime, 0.4); setTimeout(() => g.disconnect(), 2500); } }; tick();
+  setMuted(on) {
+    if (this.muted === on) return;
+    this.muted = on; if (on) this.clearSfx();
+    if (this.ctx) fade(this.master, on ? 0 : 0.9, 0.04);
   }
-  stopMusic() { if (this.music) { this.music.stop(); this.music = null; } }
+  setLevels(music, sfx) {
+    this.sfxOff = !sfx;
+    if (!this.ctx) return;
+    if (this.musicLevel !== music) { this.musicLevel = music; fade(this.score, music, 0.04); }
+    if (this.sfxLevel !== sfx) { this.sfxLevel = sfx; fade(this.effects, sfx, 0.04); if (!sfx) this.clearSfx(); else this.prepare(); }
+  }
+  stopVoice(voice) {
+    this.voices.delete(voice); fade(voice.bus, 0, 0.015); voice.source.stop(this.ctx.currentTime + 0.016);
+  }
+  clearSfx() {
+    this.pending = null; this.last.clear();
+    for (const voice of this.voices) this.stopVoice(voice);
+  }
+  play(name, pitch = 1, volume = 1, pan = 0) {
+    const c = this.ctx, r = this.recipes[name];
+    if (!c || !r || this.muted || this.hidden || this.sfxOff) return;
+    if (!this.bank) {
+      // The first tap can race the preload. Keep only the latest foreground cue for a very short time.
+      if (r.priority && this.loading) {
+        const cue = (this.pending = { time: performance.now() });
+        this.loading.then(() => { if (this.pending === cue && this.bank && performance.now() - cue.time < 150) this.play(name, pitch, volume, pan); });
+      }
+      return;
+    }
+    const now = c.currentTime, n = this.voices.size;
+    if (now - (this.last.get(name) ?? -Infinity) < r.gap || (!r.priority && n >= 10)) return;
+    if (n >= 16) {
+      const oldest = this.voices.values().next().value;
+      this.stopVoice(Array.from(this.voices).find((v) => !v.priority) || oldest);
+    }
+    this.last.set(name, now);
+    // Leave headroom for foreground cues. Slightly vary repeated impacts without touching a game's RNG.
+    const source = c.createBufferSource(), level = r.priority ? 1 : 1 / Math.sqrt(1 + n * 0.23);
+    source.buffer = this.bank; source.playbackRate.value = pitch * (r.priority ? 1 : 0.96 + Math.random() * 0.08);
+    const bus = gain(this.effects, r.volume * volume * level), voice = { source, bus, priority: r.priority }; this.voices.add(voice);
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; source.connect(p); p.connect(bus); }
+    else source.connect(bus);
+    source.onended = () => { this.voices.delete(voice); bus.disconnect(); };
+    source.start(now, r.start / 1000, r.duration / 1000);
+  }
+  startMusic(clip, level) { return this.music?.set(clip, level); }
+  stopMusic() { return this.music?.set(null); }
+  setAmbience(clip, level) { return this.ambience?.set(clip, level); }
 }

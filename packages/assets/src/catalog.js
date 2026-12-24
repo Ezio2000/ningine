@@ -19,7 +19,8 @@ import { flowerGeometry, seedMesh, leyBlossom, mushroomGeo, plantMesh, lilyGeo }
 import { plainMat, glowMat, rockMat, lobeMaterial, foliageMaterial } from './materials/materials.js';
 import { groundTex, leafTex } from './textures/textures.js';
 import { glyphCanvas, badgeCanvas, GLYPHS } from './icons/icons.js';
-import { MUSIC } from './audio/music.js';
+import { MUSIC, AMBIENCE } from './audio/music.js';
+import { SFX } from './audio/sfx.js';
 import { EL } from './themes/elements.js';
 import { THEMES } from './themes/themes.js';
 const { THREE } = N;
@@ -86,10 +87,11 @@ export const CATALOG = [
   { id: 'fx/whirl', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.whirl(x, y, z, 3, 16, 0x58e8b8, { speed: 12, h: 2.4, rise: 3 }) },
   { id: 'fx/splash', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.splash(x, y, z, 1.4) },
   // ── sound effects ──
-  ...['tap', 'deny', 'place', 'place_core', 'sell', 'upgrade', 'coin', 'link', 'wave', 'clear', 'win', 'lose', 'lamp', 'spawn', 'die', 'thud', 'knock', 'roll', 'break', 'boom', 'ignite', 'hiss', 'zap', 'freeze', 'shatter', 'splash', 'plip', 'puff', 'whoosh', 'gust', 'fall', 'heal', 'star', 'thunder', 'rumble', 'shot_fire', 'shot_water', 'shot_volt', 'shot_ice', 'shot_wind', 'shot_stone', 'shot_flora'].map((name) => ({ id: 'sfx/' + name, category: 'sfx', kind: 'sfx', name })),
-  // ── music ──
-  ...Object.entries(MUSIC).map(([k, score]) => ({ id: 'music/' + k, category: 'music', kind: 'music', score })),
+  ...Object.entries(SFX).map(([name, s]) => ({ id: 'sfx/' + name, category: 'sfx', kind: 'sfx', name, title: s.title })),
+  // ── music and environmental loops ──
+  ...Object.entries(MUSIC).map(([k, score]) => ({ id: 'music/' + k, category: 'music', kind: 'music', score, title: score.title })),
+  ...Object.entries(AMBIENCE).map(([k, score]) => ({ id: 'ambience/' + k, category: 'ambience', kind: 'music', score, title: score.title })),
   // ── themes ──
   ...Object.entries(THEMES).map(([k, theme]) => ({ id: 'themes/' + k, category: 'themes', kind: 'theme', theme })),
 ];
-export const CATEGORIES = ['characters', 'buildings', 'nature', 'textures', 'icons', 'fx', 'sfx', 'music', 'themes'];
+export const CATEGORIES = ['characters', 'buildings', 'nature', 'textures', 'icons', 'fx', 'sfx', 'music', 'ambience', 'themes'];

@@ -1,4 +1,4 @@
-// @ningine/assets — the asset library. Everything is generated at run time with the engine's tools; nothing is loaded from disk.
+// @ningine/assets — the asset library. Procedural visuals and local audio recordings.
 // It depends on the engine only: no gameplay rules, no game. A game picks what it needs and wires it to its own rules.
 // Characters — SDF creatures, auto-skinned
 export * from './characters/creatures.js';

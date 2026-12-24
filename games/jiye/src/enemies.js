@@ -89,7 +89,7 @@ export class Enemy {
   /** nothing left of it: the ward is down, the wearer reels — and what else lay on the coat is on its hide now */
   wardWorn() {
     const w = this.ward; if (!w || this.dead || w.on(this.shieldEl) > TRACE) return; const g = this.game; this.ward = null;
-    this.stunT = C.wardDown; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.audio.play('shatter'); this.anim.kick(0, -1, 2);
+    this.stunT = C.wardDown; this.stunBy = g.log.who; g.fx.reaction('shatter', this.pos.x, this.pos.y, this.pos.z); g.soundAt(this.pos, 'shatter'); this.anim.kick(0, -1, 2);
     for (const k in w.out) if (k !== this.shieldEl && w.out[k] > TRACE && !this.dead) g.log.as(this.laid[k], undefined, () => this.take(k, w.out[k], null, 'spill'));
   }
   /** it passes on what clings to it, like anything else: one that is on fire sets light to what it brushes against, one that waded the river wets the seat it stops at and tramples out the fire it walks through, one that carries a charge makes the next puddle live. Whatever it hands on is gone from it */
@@ -203,7 +203,7 @@ export class Enemy {
     if (this.dead) return; this.dead = true; this.dying = 0; const g = this.game; this.attacking = null;
     this.anim.frozen = false; this.mat.uniforms.uFrost.value = 0; if (!this.airborne && !this.fly) this.anim.play('rest', 0.2); this.anim.fire('die', { hold: true, ctx: { side: this.side, hip: this.c.spec.hip }, dur: this.T.boss ? 1.8 : this.c.spec.clips.die.dur });
     if (!this.leak) g.onKill(this, o.swept ? 'swept' : o.fell ? 'fell' : 'slain');
-    g.audio.play('die', 0.8 + g.rng.next() * 0.5);
+    g.soundAt(this.pos, 'die', 0.8 + g.rng.next() * 0.5);
   }
   remove() { if (this.removed) return; this.removed = true; this.game.exchange.remove(this); this.group.removeFromParent(); this.mat.dispose(); this.mat.outlineMaterial?.dispose(); this.c.mesh.skeleton.dispose(); }
 
@@ -229,8 +229,8 @@ export class Enemy {
         const vy = _land.vy, gy = _land.y, s = this.surf;
         g.fx.dust(P.x, gy, P.z, 5); this.anim.kick(0, 0, 0); this.anim.fire('hit', { ctx: { hx: 0, hz: 0.01 }, weight: 0.8 });
         if (vy > C.fall.safe) { g.log.as(this.shoveBy || 'terrain', undefined, () => { this.damage((vy - C.fall.safe) * C.fall.per * (1 + this.mass * C.fall.mass) * g.hpScale, 'phys', { kinetic: true, silent: true, fell: true }); g.fx.kick(P.x, gy, P.z, 1.2 + this.radius, 0xd8ccb0, 7); this.stun(0.5); }); } // knocked off high ground
-        const lq = s === st.groundSurf ? st.liquidAt(P.x, P.z, gy) : null; if (lq && lq.depth > 0.2) { g.fx.splash(P.x, lq.level, P.z, 1.3); g.audio.play('splash'); }
-      } else if (how < 0) { this.hp = 0; this.die({ fell: true }); g.audio.play('fall'); }
+        const lq = s === st.groundSurf ? st.liquidAt(P.x, P.z, gy) : null; if (lq && lq.depth > 0.2) { g.fx.splash(P.x, lq.level, P.z, 1.3); g.soundAt(P, 'splash'); }
+      } else if (how < 0) { this.hp = 0; this.die({ fell: true }); g.soundAt(this.pos, 'fall'); }
       if (!frozen) this.anim.play('flail', 0.12);
       this.finish(dt, 0, 0); return;
     }
@@ -248,7 +248,7 @@ export class Enemy {
     // ── steering ──
     this.slow = 1; const gy0 = this.groundY(), lq = this.surf === st.groundSurf ? st.liquidAt(P.x, P.z, gy0) : null;   // (on ice it stands above the water: no wading, no drowning)
     if (lq && lq.depth > Math.max(st.def.drownDepth ?? C.drown, this.height * 0.45)) {   // a liquid carries off whatever it nearly covers — water or lava alike: the bigger it is, the deeper that has to be
-      g.fx.splash(P.x, lq.level, P.z, 1.6); g.audio.play('splash'); this.vel.set(0, 0, 0); this.hp = 0; this.die({ swept: true }); this.sunk = lq.level; return; }
+      g.fx.splash(P.x, lq.level, P.z, 1.6); g.soundAt(P, 'splash'); this.vel.set(0, 0, 0); this.hp = 0; this.die({ swept: true }); this.sunk = lq.level; return; }
     this.wade = lq && lq.depth > 0.12 ? lq.kind : null; if (this.wade === 'water') this.slow *= C.wade;   // wading: the water drags at it, and (through the exchange) keeps it wet; lava keeps it burning
     if (this.on('ice') > TRACE) this.slow *= C.chilled;
     if (this.dsT > 0) { this.dsT -= dt; this.slow *= this.dsK; } // standing in a device's field (泉眼 / 霜灯)
@@ -319,13 +319,13 @@ export class Enemy {
     if (d > pc.footR + this.radius + 1.6) { this.attacking = null; return; }
     this.yaw = N.dampAngle(this.yaw, Math.atan2(dx, dz), 9, dt); this.attackT -= dt;
     if (this.attackT <= 0) { this.attackT = this.T.smasher ? C.attack.smasherEvery : C.attack.every; const self = this;
-      const hit = { at: { u: 0.5, fn() { if (self.dead || !pc.alive) return; pc.damage(Math.max(self.T.atk, pc.ley ? C.attack.leyAtLeast : 0) * g.hpScale, self); const k = self.T.smasher ? C.attack.smasherShove : C.attack.shove; g.shove(pc.body, (dx / d) * k, k * 0.5, (dz / d) * k); g.fx.hit('phys', (pc.body.pos.x + self.pos.x) / 2, self.pos.y + 0.8, (pc.body.pos.z + self.pos.z) / 2); g.audio.play('thud', self.T.smasher ? 0.6 : 1.2); if (self.T.smasher) g.shake(0.25); } } };
+      const hit = { at: { u: 0.5, fn() { if (self.dead || !pc.alive) return; pc.damage(Math.max(self.T.atk, pc.ley ? C.attack.leyAtLeast : 0) * g.hpScale, self); const k = self.T.smasher ? C.attack.smasherShove : C.attack.shove; g.shove(pc.body, (dx / d) * k, k * 0.5, (dz / d) * k); g.fx.hit('phys', (pc.body.pos.x + self.pos.x) / 2, self.pos.y + 0.8, (pc.body.pos.z + self.pos.z) / 2); g.soundAt(self.pos, 'thud', self.T.smasher ? 0.6 : 1.2); if (self.T.smasher) g.shake(0.25); } } };
       if (!this.anim.fire('attack', hit)) { this.anim.fire('cast'); hit.at.fn(); } }
   }
   updateHealer(dt) {
     this.healT -= dt; if (this.healT > 0) return; this.healT = C.heal.every; const g = this.game; let any = false;
     for (const o of g.enemies) { if (o === this || o.dead || o.hp >= o.maxHp) continue; if (Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z) < C.heal.r) { o.hp = Math.min(o.maxHp, o.hp + o.maxHp * C.heal.share + C.heal.flat); any = true; g.fx.p.emit({ pos: [o.pos.x, o.pos.y + 0.5, o.pos.z], count: 6, frame: N.SPR.star, life: [0.6, 1], speed: [0.5, 1.5], dir: [0, 1, 0], spread: 0.4, radius: 0.5, size: [0.15, 0.3], color: 0xff9ae0 }); } }
-    if (any) { this.anim.fire('cast'); g.fx.gather(this.pos.x, this.pos.y + 0.6, this.pos.z, 2.6, 10, N.SPR.petal, 0xff7ad8, { lift: 0.4, life: 0.5 }); g.audio.play('heal'); }
+    if (any) { this.anim.fire('cast'); g.fx.gather(this.pos.x, this.pos.y + 0.6, this.pos.z, 2.6, 10, N.SPR.petal, 0xff7ad8, { lift: 0.4, life: 0.5 }); g.soundAt(this.pos, 'heal'); }
   }
   /** what it runs into (the framework's motor): bodies push it out or are shouldered aside, and a loose one that comes at it fast strikes it — that blow is what is said here */
   collideBodies(dt) {
@@ -337,7 +337,7 @@ export class Enemy {
     if (last === undefined || g.time - last > 0.35) { this.icd.set(key, g.time); g.log.as(user, undefined, () => {
       const base = e * C.kinetic * (user && user.kineticMul ? user.kineticMul : 1); this.damage(base, 'phys', { kinetic: true, dx: nrm[0], dz: nrm[2], src: user });
       if (user && user.el && !this.dead) this.damage(base * 0.3, user.el, { gauge: 1, src: user });
-      g.fx.hit('phys', P.x - nrm[0] * r * 0.6, cy, P.z - nrm[2] * r * 0.6, 1.2); g.audio.play('thud', 0.7 + 3 / (m + 2)); if (e > 14) g.shake(Math.min(0.5, e * 0.012));
+      g.fx.hit('phys', P.x - nrm[0] * r * 0.6, cy, P.z - nrm[2] * r * 0.6, 1.2); g.soundAt(P, 'thud', 0.7 + 3 / (m + 2)); if (e > 14) g.shake(Math.min(0.5, e * 0.012));
       const push = Math.min(14, e / this.mass * 0.6); g.shove(this, nrm[0] * push, Math.max(0, nrm[1]) * push + (e > 9 ? 2.5 : 0), nrm[2] * push);
       const im = Math.min(e * 0.35, b.mass * closing * 0.5) * (this.mass > 3 ? 1.6 : 1); b.applyImpulse(-nrm[0] * im, 0, -nrm[2] * im);
       if (user && user.onHitEnemy) user.onHitEnemy(this, e);

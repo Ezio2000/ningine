@@ -95,7 +95,7 @@ export class Piece {
   /** its store has passed a step (up or down): hit points, reach and damage follow its level */
   setLevel(lv, was) {
     const g = this.game, k = Math.pow(GROW.hp, lv - was), P = this.pos; this.level = lv; this.maxHp *= k; this.hp = lv > was ? this.hp + this.maxHp * (1 - 1 / k) : Math.min(this.hp, this.maxHp); g.tacT = 0; g.log.level(this);
-    g.fx.level(this.el, P.x, P.y + 0.6, P.z, lv > was, this.baseY); if (lv > was) g.audio.play('upgrade'); else g.audio.play('hiss', 0.8, 0.6);
+    g.fx.level(this.el, P.x, P.y + 0.6, P.z, lv > was, this.baseY); if (lv > was) g.soundAt(P, 'upgrade'); else g.soundAt(P, 'hiss', 0.8, 0.6);
     const s = K * (1 + (this.D.turret ? (lv - 1) * 0.1 : 0)); this.inner.scale.setScalar(s * 0.8); g.eng.tweens.to(this.inner.scale, { x: s, y: s, z: s }, 0.5, { ease: N.Ease.elasticOut }); if (g.selected === this) g.setSelected(this);
   }
   popIn() { this.inner.scale.setScalar(0.01); this.game.eng.tweens.to(this.inner.scale, { x: K * (this.lenK || 1), y: K, z: K }, 0.42, { ease: N.Ease.backOut }); }
@@ -118,7 +118,7 @@ export class Piece {
     if (!this.alive) return; this.alive = false; const g = this.game, P = this.body.pos; g.log.lose(this); g.exchange.remove(this); g.burst(this, this.D.turret ? SHOT.coreBurst.r : 0); g.stage.physics.remove(this.body); { const r = this.body.radius + 2.5; for (const o of g.stage.physics.bodies) if (o.invMass > 0 && o.sleeping && o.pos.distanceToSquared(P) < r * r) o.wake(); } if (this.link) { g.nav.setLinkEnabled(this.link, false); this.link = null; }
     g.navDirty = true; g.fx.dust(P.x, P.y, P.z, 8, this.kind === 'plank' ? 0xc8a070 : 0xc8c4d0, 0.8);
     g.fx.p.emit({ pos: [P.x, P.y, P.z], count: 12, frame: S.shard, blend: 'alpha', life: [0.6, 1.1], speed: [2, 6], dir: [0, 1, 0], spread: 1, gravity: 18, size: [0.2, 0.5], color: this.kind === 'plank' ? 0x9a6a40 : 0xa8a8b8, spin: 9 });
-    if (violent) g.audio.play('break');
+    if (violent) g.soundAt(P, 'break');
     if (this.D.turret && violent) { const e = EL[this.el]; g.fx.explosion(P.x, P.y, P.z, 1.8, e.color, e.hi); g.area(P.x, P.y, P.z, SHOT.coreBurst.r, this.el, SHOT.coreBurst.dmg * g.dmgScale, { src: this, dry: true }); }   // a core that shatters is a blow besides
     const m = this.mesh; g.eng.tweens.to(m.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.22, { ease: N.Ease.backIn, onDone: () => m.removeFromParent() });
   }
@@ -128,7 +128,7 @@ export class Piece {
     if (this.recoil > 0) { this.recoil = Math.max(0, this.recoil - dt * 4); }
     if (b.pos.y < g.stage.physics.killY + 2) { this.destroy(false); return; }
     // rolling / sliding dust & rumble
-    if (D.radius && b.grounded && b.speed > 2.5 && g.rng.chance(dt * 14)) { g.fx.dust(b.pos.x, b.pos.y - D.radius, b.pos.z, 1, 0xd0c4a8, 0.6); if (g.rng.chance(0.3)) g.audio.play('roll', 0.6 + b.speed * 0.05); }
+    if (D.radius && b.grounded && b.speed > 2.5 && g.rng.chance(dt * 14)) { g.fx.dust(b.pos.x, b.pos.y - D.radius, b.pos.z, 1, 0xd0c4a8, 0.6); if (g.rng.chance(0.3)) g.soundAt(b.pos, 'roll', 0.6 + b.speed * 0.05); }
     if (b.inFluid > 0.2 && b.speed > 1.5 && g.rng.chance(dt * 8)) { const lq = g.stage.liquidAt(b.pos.x, b.pos.z); if (lq) g.fx.splash(b.pos.x, lq.level, b.pos.z, 0.6); }
     // settle bookkeeping → navigation obstacles / bridges
     const still = b.sleeping || b.speed < 0.25;
@@ -170,7 +170,7 @@ export class Piece {
   /** timber: the flame on it is its vessel's affair; here is what shows of it — and how much of the beam is left */
   updateBurn(dt) {
     const g = this.game, b = this.body, R = b.R, hx = b.half[0], v = this.vessel, lit = v.on('fire') > 0.05, left = v.inside('flora') / this.fuel;
-    if (lit !== this.burning) { this.burning = lit; if (lit) g.audio.play('ignite'); else g.fx.smoke(b.pos.x, b.pos.y + 0.3, b.pos.z, 4, 0.9, 0x4a4448); }
+    if (lit !== this.burning) { this.burning = lit; if (lit) g.soundAt(b.pos, 'ignite'); else g.fx.smoke(b.pos.x, b.pos.y + 0.3, b.pos.z, 4, 0.9, 0x4a4448); }
     if (left < 1) { const hp = this.maxHp * Math.max(0.03, left); if (hp < this.hp) { this.hp = hp; this.hpT = g.time; } }
     if (lit && g.rng.chance(dt * 26)) { const t = g.rng.range(-hx, hx); if (g.rng.chance(0.1)) g.fx.smoke(b.pos.x + R[0] * t, b.pos.y + 0.8, b.pos.z + R[6] * t, 1, 0.8, 0x2a2428); g.fx.p.emit({ pos: [b.pos.x + R[0] * t, b.pos.y + R[3] * t + 0.2, b.pos.z + R[6] * t], count: 1, frame: S.flame, life: [0.4, 0.8], speed: [0.6, 2], dir: [0, 1, 0], spread: 0.3, size: [0.5, 1], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 }); }
   }
@@ -194,7 +194,7 @@ export class Piece {
     if (this.cd > 0 || g.phase !== 'wave') return;
     const R = this.range, muzzle = _c.set(b.pos.x, b.pos.y + 1.6 * K, b.pos.z);
     const tgt = g.pickTarget(b.pos.x, b.pos.z, R, this.el, this.baseY); if (!tgt) return;
-    this.cd = this.D.cd / (1 + (this.level - 1) * GROW.rate); this.recoil = 1; g.audio.play('shot_' + this.el, 0.9 + g.rng.next() * 0.2);
+    this.cd = this.D.cd / (1 + (this.level - 1) * GROW.rate); this.recoil = 1; g.soundAt(muzzle, 'shot_' + this.el, 0.9 + g.rng.next() * 0.2);
     const P = tgt.pos, dmg = this.dmg, source = this.source;   // (what it shoots it makes, being a source of it)
     switch (this.el) {
       case 'fire': g.projectiles.push(new Lob(g, muzzle, tgt, { el: 'fire', dmg, radius: SHOT.fire.radius, src: this, source, color: e.color, hi: e.hi, speed: SHOT.fire.speed, size: 0.55 })); g.fx.embers(muzzle.x, muzzle.y, muzzle.z, 5, e.hi, 3); g.fx.flame({ pos: [muzzle.x, muzzle.y, muzzle.z], count: 4, life: [0.25, 0.45], speed: [0.5, 2], dir: [0, 1, 0], spread: 0.8, size: [0.4, 0.7], grow: 0.3, color: e.hi, colorEnd: e.dark }); break;
@@ -229,13 +229,13 @@ Piece.prototype.updatePlant = function (dt) {
   if (k === 'bud') return;   // a bud only waits
   const near = (r) => { const out = []; for (const e of g.enemies) if (!e.dead && !e.fly && e.spawnT > 0.3 && Math.hypot(e.pos.x - P.x, e.pos.z - P.z) < r + e.radius && Math.abs(e.pos.y - gy) < 2.6) out.push(e); return out; };
   if (k === 'honey') {
-    if (!wave) return; this.pt -= dt; if (this.pt > 0) return; this.pt = D.every; this.pulse = 1; g.addMana(D.give, P.x, P.y + 1.4, P.z, 'honey'); g.audio.play('coin', 1.2);
+    if (!wave) return; this.pt -= dt; if (this.pt > 0) return; this.pt = D.every; this.pulse = 1; g.addMana(D.give, P.x, P.y + 1.4, P.z, 'honey'); g.soundAt(P, 'coin', 1.2);
     fx.spray(P.x, P.y + 0.8, P.z, 6, S.drop, 0xffd060, { speed: [1, 3], gravity: 5, size: [0.1, 0.18], stretch: 0.05, spin: 0 }); return;
   }
   if (k === 'puff') {
     if (g.rng.chance(dt * 1.5)) fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 1, frame: S.dot, blend: 'alpha', life: [1, 1.8], speed: [0.2, 0.6], dir: [0.4, 1, 0], spread: 0.6, size: [0.06, 0.1], color: 0xffffff });
     if (!wave || !near(D.reach).length) return; const R = SHOT.plant.puffR;
-    fx.kick(P.x, gy, P.z, R, 0xe4f0e4); fx.whirl(P.x, gy, P.z, R * 0.8, 16, 0xe8fff4, { speed: 12, h: 2.4, rise: 4 }); fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 26, frame: S.dot, blend: 'alpha', life: [0.8, 1.6], speed: [3, 9], dir: [0, 0.5, 0], spread: 1, drag: 2, size: [0.08, 0.16], color: 0xffffff }); g.audio.play('gust'); g.audio.play('whoosh', 1.4);
+    fx.kick(P.x, gy, P.z, R, 0xe4f0e4); fx.whirl(P.x, gy, P.z, R * 0.8, 16, 0xe8fff4, { speed: 12, h: 2.4, rise: 4 }); fx.p.emit({ pos: [P.x, P.y + 0.8, P.z], count: 26, frame: S.dot, blend: 'alpha', life: [0.8, 1.6], speed: [3, 9], dir: [0, 0.5, 0], spread: 1, drag: 2, size: [0.08, 0.16], color: 0xffffff }); g.soundAt(P, 'gust'); g.soundAt(P, 'whoosh', 1.4);
     g.area(P.x, gy + 0.5, P.z, R, 'wind', D.dmg * g.dmgScale, { gauge: 1, units: ORB.units, src: this, air: true });   // (an orb's worth of wind let go at once: that is a gust, whoever lets it go)
     for (const e of g.enemies) if (!e.dead && Math.hypot(e.pos.x - P.x, e.pos.z - P.z) < R + e.radius && Math.abs(e.pos.y - gy) < 4) e.stun(SHOT.plant.puffStun);
     g.log.lose(this, 'used'); this.destroy(false); return;
@@ -268,11 +268,11 @@ Piece.prototype.updateDevice = function (dt) {
       const sx = Math.sin(this.aim), sz = Math.cos(this.aim), mx = P.x + sx * 1.1, my = P.y + 1.0, mz = P.z + sz * 1.1, vy = (tgt.pos.y + 0.7 - my) * 1.6;
       if (rng.chance(dt * 70)) fx.flame({ pos: [mx, my, mz], count: 2, life: [0.3, 0.5], vel: [sx * R * 2.3, vy + 0.4, sz * R * 2.3], speed: [0, 1.6], drag: 1.4, size: [0.3, 0.55], grow: 2.8, color: e.hi, colorEnd: 0xb02000 });
       if (rng.chance(dt * 16)) fx.embers(mx + sx * R * 0.5, my, mz + sz * R * 0.5, 1, 0xffc060, 3); if (rng.chance(dt * 5)) fx.smoke(mx + sx * R * 0.8, my + 0.4, mz + sz * R * 0.8, 1, 0.8, 0x2a2428);
-      if (this.cd > 0) return; this.cd = D.cd; this.recoil = 0.3; if (rng.chance(0.25)) g.audio.play('ignite', 1.3, 0.5);
+      if (this.cd > 0) return; this.cd = D.cd; this.recoil = 0.3; if (rng.chance(0.25)) g.soundAt(P, 'ignite', 1.3, 0.5);
       this.puff = ((this.puff || 0) + 1) % DEV.jet.strong; g.area(P.x + sx * R * DEV.jet.at, tgt.pos.y + 0.5, P.z + sz * R * DEV.jet.at, R * DEV.jet.wide, 'fire', this.dmg, { gauge: 1, units: this.puff ? 0.5 : 1, src: this, silent: true }); break; }   // (every fourth lick is enough to set turf alight)
     case 'bellows': { // 风箱: an orb's worth of wind, let go one way: whatever is loose ahead of it is thrown along — aim it at an edge — and whatever lies there is blown on
       const tgt = wave ? g.pickTarget(P.x, P.z, R, 'wind', gy) : null; aimAt(tgt);
-      if (!tgt || this.cd > 0) return; this.cd = D.cd / lvK; this.recoil = 1; g.audio.play('gust', 1.1);
+      if (!tgt || this.cd > 0) return; this.cd = D.cd / lvK; this.recoil = 1; g.soundAt(P, 'gust', 1.1);
       const sx = Math.sin(this.aim), sz = Math.cos(this.aim), mx = P.x + sx * 1.1, my = P.y + 1.1, mz = P.z + sz * 1.1;
       fx.m({ pos: [mx, my, mz], count: 16, frame: S.streak, radius: 0.5, life: [0.3, 0.5], vel: [sx * R * 2.6, 0.4, sz * R * 2.6], speed: [0, 3], drag: 1.2, size: [0.14, 0.26], stretch: 0.2, color: 0xe8fff4, alpha: 0.85 });
       fx.p.emit({ pos: [mx, my, mz], count: 5, frame: S.arc, blend: 'alpha', radius: 0.4, life: [0.35, 0.5], vel: [sx * R * 2, 0.2, sz * R * 2], drag: 1, size: [0.6, 1], grow: 2.2, color: 0xb8ffe4, spin: 5, fadeOut: 0.6 }); fx.dust(mx, gy, mz, 5, 0xd8e8d8, 0.7);
@@ -283,14 +283,14 @@ Piece.prototype.updateDevice = function (dt) {
         const ot = [o.pos.x, o.pos.y + ty, o.pos.z]; if (draw) g.ribbons.bolt(top, ot, { width: wave ? 0.16 : 0.07, color: e.color, life: 0.12, jag: 0.26, forks: 0 });   // the wire itself: a thread when idle, live when there is something to strike
         if (!fire || !wave) continue; const dm = (this.dmg + o.dmg) / 2;
         for (const en of g.enemies) { if (en.dead || en.spawnT < 0.3) continue; const t = N.sat(((en.pos.x - P.x) * dx + (en.pos.z - P.z) * dz) / (d * d)), wy = N.lerp(P.y, o.pos.y, t) - D.half[1]; if (Math.hypot(en.pos.x - (P.x + dx * t), en.pos.z - (P.z + dz * t)) > DEV.pylon.wire + en.radius || Math.abs(en.pos.y - wy) > 3.2) continue;
-          en.damage(dm, 'volt', { gauge: 1, src: this }); en.center(_v); fx.forks(_v.x, _v.y, _v.z, 2, 0xb088ff, 0.9, 0.5); g.ribbons.bolt([P.x + dx * t, wy + ty + D.half[1], P.z + dz * t], [_v.x, _v.y, _v.z], { width: 0.14, color: e.hi, life: 0.12, jag: 0.3, forks: 0 }); } }
+          en.damage(dm, 'volt', { gauge: 1, src: this }); en.center(_v); g.soundAt(_v, 'zap', 1.1, 0.7); fx.forks(_v.x, _v.y, _v.z, 2, 0xb088ff, 0.9, 0.5); g.ribbons.bolt([P.x + dx * t, wy + ty + D.half[1], P.z + dz * t], [_v.x, _v.y, _v.z], { width: 0.14, color: e.hi, life: 0.12, jag: 0.3, forks: 0 }); } }
       this.linked = linked; if (rng.chance(dt * (linked ? 6 : 2))) fx.sparks(P.x, P.y + ty, P.z, 2, e.hi, 4, 2);
-      if (!linked && fire && wave) { const tgt = g.pickTarget(P.x, P.z, DEV.pylon.alone, 'volt', gy); if (tgt) { tgt.center(_v); g.ribbons.bolt(top, [_v.x, _v.y, _v.z], { width: 0.16, color: e.color, life: 0.16, jag: 0.4, forks: 0 }); tgt.damage(this.dmg * DEV.pylon.aloneDmg, 'volt', { gauge: 1, src: this }); fx.hit('volt', _v.x, _v.y, _v.z, 0.6); } }
+      if (!linked && fire && wave) { const tgt = g.pickTarget(P.x, P.z, DEV.pylon.alone, 'volt', gy); if (tgt) { tgt.center(_v); g.soundAt(_v, 'zap', 1.1, 0.7); g.ribbons.bolt(top, [_v.x, _v.y, _v.z], { width: 0.16, color: e.color, life: 0.16, jag: 0.4, forks: 0 }); tgt.damage(this.dmg * DEV.pylon.aloneDmg, 'volt', { gauge: 1, src: this }); fx.hit('volt', _v.x, _v.y, _v.z, 0.6); } }
       break; }
     case 'pod': { // 孢囊: lobs seed-mines that wait for fire or lightning (or simply ripen and burst)
       if (rng.chance(dt * 3)) fx.p.emit({ pos: [P.x, P.y + 1.6, P.z], count: 1, frame: S.dot, radius: 0.6, life: [0.8, 1.4], speed: [0.2, 0.6], gravity: -0.5, size: [0.05, 0.1], color: 0xf4ff9a, fadeIn: 0.2 });
       if (this.cd > 0 || !wave) return; let mine = 0; for (const s of g.seeds) if (!s.dead && s.owner === this) mine++; if (mine >= DEV.pod.seeds + this.level || g.seeds.length >= DEV.pod.most) { this.cd = 0.5; return; }
-      const tgt = g.pickTarget(P.x, P.z, R, 'flora', gy); if (!tgt) { this.cd = 0.5; return; } this.cd = D.cd / lvK; this.recoil = 1; g.audio.play('puff', 0.8);
+      const tgt = g.pickTarget(P.x, P.z, R, 'flora', gy); if (!tgt) { this.cd = 0.5; return; } this.cd = D.cd / lvK; this.recoil = 1; g.soundAt(P, 'puff', 0.8);
       const lead = tgt.moveSpeed * 0.9, tx = tgt.pos.x + Math.sin(tgt.yaw) * lead, tz = tgt.pos.z + Math.cos(tgt.yaw) * lead, d = Math.hypot(tx - P.x, tz - P.z), tt = N.clamp(d / 8, 0.5, 1), s = new Seed(g, P.x, P.y + 1.3, P.z, source.make('flora', 1)); s.owner = this;
       s.body.vel.set((tx - P.x) / tt, (tgt.pos.y - P.y - 1.9) / tt + 12 * tt, (tz - P.z) / tt); g.seeds.push(s);
       fx.p.emit({ pos: [P.x, P.y + 1.7, P.z], count: 6, frame: [S.leaf, S.petal], blend: 'alpha', life: [0.5, 0.9], speed: [1, 3], dir: [0, 1, 0], spread: 0.8, gravity: 5, size: [0.14, 0.26], color: e.color, spin: 7 }); break; }
@@ -306,8 +306,8 @@ class Lob extends Ballistic { // ballistic arc with trail; explodes on arrival
     if (o.el === 'fire') { if (g.rng.chance(dt * 55)) g.fx.flame({ pos: [this.p.x, this.p.y, this.p.z], count: 1, life: [0.25, 0.5], speed: [0, 0.6], size: [0.35, 0.6], grow: 0.2, color: o.hi, colorEnd: o.color }); if (g.rng.chance(dt * 22)) g.fx.p.emit({ pos: [this.p.x, this.p.y, this.p.z], count: 1, frame: S.spark, life: [0.4, 0.8], speed: [0.3, 1.4], gravity: 6, size: [0.12, 0.26], color: 0xffd070, colorEnd: 0xff3010, spin: 3 }); g.particles.sprite('add', this.p.x, this.p.y, this.p.z, o.size * 1.8, S.flame, COLS(o.color), 0.9, Math.atan2(this.to.x - this.from.x, 1) * 0.2); }
     else if (o.spore && g.rng.chance(dt * 30)) g.fx.p.emit({ pos: [this.p.x, this.p.y, this.p.z], count: 1, frame: [S.leaf, S.dot], blend: 'alpha', life: [0.4, 0.8], speed: [0.2, 1], gravity: 2, size: [0.1, 0.2], color: o.color, spin: 6 });
     if (u >= 1) { this.dead = true; this.trail.dead = true; const p = this.to;
-      if (o.spore) { g.fx.spikes(p.x, p.y, p.z, o.radius * 0.55, 5, 0x7ab838, { frame: S.vine, h: 1.1, life: 0.9, stagger: 0.2 }); g.fx.spikes(p.x, p.y, p.z, o.radius * 0.9, 6, 0x8ac838, { frame: S.sprout, h: 0.7, life: 0.8, delay: 0.1, stagger: 0.2 }); g.fx.m({ pos: [p.x, p.y + 0.5, p.z], count: 3, frame: S.flower, radius: o.radius * 0.5, life: [0.5, 0.7], size: [0.2, 0.3], grow: 3.4, color: o.hi, colorEnd: o.color, sEase: 1, spin: 2, fadeOut: 0.5, delay: [0, 0.25] }); g.fx.m({ pos: [p.x, p.y + 0.5, p.z], count: 12, frame: S.dot, radius: o.radius * 0.8, life: [1, 1.8], speed: [0.1, 0.6], gravity: -0.5, size: [0.05, 0.11], color: 0xf4ff9a, fadeIn: 0.2 }); g.fx.p.emit({ pos: [p.x, p.y + 0.4, p.z], count: 14, frame: [S.leaf, S.dot, S.petal], blend: 'alpha', life: [0.7, 1.3], speed: [1, 3.5], ringOut: 0.6, drag: 2, gravity: 2, size: [0.16, 0.34], color: o.color, colorEnd: o.hi, spin: 6 }); g.audio.play('puff'); }
-      else { g.fx.explosion(p.x, p.y, p.z, o.radius * 0.6, o.color, o.hi); g.fx.flame({ pos: [p.x, p.y + 0.15, p.z], count: 10, radius: o.radius * 0.6, flatSpawn: true, life: [0.4, 0.7], speed: [0.4, 1.6], dir: [0, 1, 0], spread: 0.3, size: [0.35, 0.7], grow: 0.3, color: o.hi, colorEnd: 0xb02000, gravity: -2.5, delay: [0.15, 0.75] }); g.blast(p.x, p.y, p.z, o.radius, SHOT.fire.out); g.audio.play('boom', 1.1); g.shake(0.12); }
+      if (o.spore) { g.fx.spikes(p.x, p.y, p.z, o.radius * 0.55, 5, 0x7ab838, { frame: S.vine, h: 1.1, life: 0.9, stagger: 0.2 }); g.fx.spikes(p.x, p.y, p.z, o.radius * 0.9, 6, 0x8ac838, { frame: S.sprout, h: 0.7, life: 0.8, delay: 0.1, stagger: 0.2 }); g.fx.m({ pos: [p.x, p.y + 0.5, p.z], count: 3, frame: S.flower, radius: o.radius * 0.5, life: [0.5, 0.7], size: [0.2, 0.3], grow: 3.4, color: o.hi, colorEnd: o.color, sEase: 1, spin: 2, fadeOut: 0.5, delay: [0, 0.25] }); g.fx.m({ pos: [p.x, p.y + 0.5, p.z], count: 12, frame: S.dot, radius: o.radius * 0.8, life: [1, 1.8], speed: [0.1, 0.6], gravity: -0.5, size: [0.05, 0.11], color: 0xf4ff9a, fadeIn: 0.2 }); g.fx.p.emit({ pos: [p.x, p.y + 0.4, p.z], count: 14, frame: [S.leaf, S.dot, S.petal], blend: 'alpha', life: [0.7, 1.3], speed: [1, 3.5], ringOut: 0.6, drag: 2, gravity: 2, size: [0.16, 0.34], color: o.color, colorEnd: o.hi, spin: 6 }); g.soundAt(p, 'puff'); }
+      else { g.fx.explosion(p.x, p.y, p.z, o.radius * 0.6, o.color, o.hi); g.fx.flame({ pos: [p.x, p.y + 0.15, p.z], count: 10, radius: o.radius * 0.6, flatSpawn: true, life: [0.4, 0.7], speed: [0.4, 1.6], dir: [0, 1, 0], spread: 0.3, size: [0.35, 0.7], grow: 0.3, color: o.hi, colorEnd: 0xb02000, gravity: -2.5, delay: [0.15, 0.75] }); g.blast(p.x, p.y, p.z, o.radius, SHOT.fire.out); g.soundAt(p, 'boom', 1.1); g.shake(0.12); }
       g.area(p.x, p.y, p.z, o.radius, o.el, o.dmg, { gauge: 1, src: o.src, source: o.source, air: true }); if (o.el === 'fire') g.release(o.source, p.x, p.y, p.z, o.radius, 'fire', SHOT.fire.ground, o.src, ONLY_GROUND); }
   }
 }
@@ -315,7 +315,7 @@ class Bolt extends Homing { // fast homing orb
   constructor(g, from, tgt, o) { super(from, tgt, o); this.g = g; this.o = o; this.trail = g.ribbons.trail({ width: 0.16, color: o.color, length: 7, alpha: 0.6 }); }
   update(dt) {
     const g = this.g, o = this.o, t = this.tgt, _v = this.aim, d = this.dir;
-    if (this.step(dt)) { this.dead = true; this.trail.dead = true; if (!t.dead) t.damage(o.dmg, o.el, { gauge: 1, src: o.src, source: o.source, lent: o.lent, dx: d.x, dz: d.z }); g.fx.hit(o.el, _v.x, _v.y, _v.z, 0.8); g.audio.play('plip', 0.9 + g.rng.next() * 0.4);
+    if (this.step(dt)) { this.dead = true; this.trail.dead = true; if (!t.dead) t.damage(o.dmg, o.el, { gauge: 1, src: o.src, source: o.source, lent: o.lent, dx: d.x, dz: d.z }); g.fx.hit(o.el, _v.x, _v.y, _v.z, 0.8); g.soundAt(_v, 'plip', 0.9 + g.rng.next() * 0.4);
       if (o.splash) for (const e of g.enemies) if (e !== t && !e.dead && Math.hypot(e.pos.x - t.pos.x, e.pos.z - t.pos.z) < o.splash) e.applyElement(o.el, 1, o.src, o.source); g.emit(o.source, _v.x, _v.y, _v.z, 1.5, o.el, 0.5, o.src);
       if (o.puddle && !t.fly && !t.airborne && o.src && g.time > (o.src.puddleT || 0)) { o.src.puddleT = g.time + SHOT.water.puddleEvery; g.release(o.source, t.pos.x, t.pos.y, t.pos.z, SHOT.water.puddleR, 'water', SHOT.water.puddle, o.src, ONLY_GROUND); }
       return; }
@@ -323,7 +323,7 @@ class Bolt extends Homing { // fast homing orb
   }
 }
 class Vortex extends Zone { // pulls enemies & loose bodies inward, swirls, then bursts outward. It stands in the exchange while it lasts: moving air (AIR) takes up what reaches it, and hands it to whatever it turns over
-  constructor(g, x, y, z, o) { super(x, y, z, o, SHOT.wind.life, SHOT.wind.beat); this.g = g; this.o = o; this.id = 'vx' + g.nextId++; this.by = g.log.creditOf(o.src); this.el = null; this.pos = { x, y, z }; this.reach = o.radius * 0.8; this.vessel = new Vessel(this, AIR); g.exchange.add(this); g.audio.play('whoosh'); }
+  constructor(g, x, y, z, o) { super(x, y, z, o, SHOT.wind.life, SHOT.wind.beat); this.g = g; this.o = o; this.id = 'vx' + g.nextId++; this.by = g.log.creditOf(o.src); this.el = null; this.pos = { x, y, z }; this.reach = o.radius * 0.8; this.vessel = new Vessel(this, AIR); g.exchange.add(this); g.soundAt(this.pos, 'whoosh'); }
   /** embers make a fire-whirl, a puddle a rain-spout, an ice sheet a blizzard, a live puddle a storm — whatever it spins over, or is thrown into it. It carries it like anything else, and is out what it hands on */
   take(el, units) { if (this.dead) return 0; const got = this.vessel.take(el, units); if (got) this.look(); return got; }
   onReact(rx, d) { this.g.react(this, rx, d); }
@@ -340,7 +340,7 @@ class Vortex extends Zone { // pulls enemies & loose bodies inward, swirls, then
       if (this.el) g.log.as(this, undefined, () => { g.area(this.x, this.y, this.z, R, this.el, o.dmg * SHOT.wind.carried, { src: this, air: true, dry: true }); g.exchange.spill(this.x, this.y + 0.8, this.z, R, this.el, this.vessel.lift(this.el, 1), this); }); }   // each beat throws a unit of what it carries at whoever is in it
     if (this.el && g.rng.chance(dt * 30)) { const a = g.rng.next() * TAU, r = R * g.rng.range(0.2, 0.9); g.fx.p.emit({ pos: [this.x + Math.cos(a) * r, this.y + g.rng.range(0.3, 2.6), this.z + Math.sin(a) * r], count: 1, frame: g.fx.bit(this.el), blend: this.el === 'fire' || this.el === 'volt' ? 'add' : 'alpha', life: [0.35, 0.6], vel: [-Math.sin(a) * 8, 2, Math.cos(a) * 8], size: [0.25, 0.5], color: c.hi, colorEnd: c.color, spin: 4 }); }
     if (this.over) { this.dead = true; g.exchange.remove(this); g.burst(this, R);   // what it still carries comes down where it stops
-      g.fx.kick(this.x, this.y, this.z, R * 1.2, 0xe0e8dc); g.fx.whirl(this.x, this.y, this.z, R, 14, 0xe8fff4, { speed: 12, h: 2.4, rise: 3 }); g.blast(this.x, this.y, this.z, R, SHOT.wind.out, SHOT.wind.up); g.audio.play('gust'); }
+      g.fx.kick(this.x, this.y, this.z, R * 1.2, 0xe0e8dc); g.fx.whirl(this.x, this.y, this.z, R, 14, 0xe8fff4, { speed: 12, h: 2.4, rise: 3 }); g.blast(this.x, this.y, this.z, R, SHOT.wind.out, SHOT.wind.up); g.soundAt(this.pos, 'gust'); }
   }
 }
 const _cc = new THREE.Color(), _ca = [0, 0, 0];
@@ -368,7 +368,7 @@ export class Seed {
   pop(type) {
     if (this.dead) return; this.dead = true; const g = this.g, P = this.pos; g.exchange.remove(this); g.stage.physics.remove(this.body); this.mesh.removeFromParent();
     if (type !== 'bloom') g.log.as(this, undefined, () => { g.event(this, type, {}); g.burst(this, BAL.seed.popR); });
-    else g.log.as(this, 'bloom', () => { g.fx.reaction('bloom', P.x, P.y, P.z); g.fx.kick(P.x, P.y - 0.3, P.z, 2.2, 0xc8e0a0, 6); g.area(P.x, P.y, P.z, BAL.seed.bloomR, 'flora', g.reactBase * BAL.seed.bloom, { src: this, air: true, dry: true }); g.burst(this, BAL.seed.bloomR); g.audio.play('puff'); });
+    else g.log.as(this, 'bloom', () => { g.fx.reaction('bloom', P.x, P.y, P.z); g.fx.kick(P.x, P.y - 0.3, P.z, 2.2, 0xc8e0a0, 6); g.area(P.x, P.y, P.z, BAL.seed.bloomR, 'flora', g.reactBase * BAL.seed.bloom, { src: this, air: true, dry: true }); g.burst(this, BAL.seed.bloomR); g.soundAt(P, 'puff'); });
   }
 }
 /** a source that only wets (lights, frosts) the ground lets go of this to nothing else */

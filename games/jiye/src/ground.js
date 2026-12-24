@@ -136,12 +136,12 @@ export class Ground {
   /** on a liquid, a patch carries what stands on it for as long as there is ice on it: has it frozen over, or melted through? (What water is left there is under the ice then: nothing gets at it, and it wets nobody) */
   bear(f) {
     if (!f.afloat || f.icy === f.solid) return; const g = this.g; f.solid = f.icy; this.crustDirty = true; if (!f.solid) { this.breaks(f); return; } f.v.lift('water', 99);
-    g.fx.spikes(f.x, f.y, f.z, f.r * 0.7, 7, 0xeaffff, { h: 0.5, colorEnd: 0x8fe6ff, life: 0.6 }); g.fx.puff(f.x, f.y + 0.2, f.z, 4, 1, 0xdff4fa, 0.3, 0.3); g.audio.play('freeze', 1.2);
+    g.fx.spikes(f.x, f.y, f.z, f.r * 0.7, 7, 0xeaffff, { h: 0.5, colorEnd: 0x8fe6ff, life: 0.6 }); g.fx.puff(f.x, f.y + 0.2, f.z, 4, 1, 0xdff4fa, 0.3, 0.3); g.soundAt(f, 'freeze', 1.2);
   }
   /** the ice there is gone: what stood on it has nothing under it now */
   breaks(f) {
     const g = this.g, R = f.r + 2.5; for (const b of g.stage.physics.bodies) if (b.invMass > 0 && b.sleeping && Math.hypot(b.pos.x - f.x, b.pos.z - f.z) < R) b.wake();
-    g.fx.splash(f.x, f.y, f.z, 1.2); g.fx.spray(f.x, f.y + 0.1, f.z, 8, S.shard, 0xdaf6ff, { speed: [1, 3.5], size: [0.16, 0.36], spin: 8 }); g.audio.play('shatter', 0.8, 0.5);
+    g.fx.splash(f.x, f.y, f.z, 1.2); g.fx.spray(f.x, f.y + 0.1, f.z, 8, S.shard, 0xdaf6ff, { speed: [1, 3.5], size: [0.16, 0.36], spin: 8 }); g.soundAt(f, 'shatter', 0.8, 0.5);
   }
   drop(f) {
     const g = this.g; g.exchange.remove(f);
