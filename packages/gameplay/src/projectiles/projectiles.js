@@ -16,13 +16,15 @@ export class Ballistic {
 /** a fast orb that follows its target */
 export class Homing {
   /** o: {speed}; it gives up after `life` seconds */
-  constructor(from, tgt, o, life = 2) { this.p = from.clone(); this.tgt = tgt; this.speed = o.speed; this.life = life; this.dead = false; this.aim = new THREE.Vector3(); this.dir = new THREE.Vector3(); }
+  constructor(from, tgt, o, life = 2) { this.p = from.clone(); this.tgt = tgt; this.speed = o.speed; this.life = life; this.dead = false; this.aim = new THREE.Vector3(); this.dir = new THREE.Vector3(); this.far = 0; }
   /** move on by dt → true once it arrives or its time is up. `aim` is the target's centre, `dir` the way from the orb to it */
   step(dt) {
     this.life -= dt; this.tgt.center(this.aim); const d = this.dir.subVectors(this.aim, this.p), l = d.length(), st = this.speed * dt;
     if (l <= st + 0.3 || this.life <= 0) return true;
     this.p.addScaledVector(d, st / l); return false;
   }
+  /** where it is seen: the nearer it gets, the more it makes for where its target is *shown* (elbow.js: shift) */
+  seen(out) { out.copy(this.p); const S = this.tgt.shift; if (S) { const d = this.p.distanceTo(this.aim); if (d > this.far) this.far = d; out.addScaledVector(S, 1 - d / (this.far || 1)); } return out; }
 }
 
 /** something that stays where it is for a while and acts at intervals (a whirlwind, a pool, a ward) */

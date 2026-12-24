@@ -8,7 +8,7 @@ import { Review } from './review.js';
 import { record, playback, fingerprint } from './replay.js';
 import * as EVOLUTION from './evolution.js';
 import * as GAMEPLAY from '@ningine/gameplay';
-const { BASE_HAND, EL_NAME, ORB, orbOf } = EVOLUTION;
+const { EL_NAME, ORB, orbOf } = EVOLUTION;
 import { LEVELS, HIDDEN } from './levels/index.js';
 import * as MECH from './levels/mech.js';
 import * as REGION from './levels/region.js';
@@ -77,11 +77,11 @@ class App {
       this.levelId = def.id; this.attract = attract;
       const g = this.openWorld(def, {
         hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
-        built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), turned: (p, from, how) => this.onTurned(p, from, how), orbed: () => this.onOrb(), deny: (why, kind) => this.onDeny(why, kind), flung: () => this.ui.hideHint(), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },
+        reaction: (t) => this.onReaction(t), turned: (p, from, how) => this.onTurned(p, from, how), deny: (why, kind) => this.onDeny(why, kind), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },
       });
       this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; prepareCreatures(new Set(def.waves.flat().map((w) => ETYPES[w.t].rig)), this.eng.jobs);   // (who will come is made ready between frames, so that nobody's first appearance holds the game up)
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
-      else { g.recorder = record(g); this.ui.hideTitle(); g.fresh = !(this.progress[def.id] > 0); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); if (!this.q.has('fast')) this.ui.arrive(def.id); if (!this.seen.built) this.eng.uiTweens.delay(this.q.has('fast') ? 1.2 : 3.6, () => { if (this.game === g) this.hintBuild(); }); }
+      else { g.recorder = record(g); this.ui.hideTitle(); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); if (!this.q.has('fast')) this.ui.arrive(def.id); }
     });
   }
   // ── the battle just fought, again ──
@@ -119,16 +119,7 @@ class App {
     this.ui.hud.classList.remove('on'); this.ui.select(null); this.showResult();
   }
   showResult() { this.ui.result(this.fought, LEVELS.findIndex((l) => l.id === this.levelId) < LEVELS.length - 1); }
-  hintBuild() { const g = this.game; if (!g || g.ended || g.log.built > 0 || this.attract) return; const a = this.ui.cardPos(BASE_HAND[0]); if (!a) return; const sp = g.spawns[0], s = g.project({ x: N.lerp(sp.x, g.goal.x, 0.45), y: 0, z: N.lerp(sp.z, g.goal.z, 0.45) }); this.ui.hint(a, { x: N.clamp(s.x, 60, this.eng.width - 60), y: N.clamp(s.y, 200, this.eng.height - 260) }); }
-  onBuilt(p) {
-    this.ui.hideHint(); const g = this.game;
-    if (!this.seen.built) { this.seen.built = 1; store.set('seen', this.seen); }
-    // a bare seat or bud is half a thing: the first time, show the throw — an orb, dragged to the ground at its foot. It is not picked for you: putting a thing down opens nothing; tap it to see what it is
-    if ((p.D.seat || p.D.plant === 'bud') && !g.spectate) { if (!this.seen.orb) this.eng.uiTweens.delay(0.7, () => { if (!p.alive || this.game !== g || p.D.from) return; const a = this.ui.orbPos(0), s = g.project({ x: p.pos.x, y: p.baseY, z: p.pos.z }); if (a) this.ui.hint(a, { x: s.x, y: s.y }, { dur: 1100 }); }); }
-    if (p.D.fling && !this.seen.fling) { this.seen.fling = 1; store.set('seen', this.seen); this.eng.uiTweens.delay(0.9, () => { if (!p.alive || !this.game) return; const s = this.game.project(p.pos); this.ui.hint({ x: s.x, y: s.y }, { x: s.x + 10, y: s.y + 110 }, { dur: 1100 }); }); }
-  }
   onDeny(why, kind) { const el = orbOf(kind); if (el && why === 'mana') this.ui.showInfo('灵力不足', `一枚${EL_NAME[el]}珠要 ${ORB.cost} 灵力。`, '#ff9a9a', 3); }
-  onOrb() { if (!this.seen.orb) { this.seen.orb = 1; store.set('seen', this.seen); this.ui.hideHint(); } }
   /** the first time the elements make a thing of another, it is announced: what it was, what it is now */
   onTurned(p, from, how) { if (this.game.spectate) return; const k = (how === 'turn' ? 't_' : 's_') + p.kind + (how === 'turn' ? '' : '<' + from); if (this.seen[k]) return; this.seen[k] = 1; store.set('seen', this.seen); this.ui.turned(from, p.kind, how); }
   onReaction(t) { if (this.seen[t]) return; this.seen[t] = 1; store.set('seen', this.seen); const r = RX_OF[t]; if (r) this.ui.reactionSeen(r[0], r[1]); }

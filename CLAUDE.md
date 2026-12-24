@@ -26,6 +26,7 @@
 - **只有来源有特权**：只有声明过的 `Source` 能凭空产出元素，其余一切只能搬运或转化；每一份都对得上账（`packages/gameplay/README.md`）。
 - **分层**：`games/*` → `packages/gameplay`、`packages/assets` → `packages/engine` → `three`，不反向、不越级；框架与素材库互不相识。`tools/build/layers.mjs` 会检查。只有一个游戏在用、还看不出通用形状的规则，留在游戏里，不硬抽。
 - **表现是物质，不是光**：特效由它涉及的物质组成，没有光圈、光晕、符阵、冲击波环（`tools/test/matter.mjs` 守着）。
+- **两样东西不画在一处**：谁都不插进谁。布景先来后到（`stage.keep` / `room`），东西站实在地上，草不从地板里长出来，敌人按身子的真实大小让开（`ElbowRoom`，只改画在哪儿，战局不知道），构件按外形隔开。不为某一处穿模单独挪一样东西，先看是哪条规矩漏了它（`tools/test/clip.cjs` 守着）。
 - **战局是确定的**：玩家对战局的任何改动走 `game.issue`；战局只用 `game.rng`，表现用 `fx.rng`（`games/jiye/README.md` 的「战报与回放」）。
 
 ## 常用命令
@@ -36,8 +37,10 @@ npm run build                      # 分层检查 + 打包《霁野》→ dist/
 npm test                           # 全部测试（需要 playwright 的 Chromium）
 node tools/test/engine.mjs         # 引擎里省下的计算与原式逐位等价（纯 node）
 node tools/test/evolve.mjs         # 框架的元素规则（纯 node）
+node tools/test/elbow.mjs          # 单位画在哪儿（纯 node）
 node tools/test/matter.mjs         # 表现守则（纯 node）
 node tools/test/evolve.cjs         # 游戏里的元素演化（需先 build）
+node tools/test/clip.cjs           # 穿模：布景、草、敌人（需先 build）；--all 列出每一处
 node tools/test/regress.cjs        # 每关按「设计布防」（关卡的 plan）和「朴素 bot」各打一遍，对比 tools/test/golden.json；plan 必须赢
 node tools/test/play.cjs --levels 3   # 试打一关（默认按 plan，--mode bot 换朴素 bot），逐波报告；--tune "路径=值;…" 临时改数值
 node tools/test/regress.cjs --update   # 有意改了规则或数值之后，重写 golden.json

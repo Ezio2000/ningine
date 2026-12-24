@@ -161,7 +161,12 @@ const cache = new Map(), making = new Map();
 /** a kind's mesh, in small steps: three densities in one buffer — close-up, the usual far view, and a coarse one that only casts the shadow */
 function* protoSteps(kind) {
   const s = SPEC[kind], model = s.model(), geos = []; for (const [i, k] of [1, 1.6, 2.6].entries()) geos.push(yield* model.steps({ cell: s.cell * k, skinFalloff: s.cell * 1.6, rough: i === 2 }));
-  const p = { model, geo: N.lodGeometry(geos), spec: s }; cache.set(kind, p); making.delete(kind); return p;
+  const geo = N.lodGeometry(geos), p = { model, geo, spec: s, girth: girthOf(geo) }; cache.set(kind, p); making.delete(kind); return p;
+}
+/** how far a body reaches from its middle: along the way it faces, and to its sides — but for the last twentieth of it (the tip of a tail, of an ear: what a neighbour may brush) */
+function girthOf(geo) {
+  const P = geo.attributes.position, L = geo.userData.lods.at(-1), at = new Set(geo.index.array.subarray(L.start, L.start + L.count)), x = new Float32Array(at.size), z = new Float32Array(at.size); let n = 0; for (const v of at) { x[n] = Math.abs(P.getX(v)); z[n++] = Math.abs(P.getZ(v)); }
+  const k = Math.floor(n * 0.95); return [z.sort()[k], x.sort()[k]];
 }
 function getProto(kind) { const p = cache.get(kind); if (p) return p; let it = making.get(kind); if (!it) it = protoSteps(kind); let r = it.next(); while (!r.done) r = it.next(); return cache.get(kind); }
 /** which density creatures draw at; the game sets it from the camera distance */
@@ -172,10 +177,10 @@ export function* creatureSteps(kind) { if (!cache.has(kind) && !making.has(kind)
 export function prepareCreatures(kinds, jobs) { for (const k of kinds) if (!cache.has(k) && !making.has(k)) { const it = protoSteps(k); making.set(k, it); jobs.add(it); } }
 
 /**
- * Instantiate a creature. Returns {group, mesh, anim, mat, spec}. opts: scale, tint (hex mixed into body), glow (emissive colour)
+ * Instantiate a creature. Returns {group, mesh, anim, mat, spec, girth}. opts: scale, tint (hex mixed into body), glow (emissive colour)
  */
 export function makeCreature(atm, kind, opts = {}) {
-  const { model, geo, spec } = getProto(kind), sk = model.makeSkeleton();
+  const { model, geo, spec, girth } = getProto(kind), sk = model.makeSkeleton();
   const mat = N.toon(atm, { vertexColors: true, outline: spec.outline, dissolve: true, emissive: new THREE.Color(opts.glow ?? PAL[kind]?.[3] ?? 0xffffff).multiplyScalar(0.55), rim: 0.45, rimColor: opts.rim ?? 0xcfe8ff, outlineColor: opts.outlineColor ?? 0x241c38, dissolveColor: opts.glow ?? 0x9af0ff });
   if (opts.tint !== undefined) { mat.uniforms.uTint.value.set(opts.tint); mat.uniforms.uTintAmt.value = opts.tintAmt ?? 0.45; }
   const mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(sk.root); mesh.bind(sk.skeleton); mesh.castShadow = true; mesh.receiveShadow = false;
@@ -183,5 +188,5 @@ export function makeCreature(atm, kind, opts = {}) {
   N.addOutline(mesh); N.useLod(mesh, () => creatureLod.level, 2);
   const group = new THREE.Group(); group.add(mesh); const sc = opts.scale ?? 1; mesh.scale.setScalar(sc);
   const anim = new N.Animator(sk, spec.clips, spec.springs); anim.play(spec.baseClip || 'idle', 0.01);
-  return { group, mesh, anim, mat, spec, scale: sc, bones: sk.byName };
+  return { group, mesh, anim, mat, spec, scale: sc, girth: girth.map((v) => v * sc), bones: sk.byName };
 }

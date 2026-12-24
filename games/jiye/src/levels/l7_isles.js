@@ -26,12 +26,12 @@ export default {
   islands: [isle(A, 2.4), high, isle(D, 2.6, { depth: 15 }), isle(E, 4, { depth: 13 }), ...PERCH.map((p) => isle([p], 5.3, { depth: 8, wob: 0.8, amp: 0.2 }))],
   decorate(S, c) {
     const n = c.noise, g = S.game, R = [-18, -33, 36, 66], rim = (surf, x, z, a, b) => surf.maskFn(x, z) < a && surf.maskFn(x, z) > b;
+    S.addProp(M.arch(g, 4.4, 4, true), { x: 4, z: 25.25, rot: 0.79, collider: [[0.5, 2, 0.5, -2.2, 2, 0], [0.5, 2, 0.5, 2.2, 2, 0]], feet: [[-2.2, 0, 0.6], [2.2, 0, 0.6]] });
     S.addGrass(9000, { colors: T.grass.colors, tip: T.grass.tip, rect: R, where: (x, z, y, sl, lq, surf) => sl < 0.5 && surf.maskFn(x, z) < -0.5 });
     S.addFlowers(360, { rect: R, colors: [0xffffff, 0xffe27a, 0xa8d8ff, 0xffb8d8], where: (x, z, y, sl, lq, surf) => sl < 0.4 && surf.maskFn(x, z) < -1 && n.n2(x * 0.12, z * 0.12 + 7) > 0 });
     S.addTrees('broadleaf', 6, { rect: R, minDist: 6, scale: [0.65, 0.9], where: (x, z, y, sl, lq, surf) => sl < 0.4 && rim(surf, x, z, -1.2, -2.4) && !onWay(x, z) && Math.hypot(x - HEAD[0], z - HEAD[1]) > 7 });
     S.addTrees('bush', 16, { rect: R, minDist: 2.6, where: (x, z, y, sl, lq, surf) => sl < 0.5 && rim(surf, x, z, -0.9, -2.2) && !onWay(x, z) && Math.hypot(x - HEAD[0], z - HEAD[1]) > 7 });
     S.addRocks(12, { rect: R, where: (x, z, y, sl, lq, surf) => rim(surf, x, z, -1, -2.4) && !onWay(x, z) && Math.hypot(x - HEAD[0], z - HEAD[1]) > 7, scale: [0.4, 1.1], colors: [0xb0a8c0, 0xffffff] });
-    for (const [x, z, r] of [[5, 22, 2.4]]) S.addProp(M.arch(g, 4.4, 4, true), { x, z, rot: r, collider: [[0.5, 2, 0.5, -2.2, 2, 0], [0.5, 2, 0.5, 2.2, 2, 0]], block: 0 });
     // drifting rocks all around — the rest of the archipelago
     const rm = N.toon(S.atm, { vertexColors: true, map: S.texs[1], triplanar: 0.2, rim: 0.2 }), items = [[], [], []], rng = S.rng;
     for (let i = 0; i < 46; i++) { const a = rng.next() * 6.28, d = rng.range(30, 150), x = Math.cos(a) * d * 0.9, z = Math.sin(a) * d - 20, y = rng.range(-26, 14) - d * 0.05; if (Math.abs(x) < 24 && z > -40 && z < 40) continue; const s = rng.range(0.8, 3.2), rot = rng.next() * 6.28, far = Math.max(0, 1 - Math.hypot(x, z) / 70); items[i % 3].push({ x: x * (1 + far * 0.8), y: y - 9 - far * 10, z: z * (1 + far * 0.45), s: s * (0.5 + d / 260), rot }); }   // (the near ones keep low and to the side: nothing drifts between the eye and the battle)
