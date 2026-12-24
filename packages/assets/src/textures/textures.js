@@ -1,5 +1,5 @@
 // Textures — the named painterly looks (ground kinds, leaf cards), painted with the engine's texture tools and kept once in the shared resource store.
-import { canvasTexture, makeCanvas, mixHex, paintTexture, resources, RNG, TAU, lerp } from 'ningine';
+import { canvasTexture, makeCanvas, measureTexture, mixHex, paintTexture, resources, RNG, TAU, lerp } from 'ningine';
 
 /** preset painterly ground textures. pal = [dark, mid, light, accent] */
 export function groundTexture(kind, pal, seed = 7, size = 256) {
@@ -10,17 +10,20 @@ export function groundTexture(kind, pal, seed = 7, size = 256) {
     { type: 'blade', colors: [l, mixHex(m, l, 0.5)], count: 520, size: [6, 12], alpha: [0.35, 0.75], spread: 0.5 },
     { type: 'blade', colors: [a], count: 60, size: [5, 9], alpha: [0.5, 0.9], spread: 0.6 },
   ];
-  else if (kind === 'rock') L = [
-    { type: 'blotch', colors: [d, l], count: 26, size: [30, 80], alpha: [0.2, 0.4] },
-    { type: 'poly', colors: [d, m, l, mixHex(m, l, 0.5)], count: 150, size: [10, 30], alpha: [0.25, 0.6], squash: 0.6, spread: 0.5 },
-    { type: 'stroke', colors: [l, a], count: 130, size: [8, 22], alpha: [0.25, 0.6], spread: 0.25, width: 0.12, curve: 0.2 },
-    { type: 'crack', colors: [mixHex(d, '#000000', 0.35)], count: 46, size: [14, 30], alpha: [0.35, 0.7] },
-  ];
-  else if (kind === 'dirt') L = [
-    { type: 'blotch', colors: [d, l, m], count: 50, size: [20, 60], alpha: [0.2, 0.45] },
-    { type: 'stroke', colors: [d, l], count: 260, size: [5, 14], alpha: [0.2, 0.5], width: 0.3, spread: 0.6 },
-    { type: 'dot', colors: [l, a, d], count: 180, size: [1, 3.2], alpha: [0.4, 0.8] },
-  ];
+  else if (kind === 'rock') { const lt = mixHex(l, a, 0.55), dk = mixHex(d, '#000000', 0.42); L = [ // hewn faces, big ones first, each lit along its upper edge; a few seams run between them
+    { type: 'blotch', colors: [d, l, m], count: 30, size: [34, 86], alpha: [0.2, 0.45] },
+    { type: 'chip', colors: [d, m, mixHex(d, m, 0.5), mixHex(m, l, 0.4)], count: 74, size: [24, 50], alpha: [0.4, 0.75], squash: 0.62, spread: 0.2, light: lt, dark: dk },
+    { type: 'chip', colors: [m, l, mixHex(m, l, 0.5), mixHex(d, m, 0.6)], count: 120, size: [9, 22], alpha: [0.35, 0.75], squash: 0.6, spread: 0.25, light: lt, dark: dk },
+    { type: 'stroke', colors: [lt], count: 54, size: [5, 13], alpha: [0.22, 0.5], spread: 0.22, width: 0.1, curve: 0.2 },
+    { type: 'crack', colors: [dk], count: 13, size: [12, 24], alpha: [0.35, 0.6], spread: 0.7 },
+    { type: 'dot', colors: [dk, lt], count: 120, size: [0.6, 1.5], alpha: [0.25, 0.55] },
+  ]; }
+  else if (kind === 'dirt') { const lt = mixHex(l, a, 0.7), dk = mixHex(d, '#000000', 0.3); L = [ // trodden earth: soft ruts, crumbs, pebbles that each throw a little shade
+    { type: 'blotch', colors: [d, l, m], count: 60, size: [20, 60], alpha: [0.2, 0.45] },
+    { type: 'stroke', colors: [d, l, m], count: 200, size: [5, 16], alpha: [0.14, 0.34], width: 0.34, spread: 0.6 },
+    { type: 'dot', colors: [dk, d, l], count: 240, size: [0.7, 1.9], alpha: [0.3, 0.6] },
+    { type: 'chip', colors: [m, l, mixHex(l, a, 0.5)], count: 74, size: [2.2, 6], alpha: [0.6, 0.95], squash: 0.75, spread: 0.6, light: lt, dark: dk },
+  ]; }
   else if (kind === 'sand') L = [
     { type: 'blotch', colors: [d, l], count: 40, size: [30, 70], alpha: [0.15, 0.35] },
     { type: 'stroke', colors: [l, d], count: 200, size: [14, 34], alpha: [0.15, 0.4], width: 0.08, spread: 0.2, curve: 0.5 },
@@ -37,19 +40,20 @@ export function groundTexture(kind, pal, seed = 7, size = 256) {
     { type: 'crack', colors: [a, l], count: 70, size: [16, 36], alpha: [0.6, 1] },
     { type: 'dot', colors: [l], count: 60, size: [0.8, 2], alpha: [0.5, 1] },
   ];
-  else if (kind === 'tile') L = [ // ancient paving
-    { type: 'blotch', colors: [d, l], count: 30, size: [30, 70], alpha: [0.2, 0.4] },
-    { type: 'poly', colors: [m, l, d], count: 90, size: [16, 30], alpha: [0.5, 0.9], squash: 0.9, edge: mixHex(d, '#000000', 0.3) },
-    { type: 'blade', colors: [a], count: 120, size: [4, 8], alpha: [0.4, 0.8], spread: 0.6 },
-    { type: 'crack', colors: [mixHex(d, '#000000', 0.4)], count: 30, size: [10, 22], alpha: [0.4, 0.7] },
-  ];
+  else if (kind === 'tile') { const lt = mixHex(l, a, 0.6), dk = mixHex(d, '#000000', 0.38); L = [ // dressed stone: broad worn slabs, chipped at the edges
+    { type: 'blotch', colors: [d, l, m], count: 34, size: [30, 74], alpha: [0.2, 0.42] },
+    { type: 'chip', colors: [m, mixHex(m, l, 0.45), mixHex(d, m, 0.55)], count: 60, size: [18, 38], alpha: [0.4, 0.7], squash: 0.82, spread: 0.3, light: lt, dark: dk },
+    { type: 'chip', colors: [m, l, mixHex(m, l, 0.6)], count: 56, size: [7, 15], alpha: [0.3, 0.6], squash: 0.8, spread: 0.5, light: lt, dark: dk },
+    { type: 'crack', colors: [dk], count: 14, size: [9, 18], alpha: [0.35, 0.6] },
+    { type: 'dot', colors: [dk, a], count: 170, size: [0.6, 1.6], alpha: [0.2, 0.5] },
+  ]; }
   else if (kind === 'wood') L = [
     { type: 'stroke', colors: [d, l, m], count: 360, size: [20, 60], alpha: [0.2, 0.5], width: 0.05, spread: 0.04, curve: 0.08 },
     { type: 'stroke', colors: [mixHex(d, '#000000', 0.3)], count: 40, size: [20, 50], alpha: [0.3, 0.6], width: 0.03, spread: 0.03, curve: 0.05 },
     { type: 'dot', colors: [d], count: 14, size: [2, 5], alpha: [0.3, 0.6] },
   ];
   else L = [{ type: 'blotch', colors: [d, l], count: 40, size: [20, 60], alpha: [0.2, 0.5] }];
-  return canvasTexture(paintTexture(size, seed, m, L));
+  return measureTexture(canvasTexture(paintTexture(size, seed, m, L)));   // (measured: turf has to match it, and the ground reads relief out of it)
 }
 
 /** leaf-cluster alpha card for fluffy foliage; style: 'round' | 'pine' | 'petal' | 'crystal' | 'frond' */

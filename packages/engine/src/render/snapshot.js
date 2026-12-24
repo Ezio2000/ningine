@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { makeCanvas } from './textures.js';
 
 const STUDIO = { sunDir: [0.5, 0.75, 0.55], sun: 0xfff6e6, sky: 0xd6e6ff, ground: 0xa89a90, shadow: 0x7a84cc, fog: 0xffffff, fog2: 0xffffff, fogParams: [900, 1800, -500, 0.0001], cloud: [0.01, 0, 0.01, 0] };
-const KEEP = ['uSunDir', 'uSunColor', 'uSkyColor', 'uGroundColor', 'uShadowColor', 'uFogColor', 'uFogColor2', 'uFogParams', 'uCloudParams'];
+const KEEP = ['uSunDir', 'uSunColor', 'uSkyColor', 'uGroundColor', 'uShadowColor', 'uFogColor', 'uFogColor2', 'uFogParams', 'uCloudParams', 'uSunP'];
 
 export class Snapshots {
   /** renderer: the engine's; atm: the Atmosphere the object's materials share */
@@ -14,15 +14,15 @@ export class Snapshots {
     const r = this.renderer, atm = this.atm, px = size, u = atm.uniforms;
     if (!this.rt || this.rt.width !== px) { if (this.rt) this.rt.dispose(); this.rt = new THREE.WebGLRenderTarget(px, px, { depthBuffer: true, samples: 4, type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace }); }
     const keep = {}; for (const k of KEEP) keep[k] = u[k].value.clone();
-    atm.apply(this.light);
+    atm.apply(this.light); u.uSunP.value.w = 0; const pen = u.uPx.value; u.uPx.value = 0;   // a studio has no world to cast shadows into it, and no far view
     this.scene.add(obj); obj.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), rad = Math.max(s.x, s.y, s.z) * 0.5 * pad, d = rad / Math.tan((this.cam.fov * Math.PI) / 360);
     const v = new THREE.Vector3(...dir).normalize(); this.cam.position.copy(c).addScaledVector(v, d); this.cam.position.y += lift; this.cam.lookAt(c); this.cam.updateMatrixWorld();
-    const prevRT = r.getRenderTarget(), col = new THREE.Color(); r.getClearColor(col); const a = r.getClearAlpha(), sm = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
+    const prevRT = r.getRenderTarget(), col = new THREE.Color(); r.getClearColor(col); const a = r.getClearAlpha();
     r.setRenderTarget(this.rt); r.setClearColor(0x000000, 0); r.clear(); r.render(this.scene, this.cam);
     const buf = new Uint8Array(px * px * 4); r.readRenderTargetPixels(this.rt, 0, 0, px, px, buf);
-    r.setRenderTarget(prevRT); r.setClearColor(col, a); r.shadowMap.autoUpdate = sm; this.scene.remove(obj);
-    for (const k in keep) u[k].value.copy(keep[k]);
+    r.setRenderTarget(prevRT); r.setClearColor(col, a); this.scene.remove(obj);
+    for (const k in keep) u[k].value.copy(keep[k]); u.uPx.value = pen;
     const cv = makeCanvas(px), ctx = cv.getContext('2d'), img = ctx.createImageData(px, px);
     for (let y = 0; y < px; y++) img.data.set(buf.subarray((px - 1 - y) * px * 4, (px - y) * px * 4), y * px * 4);
     ctx.putImageData(img, 0, 0); return cv;

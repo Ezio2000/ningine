@@ -1,6 +1,7 @@
 // ningine/core/engine — main loop, fixed-step scheduling, tweens, events, adaptive quality
 import * as THREE from 'three';
 import { Ease, clamp } from './math.js';
+import { Jobs } from './jobs.js';
 
 THREE.ColorManagement.enabled = false; // ningine shades in display space (stylised pipeline)
 
@@ -50,13 +51,11 @@ export class Engine {
     this.canvas = canvas;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    r.autoClear = true; r.info.autoReset = false;
-    r.shadowMap.autoUpdate = false; this.shadowInterval = 1 / 34; this._shadowT = 1; // shadows refresh at most ~30 times a second
+    r.autoClear = true; r.info.autoReset = false; r.shadowMap.enabled = false; this.sun = null; // whoever draws the sun's shadows before a frame (render/shadow; an Atmosphere hangs its own here)
     this.maxPixelRatio = maxPixelRatio; this.pixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);
-    this.scene = new THREE.Scene();
+    this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; // a frame draws the scene more than once (shadows, then the view): its matrices are brought up to date once, in render()
     this.camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
-    this.events = new Emitter(); this.tweens = new Tweens(); this.uiTweens = new Tweens();
+    this.events = new Emitter(); this.tweens = new Tweens(); this.uiTweens = new Tweens(); this.jobs = new Jobs();
     this.systems = []; this.post = null;
     this.time = 0; this.realTime = 0; this.timeScale = 1; this.fixedStep = fixedStep; this._acc = 0; this.frame = 0; this.clock = null;
     this.running = false; this.paused = false;
@@ -83,7 +82,7 @@ export class Engine {
   _loop(now) {
     if (!this.running) return;
     requestAnimationFrame(this._loop);
-    let dt = (now - this._last) / 1000; this._last = now; const wall = Math.min(dt, 0.5);
+    let dt = Math.max(0, now - this._last) / 1000; this._last = now; const wall = Math.min(dt, 0.5);   // (a frame's timestamp may lie before the moment the loop was started: time never runs backwards, or everything that dies away would grow)
     if (dt > 0.1) dt = 0.1;
     this.stats.ms += (dt * 1000 - this.stats.ms) * 0.05; this.stats.fps = 1000 / this.stats.ms;
     this._autoQuality(dt);
@@ -108,8 +107,7 @@ export class Engine {
     const dt = this.clock ? this.clock.frame(realDt, this) : this.advance(this.paused ? 0 : realDt * this.timeScale, realDt);
     for (const s of this.systems) if (s.lateUpdate) s.lateUpdate(dt, this, realDt);
     this.stats.logicMs += (performance.now() - t0 - this.stats.logicMs) * 0.05;
-    this._shadowT += wallDt;
-    if (!this.skipRender && !(this.paused && this.frame % 3)) this.render(); // a frozen scene behind a menu needs few frames
+    if (!this.skipRender) { if (!(this.paused && this.frame % 3)) this.render(); /* a frozen scene behind a menu needs few frames */ if (this.jobs.list.length) this.jobs.run(3); }
   }
   /** move the world on by `dt` seconds; 0 updates it in place */
   advance(dt, realDt) {
@@ -125,7 +123,7 @@ export class Engine {
   }
   render() {
     const r = this.renderer; r.info.reset();
-    if (this._shadowT >= this.shadowInterval) { r.shadowMap.needsUpdate = true; this._shadowT = 0; }
+    this.scene.updateMatrixWorld(); if (this.sun) this.sun.render(r, this.scene, this.camera);
     if (this.post && this.post.enabled) this.post.render(this.scene, this.camera);
     else { r.setRenderTarget(null); r.render(this.scene, this.camera); }
     this.stats.calls = r.info.render.calls; this.stats.tris = r.info.render.triangles;

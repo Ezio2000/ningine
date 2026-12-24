@@ -1,27 +1,31 @@
 // Elemental cores — carved pedestal, element head (or device head), a floating crystal and the shards that circle it.
 import * as N from 'ningine';
 const { THREE } = N;
-import { TAU, noise, G, shadeY, bandGeo, orbitGeo } from '../craft.js';
+import { TAU, noise, G, part, shadeY, bandGeo, orbitGeo } from '../craft.js';
 import { EL } from '../themes/elements.js';
 import { mat, plainMat, withOutline } from '../materials/materials.js';
 // ── elemental core turret: carved pedestal + element head + floating crystal + two orbits of shards ──
+const STONE = shadeY(0x8f8aa4, 0xb4aec4, 0, 1.15), BRONZE = shadeY(0x9a6c2c, 0xe6b85a, 0.9, 1.05);
+/** two shallow steps, a fluted drum, a bronze collar and a capital with a socket in it */
 function pedestalGeo() {
   return G('pedestal', () => {
-    const prof = N.smoothPts([[0.0, 0], [0.62, 0], [0.66, 0.1], [0.52, 0.2], [0.4, 0.34], [0.34, 0.6], [0.36, 0.85], [0.5, 1.0], [0.56, 1.1], [0.46, 1.18], [0.0, 1.2]], 3);
-    const g = N.lathe(prof, 14); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), f = 1 + Math.cos(a * 7) * 0.035 * (p.getY(i) > 0.25 && p.getY(i) < 0.95 ? 1 : 0); p.setXYZ(i, p.getX(i) * f, p.getY(i), p.getZ(i) * f); } g.computeVertexNormals();
-    N.paint(g, (x, y) => { const c = new THREE.Color(0xe6e2f2); if (y > 0.96 && y < 1.16) c.set(0xf0c868); else if (y > 0.17 && y < 0.27) c.set(0xe8bc58); else if (y < 0.12) c.set(0x9c98b4); else c.multiplyScalar(0.78 + 0.22 * y); return c; });
-    return g;
-  });
+    const drum = N.lathe(N.smoothPts([[0.48, 0.2], [0.4, 0.3], [0.345, 0.48], [0.33, 0.66], [0.36, 0.84], [0.44, 0.96]], 2), 24), p = drum.attributes.position;
+    for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i), f = 1 - 0.075 * Math.pow(Math.abs(Math.sin(a * 6)), 0.6) * N.smoothstep(0.24, 0.36, y) * N.smoothstep(0.94, 0.82, y); p.setX(i, p.getX(i) * f); p.setZ(i, p.getZ(i) * f); } drum.computeVertexNormals();
+    return N.merge([
+      part(N.lathe([[0, 0], [0.63, 0], [0.66, 0.025], [0.66, 0.095], [0.63, 0.12], [0, 0.12]], 20), STONE), part(N.lathe([[0, 0.11], [0.525, 0.11], [0.55, 0.135], [0.55, 0.19], [0.52, 0.215], [0, 0.215]], 20), STONE), part(drum, STONE),
+      part(N.lathe([[0.3, 0.92], [0.47, 0.925], [0.5, 0.965], [0.47, 1.005], [0.3, 1.01]], 20), BRONZE), part(N.lathe([[0, 0.99], [0.54, 0.99], [0.585, 1.03], [0.585, 1.115], [0.545, 1.16], [0.44, 1.165], [0.4, 1.13], [0, 1.12]], 20), STONE),
+    ]);
+  }, 0.42);
 }
 function crystalGeo(el) {
   return G('crystal' + el, () => {
     const e = EL[el]; let g = new THREE.OctahedronGeometry(0.3, 0); g.scale(0.72, 1.3, 0.72); g.deleteAttribute('uv'); g = N.facet(g);
-    const cm = new THREE.Color(e.color).lerp(new THREE.Color(e.hi), 0.35); N.paint(g, shadeY(e.dark, cm.getHex(), -0.5, 0.35)); N.glow(g, (x, y) => 0.3 + 0.35 * N.sat(y * 1.5 + 0.5)); return g;
-  });
+    const cm = new THREE.Color(e.color).lerp(new THREE.Color(e.hi), 0.35); N.paint(g, shadeY(e.dark, cm.getHex(), -0.5, 0.35)); N.glow(g, (x, y) => 0.12 + 0.26 * N.sat(y * 1.5 + 0.5)); return g;
+  }, 0);
 }
 function headGeo(el) {
   return G('head' + el, () => {
-    const e = EL[el], parts = [], col = (g, c, gl = 0) => { N.paint(g, typeof c === 'function' ? c : () => c); N.glow(g, gl); parts.push(g); return g; };
+    const parts = [], col = (g, c, gl = 0) => { parts.push(part(g, c, gl * 0.45)); return g; };   // (it is lit by the sun first and by its element second: too much of the second and it has no shape)
     if (el === 'fire') { // brazier bowl with three flame-tongue prongs
       col(N.lathe(N.smoothPts([[0.0, 1.16], [0.3, 1.18], [0.52, 1.34], [0.6, 1.52], [0.54, 1.56], [0.42, 1.44], [0.0, 1.38]], 3), 12), shadeY(0x7a3020, 0xffa040, 1.15, 1.6));
       for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU; col(N.tube(N.smoothPts([[Math.cos(a) * 0.5, 1.45, Math.sin(a) * 0.5], [Math.cos(a) * 0.72, 1.75, Math.sin(a) * 0.72], [Math.cos(a + 0.5) * 0.5, 2.1, Math.sin(a + 0.5) * 0.5]], 4), (t) => 0.09 * (1 - t * 0.85), 5), shadeY(0xc84a20, 0xffd060, 1.4, 2.1), 0.5); }
@@ -50,7 +54,7 @@ function headGeo(el) {
 /** heads of the element devices — utility pieces that shape the field instead of shooting at it */
 function devHeadGeo(dev) {
   return G('dev' + dev, () => {
-    const parts = [], col = (g, c, gl = 0) => { N.paint(g, typeof c === 'function' ? c : () => c); N.glow(g, gl); parts.push(g); return g; };
+    const parts = [], col = (g, c, gl = 0) => { parts.push(part(g, c, gl * 0.45)); return g; };
     if (dev === 'fountain') { // two-tier basin with arcing jets
       col(N.lathe(N.smoothPts([[0, 1.16], [0.3, 1.18], [0.78, 1.3], [0.9, 1.46], [0.8, 1.44], [0.4, 1.34], [0, 1.32]], 3), 16), shadeY(0x2a68c0, 0xa8dcff, 1.15, 1.5));
       col(N.lathe(N.smoothPts([[0, 1.3], [0.14, 1.32], [0.12, 1.62], [0.42, 1.72], [0.5, 1.84], [0.4, 1.82], [0, 1.74]], 3), 12), shadeY(0x3a88e0, 0xd8f4ff, 1.3, 1.85));
@@ -83,8 +87,8 @@ function devHeadGeo(dev) {
 }
 /** 灵座: a core's pedestal with nothing set in it yet — a pale ring waits over the empty socket */
 export function seatMesh(ctx) {
-  const group = new THREE.Group(), ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
-  const pale = () => N.toon(ctx.atm, { color: 0xe8e4ff, emissive: 0xcfc8ff, glowAll: 0.4, rim: 0 });
+  const group = new THREE.Group(), ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.22, spec: 0.18 }))); ped.castShadow = true; group.add(ped);
+  const pale = () => N.toon(ctx.atm, { color: 0x9d97cc, emissive: 0xcfc8ff, glowAll: 0.1, rim: 0.2 });
   const band = new THREE.Mesh(bandGeo(0.4, 0.04), mat(ctx, 'ringseat', pale)); band.position.y = 0.66; group.add(band);
   const halo = new THREE.Mesh(orbitGeo(0.42, 4, 0.07), mat(ctx, 'ringseat', pale)); halo.position.y = 1.62; halo.rotation.x = 0.18; group.add(halo);   // an empty cradle: a few pale shards hang where a crystal will be
   return group;
@@ -92,10 +96,10 @@ export function seatMesh(ctx) {
 /** returns {group, crystal, rings[], head, ped} */
 export function coreMesh(ctx, el, dev = null) {
   const e = EL[el], group = new THREE.Group();
-  const ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.4, spec: 0.3 }))); ped.castShadow = true; group.add(ped);
-  const head = withOutline(new THREE.Mesh(dev ? devHeadGeo(dev) : headGeo(el), mat(ctx, 'head' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.6, rimColor: e.hi, outline: 0.015, spec: 0.5 })))); head.castShadow = true; group.add(head);
-  const crystal = new THREE.Mesh(crystalGeo(el), mat(ctx, 'cry' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.7, rimColor: e.hi, spec: 0.9 }))); crystal.position.y = 2.2; if (dev) crystal.scale.setScalar(0.62); group.add(crystal);
-  const band = new THREE.Mesh(bandGeo(0.4, 0.04), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); band.position.y = 0.66; group.add(band);
-  const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(orbitGeo(0.5 + i * 0.16, 3 + i, 0.075), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.55, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
+  const ped = withOutline(new THREE.Mesh(pedestalGeo(), plainMat(ctx, 'ped', { rim: 0.22, spec: 0.18 }))); ped.castShadow = true; group.add(ped);
+  const head = withOutline(new THREE.Mesh(dev ? devHeadGeo(dev) : headGeo(el), mat(ctx, 'head' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.36, rimColor: e.hi, outline: 0.015, spec: 0.35 })))); head.castShadow = true; group.add(head);
+  const crystal = new THREE.Mesh(crystalGeo(el), mat(ctx, 'cry' + el, () => N.toon(ctx.atm, { vertexColors: true, emissive: e.color, rim: 0.5, rimColor: e.hi, spec: 0.8 }))); crystal.position.y = 2.2; if (dev) crystal.scale.setScalar(0.62); group.add(crystal);
+  const band = new THREE.Mesh(bandGeo(0.4, 0.04), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.3, rim: 0 }))); band.position.y = 0.66; group.add(band);
+  const rings = []; for (let i = 0; i < 2; i++) { const r = new THREE.Mesh(orbitGeo(0.5 + i * 0.16, 3 + i, 0.075), mat(ctx, 'ring' + el, () => N.toon(ctx.atm, { color: e.color, emissive: e.color, glowAll: 0.3, rim: 0 }))); r.position.y = 2.2; r.rotation.set(0.5 + i * 0.8, 0, 0.3 * i); group.add(r); rings.push(r); }
   return { group, crystal, rings, head, ped };
 }

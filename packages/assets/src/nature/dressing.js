@@ -15,7 +15,7 @@ export const dressing = {
     const pts = this._scatter(count, o.minDist ?? 4.5, o.where, o.rect);
     for (let v = 0; v < variants; v++) {
       const t = makeTree(kind, (o.seed ?? 100) + v * 17, { ...(o.opt || {}), lobeDetail: o.rect && count >= 30 ? 1 : 2 }), items = [];
-      pts.forEach((p, i) => { if (i % variants !== v) return; const s = rng.range(...(o.scale || [0.9, 1.35])); items.push({ x: p.x, y: p.y - 0.15, z: p.z, s, rot: rng.next() * N.TAU, color: o.tints ? rng.pick(o.tints) : 0xffffff });
+      pts.forEach((p, i) => { if (i % variants !== v) return; const s = rng.range(...(o.scale || [0.9, 1.35])); items.push({ x: p.x, y: p.y - 0.15, z: p.z, s, rot: rng.next() * N.TAU, color: o.tints ? rng.pick(o.tints) : 0xffffff }); this.foot(p.x, p.z, kind === 'bush' ? 1.1 * s : kind === 'dead' ? 0.7 * s : 1.5 * s, kind === 'dead' ? 0.3 : 0.42);
         if (this.inPlay(p.x, p.z) && kind !== 'bush') { this.blockers.push({ x: p.x, z: p.z, r: 0.75 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'box', half: [0.3 * s, 2, 0.3 * s], mass: 0, pos: [p.x, p.y + 1.6, p.z], user: { kind: 'tree' } })); } });
       if (!items.length) continue;
       const far = !!(o.rect && count >= 30);
@@ -30,7 +30,7 @@ export const dressing = {
     const mat = o.mat || this.rockMat;
     for (let v = 0; v < variants; v++) {
       const g = rockGeometry(this.noise, (o.seed ?? 10) + v, { colors: o.colors || [0xb9b9c8, 0xffffff], squash: o.squash || [1, rng.range(0.6, 0.95), 1], faceted: o.faceted ?? true, amp: o.amp ?? 0.36, detail: o.rect ? 1 : 2, moss: o.moss ?? this.def.theme.rockMoss ?? null }), items = [];
-      pts.forEach((p, i) => { if (i % variants !== v) return; const s = rng.range(...(o.scale || [0.5, 1.5])); items.push({ x: p.x, y: p.y + (o.sink ?? -0.15) * s, z: p.z, s, rot: rng.next() * N.TAU, tilt: [rng.range(-0.2, 0.2), rng.range(-0.2, 0.2)] });
+      pts.forEach((p, i) => { if (i % variants !== v) return; const s = rng.range(...(o.scale || [0.5, 1.5])); items.push({ x: p.x, y: p.y + (o.sink ?? -0.15) * s, z: p.z, s, rot: rng.next() * N.TAU, tilt: [rng.range(-0.2, 0.2), rng.range(-0.2, 0.2)] }); this.foot(p.x, p.z, 1.15 * s, 0.5);
         if (this.inPlay(p.x, p.z) && s > 0.8) { this.blockers.push({ x: p.x, z: p.z, r: 0.8 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'sphere', radius: 0.8 * s, mass: 0, pos: [p.x, p.y + 0.1 * s, p.z], user: { kind: 'rock' } })); } });
       if (items.length) this.root.add(N.instanced(g, mat, items, { cast: !o.rect }));
     }
@@ -41,7 +41,7 @@ export const dressing = {
     const mat = N.toon(this.atm, { vertexColors: true, emissive: o.emissive ?? 0x8a6aff, rim: 0.9, rimColor: o.rim ?? 0xffffff, spec: 0.8 });
     for (let v = 0; v < 2; v++) {
       const g = crystalGeometry((o.seed ?? 3) + v, { colors: o.colors || [0x6a4cff, 0xd8c8ff], h: o.h ?? 1.8 }), items = [];
-      pts.forEach((p, i) => { if (i % 2 !== v) return; const s = rng.range(...(o.scale || [0.7, 1.6])); items.push({ x: p.x, y: p.y - 0.1, z: p.z, s, rot: rng.next() * N.TAU });
+      pts.forEach((p, i) => { if (i % 2 !== v) return; const s = rng.range(...(o.scale || [0.7, 1.6])); items.push({ x: p.x, y: p.y - 0.1, z: p.z, s, rot: rng.next() * N.TAU }); this.foot(p.x, p.z, 0.8 * s, 0.35);
         if (this.inPlay(p.x, p.z) && s > 0.9) { this.blockers.push({ x: p.x, z: p.z, r: 0.6 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'box', half: [0.35 * s, 0.9 * s, 0.35 * s], mass: 0, pos: [p.x, p.y + 0.8 * s, p.z], user: { kind: 'crystal' } })); } });
       if (items.length) this.root.add(N.instanced(g, mat, items));
     }
@@ -50,7 +50,7 @@ export const dressing = {
   addFlowers(count, o = {}) {
     const rng = this.rng, pts = this._scatter(count, 0.3, o.where ?? ((x, z, y, sl, lq) => sl < 0.45 && !lq), o.rect || [-this.W / 2 - 6, -this.D / 2 - 6, this.W + 12, this.D + 12]);
     const pal = o.colors || [0xffffff, 0xffe27a, 0xff9ec4, 0xa8c8ff];
-    const mat = (this._flMat = this._flMat || N.toon(this.atm, { vertexColors: true, side: THREE.DoubleSide, rim: 0, sway: { amp: 0.25, freq: 2.2, start: 0.05 }, glowAll: o.glow ?? 0.18, emissive: 0xffffff }));
-    pal.forEach((c, v) => { const items = []; pts.forEach((p, i) => { if (i % pal.length === v) items.push({ x: p.x, y: p.y, z: p.z, s: rng.range(0.9, 1.5) * (o.size ?? 1), rot: rng.next() * 6.28 }); }); if (items.length) this.root.add(N.instanced(flowerGeometry(c, o.core ?? 0xffd24a, o.stem ?? 0x4f9a4a), mat, items, { cast: false })); });
+    const mat = (this._flMat = this._flMat || N.toon(this.atm, { vertexColors: true, side: THREE.DoubleSide, rim: 0, sway: { amp: 0.25, freq: 2.2, start: 0.05 }, glowAll: o.glow ?? 0.05, emissive: 0xffffff }));
+    pal.forEach((c, v) => { const items = []; pts.forEach((p, i) => { if (i % pal.length === v) items.push({ x: p.x, y: p.y, z: p.z, s: rng.range(0.9, 1.5) * 0.74 * (o.size ?? 1), rot: rng.next() * 6.28 }); }); if (items.length) { const m = N.instanced(flowerGeometry(c, o.core ?? 0xffd24a, o.stem ?? 0x4f9a4a), mat, items, { cast: false }); m.userData.soft = true; this.root.add(m); } });
   },
 };

@@ -51,9 +51,15 @@ export function spikeGeo(seed = 1, h = 4, colors = [0x2a2644, 0x7c74b0]) {
   for (let i = 0; i < 4; i++) { const hh = h * rng.range(0.35, 1) * (i ? 0.8 : 1), r = hh * rng.range(0.14, 0.22), ox = i ? rng.range(-1, 1) * h * 0.22 : 0, oz = i ? rng.range(-1, 1) * h * 0.22 : 0; const g = N.lathe(N.smoothPts([[0, -0.3], [r * 1.3, -0.3], [r, hh * 0.2], [r * 0.6, hh * 0.6], [r * 0.2, hh * 0.92], [0, hh]], 3), 7), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const n = pnoise.n3(p.getX(k) * 1.5 + seed, p.getY(k) * 0.8, p.getZ(k) * 1.5) * r * 0.3; p.setX(k, p.getX(k) + n + ox); p.setZ(k, p.getZ(k) + n + oz); } g.computeVertexNormals(); parts.push(g); }
   const g = N.merge(parts); N.paint(g, shadeP(colors[0], colors[1], 0, h)); return N.facet(g);
 }
-/** a chunk of floating rock with a grassy cap (sky vistas) */
-export function skyRockGeo(seed = 1, r = 3, top = 0x6cc066, rock = [0x6a6680, 0xc4bccc]) {
-  const g = N.blob(r, 3, pnoise, 0.34, 0.9 / r * 2, [1, 1.25, 1], seed * 5.1), p = g.attributes.position, cT = new THREE.Color(top), cA = new THREE.Color(rock[0]), cB = new THREE.Color(rock[1]), c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0) p.setY(i, y * 0.22 + r * 0.05); else { const k = 1 + (y / r) * 0.75; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); p.setY(i, y * 1.3); } }
-  g.computeVertexNormals(); N.paint(g, (x, y, z, nx, ny) => (ny > 0.55 && y > -0.2 ? c.copy(cT).multiplyScalar(0.9 + pnoise.n2(x, z) * 0.15) : c.copy(cA).lerp(cB, N.sat(0.5 + y / (r * 2) + ny * 0.3)))); return g;
+/** a chunk of floating rock with a grassy cap (sky vistas): a turfed crown that hangs over its edge, and a ragged root of rock below. Painted to be multiplied by a rock texture of mean brightness `mean` */
+export function skyRockGeo(seed = 1, r = 3, top = 0x5cb45a, rock = [0x5c5874, 0xc8c0d0], mean = 0.62) {
+  const g = N.blob(1, 4, null, 0), p = g.attributes.position, cT = new THREE.Color(top), cL = cT.clone().lerp(new THREE.Color(0xd8f08a), 0.45), cA = new THREE.Color(rock[0]), cB = new THREE.Color(rock[1]), c = new THREE.Color(), o = seed * 5.1;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const rim = 1 + pnoise.n2(x * 1.3 + o, z * 1.3) * 0.22;
+    if (y > 0) { const d = Math.hypot(x, z); p.setXYZ(i, x * rim * r, (y * 0.16 + pnoise.n2(x * 2 + o, z * 2) * 0.05 * (1 - d * d)) * r, z * rim * r); }
+    else { const u = -y, k = Math.pow(1 - u, 0.42) * (1 - 0.35 * u) * rim * (1 + pnoise.n3(x * 2.4 + o, y * 2.0, z * 2.4) * 0.34 * Math.min(1, u * 3)), a = Math.hypot(x, z) || 1; p.setXYZ(i, (x / a) * k * r, -(Math.pow(u, 1.25) * 1.5 + pnoise.n2(x * 3 + o, z * 3) * 0.16 * u) * r, (z / a) * k * r); }
+  }
+  g.computeVertexNormals(); const q = g.attributes.normal;
+  N.paint(g, (x, y, z, nx, ny) => { const lip = y / r + 0.05 + pnoise.n2(Math.atan2(z, x) * 3 + o, 2) * 0.05; if (lip > 0) return c.copy(cT).lerp(cL, N.sat(0.35 + pnoise.n2(x * 0.7 / r * 3, z * 0.7 / r * 3 + o) * 0.6 + ny * 0.2)).multiplyScalar((0.72 + 0.28 * N.sat(lip * 9)) / mean); return c.copy(cA).lerp(cB, N.sat(0.42 + ny * 0.42 + (y / r) * 0.24 + Math.sin((y / r) * 13 + pnoise.n2(x, z) * 2) * 0.1)).multiplyScalar(0.84 / mean); });
+  return N.occlude(g, { strength: 0.55, ground: false });
 }

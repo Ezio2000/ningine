@@ -18,15 +18,18 @@ export function lobeGeometry(blobs, rng, colors = [0x2e7d4a, 0x58b356, 0xa6dd6a]
   }
   const g = merge(geos); g.deleteAttribute('uv'); return g;
 }
-/** conifer: stacked, drooping, scalloped skirts */
-function pineTiers(rng, h, colors) {
-  const geos = [], cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), cC = new THREE.Color(colors[2]), c = new THREE.Color(), n = 5;
+/** conifer: stacked skirts of boughs, each a star of long and short ones that droop at their tips, dark underneath and light where they reach out */
+function pineTiers(rng, h, colors, detail = 2) {
+  const geos = [], cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), cC = new THREE.Color(colors[2]), c = new THREE.Color(), n = detail > 1 ? 7 : 5, m = detail > 1 ? 16 : 12;
   for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), top = lerp(h * 0.62, h * 1.12, t), r = lerp(1.55, 0.5, t), hh = lerp(1.9, 1.25, t), g = lathe([[0, top], [r * 0.34, top - hh * 0.3], [r * 0.74, top - hh * 0.72], [r, top - hh], [r * 0.9, top - hh * 1.02], [r * 0.5, top - hh * 0.8], [0, top - hh * 0.62]], 11), p = g.attributes.position, ph = rng.next() * 6;
-    for (let k = 0; k < p.count; k++) { const x = p.getX(k), z = p.getZ(k), a = Math.atan2(z, x), rr = Math.hypot(x, z) / r, f = 1 + Math.cos(a * 6 + ph) * 0.17 * rr + vnoise.n3(x * 1.3, p.getY(k), z * 1.3) * 0.12 * rr; p.setXYZ(k, x * f, p.getY(k) - Math.cos(a * 6 + ph) * 0.14 * rr * rr, z * f); }
-    g.computeVertexNormals(); paint(g, (x, y, z, nx, ny) => { const rr = Math.hypot(x, z) / r, k = ny * 0.5 + rr * 0.45 + vnoise.n3(x * 2, y * 2, z * 2) * 0.25; return k < 0.25 ? c.copy(cA) : k < 0.68 ? c.copy(cB) : c.copy(cB).lerp(cC, Math.min(1, (k - 0.68) * 3)); }); geos.push(g);
+    const t = i / (n - 1), top = h * (0.44 + 0.70 * t), r = (1.62 - 1.24 * Math.pow(t, 0.9)) * rng.range(0.94, 1.06), hh = 1.55 - 0.62 * t, ph = rng.next() * 6, pos = [0, top, 0], idx = [];
+    for (const [u, dy] of [[0.36, 0.30], [0.76, 0.68], [1, 1]]) for (let k = 0; k < m; k++) { const a = (k / m) * TAU + ph, long = k % 2 ? 1 : 0.74, f = u < 0.5 ? 1 : 1 + (long - 1) * (u < 0.9 ? 0.55 : 1) + vnoise.n2(k * 3.3, i * 7.1) * 0.12 * u, tip = u > 0.9 ? (k % 2 ? 0.17 : -0.04) : 0; pos.push(Math.cos(a) * r * u * f, top - hh * (dy + tip), Math.sin(a) * r * u * f); }
+    pos.push(0, top - hh * 0.52, 0); const under = 1 + m * 3;
+    for (let k = 0; k < m; k++) { const q = (k + 1) % m; idx.push(0, 1 + q, 1 + k); for (let w = 0; w < 2; w++) { const a = 1 + w * m + k, b = 1 + w * m + q, d = a + m, e = b + m; idx.push(a, b, d, b, e, d); } idx.push(under, 1 + 2 * m + k, 1 + 2 * m + q); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    paint(g, (x, y, z, nx, ny, nz, k) => { if (k === under) return c.copy(cA).multiplyScalar(0.55); const rr = Math.hypot(x, z) / r, v = rr * 0.72 + ny * 0.22 + vnoise.n3(x * 2, y * 2, z * 2) * 0.16 + t * 0.12; return v < 0.5 ? c.copy(cA).lerp(cB, v * 2) : c.copy(cB).lerp(cC, Math.min(1, (v - 0.5) * 1.5)); }); geos.push(g);
   }
-  const g = merge(geos); g.deleteAttribute('uv'); return g;
+  return merge(geos);
 }
 
 /** fluffy canopy geometry: leaf cards scattered over blobs with spherical normals. blobs: [[x,y,z,r],...] */
@@ -43,7 +46,7 @@ export function canopyGeometry(blobs, rng, { cards = 46, cardSize = 0.62, colors
       const rr = br * rng.range(0.78, 1.02), px = bx + d.x * rr, py = by + d.y * rr * (1 - flat * 0.5), pz = bz + d.z * rr, s = cardSize * br * rng.range(0.8, 1.25);
       // card roughly tangent to the sphere, tilted randomly; normal = sphere direction (soft shading)
       up.set(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)).normalize(); t1.crossVectors(d, up).normalize(); t2.crossVectors(d, t1).normalize();
-      t1.addScaledVector(d, rng.range(-0.5, 0.5)).normalize(); t2.addScaledVector(d, rng.range(-0.5, 0.5)).normalize();
+      t1.addScaledVector(d, rng.range(-0.3, 0.3)).normalize(); t2.addScaledVector(d, rng.range(-0.3, 0.3)).normalize();   // (nearly along the crown: a card that stands out of it is seen edge on)
       const base = pos.length / 3, hgt = (py - minY) / (maxY - minY), shade = hgt * 0.7 + rng.range(0, 0.3) + (d.y > 0.2 ? 0.1 : -0.1);
       c.copy(cA).lerp(cB, Math.min(1, shade * 1.6)); if (shade > 0.62) c.lerp(cC, (shade - 0.62) * 2.2);
       for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -84,10 +87,10 @@ export function makeTree(kind, seed, opt = {}) {
     const h = opt.h ?? rng.range(4.5, 6.5);
     trunk = trunkGeometry(rng, { h: h * 0.9, r: 0.22, bend: 0.15, branches: 0, colors: opt.bark || [0x4a362e, 0x7a5a48] });
     for (let i = 0; i < 5; i++) { const t = i / 4; blobs.push([rng.range(-0.1, 0.1), lerp(h * 0.38, h * 1.02, t), rng.range(-0.1, 0.1), lerp(1.45, 0.45, t)]); }
-    canopyOpt = { cards: 30, cardSize: 0.5, flat: 0.45, colors: opt.leaf || [0x1f5a4a, 0x2f8a5c, 0x7fcf8a] };
+    canopyOpt = { cards: 30, cardSize: 0.5, flat: 0.45, colors: opt.leaf || [0x174a40, 0x2b7a54, 0x74bc7a] };
   } else if (kind === 'bush') {
     trunk = null; const n = 2 + ((rng.next() * 2) | 0); for (let i = 0; i < n; i++) blobs.push([rng.range(-0.5, 0.5), rng.range(0.35, 0.6), rng.range(-0.5, 0.5), rng.range(0.5, 0.8)]);
-    canopyOpt = { cards: 40, cardSize: 0.6, colors: opt.leaf || [0x2e7d4a, 0x58b356, 0xb6e86a] };
+    canopyOpt = { cards: 40, cardSize: 0.6, colors: opt.leaf || [0x2e7d4a, 0x52a850, 0xa0d25e] };
   } else if (kind === 'dead') {
     trunk = trunkGeometry(rng, { h: opt.h ?? rng.range(2.5, 4), r: 0.24, bend: 0.9, branches: 4, colors: opt.bark || [0x2e2428, 0x5a4648] });
   } else if (kind === 'palm') {
@@ -99,11 +102,16 @@ export function makeTree(kind, seed, opt = {}) {
     for (const t of trunk.userData.tips) blobs.push([t[0], t[1] + 0.5, t[2], rng.range(1.25, 1.75) * (opt.canopy ?? 1)]);
     const n = 2 + ((rng.next() * 3) | 0), tp = trunk.userData.tips[0];
     for (let i = 0; i < n; i++) { const a = rng.next() * TAU, d = rng.range(0.9, 1.6); blobs.push([tp[0] + Math.cos(a) * d, tp[1] + rng.range(0.1, 1.2), tp[2] + Math.sin(a) * d, rng.range(0.9, 1.3) * (opt.canopy ?? 1)]); }
-    canopyOpt = { cards: 30, cardSize: 0.58, colors: opt.leaf || (kind === 'blossom' ? [0xd66a9a, 0xf5a0c0, 0xffe0ea] : [0x2a7a48, 0x52b356, 0xb8e86c]) };
+    canopyOpt = { cards: 30, cardSize: 0.58, colors: opt.leaf || (kind === 'blossom' ? [0xb8568a, 0xe88cb2, 0xf8c4d8] : [0x2a7a48, 0x4fa84e, 0x9ed058]) };
   }
   let lobes = null, leaves = null;
-  if (kind === 'pine') lobes = pineTiers(rng, opt.h ?? 5.5, canopyOpt.colors);
-  else if (blobs.length) { lobes = lobeGeometry(blobs, rng, canopyOpt.colors, canopyOpt.flat ?? 0, opt.lobeDetail ?? 2); leaves = canopyGeometry(blobs.map((b) => [b[0], b[1], b[2], b[3] * 1.04]), rng, { ...canopyOpt, cards: (canopyOpt.cards ?? 30) * (opt.lobeDetail === 1 ? 0.22 : 0.42), cardSize: (canopyOpt.cardSize ?? 0.58) * 0.9 }); }
+  const far = opt.lobeDetail === 1;
+  if (kind === 'pine') lobes = N.occlude(pineTiers(rng, opt.h ?? 5.5, canopyOpt.colors, opt.lobeDetail ?? 2), { strength: 0.7, reach: 0.16, ground: false });
+  else if (blobs.length) {
+    lobes = lobeGeometry(blobs, rng, canopyOpt.colors, canopyOpt.flat ?? 0, opt.lobeDetail ?? 2); leaves = canopyGeometry(blobs.map((b) => [b[0], b[1], b[2], b[3] * 0.98]), rng, { ...canopyOpt, cards: (canopyOpt.cards ?? 30) * (far ? 0.28 : 1.55), cardSize: (canopyOpt.cardSize ?? 0.58) * (far ? 0.8 : 0.56) });
+    N.occlude(leaves, { strength: 0.75, reach: 0.22, ground: false, by: lobes }); N.occlude(lobes, { strength: 0.85, reach: 0.22, ground: false });   // where two masses of leaves meet it is dark
+  }
+  if (trunk) N.occlude(trunk, { strength: 0.6 });
   return { trunk, leaves, lobes, blobs };
 }
 

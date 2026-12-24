@@ -10,6 +10,12 @@ export function canvasTexture(canvas, { repeat = true, mip = true, aniso = 2 } =
   t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
   t.anisotropy = aniso; t.needsUpdate = true; return t; // a top-down camera sees the ground at a blunt angle: 2 is enough
 }
+/** what a painted canvas comes to, for whoever has to match it or read relief out of it → tex.userData: mean ([r, g, b] of the whole), lum (its mean brightness), gain (stretches brightness about that mean to about ±0.5) */
+export function measureTexture(tex) {
+  const src = tex.image, n = 64, c = makeCanvas(n), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data, m = [0, 0, 0], L = []; let l1 = 0, l2 = 0;
+  for (let i = 0; i < d.length; i += 4) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; const l = (d[i] * 0.3 + d[i + 1] * 0.6 + d[i + 2] * 0.1) / 255; L.push(l); l1 += l; l2 += l * l; }
+  const k = L.length, lum = l1 / k, dev = Math.sqrt(Math.max(l2 / k - lum * lum, 1e-5)); Object.assign(tex.userData, { mean: m.map((v) => v / k / 255), lum, gain: 0.25 / dev }); return tex;
+}
 export function makeCanvas(w, h = w) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const hex = (c) => (typeof c === 'number' ? '#' + c.toString(16).padStart(6, '0') : c);
 export function rgba(c, a = 1) { const col = new THREE.Color(c); return `rgba(${(col.r * 255) | 0},${(col.g * 255) | 0},${(col.b * 255) | 0},${a})`; }
@@ -26,7 +32,7 @@ function wrapDraw(ctx, S, x, y, m, draw) {
 
 /**
  * Painterly layered texture. layers: [{type, colors, count, size:[a,b], alpha:[a,b], angle, spread, ...}]
- * types: blotch | stroke | poly | dot | crack | blade
+ * types: blotch | stroke | poly | chip (a hewn face: lit along its upper edges, dark along its lower ones — `light`, `dark`) | dot | crack | blade
  */
 export function paintTexture(size, seed, base, layers) {
   const c = makeCanvas(size), ctx = c.getContext('2d'), rng = new RNG(seed), S = size;
@@ -53,6 +59,11 @@ export function paintTexture(size, seed, base, layers) {
           for (let j = 0; j < k; j++) { const aa = (j / k) * TAU + r2.range(-0.3, 0.3), rr = s * r2.range(0.6, 1.0); const vx = Math.cos(aa) * rr, vy = Math.sin(aa) * rr * (L.squash ?? 0.75); j ? ctx.lineTo(vx, vy) : ctx.moveTo(vx, vy); }
           ctx.closePath(); ctx.fill();
           if (L.edge) { ctx.globalAlpha = a * 0.8; ctx.strokeStyle = hex(L.edge); ctx.lineWidth = Math.max(1, s * 0.08); ctx.stroke(); }
+        } else if (L.type === 'chip') {
+          const k = 5 + ((r2.next() * 3) | 0), P = []; for (let j = 0; j < k; j++) { const aa = (j / k) * TAU + r2.range(-0.3, 0.3), rr = s * r2.range(0.6, 1.0); P.push([Math.cos(aa) * rr, Math.sin(aa) * rr * (L.squash ?? 0.75)]); }
+          const g = ctx.createLinearGradient(0, -s * 0.7, 0, s * 0.7); g.addColorStop(0, mixHex(hex(col), hex(L.light), 0.34)); g.addColorStop(0.55, hex(col)); g.addColorStop(1, mixHex(hex(col), hex(L.dark), 0.36));
+          ctx.fillStyle = g; ctx.beginPath(); P.forEach(([vx, vy], j) => (j ? ctx.lineTo(vx, vy) : ctx.moveTo(vx, vy))); ctx.closePath(); ctx.fill(); ctx.lineCap = 'round';
+          for (let j = 0; j < k; j++) { const [ax, ay] = P[j], [bx, by] = P[(j + 1) % k], up = (ax - bx) / (Math.hypot(bx - ax, by - ay) || 1); if (Math.abs(up) < 0.15) continue; ctx.globalAlpha = a * Math.min(1, Math.abs(up) * 1.1) * (up < 0 ? 0.85 : 0.7); ctx.strokeStyle = hex(up < 0 ? L.light : L.dark); ctx.lineWidth = Math.max(0.8, s * (up < 0 ? 0.055 : 0.08)); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); }
         } else if (L.type === 'dot') {
           ctx.fillStyle = hex(col); ctx.beginPath(); ctx.arc(0, 0, s, 0, TAU); ctx.fill();
         } else if (L.type === 'crack') {

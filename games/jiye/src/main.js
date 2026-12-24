@@ -1,7 +1,8 @@
 // 霁野 — application shell: boots ningine, owns the persistent render services, runs the title → level → result flow.
 import * as N from 'ningine';
-import { iconAtlas, defineSfx, warmCreatures } from '@ningine/assets';
+import { iconAtlas, defineSfx, prepareCreatures } from '@ningine/assets';
 import { Game } from './game.js';
+import { ETYPES } from './enemies.js';
 import { UI } from './ui.js';
 import { Review } from './review.js';
 import { record, playback, fingerprint } from './replay.js';
@@ -21,7 +22,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem('jiye.' + k); r
 class App {
   constructor() {
     const canvas = document.getElementById('gl'), q = new URLSearchParams(location.search);
-    const eng = (this.eng = new N.Engine({ canvas, maxPixelRatio: 2 })); this.atm = new N.Atmosphere(); this.atm.attach(eng.scene); this.atm.uniforms.uCloudTex.value = N.sharedNoise();
+    const eng = (this.eng = new N.Engine({ canvas, maxPixelRatio: 2 })); this.atm = new N.Atmosphere(); this.atm.attach(eng); this.atm.uniforms.uCloudTex.value = N.sharedNoise();
     this.post = eng.post = new N.PostFX(eng.renderer, {}); eng.resize();
     this.particles = new N.Particles(this.atm, N.sharedAtlas()); this.iconSprites = new N.Particles(this.atm, iconAtlas(), { maxAdd: 16, maxAlpha: 420, texMix: 1, order: 9 }); this.markers = new N.Particles(this.atm, N.sharedAtlas(), { maxAdd: 16, maxAlpha: 1600, order: 8 });   // health and element marks, drawn over every effect
     this.ribbons = new N.Ribbons();
@@ -45,7 +46,7 @@ class App {
     eng.add({
       fixedUpdate: (h) => { if (this.game) this.game.fixedUpdate(h); },
       update: (dt, e, rdt) => { if (this.game) this.game.update(dt, e, rdt); if (this.attract) { this.rig.goalYaw = this.game.camHome.yaw + Math.sin(e.realTime * 0.09) * 0.5; } },
-      lateUpdate: (dt, e, rdt) => { this.ui.update(rdt); this.review.update(); this.rig.update(rdt); if (this.game) this.game.cull(); this.atm.update(e.time, this.rig.target); this.particles.update(dt); this.iconSprites.update(dt); this.markers.update(dt); this.ribbons.update(dt, e.camera.position); },
+      lateUpdate: (dt, e, rdt) => { this.ui.update(rdt); this.review.update(); this.rig.update(rdt); if (this.game) this.game.cull(); this.atm.update(e.time, this.rig.target, e.camera, e.height); this.particles.update(dt); this.iconSprites.update(dt); this.markers.update(dt); this.ribbons.update(dt, e.camera.position); },
     });
     for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, () => { this.audio.unlock(); this.startMusic(); }, { passive: true });
     eng.events.on('quality', (q) => { if (this.game) this.game.stage.setQuality(q); store.set('q', q); });
@@ -53,7 +54,7 @@ class App {
     window.__g = this; this.q = q; this.evolution = EVOLUTION; this.gameplay = GAMEPLAY; this.balance = BALANCE; this.tuned = TUNED; window.tune = tune; this.mech = { ...MECH, ...REGION };   // (mech: what a level can set down, so that a test can set it down anywhere)   // for tools/test and the console
     eng.start();
     const lv = q.has('level') ? +q.get('level') : null;
-    setTimeout(() => { warmCreatures(['nib', 'dash']); if (lv !== null) this.load(lv, false); else this.home(true); }, 30);
+    setTimeout(() => { if (lv !== null) this.load(lv, false); else this.home(true); }, 30);
   }
   get playing() { return this.game && !this.attract && !this.eng.paused; }
   /** the battle's state fingerprint right now (for tools/test) */
@@ -78,7 +79,7 @@ class App {
         hud: (gm) => this.ui.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
         built: (p) => this.onBuilt(p), reaction: (t) => this.onReaction(t), turned: (p, from, how) => this.onTurned(p, from, how), orbed: () => this.onOrb(), deny: (why, kind) => this.onDeny(why, kind), flung: () => this.ui.hideHint(), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },
       });
-      this.rig.goalYaw = this.rig.yaw = g.camHome.yaw;
+      this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; prepareCreatures(new Set(def.waves.flat().map((w) => ETYPES[w.t].rig)), this.eng.jobs);   // (who will come is made ready between frames, so that nobody's first appearance holds the game up)
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
       else { g.recorder = record(g); this.ui.hideTitle(); g.fresh = !(this.progress[def.id] > 0); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); if (!this.seen.built) this.eng.uiTweens.delay(this.q.has('fast') ? 1.2 : 3.6, () => { if (this.game === g) this.hintBuild(); }); }
     });

@@ -42,18 +42,13 @@ export function buildCloudLayer(atm, { y = -30, size = 900, color = 0xffffff, sh
 ${GLSL_ENV}
 uniform vec3 uCol, uShade; uniform vec4 uP; uniform float uOff; varying vec3 vW;
 void main(){
-  vec2 uv = vW.xz * uP.x + uWind.xy * uTime * uP.y + uOff;
-  vec2 wq = vec2(texture2D(uCloudTex, uv * 0.6 + 0.3).g, texture2D(uCloudTex, uv * 0.6 + 0.71).r) - 0.5;   // domain warp → billows
-  uv += wq * 0.18;
-  float n = texture2D(uCloudTex, uv).r * 0.58 + texture2D(uCloudTex, uv * 2.3 + 0.17).g * 0.3 + texture2D(uCloudTex, uv * 5.7).b * 0.12;
-  vec2 uvs = uv + normalize(uSunDir.xz + 0.0001) * 0.03;
-  float ns = texture2D(uCloudTex, uvs).r * 0.58 + texture2D(uCloudTex, uvs * 2.3 + 0.17).g * 0.3 + texture2D(uCloudTex, uvs * 5.7).b * 0.12;
-  float th = 1.0 - uP.z * 0.62; float a = smoothstep(th, th + 0.06, n);
-  float body = smoothstep(0.36, 0.6, n);                                               // crests vs troughs of the sheet
-  float lit = smoothstep(-0.028, 0.03, n - ns);                                         // sun-facing flanks
-  float tone = clamp(lit * 0.62 + body * 0.5, 0.0, 1.0); tone = smoothstep(0.22, 0.62, tone) * 0.8 + tone * 0.2;   // cel bands
-  vec3 col = mix(uShade, uCol, tone) * mix(vec3(1.0), uSunColor, 0.4);
-  col = mix(uShade * 0.8, col, 0.35 + 0.65 * body);
+  vec2 uv = vW.xz * uP.x + uWind.xy * uTime * uP.y + uOff; uv += (texture2D(uCloudTex, uv * 0.43 + 0.3).rg - 0.5) * 0.12;   // (bent a little, so that no billow repeats)
+  vec2 sl = normalize(uSunDir.xz + 0.0001); vec4 q = textureLod(uCloudTex, uv, 2.4), f = textureLod(uCloudTex, uv * 2.6 + 0.17, 1.2), qs = textureLod(uCloudTex, uv + sl * 0.030, 2.4);
+  // where there is cloud is said by its broad shape alone, read from a blurred copy (fine noise would crumble the edge into foam); the finer one only puffs up its surface
+  float m = q.r * 0.82 + q.g * 0.18, th = 1.0 - uP.z * 0.62, a = smoothstep(th - 0.01, th + 0.10, m + (f.r - 0.5) * 0.10);
+  float rise = (m - qs.r * 0.82 - qs.g * 0.18) * 2.4 + (f.r - textureLod(uCloudTex, uv * 2.6 + 0.17 + sl * 0.045, 1.2).r) * 0.5, body = smoothstep(0.30, 0.66, m * 0.8 + f.g * 0.2);
+  float t = smoothstep(-0.16, 0.20, rise) * 0.62 + body * 0.46; t = smoothstep(0.18, 0.46, t) * 0.5 + smoothstep(0.52, 0.86, t) * 0.5;   // crowns the sun strikes, bodies, and the folds between, where the sky's own blue lies
+  vec3 col = mix(uShade * mix(vec3(0.82, 0.86, 0.96), vec3(1.0), body), uCol, t) * mix(vec3(1.0), uSunColor, 0.4 * t); col += uCol * 0.07 * smoothstep(0.75, 1.0, t);
   col = ninFog(col, vW, cameraPosition);
   float edge = smoothstep(0.5, 0.35, length(vW.xz - cameraPosition.xz) / ${'(' + (size).toFixed(1) + ')'});
   gl_FragColor = vec4(col, a * uP.w * edge);

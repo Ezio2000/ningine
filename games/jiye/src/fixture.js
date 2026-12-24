@@ -4,5 +4,5 @@
 import { Fixture as Matter } from '@ningine/gameplay';
 
 export class Fixture extends Matter {
-  constructor(game, o) { super(game, o); this.game = game; }
+  constructor(game, o) { super(game, o); this.game = game; if (o.mesh) game.stage.foot(o.x, o.z, Math.max(0.6, (o.reach || 0.8) * 0.85)); }
 }

@@ -33,10 +33,10 @@ export default {
     S.addRocks(12, { rect: R, where: (x, z, y, sl, lq, surf) => rim(surf, x, z, -1, -2.4) && !onWay(x, z) && Math.hypot(x - HEAD[0], z - HEAD[1]) > 7, scale: [0.4, 1.1], colors: [0xb0a8c0, 0xffffff] });
     for (const [x, z, r] of [[5, 22, 2.4]]) S.addProp(M.arch(g, 4.4, 4, true), { x, z, rot: r, collider: [[0.5, 2, 0.5, -2.2, 2, 0], [0.5, 2, 0.5, 2.2, 2, 0]], block: 0 });
     // drifting rocks all around — the rest of the archipelago
-    const rm = N.toon(S.atm, { vertexColors: true, rim: 0.3 }), items = [[], [], []], rng = S.rng;
-    for (let i = 0; i < 46; i++) { const a = rng.next() * 6.28, d = rng.range(30, 150), x = Math.cos(a) * d * 0.9, z = Math.sin(a) * d - 20, y = rng.range(-26, 14) - d * 0.05; if (Math.abs(x) < 24 && z > -40 && z < 40) continue; items[i % 3].push({ x, y, z, s: rng.range(0.8, 3.2) * (1 + d / 90), rot: rng.next() * 6.28 }); }
+    const rm = N.toon(S.atm, { vertexColors: true, map: S.texs[1], triplanar: 0.2, rim: 0.2 }), items = [[], [], []], rng = S.rng;
+    for (let i = 0; i < 46; i++) { const a = rng.next() * 6.28, d = rng.range(30, 150), x = Math.cos(a) * d * 0.9, z = Math.sin(a) * d - 20, y = rng.range(-26, 14) - d * 0.05; if (Math.abs(x) < 24 && z > -40 && z < 40) continue; const s = rng.range(0.8, 3.2), rot = rng.next() * 6.28, far = Math.max(0, 1 - Math.hypot(x, z) / 70); items[i % 3].push({ x: x * (1 + far * 0.8), y: y - 9 - far * 10, z: z * (1 + far * 0.45), s: s * (0.5 + d / 260), rot }); }   // (the near ones keep low and to the side: nothing drifts between the eye and the battle)
     items.forEach((it, v) => { if (it.length) S.root.add(N.instanced(M.skyRockGeo(v + 1, 3 + v), rm, it, { cast: false })); });
-    for (const [x, y, z, s] of [[-17.5, -5, 2, 1.1], [17.5, -3, 14, 0.9], [-15.5, 0, 25, 0.8], [16, -8, -22, 1.2]]) { const m = new N.THREE.Mesh(M.skyRockGeo(7 + x, 2.4), rm); m.position.set(x, y, z); m.scale.setScalar(s); m.castShadow = false; S.root.add(m); const y0 = y, ph = x; S.updaters.push(() => { m.position.y = y0 + Math.sin(S.eng.time * 0.5 + ph) * 0.5; m.rotation.y = S.eng.time * 0.04 + ph; }); }
+    for (const [x, y, z, s] of [[-17.5, -5, 2, 0.8], [17.5, -4, 14, 0.7], [-15.5, -2, 25, 0.62], [16, -8, -22, 0.9]]) { const m = new N.THREE.Mesh(M.skyRockGeo(7 + x, 2.4), rm); m.position.set(x, y, z); m.scale.setScalar(s); m.castShadow = false; S.root.add(m); const y0 = y, ph = x; S.updaters.push(() => { m.position.y = y0 + Math.sin(S.eng.time * 0.5 + ph) * 0.5; m.rotation.y = S.eng.time * 0.04 + ph; }); }
   },
   init(g) {
     spanBridge(g, [-3, -22], [-6.4, -11.6], { kind: 'wood', width: 2.6 });    // the climb to the high island

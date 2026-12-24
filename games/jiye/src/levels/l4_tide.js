@@ -29,7 +29,7 @@ export default {
     const rock = ss(0.86, 0.66, ny), mud = ss(1.6, 0.9, y) * (1 - rock);
     o[0] = (1 - rock) * (1 - mud); o[1] = rock * 1.5; o[2] = mud * 0.6; o[3] = mud * ss(0.2, 0.6, c.noise.n2(x * 0.1, z * 0.1)) * 0.9;
   },
-  water: [{ level: WL, style: T.water, res: 0.9, rise: 1.6 }],
+  water: [{ level: WL, style: T.water, res: 0.9, rise: 1.6, wet: 0.14, film: 0.045 }],   // (at low water the hollows of the flat are just as high as the sea: a film of it is left standing in them)
   decorate(S, c) {
     const n = c.noise, g = S.game, dry = (y) => y > 1.9;
     S.addGrass(9000, { colors: T.grass.colors, tip: T.grass.tip, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && (dry(y) || n.n2(x * 0.2, z * 0.2) > 0.25) });

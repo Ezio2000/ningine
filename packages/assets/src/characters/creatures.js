@@ -157,15 +157,18 @@ const SPEC = {
   ray: { model: rayModel.bind(null, { pal: PAL.ray }), clips: rayClips, springs: raySprings, cell: 0.036, stride: 1, hip: 0, outline: 0.016 },
 };
 for (const k in SPEC) SPEC[k].clips.rest = { base: true, fn() {} };   // neutral base so a death pose is not fighting a walk / flail cycle
-const cache = new Map();
-function getProto(kind) {
-  let p = cache.get(kind); if (p) return p; const s = SPEC[kind], model = s.model();
-  // three densities in one buffer: close-up, the usual far view, and a coarse one that only casts the shadow
-  const geo = N.lodGeometry([1, 1.6, 2.6].map((k) => model.build({ cell: s.cell * k, skinFalloff: s.cell * 1.6 }))); p = { model, geo, spec: s }; cache.set(kind, p); return p;
+const cache = new Map(), making = new Map();
+/** a kind's mesh, in small steps: three densities in one buffer — close-up, the usual far view, and a coarse one that only casts the shadow */
+function* protoSteps(kind) {
+  const s = SPEC[kind], model = s.model(), geos = []; for (const [i, k] of [1, 1.6, 2.6].entries()) geos.push(yield* model.steps({ cell: s.cell * k, skinFalloff: s.cell * 1.6, rough: i === 2 }));
+  const p = { model, geo: N.lodGeometry(geos), spec: s }; cache.set(kind, p); making.delete(kind); return p;
 }
+function getProto(kind) { const p = cache.get(kind); if (p) return p; let it = making.get(kind); if (!it) it = protoSteps(kind); let r = it.next(); while (!r.done) r = it.next(); return cache.get(kind); }
 /** which density creatures draw at; the game sets it from the camera distance */
 export const creatureLod = { level: 0 };
 export function warmCreatures(kinds) { for (const k of kinds) getProto(k); }
+/** the same without holding anything up: made between frames (jobs: the engine's), or at once if one is wanted before it is ready */
+export function prepareCreatures(kinds, jobs) { for (const k of kinds) if (!cache.has(k) && !making.has(k)) { const it = protoSteps(k); making.set(k, it); jobs.add(it); } }
 
 /**
  * Instantiate a creature. Returns {group, mesh, anim, mat, spec}. opts: scale, tint (hex mixed into body), glow (emissive colour)

@@ -171,16 +171,17 @@ export class Ribbons {
       for (let i = 0; i < n; i++) {
         const p = P[i], pn = P[Math.min(i + 1, n - 1)], pp = P[Math.max(i - 1, 0)];
         let tx = pn[0] - pp[0], ty = pn[1] - pp[1], tz = pn[2] - pp[2]; const cx = camPos.x - p[0], cy = camPos.y - p[1], cz = camPos.z - p[2];
-        let sx = ty * cz - tz * cy, sy = tz * cx - tx * cz, sz = tx * cy - ty * cx; const sl = Math.hypot(sx, sy, sz) || 1;
+        let sx = ty * cz - tz * cy, sy = tz * cx - tx * cz, sz = tx * cy - ty * cx; const sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
         const t = i / (n - 1), w = r.width * (r.type === 'trail' ? t : 1) * 0.5 / sl; sx *= w; sy *= w; sz *= w;
-        pa.set([p[0] + sx, p[1] + sy, p[2] + sz, p[0] - sx, p[1] - sy, p[2] - sz], v * 3); ua.set([t, 0, t, 1], v * 2);
-        const aa = a * (r.type === 'trail' ? t : 1); ca.set([r.color[0], r.color[1], r.color[2], aa, r.color[0], r.color[1], r.color[2], aa], v * 4);
+        const aa = a * (r.type === 'trail' ? t : 1), c = r.color, o = v * 3, u = v * 2, w4 = v * 4;   // (written straight in: a storm of bolts would otherwise make thousands of small arrays a frame)
+        pa[o] = p[0] + sx; pa[o + 1] = p[1] + sy; pa[o + 2] = p[2] + sz; pa[o + 3] = p[0] - sx; pa[o + 4] = p[1] - sy; pa[o + 5] = p[2] - sz; ua[u] = t; ua[u + 1] = 0; ua[u + 2] = t; ua[u + 3] = 1;
+        ca[w4] = ca[w4 + 4] = c[0]; ca[w4 + 1] = ca[w4 + 5] = c[1]; ca[w4 + 2] = ca[w4 + 6] = c[2]; ca[w4 + 3] = ca[w4 + 7] = aa;
         if (i < n - 1) { ia[q++] = v; ia[q++] = v + 1; ia[q++] = v + 2; ia[q++] = v + 1; ia[q++] = v + 3; ia[q++] = v + 2; }
         v += 2;
       }
     }
     this.mesh.geometry.setDrawRange(0, q);
-    if (q > 0) { this.pos.needsUpdate = this.uv.needsUpdate = this.col.needsUpdate = this.idx.needsUpdate = true; }
+    if (q > 0) for (const [b, k] of [[this.pos, v * 3], [this.uv, v * 2], [this.col, v * 4], [this.idx, q]]) { b.clearUpdateRanges(); b.addUpdateRange(0, k); b.needsUpdate = true; }   // (only what is in use is sent)
   }
   clear() { this.list.length = 0; this.mesh.geometry.setDrawRange(0, 0); }
 }

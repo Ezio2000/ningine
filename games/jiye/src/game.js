@@ -97,10 +97,10 @@ export class Game {
     // goal + shrine
     const gs = def.goal.s !== undefined ? st.walkSurfaces[def.goal.s] : this.surfAt(def.goal.x, def.goal.z);
     this.goal = { x: def.goal.x, z: def.goal.z, surf: gs, y: gs.heightAt(def.goal.x, def.goal.z) };
-    this.shrine = M.shrineMesh(this); this.shrine.group.position.set(this.goal.x, this.goal.y - 0.05, this.goal.z); this.shrine.group.scale.setScalar(1.15); st.root.add(this.shrine.group);
+    this.shrine = M.shrineMesh(this); this.shrine.group.position.set(this.goal.x, this.goal.y - 0.05, this.goal.z); this.shrine.group.scale.setScalar(1.15); st.root.add(this.shrine.group); st.clearing(this.goal.x, this.goal.z, 3.0); st.foot(this.goal.x, this.goal.z, 3.1, 0.5); st.sink(this.goal.x, this.goal.z, 2.8, this.goal.y - 0.2);
     st.physics.add(new N.Body({ shape: 'box', half: [0.8, 1.6, 0.8], mass: 0, pos: [this.goal.x, this.goal.y + 1.6, this.goal.z], user: { kind: 'shrine' } }));
     // spawn rifts
-    this.spawns = def.spawns.map((sp) => { const surf = sp.s !== undefined ? st.walkSurfaces[sp.s] : this.surfAt(sp.x, sp.z), y = surf.heightAt(sp.x, sp.z), m = M.riftMesh(this); m.position.set(sp.x, y - 0.1, sp.z); m.rotation.y = Math.atan2(this.goal.x - sp.x, this.goal.z - sp.z); m.scale.setScalar(1.25); st.root.add(m); return { x: sp.x, z: sp.z, surf, y, mesh: m, fly: !!sp.fly, path: null }; });
+    this.spawns = def.spawns.map((sp) => { const surf = sp.s !== undefined ? st.walkSurfaces[sp.s] : this.surfAt(sp.x, sp.z), y = surf.heightAt(sp.x, sp.z), m = M.riftMesh(this); m.position.set(sp.x, y - 0.1, sp.z); m.rotation.y = Math.atan2(this.goal.x - sp.x, this.goal.z - sp.z); m.scale.setScalar(1.2); st.root.add(m); st.clearing(sp.x, sp.z, 2.3); st.foot(sp.x, sp.z, 2.5, 0.6); st.sink(sp.x, sp.z, 1.9, y - 0.15); return { x: sp.x, z: sp.z, surf, y, mesh: m, fly: !!sp.fly, path: null }; });
     this.setGoals();
     this.lampMax = this.lamp = def.lamp ?? B.economy.lamp; this.mana = def.mana ?? B.economy.mana; this.manaShown = this.mana;
     this.phase = 'intro'; this.wave = -1; this.waves = new Waves(def.waves); this.queue = this.waves.queue; this.buildT = 0; this.buildMax = 1; this.navDirty = true; this.navT = 0; this.pathVer = -1; this.ended = false; this.speed = 1;
@@ -109,7 +109,7 @@ export class Game {
     this.ghosts = {}; this.ghostPos = new THREE.Vector3(); this.ghostYaw = 0;
     st.physics.onImpact = (a, b, jn, p) => { for (const q of [a, b]) if (q && q.user && q.user.struck) q.user.struck(jn);   /* (a keg, a crystal: what a hard knock does to it is its own affair) */ const m = Math.min(a.mass || 9, b && b.mass ? b.mass : 9); const k = jn / m; if (k > 3.2) { this.audio.play(a.user?.kind === 'plank' || b?.user?.kind === 'plank' ? 'knock' : 'thud', 0.8 + 2 / (m + 1), Math.min(1, k / 9)); if (k > 5) this.fx.dust(p[0], p[1], p[2], 3, 0xd0c8b8, 0.5); } };
     if (def.init) def.init(this);
-    this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this, n.el); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.open = 0; st.root.add(n.fl.group); this.initNode(n); }
+    this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this, n.el); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.open = 0; st.root.add(n.fl.group); st.foot(n.x, n.z, 1.0, 0.35); this.initNode(n); }
     // the blossoms are sources, each of its one element — declared, like every other, and they give as the land's other sources give: a supply of the exchange
     if (this.nodes.length) { const ley = (this.sources.ley = ex.source('ley', [...new Set(this.nodes.map((n) => n.el))])); for (const n of this.nodes) ley.supply({ el: n.el, units: LEY.units, every: LEY.every, by: n, reach: (b) => this.leyGives(n, b) }); }
     if (this.nodes.length) { this.setGoals(); this.refreshNav(true); }

@@ -1,32 +1,32 @@
 // ningine/render/toon — cel-shaded surface material (skinning / instancing / shadows / outline / dissolve / frost)
 import * as THREE from 'three';
-import { GLSL_ENV } from './env.js';
+import { GLSL_ENV, GLSL_SUN } from './env.js';
 
 const VERT = /* glsl */ `
 #include <common>
 #include <color_pars_vertex>
 #include <skinning_pars_vertex>
-#include <shadowmap_pars_vertex>
+${GLSL_SUN}
 attribute float aGlow;
-uniform float uOutline;
+#ifdef OUTLINE
+  attribute vec3 aHull;   // the normal, averaged over every face that meets at this point: a hull pushed out along it has no gaps at hard edges
+#endif
+uniform float uOutline, uPx, uTime2;
 uniform vec4 uSway; // amp, freq, heightStart, _
-uniform float uTime2;
-varying vec3 vNormalW; varying vec3 vWorldPos; varying vec3 vObjPos; varying vec3 vObjN; varying vec2 vUv2; varying float vGlow;
+uniform bool receiveShadow;
+varying vec3 vNormalW; varying vec3 vWorldPos; varying vec3 vObjPos; varying vec3 vObjN; varying vec2 vUv2; varying float vGlow; varying vec3 vSun; varying float vStill;
 void main(){
   #include <color_vertex>
   #include <beginnormal_vertex>
+  #ifdef OUTLINE
+    objectNormal = aHull;
+  #endif
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <defaultnormal_vertex>
   #include <begin_vertex>
   vObjPos = position; vObjN = normal; vUv2 = uv; vGlow = aGlow;
   #include <skinning_vertex>
-  #ifdef OUTLINE
-    transformed += normalize(objectNormal) * uOutline;
-  #endif
-  #include <project_vertex>
-  #include <worldpos_vertex>
-  #include <shadowmap_vertex>
   vec4 wp = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     wp = instanceMatrix * wp;
@@ -36,35 +36,38 @@ void main(){
     float sw = max(position.y - uSway.z, 0.0) * uSway.x;
     float ph = wp.x * 0.35 + wp.z * 0.27;
     wp.x += sin(uTime2 * uSway.y + ph) * sw; wp.z += cos(uTime2 * uSway.y * 0.8 + ph * 1.3) * sw * 0.7;
-    gl_Position = projectionMatrix * viewMatrix * wp;
   #endif
-  vWorldPos = wp.xyz;
   vNormalW = inverseTransformDirection(transformedNormal, viewMatrix);
+  vec4 vp = viewMatrix * wp;
+  #ifdef OUTLINE   // an ink line: as wide as it was modelled up close, never thinner than a pen stroke from afar
+    vp = viewMatrix * vec4(wp.xyz - normalize(vNormalW) * max(uOutline * length(modelMatrix[1].xyz), uPx * -vp.z * 0.62), 1.0);   // (three turns the normals of a back-faced material round: outward is minus)
+  #else
+    vSun = ninSunPos(wp.xyz, normalize(vNormalW));
+    vStill = receiveShadow ? 1.0 : ninStill(vSun);   // what moves takes the shade of the world it moves through, point by point
+  #endif
+  gl_Position = projectionMatrix * vp;
+  vWorldPos = wp.xyz;
 }`;
 
 const FRAG = /* glsl */ `
 #include <common>
-#include <packing>
 #include <color_pars_fragment>
-#include <lights_pars_begin>
-#include <shadowmap_pars_fragment>
-#include <shadowmask_pars_fragment>
 ${GLSL_ENV}
+${GLSL_SUN}
 uniform vec3 uColor, uEmissive, uRimColor, uFlashColor, uOutlineColor, uDissolveColor, uTint;
-uniform float uRim, uSpec, uFlash, uDissolve, uFrost, uOpacity, uGlowAll, uTriScale, uTintAmt, uBands;
-uniform sampler2D uMap;
-varying vec3 vNormalW; varying vec3 vWorldPos; varying vec3 vObjPos; varying vec3 vObjN; varying vec2 vUv2; varying float vGlow;
+uniform float uRim, uSpec, uFlash, uDissolve, uFrost, uOpacity, uGlowAll, uTriScale, uTintAmt;
+uniform sampler2D uMap; uniform bool receiveShadow;
+varying vec3 vNormalW; varying vec3 vWorldPos; varying vec3 vObjPos; varying vec3 vObjN; varying vec2 vUv2; varying float vGlow; varying vec3 vSun; varying float vStill;
 void main(){
   #ifdef DISSOLVE
-    float dn = ninNoise(vObjPos.xy * 7.0 + vObjPos.z * 5.0) * 0.7 + ninNoise(vObjPos.zy * 17.0) * 0.3;
-    if (dn < uDissolve) discard;
+    float dn = 1.0;
+    if (uDissolve > 0.0) { dn = ninNoise(vObjPos.xy * 7.0 + vObjPos.z * 5.0) * 0.7 + ninNoise(vObjPos.zy * 17.0) * 0.3; if (dn < uDissolve) discard; }
   #endif
   #ifdef OUTLINE
-    vec3 oc = ninFog(uOutlineColor, vWorldPos, cameraPosition);
-    gl_FragColor = vec4(oc, 1.0); return;
-  #endif
+    gl_FragColor = vec4(ninFog(uOutlineColor, vWorldPos, cameraPosition), 1.0);
+  #else
   vec3 N = normalize(vNormalW);
-  #ifdef DOUBLE_SIDED
+  #if defined(DOUBLE_SIDED) && !defined(SOFT)
     if (!gl_FrontFacing) N = -N;
   #endif
   vec3 V = normalize(cameraPosition - vWorldPos);
@@ -85,34 +88,31 @@ void main(){
     base *= vColor.rgb;
   #endif
   base = mix(base, uTint, uTintAmt);
-  float shadow = ninCloudShadow(vWorldPos);
-  #ifdef USE_SHADOWMAP
-    shadow *= getShadowMask();
-  #endif
-  float ndl = dot(N, uSunDir);
-  float ramp = ninRamp(ndl, shadow);
+  float shadow = ninCloudShadow(vWorldPos) * (receiveShadow ? ninSun(vSun) : vStill);
+  float ramp = ninRamp(dot(N, uSunDir), shadow);
   vec3 col = ninShade(base, N, ramp);
   float fr = 1.0 - max(dot(N, V), 0.0);
-  col += uRimColor * (pow(fr, 3.0) * uRim * (0.25 + 0.75 * ramp));
-  vec3 H = normalize(uSunDir + V);
-  col += uSunColor * (smoothstep(0.90, 0.94, pow(max(dot(N, H), 0.0), 24.0)) * uSpec * ramp);
+  col += uRimColor * (fr * fr * fr * uRim * (0.25 + 0.75 * ramp));
+  if (uSpec > 0.0) { vec3 H = normalize(uSunDir + V); col += uSunColor * (smoothstep(0.90, 0.94, pow(max(dot(N, H), 0.0), 24.0)) * uSpec * ramp); }
   col += uEmissive * (vGlow + uGlowAll);
-  // frost shell
-  vec3 ice = mix(vec3(0.55, 0.78, 1.0), vec3(0.95, 1.0, 1.0), smoothstep(0.3, 0.9, fr) ) * (0.75 + 0.25 * ramp);
-  ice += smoothstep(0.8, 0.86, ninNoise(vObjPos.xy * 9.0 + vObjPos.z * 4.0)) * 0.35;
-  col = mix(col, ice, uFrost * 0.82);
+  if (uFrost > 0.0) {   // a shell of rime
+    vec3 ice = mix(vec3(0.55, 0.78, 1.0), vec3(0.95, 1.0, 1.0), smoothstep(0.3, 0.9, fr) ) * (0.75 + 0.25 * ramp);
+    ice += smoothstep(0.8, 0.86, ninNoise(vObjPos.xy * 9.0 + vObjPos.z * 4.0)) * 0.35;
+    col = mix(col, ice, uFrost * 0.82);
+  }
   col = mix(col, uFlashColor, uFlash);
   #ifdef DISSOLVE
-    col = mix(col, uDissolveColor * 2.2, smoothstep(uDissolve + 0.09, uDissolve, dn) * step(0.001, uDissolve));
+    if (uDissolve > 0.0) col = mix(col, uDissolveColor * 2.2, smoothstep(uDissolve + 0.09, uDissolve, dn));
   #endif
-  col = ninFog(col, vWorldPos, cameraPosition);
-  gl_FragColor = vec4(col, uOpacity);
+  gl_FragColor = vec4(ninFog(col, vWorldPos, cameraPosition), uOpacity);
+  #endif
 }`;
 
 /**
  * Create a toon material.
  * opts: color, map (uv), triplanar (number scale, uses map), vertexColors, rim, rimColor, spec, emissive,
- *       outline (number → creates .outlineMaterial), sway {amp,freq,start}, dissolve (bool), transparent, side, alphaCut
+ *       outline (number → creates .outlineMaterial), sway {amp,freq,start}, dissolve (bool), transparent, side, alphaCut,
+ *       soft (its normals are those of the mass it belongs to, whichever face of a leaf is seen)
  */
 export function createToonMaterial(atm, opts = {}) {
   const defines = {};
@@ -120,7 +120,8 @@ export function createToonMaterial(atm, opts = {}) {
   if (opts.alphaCut) defines.ALPHA_CUT = 1;
   if (opts.dissolve) defines.DISSOLVE = 1;
   if (opts.sway) defines.SWAY = 1;
-  const uniforms = Object.assign({}, THREE.UniformsUtils.clone(THREE.UniformsLib.lights), atm.uniforms, {
+  if (opts.soft) defines.SOFT = 1;
+  const uniforms = Object.assign({}, atm.uniforms, {
     uColor: { value: new THREE.Color(opts.color ?? 0xffffff) }, uMap: { value: opts.map || null }, uTriScale: { value: opts.triplanar || 1 },
     uEmissive: { value: new THREE.Color(opts.emissive ?? 0x000000) }, uGlowAll: { value: opts.glowAll ?? 0 },
     uRimColor: { value: new THREE.Color(opts.rimColor ?? 0xfff2dd) }, uRim: { value: opts.rim ?? 0.35 }, uSpec: { value: opts.spec ?? 0 },
@@ -131,19 +132,30 @@ export function createToonMaterial(atm, opts = {}) {
     uSway: { value: new THREE.Vector4(opts.sway?.amp ?? 0, opts.sway?.freq ?? 1.5, opts.sway?.start ?? 0, 0) }, uTime2: atm.uniforms.uTime,
   });
   const mat = new THREE.ShaderMaterial({
-    uniforms, defines, vertexShader: VERT, fragmentShader: FRAG, lights: true,
+    uniforms, defines, vertexShader: VERT, fragmentShader: FRAG,
     vertexColors: !!opts.vertexColors, side: opts.side ?? THREE.FrontSide, transparent: !!opts.transparent, depthWrite: opts.depthWrite ?? true,
   });
   if (opts.outline) {
-    mat.outlineMaterial = new THREE.ShaderMaterial({ uniforms, defines: { ...defines, OUTLINE: 1 }, vertexShader: VERT, fragmentShader: FRAG, lights: true, side: THREE.BackSide });
+    mat.outlineMaterial = new THREE.ShaderMaterial({ uniforms, defines: { ...defines, OUTLINE: 1 }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide });
   }
   return mat;
 }
 export const toon = createToonMaterial;
 
+/** the direction each vertex of a hull is pushed in: its normal, averaged over all the vertices that share its place (a faceted model has several). Shared with the normals where there are none to average */
+export function hullNormals(geo) {
+  if (geo.attributes.aHull) return geo; const p = geo.attributes.position, n = geo.attributes.normal; if (geo.userData.smooth) { geo.setAttribute('aHull', n); return geo; }
+  const at = new Map(), ids = new Int32Array(p.count), q = (v) => Math.round(v * 2e3) + 65536; let split = false;
+  for (let i = 0; i < p.count; i++) { const k = q(p.getX(i)) + 131072 * (q(p.getY(i)) + 131072 * q(p.getZ(i))), j = at.get(k); if (j === undefined) { at.set(k, i); ids[i] = i; } else { ids[i] = j; if (!split && n.getX(i) * n.getX(j) + n.getY(i) * n.getY(j) + n.getZ(i) * n.getZ(j) < 0.98) split = true; } }
+  if (!split) { geo.setAttribute('aHull', n); return geo; }
+  const s = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const j = ids[i] * 3; s[j] += n.getX(i); s[j + 1] += n.getY(i); s[j + 2] += n.getZ(i); }
+  const out = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const j = ids[i] * 3, l = Math.hypot(s[j], s[j + 1], s[j + 2]), v = l > 1e-4 ? [s[j] / l, s[j + 1] / l, s[j + 2] / l] : [n.getX(i), n.getY(i), n.getZ(i)]; out.set(v, i * 3); }
+  geo.setAttribute('aHull', new THREE.BufferAttribute(out, 3)); return geo;
+}
+
 /** add an inverted-hull outline child sharing geometry (and skeleton when skinned) */
 export function addOutline(mesh) {
-  const om = mesh.material.outlineMaterial; if (!om) return null;
+  const om = mesh.material.outlineMaterial; if (!om) return null; hullNormals(mesh.geometry);
   let o;
   if (mesh.isSkinnedMesh) { o = new THREE.SkinnedMesh(mesh.geometry, om); o.bind(mesh.skeleton, mesh.bindMatrix); }
   else if (mesh.isInstancedMesh) { o = new THREE.InstancedMesh(mesh.geometry, om, mesh.count); o.instanceMatrix = mesh.instanceMatrix; }
