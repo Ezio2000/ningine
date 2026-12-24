@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RNG } from '../core/math.js';
 import { GLSL_ENV, GLSL_SUN } from './env.js';
+import { resources } from '../resources/resources.js';
 
 export function buildSky(atm, { zenith = 0x3d7fd8, horizon = 0xbfe3ff, cloud = 0xffffff, cloudShade = 0xb9c8ee, cover = 0.5, radius = 800 } = {}) {
   const mat = new THREE.ShaderMaterial({
@@ -38,9 +39,8 @@ void main(){
  * A tile of cumulus from above, heaped puff upon puff → a repeating texture: R how high it stands, G how much of the sun reaches it (its own heaps in the way), B how open the sky above it is.
  * What a cloud looks like is settled here, once for a sun; a pixel of cloud only looks it up.
  */
-const TILES = new Map(), PUFFS = [[14, 0.12, 0.20, 0.6, 0], [130, 0.045, 0.08, 0.9, 0.55], [800, 0.018, 0.034, 1, 0.6], [2200, 0.008, 0.013, 1, 0.66]]; // a generation: how many, their size (of a tile), how round, how deep they sit in the one before
+const PUFFS = [[14, 0.12, 0.20, 0.6, 0], [130, 0.045, 0.08, 0.9, 0.55], [800, 0.018, 0.034, 1, 0.6], [2200, 0.008, 0.013, 1, 0.66]]; // a generation: how many, their size (of a tile), how round, how deep they sit in the one before
 function cloudTile(sun, n = 512) {
-  const key = `${sun.x.toFixed(3)},${sun.y.toFixed(3)},${sun.z.toFixed(3)}`; if (TILES.has(key)) return TILES.get(key);
   const m = n - 1, H = new Float32Array(n * n), rng = new RNG(23);
   for (const [count, a, b, round, sink] of PUFFS) for (let i = 0; i < count; i++) {
     const r = rng.range(a, b) * n, cx = rng.next() * n, cy = rng.next() * n, base = sink ? H[(cy | 0) * n + (cx | 0)] - r * sink * round : -rng.next() * r * 0.35;
@@ -56,7 +56,7 @@ function cloudTile(sun, n = 512) {
     let open = 1; for (const [ox, oz, up, soft] of STEPS) { const over = 1 - (H[((y + oz) & m) * n + ((x + ox) & m)] - h - up) * soft; if (over < open) open = over; } if (open < 0) open = 0;
     D[k * 4] = (255 * h) / top; D[k * 4 + 1] = 255 * Math.min(lit * open, 1); D[k * 4 + 2] = 255 * Math.min(Math.max(0.5 + (h - mean[k]) / 34, 0), 1); D[k * 4 + 3] = 255;
   }
-  const t = new THREE.DataTexture(D, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.userData.shared = true; t.needsUpdate = true; TILES.set(key, t); return t;
+  const t = new THREE.DataTexture(D, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 
 /**
@@ -64,8 +64,8 @@ function cloudTile(sun, n = 512) {
  * sight, in the shade of the heaps where they stand before the sun. It is drawn after everything solid and before the sky, so only what shows is shaded; whatever falls into it is gone.
  */
 export function buildCloudSea(atm, { y = -20, deep = 14, size = 900, color = 0xffffff, shade = 0xaebbe8, cover = 0.5, tile = [118, 150], drift = [0.6, 0.25] } = {}) {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, atm.uniforms, { uTile: { value: cloudTile(atm.uniforms.uSunDir.value) }, uCol: { value: new THREE.Color(color) }, uShade: { value: new THREE.Color(shade) }, uSea: { value: new THREE.Vector4(1 / tile[0], 1 / tile[1], drift[0], drift[1]) }, uSet: { value: new THREE.Vector4(deep, 1 - cover, size * 0.36, size * 0.5) } }),
+  const sun = atm.uniforms.uSunDir.value, mat = new THREE.ShaderMaterial({
+    uniforms: Object.assign({}, atm.uniforms, { uTile: { value: resources.get(`tex:cumulus${sun.toArray().map((v) => v.toFixed(3))}`, () => cloudTile(sun)) }, uCol: { value: new THREE.Color(color) }, uShade: { value: new THREE.Color(shade) }, uSea: { value: new THREE.Vector4(1 / tile[0], 1 / tile[1], drift[0], drift[1]) }, uSet: { value: new THREE.Vector4(deep, 1 - cover, size * 0.36, size * 0.5) } }),
     vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
 ${GLSL_ENV}

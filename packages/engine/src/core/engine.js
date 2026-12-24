@@ -64,6 +64,7 @@ export class Engine {
     this.quality = 1; this._slow = 0; this._fast = 0; this.autoQuality = true;
     this._loop = this._loop.bind(this);
     this.resize(); window.addEventListener('resize', () => this.resize());
+    canvas.addEventListener('webglcontextrestored', () => { if (this.sun) this.sun.reset(); });   // (a phone may take the graphics context from a page in the background: what was drawn once and kept is gone with it)
   }
   add(sys) { this.systems.push(sys); if (sys.init) sys.init(this); return sys; }
   remove(sys) { const i = this.systems.indexOf(sys); if (i >= 0) this.systems.splice(i, 1); if (sys.dispose) sys.dispose(); }

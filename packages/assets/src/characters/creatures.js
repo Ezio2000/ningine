@@ -166,10 +166,9 @@ function* protoSteps(kind) {
 function getProto(kind) { const p = cache.get(kind); if (p) return p; let it = making.get(kind); if (!it) it = protoSteps(kind); let r = it.next(); while (!r.done) r = it.next(); return cache.get(kind); }
 /** which density creatures draw at; the game sets it from the camera distance */
 export const creatureLod = { level: 0 };
-export function warmCreatures(kinds) { for (const k of kinds) getProto(k); }
 /** go on with a kind, one small step at a time, until it is there */
 export function* creatureSteps(kind) { if (!cache.has(kind) && !making.has(kind)) making.set(kind, protoSteps(kind)); while (!cache.has(kind)) { making.get(kind).next(); yield; } }
-/** the same without holding anything up: made between frames (jobs: the engine's), or at once if one is wanted before it is ready */
+/** have some kinds made between frames (jobs: the engine's); one that is wanted before it is ready is finished at once */
 export function prepareCreatures(kinds, jobs) { for (const k of kinds) if (!cache.has(k) && !making.has(k)) { const it = protoSteps(k); making.set(k, it); jobs.add(it); } }
 
 /**

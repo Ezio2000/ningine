@@ -12,7 +12,7 @@ const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat
 
 | 目录 | 内容 |
 | --- | --- |
-| `characters/` | SDF 生物（两足 / 四足 / 飞鳐），自动蒙皮，三档细节：`makeCreature`、`creatureLod`；`prepareCreatures(kinds, eng.jobs)` 让要来的生物在帧间先做好，`warmCreatures` 当场做完 |
+| `characters/` | SDF 生物（两足 / 四足 / 飞鳐），自动蒙皮，三档细节：`makeCreature`、`creatureLod`；`prepareCreatures(kinds, eng.jobs)` 让要来的生物在帧间先做好（等不及的当场做完）|
 | `animation/` | 生物骨架的程序动画片段与弹簧骨：`bipedClips`、`quadClips`、`rayClips` |
 | `buildings/` | `structures`（石垒、木梁、岩嶂、闸门、桥面、残柱）、`cores`（空灵座、七种元素核心与六种装置）、`landmarks`（灯龛、裂隙、风车、石灯、拱门）、`fixtures`（关卡摆下的机关：火药桶、雷樱、火盆、燃素喷口、镇雷石、棱镜、共鸣水晶、弹伞菇——只有模型，它们做什么归游戏） |
 | `nature/` | `trees`（六种树、巨根）、`rocks`（岩石、水晶、滚石、石笋、浮空岩）、`plants`（花、睡莲、种子、地脉花、蘑菇、灵芽与五种植物）、`dressing`（把它们种到舞台上） |

@@ -56,8 +56,8 @@ void main(){
   float edge = 1.0 - smoothstep(ew * 0.55, ew * 0.95, d + wob * 1.5);
   #ifdef CRUST
     // melt: broad dark plates adrift on it, a skin that cools from red to black toward their middles; it is only bright where they part, and along the bank
-    vec2 cu = uv * 0.082 + drift * 3.0; vec4 q0 = texture2D(uCloudTex, cu), q1 = texture2D(uCloudTex, cu * 2.7 + 0.4); float pl = q0.g * 0.62 + q1.r * 0.30 + q1.b * 0.08, bank = smoothstep(0.9, 0.0, d);
-    float gap = abs(pl - 0.5) * 2.0, heat = clamp(smoothstep(0.17, 0.0, gap) * 0.85 + smoothstep(0.47, 0.30, pl) * 0.62 + bank * 0.42, 0.0, 1.0), beat = 0.93 + 0.07 * sin(uTime * 1.4 + pl * 22.0);
+    vec2 cu = uv * 0.062 + drift * 2.4; vec4 q0 = texture2D(uCloudTex, cu), q1 = texture2D(uCloudTex, cu * 2.7 + 0.4); float pl = q0.g * 0.70 + q1.r * 0.25 + q1.b * 0.05, bank = smoothstep(0.9, 0.0, d);
+    float gap = abs(pl - 0.5) * 2.0, heat = clamp(smoothstep(0.13, 0.0, gap) * 0.85 + smoothstep(0.46, 0.30, pl) * 0.62 + bank * 0.42, 0.0, 1.0), beat = 0.93 + 0.07 * sin(uTime * 1.4 + pl * 22.0);
     vec3 plate = vec3(0.20, 0.085, 0.075) * (0.62 + 0.9 * q1.b) * (0.6 + 0.55 * shadow) + uDeep * 0.10 * q1.g;
     vec3 col = mix(plate, uDeep * 0.60, smoothstep(0.05, 0.34, heat)); col = mix(col, mix(uDeep, uShallow, smoothstep(0.55, 0.95, heat)) * beat, smoothstep(0.28, 0.66, heat));
     col = mix(col, uSpark, max(edge * 0.75, smoothstep(0.93, 1.0, heat) * 0.35)); col *= mix(0.78, 1.0, ao) * (1.0 + uWParams.w * 0.4 * smoothstep(0.4, 0.9, heat));

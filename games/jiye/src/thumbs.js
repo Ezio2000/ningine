@@ -18,7 +18,7 @@ export class Thumbs {
     const c = N.makeCanvas(size), src = this.cache.get(key); if (src) { print(c, src); return c; }
     const w = this.wait.get(key); if (w) { w.push(c); return c; } this.wait.set(key, [c]); const self = this;
     this.app.eng.jobs.add(function* () {
-      if (ready) yield* ready; const lod = creatureLod.level; creatureLod.level = 0; let shot; try { shot = self.shots.develop(make(), SIZE, dir, pad); } catch (e) { shot = Promise.reject(e); } creatureLod.level = lod;
+      if (ready) yield* ready; const lod = creatureLod.level; creatureLod.level = 0; let shot; try { shot = self.shots.take(make(), SIZE, dir, pad); } catch (e) { shot = Promise.reject(e); } creatureLod.level = lod;
       shot.catch(() => N.makeCanvas(SIZE)).then((src) => { self.cache.set(key, src); for (const c of self.wait.get(key)) { print(c, src); if (c.isConnected) c.animate([{ opacity: 0 }, { opacity: 1 }], 180); } self.wait.delete(key); });
     }, null, true); return c;
   }

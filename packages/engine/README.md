@@ -29,7 +29,7 @@ const atm = new N.Atmosphere(); atm.attach(eng);          // 大气带着它的�
 | | `render/textures` | 画贴图的工具：画布 → 贴图、分层手绘笔触 `paintTexture`、`evenTile`（压平一块贴图里大片的明暗，铺开后看不出重复；大尺度的变化该由世界来给）、`measureTexture`（均色与起伏，地表靠它取浮雕）、可平铺噪声、可平铺的波网 `rippleTexture`、粒子图集。图集里每一格都是一块物质（水滴、碎片、云团、叶子、霜纹、落痕……），没有一格是单纯的光：没有光晕、光圈、光芒 |
 | | `render/particles` | 实例化粒子池（加色 / 透明两池）、一帧即抛的世界空间精灵、拖尾 / 闪电带。加色池只给会发光的东西本身用（火苗的芯、火星、电弧），其余一律走透明池、吃场景的光 |
 | | `render/gizmos` | `Gizmos`：世界内的界面，用墨线画——地上的点线圈（`hoop`）、贴着地形的圈（`ring`）、随高差鼓出 / 收窄的射程圈（`reach`）、一排血量点（`pips`）、进度小表盘（`dial`）。全是一帧即抛的精灵，是标记不是光，镜头拉远时保持屏上大小 |
-| | `render/snapshot` | `Snapshots`：把任意物体单独放在中性影棚光下渲染成一张小画布（卡面、列表、图鉴），拍完把场景自己的光照还回去。`take` 当场要，`develop` 给一个 Promise，不等显卡 |
+| | `render/snapshot` | `Snapshots`：把任意物体单独放在中性影棚光下渲染成一张小画布（卡面、列表、图鉴），拍完把场景自己的光照还回去。当场画完，给一个 Promise，不停下来等显卡 |
 | | `render/sky` `render/post` | 天穹与流动的云；脚下的云海 `buildCloudSea`（一张不透明的面：云团堆在云层上，云团给云层投影，浮岛给两者投影；云的形状和受光一次烘进贴图）；五趟小尺寸泛光、对比曲线、冷暖分离、暗角、去色带、MSAA |
 | **Mesh** | `mesh/geom` `mesh/sdf` | 放样管、车削体（轮廓从哪头画都朝外）、噪声软盒、团块；`occlude` 把凹处的遮蔽烘进顶点色；`SDFModel` 用圆锥胶囊与椭球做有机建模，surface nets 网格化并自动蒙皮，`steps()` 可以分成小步做（见 `core/jobs`） |
 | **Animation** | `animation/animator` | 程序骨骼动画：加权基础片段的缓入缓出混合、步幅同步、一次性叠加层、弹簧骨、受击冲量 |
