@@ -109,8 +109,6 @@ const CSS = `
 .place i{width:190px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent)}
 .place.on{animation:place 3.6s .45s cubic-bezier(.3,0,.3,1) both}
 @keyframes place{0%{opacity:0;transform:translateY(10px)}16%{opacity:1;transform:none}74%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}
-.hand{position:absolute;left:0;top:0;width:54px;height:54px;margin:-5px 0 0 -27px;pointer-events:none;opacity:0;filter:drop-shadow(0 4px 8px rgba(0,0,20,.5))}
-.hand canvas{width:54px;height:54px}
 .fader{position:absolute;inset:0;background:#0b0e16;opacity:1;pointer-events:none;transition:opacity .45s ease;display:grid;place-items:center}
 .fader.clear{opacity:0}
 .fader .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#bfe6ff;animation:spin .8s linear infinite}
@@ -178,7 +176,7 @@ const CSS = `
 .de.unk .pic canvas{filter:brightness(0) opacity(.55)}
 .de.unk .tx{color:#7a84b0}
 .hud.spectate .cards,.hud.spectate .wave{display:none}
-.veil{z-index:5}.dex{z-index:6}.fader{z-index:9}.hand{z-index:4}
+.veil{z-index:5}.dex{z-index:6}.fader{z-index:9}
 .veil:not(.on) *,.dex:not(.on) *,.title:not(.on) *,.hud:not(.on) *{pointer-events:none!important}
 .next-w{position:absolute;right:10px;bottom:calc(196px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none;transition:opacity .4s,transform .4s cubic-bezier(.2,.9,.3,1)}
 .next-w.off{opacity:0;transform:translateX(30px)}
@@ -239,13 +237,8 @@ export class UI {
     const tb = el('tbar', tv); this.menuBtn(tb, 'book', '图鉴', () => this.codex(true)); this.menuBtn(tb, 'gear', '设置', () => this.settings(true));
     const dx = (this.dexV = el('dex', root)), hd = el('hd', dx); el('', hd, 'b').textContent = '图鉴'; this.button(hd, 'close', () => this.codex(false)); this.tabs = el('tabs', dx); this.dlist = el('dlist', dx); this.dexTab = 0;
     ['反应', '构件', '演化', '敌人', '战术'].forEach((t, i) => { const d = el('', this.tabs); d.textContent = t; this.tapBind(d, () => { this.dexTab = i; this.fillCodex(); app.audio.play('tap'); }); });
-    this.hand = el('hand', root); { const c = N.makeCanvas(108), x = c.getContext('2d'), rr = (X, Y, W, H, R) => { x.beginPath(); x.roundRect(X, Y, W, H, R); };
-      const shape = () => { rr(44, 8, 19, 60, 9.5); x.fill(); x.stroke(); x.save(); x.translate(30, 62); x.rotate(-0.5); rr(-8, -8, 17, 36, 8.5); x.fill(); x.stroke(); x.restore(); rr(30, 46, 52, 50, 15); x.fill(); x.stroke(); };
-      x.shadowColor = 'rgba(0,10,40,.45)'; x.shadowBlur = 8; x.shadowOffsetY = 3; x.lineJoin = 'round'; x.lineWidth = 5; x.strokeStyle = 'rgba(40,52,96,.9)'; x.fillStyle = '#fff'; shape(); x.shadowColor = 'transparent'; x.lineWidth = 0.01; x.strokeStyle = '#fff'; shape();
-      x.strokeStyle = 'rgba(40,52,96,.28)'; x.lineWidth = 2.5; x.lineCap = 'round'; for (const X of [63, 73]) { x.beginPath(); x.moveTo(X, 50); x.lineTo(X, 62); x.stroke(); }
-      this.hand.appendChild(c); }
     this.fader = el('fader', root); el('spin', this.fader); { const b = document.getElementById('boot'); if (b) this.fader.appendChild(b); }
-    this.manaShown = 0; this.radT = 0; this.handAnim = null;
+    this.manaShown = 0; this.radT = 0;
   }
   stat(parent, icon, color) { const s = el('stat', parent); s.appendChild(glyphCanvas(icon, 54, color)); const v = el('', s, 'span'); v.textContent = '0'; return { el: s, v, last: null }; }
   menuBtn(parent, icon, label, fn) { const b = el('mb', parent); b.appendChild(glyphCanvas(icon, 48, '#fff')); el('', b, 'span').textContent = label; this.tapBind(b, () => { this.app.audio.play('tap'); fn(); }); return b; }
@@ -278,7 +271,7 @@ export class UI {
 
   // ── game binding ──
   bind(game) {
-    this.game = game; this.cards.innerHTML = ''; this.cardEls = []; this.pips.innerHTML = ''; this.select(null); this.manaShown = game.mana; this.lamp.last = this.mana.last = null; this.hideHint();
+    this.game = game; this.cards.innerHTML = ''; this.cardEls = []; this.pips.innerHTML = ''; this.select(null); this.manaShown = game.mana; this.lamp.last = this.mana.last = null;
     const hand = game.spectate ? [] : BASE_HAND, els = game.spectate ? [] : ELS; this.orbs.innerHTML = ''; this.orbEls = []; this.hud.classList.toggle('spectate', game.spectate);   // the hand is the same in every level: five simple pieces, an orb of every element
     this.bSpeed.style.display = this.bPause.style.display = game.spectate ? 'none' : '';   // (a replay is steered from its own bar)
     const nC = hand.length, scroll = nC > 7, cw = scroll ? 52 : Math.min(58, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px'; this.cards.classList.toggle('scroll', scroll); this.cards.scrollLeft = 0; // a long hand scrolls sideways instead of shrinking
@@ -287,10 +280,10 @@ export class UI {
       const art = el('art', c); art.appendChild(this.app.thumbs.piece(kind, 192)); const cost = el('cost', c); el('', cost, 'i'); el('', cost, 'span').textContent = kind === 'plank' ? '2/m' : D.cost; this.cardEls.push({ el: c, kind, D });
       let st = null; const cardInfo = () => { if (!I) return; if (this.infoKind === kind && this.info.classList.contains('on')) { this.hideInfo(); this.infoKind = null; return; } this.infoKind = kind; game.infoShown = null; this.showInfo(I.name + (kind === 'plank' ? '' : '  ◆' + D.cost), I.desc, '#ffe9a8', 9); };
       c.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { c.setPointerCapture(e.pointerId); } catch (_) {} st = { x: e.clientX, y: e.clientY, drag: false, scroll: false, sl: this.cards.scrollLeft }; });
-      c.addEventListener('pointermove', (e) => { if (!st) return; const p = this.pos(e), ddx = e.clientX - st.x, ddy = e.clientY - st.y; if (!st.drag && !st.scroll && scroll && Math.abs(ddx) > 9 && Math.abs(ddx) > Math.abs(ddy) * 1.3) st.scroll = true; if (st.scroll) { this.cards.scrollLeft = st.sl - ddx; return; } if (kind === 'plank') { if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; st.arm = true; } return; } if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; game.armed = null; c.classList.add('drag'); this.hideHint(); this.hideInfo(); game.beginPlace(kind, p.x, p.y, true); this.refreshCards(); } if (st.drag) { const bar = this.cards.getBoundingClientRect(), r = this.root.getBoundingClientRect(), back = p.y > bar.top - r.top - 2; if (back !== st.back) { st.back = back; c.classList.toggle('drag', !back); c.classList.toggle('back', back); this.cards.classList.toggle('cancel', back); if (back) this.app.audio.play('tap', 0.8); } if (game.place) game.place.cancel = back; game.updatePlace(p.x, p.y); } });
-      const up = (e) => { if (!st) return; const s = st; st = null; c.classList.remove('drag', 'back'); this.cards.classList.remove('cancel'); if (s.scroll) return; const p = this.pos(e); if (kind === 'plank') { game.armed = s.arm ? 'plank' : game.armed === 'plank' ? null : game.mana >= D.cost ? 'plank' : null; if (game.armed) { game.setSelected(null); this.hideHint(); } if (s.arm) this.hideInfo(); else cardInfo(); this.app.audio.play(game.armed ? 'tap' : 'deny'); this.refreshCards(); return; }
+      c.addEventListener('pointermove', (e) => { if (!st) return; const p = this.pos(e), ddx = e.clientX - st.x, ddy = e.clientY - st.y; if (!st.drag && !st.scroll && scroll && Math.abs(ddx) > 9 && Math.abs(ddx) > Math.abs(ddy) * 1.3) st.scroll = true; if (st.scroll) { this.cards.scrollLeft = st.sl - ddx; return; } if (kind === 'plank') { if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; st.arm = true; } return; } if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; game.armed = null; c.classList.add('drag'); this.hideInfo(); game.beginPlace(kind, p.x, p.y, true); this.refreshCards(); } if (st.drag) { const bar = this.cards.getBoundingClientRect(), r = this.root.getBoundingClientRect(), back = p.y > bar.top - r.top - 2; if (back !== st.back) { st.back = back; c.classList.toggle('drag', !back); c.classList.toggle('back', back); this.cards.classList.toggle('cancel', back); if (back) this.app.audio.play('tap', 0.8); } if (game.place) game.place.cancel = back; game.updatePlace(p.x, p.y); } });
+      const up = (e) => { if (!st) return; const s = st; st = null; c.classList.remove('drag', 'back'); this.cards.classList.remove('cancel'); if (s.scroll) return; const p = this.pos(e); if (kind === 'plank') { game.armed = s.arm ? 'plank' : game.armed === 'plank' ? null : game.mana >= D.cost ? 'plank' : null; if (game.armed) game.setSelected(null); if (s.arm) this.hideInfo(); else cardInfo(); this.app.audio.play(game.armed ? 'tap' : 'deny'); this.refreshCards(); return; }
         if (s.drag) game.endPlace(p.x, p.y, e.type === 'pointercancel' || !!s.back);   // let go over the hand: the card goes back, nothing is built
-        else { game.armed = game.armed === kind ? null : game.mana >= D.cost ? kind : null; if (game.armed) { game.setSelected(null); this.hideHint(); } cardInfo(); this.app.audio.play(game.armed || game.mana >= D.cost ? 'tap' : 'deny'); }
+        else { game.armed = game.armed === kind ? null : game.mana >= D.cost ? kind : null; if (game.armed) game.setSelected(null); cardInfo(); this.app.audio.play(game.armed || game.mana >= D.cost ? 'tap' : 'deny'); }
         this.refreshCards(); };
       c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     });
@@ -299,17 +292,17 @@ export class UI {
       const term = orb(e), o = el('orb', this.orbs); o.style.animationDelay = 0.7 + i * 0.07 + 's'; o.style.setProperty('--c', EL[e].css); o.style.setProperty('--g', EL[e].css + '88'); o.appendChild(badgeCanvas(e, 96)); el('', o, 'i').textContent = ORB.cost; this.orbEls.push({ el: o, term });
       let st = null; const say = () => { if (this.infoKind === term && this.info.classList.contains('on')) { this.hideInfo(); this.infoKind = null; return; } this.infoKind = term; game.infoShown = null; const makes = GRID.rows.map((k) => [k, GRID.cell(k, e)]).filter((m) => m[1]).map((m) => `${pieceInfo(m[0]).name}→${pieceInfo(m[1]).name}`); this.showInfo(`${EL_NAME[e]}珠  ◆${ORB.cost}`, `拖到地面上松手（或先点它，再点地面）：落地放出 ${ORB.units} 份${EL_NAME[e]}元素，圈里的地面、构件和敌人都分得到。${makes.join('，')}。`, EL[e].css, 9); };
       o.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); try { o.setPointerCapture(ev.pointerId); } catch (_) {} st = { x: ev.clientX, y: ev.clientY, drag: false }; });
-      o.addEventListener('pointermove', (ev) => { if (!st) return; const p = this.pos(ev); if (!st.drag && Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 9) { st.drag = true; game.armed = null; o.classList.add('drag'); this.hideHint(); this.hideInfo(); game.beginPlace(term, p.x, p.y, true); this.refreshCards(); }
+      o.addEventListener('pointermove', (ev) => { if (!st) return; const p = this.pos(ev); if (!st.drag && Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 9) { st.drag = true; game.armed = null; o.classList.add('drag'); this.hideInfo(); game.beginPlace(term, p.x, p.y, true); this.refreshCards(); }
         if (st.drag) { const bar = this.cards.getBoundingClientRect(), col = this.orbs.getBoundingClientRect(), r = this.root.getBoundingClientRect(), back = p.y > bar.top - r.top - 2 || (p.x < col.right - r.left + 4 && p.y > col.top - r.top - 4); if (back !== st.back) { st.back = back; o.classList.toggle('drag', !back); o.classList.toggle('back', back); if (back) this.app.audio.play('tap', 0.8); } if (game.place) game.place.cancel = back; game.updatePlace(p.x, p.y); } });
       const up = (ev) => { if (!st) return; const s0 = st; st = null; o.classList.remove('drag', 'back'); const p = this.pos(ev);
-        if (s0.drag) game.endPlace(p.x, p.y, ev.type === 'pointercancel' || !!s0.back); else { game.armed = game.armed === term ? null : game.mana >= ORB.cost ? term : null; if (game.armed) { game.setSelected(null); this.hideHint(); } say(); this.app.audio.play(game.armed || game.mana >= ORB.cost ? 'tap' : 'deny'); }
+        if (s0.drag) game.endPlace(p.x, p.y, ev.type === 'pointercancel' || !!s0.back); else { game.armed = game.armed === term ? null : game.mana >= ORB.cost ? term : null; if (game.armed) game.setSelected(null); say(); this.app.audio.play(game.armed || game.mana >= ORB.cost ? 'tap' : 'deny'); }
         this.refreshCards(); };
       o.addEventListener('pointerup', up); o.addEventListener('pointercancel', up);
     });
     for (let i = 0; i < game.waveCount; i++) el('', this.pips, 'i');
     this.hud.classList.add('on'); this.onHud(game);
   }
-  unbind() { this.placeV.classList.remove('on'); this.nextW.classList.add('off'); this._nw = -2; this.game = null; this.orbs.innerHTML = ''; this.hud.classList.remove('on'); this.radial.classList.remove('on'); this.hideHint(); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); }
+  unbind() { this.placeV.classList.remove('on'); this.nextW.classList.add('off'); this._nw = -2; this.game = null; this.orbs.innerHTML = ''; this.hud.classList.remove('on'); this.radial.classList.remove('on'); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); }
   refreshCards() { const g = this.game; if (!g) return; for (const c of this.cardEls) { const off = g.mana < c.D.cost; if (c.off === true && !off) { c.el.classList.remove('pop', 'ok'); void c.el.offsetWidth; c.el.classList.add('ok'); } c.off = off; c.el.classList.toggle('off', off); c.el.classList.toggle('armed', g.armed === c.kind); } for (const o of this.orbEls || []) { o.el.classList.toggle('armed', g.armed === o.term); o.el.classList.toggle('off', g.mana < ORB.cost); } }
   onHud(g) {
     if (g !== this.game) return; const L = this.lamp, v = Math.ceil(g.lamp);
@@ -350,7 +343,7 @@ export class UI {
   /** what the orb in hand would do where it is held, in a few words: the first piece it would turn, or raise, or else just its name */
   orbSays(r) { const n = EL_NAME[r.orb] + '珠'; for (const h of r.hits) if (h.turn) return `${pieceInfo(h.p.kind).name} → ${pieceInfo(h.turn).name}`; for (const h of r.hits) if (h.level !== h.p.level) return `${pieceInfo(h.p.kind).name} ${h.level > h.p.level ? '升到' : '降到'} ${h.level} 级`; return r.hits.some((h) => h.works) ? `${n} · 还不够` : n; }
   // ── overlays ──
-  pause(on) { this.pauseV.classList.toggle('on', on); if (on) this.hideHint(); }
+  pause(on) { this.pauseV.classList.toggle('on', on); }
   settings(on) { this.setV.inert = !on; this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }
   syncOptions() { const o = this.app.opt, T = { quality: { auto: '自动', high: '高', low: '低' }[o.quality] }; for (const k in this.sw) { const v = k === 'quality' ? true : !!o[k]; this.sw[k].textContent = T[k] || (v ? '开' : '关'); this.sw[k].classList.toggle('on', v); }
     for (const [key, { slider, row, value }] of Object.entries(this.sliders)) {
@@ -380,7 +373,7 @@ export class UI {
     EVOLUTION_INFO.forEach((r, i) => { const d = row(i + 1, false), p = el('pic', d); p.style.setProperty('--c', '#b0508a'); p.appendChild(glyphCanvas(['fuse', 'spark', 'burst', 'next', 'frost', 'gem', 'flora'][i] || 'star', 132, '#ffd6ee')); const t = el('tx', d); el('', t, 'b').textContent = r[0]; t.appendChild(document.createTextNode(r[1].replace('{orb}', ORB.cost))); });
   }
   result(res, hasNext) {
-    const v = this.resultV, R = res.rec.report, t = Math.round(R.time); this.hideHint(); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = ''; this.resH.innerHTML = ''; this.resN.innerHTML = '';
+    const v = this.resultV, R = res.rec.report, t = Math.round(R.time); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = ''; this.resH.innerHTML = ''; this.resN.innerHTML = '';
     this.resH.classList.toggle('lost', !res.win); el('', this.resH, 'span').textContent = `${R.level} · ${levelName(R.level)[1]}`; el('', this.resH, 'b').textContent = res.win ? '灯火长明' : '灯火熄灭';
     for (const [n, k] of [[`${R.lamp}/${R.lampMax}`, '灯火'], [R.kills, '击破'], [R.reactions, '反应'], [`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, '用时']]) { const d = el('', this.resN); el('', d, 'b').textContent = n; el('', d, 'span').textContent = k; }
     if (res.win) {
@@ -396,18 +389,9 @@ export class UI {
     void v.offsetWidth; v.classList.add('on');
   }
   hideOverlays() { this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.settings(false); this.dexV.classList.remove('on'); this.cover(); }
-  /** wordless tutorial: a hand that drags from a to b, looping */
   /** a short explanation above the hand: a card that was tapped, or scenery tapped in tactical view */
   showInfo(title, text, color = '#ffe9a8', hold = 7) { this.infoB.textContent = title; this.infoS.textContent = text; this.info.style.setProperty('--ic', color); this.info.classList.add('on'); clearTimeout(this.infoT); this.infoT = setTimeout(() => this.hideInfo(), hold * 1000); }
   hideInfo() { if (!this.info) return; clearTimeout(this.infoT); this.info.classList.remove('on'); if (this.game) this.game.infoShown = null; }
-  hint(a, b, { dur = 1500, hold = 350 } = {}) {
-    this.hideHint(); const h = this.hand; h.style.opacity = 1;
-    this.handAnim = h.animate([{ transform: `translate(${a.x}px,${a.y}px) scale(1.15)`, opacity: 0 }, { transform: `translate(${a.x}px,${a.y}px) scale(.92)`, opacity: 1, offset: 0.16 }, { transform: `translate(${b.x}px,${b.y}px) scale(.92)`, opacity: 1, offset: 0.78, easing: 'ease-in' }, { transform: `translate(${b.x}px,${b.y}px) scale(1.2)`, opacity: 0 }], { duration: dur + hold, iterations: 6, easing: 'cubic-bezier(.4,0,.2,1)' });
-    this.handAnim.onfinish = () => this.hideHint();
-  }
-  hideHint() { if (this.handAnim) { this.handAnim.cancel(); this.handAnim = null; } this.hand.style.opacity = 0; }
-  orbPos(i = 0) { const o = this.orbEls && this.orbEls[i]; if (!o) return null; const r = o.el.getBoundingClientRect(), R = this.root.getBoundingClientRect(); return { x: r.left - R.left + r.width / 2, y: r.top - R.top + r.height / 2 }; }
-  cardPos(kind) { const c = this.cardEls && this.cardEls.find((c) => c.kind === kind); if (!c) return null; const r = c.el.getBoundingClientRect(), R = this.root.getBoundingClientRect(); return { x: r.left - R.left + r.width / 2, y: r.top - R.top + 20 }; }
   /** the elements made one thing of another, flashed as pictures: what it was → what it is */
   turned(from, to, how) { const t = this.toast, th = this.app.thumbs, D = pieceDef(to), F = pieceDef(from), e = how === 'turn' ? D.grown || D.el : null; t.innerHTML = ''; const a = th.piece(from, 152); a.className = 'th'; t.appendChild(a); if (e) { el('', t, 'i').textContent = '←'; t.appendChild(badgeCanvas(e, 76)); } el('', t, 'i').textContent = '→'; const o = th.piece(to, 152); o.className = 'th'; t.appendChild(o); el('', t, 'em').textContent = how === 'turn' ? pieceInfo(to).name : `${EL_NAME[F.el] || ''}元素耗尽`; t.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => t.classList.remove('on'), 3200); }
   /** a reaction seen for the first time, flashed as icons: A + B */

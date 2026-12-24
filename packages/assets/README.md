@@ -5,14 +5,14 @@
 
 ```js
 import { makeCreature, coreMesh, FX, THEMES, EL } from '@ningine/assets';
-const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat, spec}
+const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat, spec, girth: [半长, 半宽]}
 ```
 
 ## 目录
 
 | 目录 | 内容 |
 | --- | --- |
-| `characters/` | SDF 生物（两足 / 四足 / 飞鳐），自动蒙皮，三档细节：`makeCreature`、`creatureLod`；`prepareCreatures(kinds, eng.jobs)` 让要来的生物在帧间先做好（等不及的当场做完）|
+| `characters/` | SDF 生物（两足 / 四足 / 飞鳐），自动蒙皮，三档细节：`makeCreature`、`creatureLod`；`prepareCreatures(kinds, eng.jobs)` 让要来的生物在帧间先做好（等不及的当场做完）。`girth` 是身子有多长多宽，从网格上量的 |
 | `animation/` | 生物骨架的程序动画片段与弹簧骨：`bipedClips`、`quadClips`、`rayClips` |
 | `buildings/` | `structures`（石垒、木梁、岩嶂、闸门、桥面、残柱）、`cores`（空灵座、七种元素核心与六种装置）、`landmarks`（灯龛、裂隙、风车、石灯、拱门）、`fixtures`（关卡摆下的机关：火药桶、雷樱、火盆、燃素喷口、镇雷石、棱镜、共鸣水晶、弹伞菇——只有模型，它们做什么归游戏） |
 | `nature/` | `trees`（六种树、巨根）、`rocks`（岩石、水晶、滚石、石笋、浮空岩）、`plants`（花、睡莲、种子、地脉花、蘑菇、灵芽与五种植物）、`dressing`（把它们种到舞台上） |
@@ -28,7 +28,7 @@ const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat
 
 - 需要材质的函数第一个参数是 `ctx`：任何带 `atm`（引擎的 `Atmosphere`）的对象即可。`FX` 的 `ctx` 另需 `particles`、`iconSprites`、`ribbons`、`shake()`。
 - 材质和几何体按键共享、从不 clone（材质共用大气的 uniform 引用）。手工模型用 `craft.G(键, 做法, 遮蔽)`：做一次，顺手把凹处的遮蔽烘进顶点色；撒在野外的树石花按「种类 + 种子 + 参数」只做一次。
-- `dressing` 是给引擎 `Stage` 用的一组方法（`addTrees` / `addRocks` / `addCrystals` / `addFlowers`），混入 Stage 的原型后关卡的 `decorate` 就能直接调用。它们会告诉 Stage 哪里立着东西（`foot`），脚下的地就暗一点。
+- `dressing` 是给引擎 `Stage` 用的一组方法（`addTrees` / `addRocks` / `addCrystals` / `addFlowers`），混入 Stage 的原型后关卡的 `decorate` 就能直接调用。它们会告诉 Stage 哪里立着东西（`foot`），脚下的地就暗一点。撒下去的东西只占剩下的地方（`stage.room`）：地方小就长小一点，没地方就不长——签已经抽过了，少一棵不会挪动别的。所以关卡里先 `addProp` 再撒。
 
 ## 声音素材
 

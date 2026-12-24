@@ -15,6 +15,7 @@ export * from './projectiles/projectiles.js';
 // Force and character control — the one shove everything loose answers to; crowd separation, walking constrained to walkable ground
 export * from './control/force.js';
 export * from './control/motor.js';
+export * from './control/elbow.js';
 // Elemental evolution — materials, vessels (cling → react → sink in → become something else), the exchange elements travel through, and what a world sets down in it
 export * from './evolve/material.js';
 export * from './evolve/vessel.js';

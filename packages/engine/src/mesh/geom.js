@@ -133,3 +133,18 @@ export function occlude(geo, { strength = 0.75, reach = 0.32, ground = true, tin
 /** the directions a vertex looks out in: twenty of them, evenly over the sphere */
 const LOOK = Array.from({ length: 20 }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / 20, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
 export { mergeVertices, lerp };
+
+/**
+ * How far a thing reaches sideways from its own upright axis, half metre by half metre from its foot up: [0…0.5, 0.5…1, …], n of them. parts: geometries that stand on one foot (s: how large), or
+ * one Object3D with all that hangs on it. So nobody has to say how wide a thing is drawn: it says so itself. (What is seen through, and outlines, do not count; leaves do)
+ */
+export function profile(parts, s = 1, n = 12) {
+  const wide = new Float32Array(n), read = (q, e, x0, y0, z0) => {
+    const P = q.attributes.position, L = q.userData.lods, ix = q.index, start = L ? L.at(-1).start : 0, count = L ? L.at(-1).count : ix ? ix.count : P.count;   // (its coarsest mesh will do)
+    for (let i = start; i < start + count; i++) { const v = ix ? ix.getX(i) : i, a = P.getX(v), b = P.getY(v), c = P.getZ(v), x = e ? e[0] * a + e[4] * b + e[8] * c + e[12] - x0 : a * s, y = e ? e[1] * a + e[5] * b + e[9] * c + e[13] - y0 : b * s, z = e ? e[2] * a + e[6] * b + e[10] * c + e[14] - z0 : c * s, k = Math.floor(y * 2); if (k < 0 || k >= n) continue; const r = Math.hypot(x, z); if (r > wide[k]) wide[k] = r; } };
+  if (parts.isObject3D) { parts.updateMatrixWorld(true); const m = parts.matrixWorld.elements; parts.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.name !== 'outline' && !o.material.transparent && o.material.side !== THREE.BackSide) read(o.geometry, o.matrixWorld.elements, m[12], m[13], m[14]); }); } else for (const q of parts) if (q) read(q, null, 0, 0, 0);
+  for (let k = 1, last = 0; k < n; k++) if (wide[k] > 0) { for (let j = last + 1; j < k; j++) wide[j] = Math.max(wide[last], wide[k]); last = k; }   // (a tall plain wall has corners only at its ends)
+  return wide;
+}
+/** the widest such a profile is between two heights over its foot */
+export const widest = (w, lo, hi) => { let r = 0; for (let k = Math.max(0, Math.floor(lo * 2)); k < w.length && k < hi * 2; k++) if (w[k] > r) r = w[k]; return r; };

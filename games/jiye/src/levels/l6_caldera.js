@@ -33,13 +33,13 @@ export default {
   water: [{ level: 0, kind: 'lava', style: T.water, rise: 1.9, res: 0.9, flow: (x, z, o) => { o[0] = 0.3; o[1] = 0.2; }, flowSpeed: 0.5 }],
   decorate(S, c) {
     const n = c.noise, g = S.game, inB = (x, z) => basin(x, z, n.n2(x * 0.12, z * 0.12)) > 0.02, lane = (x, z) => Math.abs(x) < 5 || x < -10;
+    for (const [x, z, r] of [[-3.4, 20.8, 0.3], [3.4, 21, -0.3]]) S.addProp(M.lantern(g, 0xffc890), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
     S.addGrass(2400, { colors: T.grass.colors, tip: T.grass.tip, height: 0.4, where: (x, z, y, sl, lq) => sl < 0.5 && !lq && y > 2 && !inB(x, z) && n.n2(x * 0.12 + 4, z * 0.12) > 0.1 });
     S.addTrees('dead', 8, { rect: inPlay(S, 1), minDist: 5, scale: [0.8, 1.2], where: (x, z, y, sl, lq) => sl < 0.4 && !lq && y > 2 && y < 4 && !inB(x, z) && !lane(x, z) && Math.hypot(x, z - 23.5) > 7 });
     S.addTrees('dead', 40, { seed: 150, minDist: 8, rect: [-110, -130, 220, 250], where: (x, z, y, sl, lq) => !S.inPlay(x, z, -4) && sl < 0.6 && !lq && y > 2 && y < 30, scale: [1.2, 2.2] });
     S.addRocks(26, { where: (x, z, y, sl, lq) => !lq && y > 2 && sl < 1.4 && !inB(x, z) && !lane(x, z), scale: [0.5, 1.4], colors: [0x3a3038, 0x8a6a60] });
     S.addCrystals(10, { rect: inPlay(S, 1), colors: [0xff7a30, 0xffe0a0], emissive: 0xff6a20, where: (x, z, y, sl, lq) => !lq && y > 2 && sl < 0.7 && !inB(x, z) && !lane(x, z), scale: [0.6, 1.2] });
     S.addRocks(40, { rect: [-110, -130, 220, 250], where: (x, z, y) => !S.inPlay(x, z, -8) && y > 1, scale: [2, 6], minDist: 10, colors: [0x3a3038, 0x8a6a60] });
-    for (const [x, z, r] of [[-3.4, 20.8, 0.3], [3.4, 21, -0.3]]) S.addProp(M.lantern(g, 0xffc890), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
   },
   erupt(g) { eruption(g, VOL); },
   init(g) {

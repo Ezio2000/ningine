@@ -85,6 +85,15 @@ export function cullGrass(cells, frustum, eye, near = 56) {
   }
 }
 
+/** a floor has come or gone: blades whose root hid(x, z) says is under something are not there, all others stand as they were sown. Only the cells that reach into box [x0, z0, x1, z1] are gone through */
+export function layGrass(cells, hid, [x0, z0, x1, z1]) {
+  for (const m of cells) {
+    const u = m.userData, b = u.box; if (b.max.x < x0 || b.min.x > x1 || b.max.z < z0 || b.min.z > z1) continue;
+    const at = m.geometry.attributes.aOffset, a = at.array, own = u.own || (u.own = Float32Array.from({ length: u.count }, (_, i) => a[i * 4 + 3])); let any = false;
+    for (let i = 0, q = 0; i < u.count; i++, q += 4) { if (a[q] < x0 || a[q] > x1 || a[q + 2] < z0 || a[q + 2] > z1) continue; const s = hid(a[q], a[q + 2]) ? 0 : own[i]; if (s !== a[q + 3]) { a[q + 3] = s; any = true; } } if (any) at.needsUpdate = true;
+  }
+}
+
 /** place many copies of a geometry: items [{x,y,z,s,rot,tilt?,color?}] → InstancedMesh */
 export function instanced(geo, mat, items, { cast = true, receive = true } = {}) {
   const m = new THREE.InstancedMesh(geo, mat, items.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
@@ -101,6 +110,10 @@ export function instanced(geo, mat, items, { cast = true, receive = true } = {})
   m.userData.inst = { n, mats: m.instanceMatrix.array.slice(), cols: m.instanceColor ? m.instanceColor.array.slice() : null, ctr, shown: new Uint16Array(n), k: -1 };
   return m;
 }
+/** one copy of an instanced() mesh is there, or it is not */
+export function showInstance(m, i, on) { const I = m.userData.inst, r = I.ctr[i * 4 + 3]; if (on === r > -1e5) return; I.ctr[i * 4 + 3] = on ? r + 1e6 : r - 1e6; }
+/** one copy of an instanced() mesh stands otherwise than it did: its matrix, 16 numbers */
+export function setInstance(m, i, e) { const I = m.userData.inst; I.mats.set(e, i * 16); I.k = -1; }
 const _seen = new Uint16Array(65536);
 /** draw only the copies of instanced() meshes that the frustum can see */
 export function cullInstances(meshes, frustum) {

@@ -11,11 +11,13 @@ import { level } from '../balance.js';
 const T = THEMES.crown, TOP = 8, FLOOR = -2, HW = 3.3;
 /** the three ravines: where each lies, where its bridge is, and which way the ledge out of it climbs (along its north wall, away from the bridge) */
 const RAV = [{ z: -14, bx: -8, dir: 1 }, { z: 0, bx: 8, dir: -1 }, { z: 13.5, bx: -6, dir: 1 }];
+const BOUGHS = [{ x: -1, z: -7.5 }, { x: 1.5, z: 6.6 }];
 /** a stack beside each bridge: out of reach of whatever walks, and far enough from the road that a stamp does not clear it */
 const STACKS = [[-15, -7.2], [15, 6.6], [-13.6, 20.2]];
 
 export default {
   id: 8, key: 'crown', glyph: 'lamp', medal: ['#d8ffe8', '#2a8a6a'], seed: 89, size: [36, 66], theme: T, killY: -40, ...level('crown'),
+  keep: BOUGHS.map((b) => [b.x, b.z, 1.8]),
   height(x, z, c) {
     const n = c.noise;
     let h = TOP + n.fbm2(x * 0.05, z * 0.05, 4) * 0.4 + bump(x, z, 0, 25.5, 8) * 1.2;
@@ -32,6 +34,8 @@ export default {
   },
   decorate(S, c) {
     const n = c.noise, g = S.game, brink = (z) => RAV.some((r) => Math.abs(z - r.z) < HW + 2.2), near = (x, z) => RAV.some((r) => Math.hypot(x - r.bx, z - r.z) < 9) || STACKS.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 5), road = (x, z) => Math.abs(x) < 10 && !brink(z);
+    for (const [x, z, r] of [[-3.4, 22.6, 0.3], [3.4, 22.8, -0.3]]) S.addProp(M.lantern(g, 0xc8ffe8), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
+    for (const [x, z, h, b, rot] of [[3.6, -25, 3, 0.5, 0.4], [-7.4, -28.4, 2.4, 0.8, 2.6]]) S.addProp(M.pillarMesh(g, h, b), { x, z, rot, collider: [[0.5, h / 2, 0.5, 0, h / 2, 0]], block: 0.7, feet: [[0, 0, 0.7]] });   // what is left of a gate, well apart: what comes last through here is as wide as a house
     S.addGrass(9000, { colors: T.grass.colors, tip: T.grass.tip, where: (x, z, y, sl) => sl < 0.6 && y > 7 });
     S.addFlowers(420, { colors: [0xffffff, 0xc8ffe0, 0xa8f0ff, 0xfff0a0], where: (x, z, y, sl) => sl < 0.4 && y > 7 && n.n2(x * 0.09, z * 0.09 + 7) > 0.05 });
     S.addTrees('broadleaf', 7, { rect: inPlay(S, 1), minDist: 6, scale: [0.9, 1.3], where: (x, z, y, sl) => sl < 0.4 && y > 7 && y < 9.5 && !brink(z) && !near(x, z) && Math.abs(x) > 10.5 && Math.hypot(x, z - 25.5) > 7 });
@@ -40,15 +44,13 @@ export default {
     S.addRocks(20, { where: (x, z, y, sl) => y > 7 && y < 9.5 && sl < 1 && !brink(z) && !near(x, z) && !road(x, z) && Math.hypot(x, z - 25.5) > 6, scale: [0.4, 1.2] });
     S.addRocks(26, { where: (x, z, y, sl) => y < 0 && sl < 0.6 && RAV.every((r) => Math.abs(x - r.bx) > 4), scale: [0.5, 1.4], minDist: 4 });
     S.addRocks(40, { rect: [-110, -130, 220, 250], where: (x, z) => !S.inPlay(x, z, -6), scale: [1.5, 4.5], minDist: 9 });
-    for (const [x, z, r] of [[-3.4, 22.6, 0.3], [3.4, 22.8, -0.3]]) S.addProp(M.lantern(g, 0xc8ffe8), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
-    S.addProp(M.arch(g, 4.4, 3.6, true), { x: 0, z: -24.5, rot: 0.1, collider: [[0.5, 1.8, 0.5, -2.2, 1.8, 0], [0.5, 1.8, 0.5, 2.2, 1.8, 0]] }); S.blockers.push({ x: -2.2, z: -24.7, r: 0.7, s: null }, { x: 2.2, z: -24.3, r: 0.7, s: null });
   },
   init(g) {
     for (const r of RAV) spanBridge(g, [r.bx, r.z - 6.5], [r.bx, r.z + 6.5], { kind: 'wood', width: 3.2 });
     rebuildBridges(g);
     kegs(g, RAV.map((r) => ({ x: r.bx + 2.6 * r.dir, z: r.z - HW - 1.6 })));                 // a keg at the near head of each bridge
-    stormBoughs(g, [{ x: -1, z: -7.5 }, { x: 1.5, z: 6.6 }]);                                 // a charged bough on each shelf between the ravines
-    prisms(g, [{ a: [6.5, -9.4], b: [-5.5, -6.8] }]);                                         // the old beam-work looks along the first shelf
+    stormBoughs(g, BOUGHS);                                                                   // a charged bough on each shelf between the ravines
+    prisms(g, [{ a: [6.5, -8.9], b: [-5.5, -6.8] }]);                                         // the old beam-work looks along the first shelf
     warden(g);
   },
   nodes: [[-2.5, -9, 'fire'], [4, 8.6, 'water'], [5, 19.5, 'ice']],   // ley blossoms: where, and of what

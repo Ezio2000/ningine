@@ -25,6 +25,7 @@ export class Enemy {
     const tint = this.innate ? EL[this.innate].color : undefined;
     const c = (this.c = makeCreature(game.atm, T.rig, { scale: T.scale * (o.scale ?? 1), tint, tintAmt: 0.5, glow: this.innate ? EL[this.innate].hi : undefined }));
     this.scale = T.scale * (o.scale ?? 1); this.group = c.group; this.anim = c.anim; this.mat = c.mat; game.stage.root.add(this.group);
+    this.girth = c.girth; this.shift = new THREE.Vector3();   // how much room its body takes, and how far from `pos` it is shown to find it (the framework's ElbowRoom; the battle knows only `pos`)
     this.surf = spawn.surf || game.stage.walkSurfaces[0]; this.pos = new THREE.Vector3(spawn.x + game.rng.range(-0.8, 0.8), 0, spawn.z + game.rng.range(-0.8, 0.8));
     this.fly = T.fly || 0; this.flyH = this.fly; const gy = this.groundY(); this.pos.y = gy + this.fly;
     this.vel = new THREE.Vector3(); this.yaw = Math.atan2(game.goal.x - this.pos.x, game.goal.z - this.pos.z); this.tilt = new THREE.Vector3(0, 1, 0);
@@ -59,7 +60,7 @@ export class Enemy {
       else if (el === 'frozen') this.freeze(got);   // (a freeze is a freeze, whether it came of a meeting here or beside it)
       else if (how !== 'release') {   // (what a source strikes with, it has dealt already as a blow)
         if (el === 'fire') this.damage(B * C.burn * k, 'fire', { gauge: 0, src, silent: true });
-        else if (el === 'volt') { this.damage(B * C.jolt * k, 'volt', { gauge: 0, src }); this.stun(0.18); if (src && src.pos) { this.center(_v); g.ribbons.bolt([src.pos.x, src.pos.y + 0.2, src.pos.z], [_v.x, _v.y, _v.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); } }
+        else if (el === 'volt') { this.damage(B * C.jolt * k, 'volt', { gauge: 0, src }); this.stun(0.18); if (src && src.pos) { this.seen(_v); g.ribbons.bolt([src.pos.x, src.pos.y + 0.2, src.pos.z], [_v.x, _v.y, _v.z], { width: 0.14, color: 0xc8b0ff, life: 0.14, jag: 0.5, forks: 0 }); } }
         else if (el === 'flora') { if (how === 'contact') this.hinder(0.8, 0.7); }
         else if (el === 'water' && how === 'supply' && this.wade === 'water' && g.rng.chance(0.6)) g.fx.splash(this.pos.x, this.pos.y + 0.4, this.pos.z, 0.5);
       }
@@ -149,10 +150,14 @@ export class Enemy {
   groundY() { const h = this.surf ? this.game.stage.ground.heightOf(this.surf, this.pos.x, this.pos.z) : N.NO_GROUND; return h > -1e8 ? h : (this.game.stage.ground.below(this.pos.x, this.pos.y + 0.5, this.pos.z, 1), this.game.stage.ground.y); }
   get cx() { return this.pos.x; } get cz() { return this.pos.z; }
   center(out) { return out.set(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z); }
+  /** the middle of it where it is seen: for what is drawn at it, and nothing else */
+  seen(out) { const P = this.group.position; return out.set(P.x, P.y + this.height * 0.5, P.z); }
+  /** it is drawn where there is room for it */
+  place() { const P = this.pos, S = this.shift; this.group.position.set(P.x + S.x, P.y + S.y, P.z + S.z); }
 
   /** what it carries shows as that matter coming off it: it drips, smoulders, crackles, sheds leaves and snow (the icons over its head say which, and how much is left) */
   shed(dt) {
-    const g = this.game, ag = this.outside.out, own = this.ward ? this.shieldEl : this.innate, R = g.fx.rng, P = this.pos, h = this.height, r = this.radius, hot = this.alight;
+    const g = this.game, ag = this.outside.out, own = this.ward ? this.shieldEl : this.innate, R = g.fx.rng, P = this.group.position, h = this.height, r = this.radius, hot = this.alight;
     for (let i = 0; i < SHOWN.length; i++) { const el = SHOWN[i]; if (!(ag[el] > 0) || el === own || !R.chance(dt * (el === 'fire' && hot ? 2.2 : 1) * DRIP[el])) continue; g.fx.cling(el, P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8, { quick: this.quick, hot }); }
     if (this.frozenT > 0 && own !== 'ice' && R.chance(dt * 4)) g.fx.cling('frozen', P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8);
     if (this.superT > 0 && R.chance(dt * 3)) g.fx.p.emit({ pos: [P.x + R.range(-r, r) * 0.8, P.y + R.range(0.2, 0.9) * h, P.z + R.range(-r, r) * 0.8], count: 1, frame: N.SPR.crack, blend: 'alpha', life: [0.3, 0.5], size: [0.3, 0.5], color: 0xd8d0ff, fadeIn: 0.1 });
@@ -348,11 +353,11 @@ export class Enemy {
   updateDead(dt) {
     this.dying += dt; const P = this.pos, st = this.game.stage; this.mat.uniforms.uFrost.value = 0;
     if (!this.bled && !this.airborne && !this.fly) { this.bled = true; this.game.log.as(this.hurtBy, undefined, () => this.game.burst(this)); }   // what clung to it falls round it, where it comes to lie: the next one along is burning, or wet, or live for it
-    if (this.sunk !== undefined) { P.y = N.damp(P.y, this.sunk - this.height * 0.8, 1.5, dt); this.mat.uniforms.uDissolve.value = Math.min(1, this.dying / 0.9); if (this.dying > 0.9) this.remove(); this.anim.update(dt, null); this.group.position.copy(P); return; }
+    if (this.sunk !== undefined) { P.y = N.damp(P.y, this.sunk - this.height * 0.8, 1.5, dt); this.mat.uniforms.uDissolve.value = Math.min(1, this.dying / 0.9); if (this.dying > 0.9) this.remove(); this.anim.update(dt, null); this.place(); return; }
     if (this.airborne || this.fly) { this.vel.y -= G * dt; P.addScaledVector(this.vel, dt); const gy = st.yAt(P.x, P.z); if (gy > -1e8 && P.y <= gy + (this.fly ? 0.25 : 0)) { P.y = gy + (this.fly ? 0.25 : 0); this.vel.set(0, 0, 0); this.airborne = false; this.fly = 0; this.anim.play('rest', 0.15); st.game.fx.dust(P.x, gy, P.z, 4); } else if (this.fly) this.anim.play('flail', 0.15); }
     else { const dr = Math.exp(-4 * dt); this.vel.x *= dr; this.vel.z *= dr; const nx = P.x + this.vel.x * dt, nz = P.z + this.vel.z * dt, h = st.ground.heightOf(this.surf, nx, nz); if (h > -1e8) { P.x = nx; P.z = nz; P.y = N.damp(P.y, h, 20, dt); } }
     const t0 = this.T.boss ? 2.2 : 1.1; if (this.dying > t0) { const u = (this.dying - t0) / 0.9; this.mat.uniforms.uDissolve.value = u; if (u >= 1) this.remove(); }
-    this.anim.update(dt, null); this.group.position.copy(P);
+    this.anim.update(dt, null); this.place();
   }
   /** common tail: animation, orientation, transform */
   finish(dt, moveSpeed, _) {
@@ -363,14 +368,14 @@ export class Enemy {
     const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), lvx = this.vel.x * cy - this.vel.z * sy, lvz = this.vel.x * sy + this.vel.z * cy;
     a.update(dt, { speed: this.moveSpeed / this.scale, turn: dt > 0 ? dy / dt : 0, vx: lvx, vz: lvz + this.moveSpeed });
     // align to slope (grounded walkers), smooth
-    if (!this.fly && !this.airborne && this.surf) { this.game.stage.ground.normalOf(this.surf, P.x, P.z, _n); this.tilt.lerp(_n, 1 - Math.exp(-6 * dt)).normalize(); } else this.tilt.lerp(_up, 1 - Math.exp(-4 * dt)).normalize();
-    const grp = this.group; grp.position.copy(P); _q.setFromUnitVectors(_up, _v.copy(this.tilt).lerp(_up, 0.45).normalize()); grp.quaternion.setFromAxisAngle(_up, this.yaw).premultiply(_q);
+    if (this.link) deckNormal(this, _n); else if (!this.fly && !this.airborne && this.surf) this.game.stage.ground.normalOf(this.surf, P.x, P.z, _n); else _n.copy(_up); this.tilt.lerp(_n, 1 - Math.exp(-6 * dt)).normalize();
+    const grp = this.group; this.place(); _q.setFromUnitVectors(_up, _v.copy(this.tilt).lerp(_up, this.girth[0] > this.girth[1] ? 0.1 : 0.45).normalize());   /* (what goes on four legs lies along the slope, what goes on two leans into it) */ grp.quaternion.setFromAxisAngle(_up, this.yaw).premultiply(_q);
   }
   /** what clings to it, for the icons over its head */
   list(out) { out.length = 0; const o = this.outside.out, own = this.ward ? this.shieldEl : null;   /* (what its ward is made of has an icon of its own) */ if (this.superT > 0) out.push('superconduct'); if (this.frozenT > 0) out.push('ice'); for (let i = 0; i < SHOWN.length; i++) { const e = SHOWN[i]; if (o[e] > 0.05 && e !== own && !(e === 'ice' && this.frozenT > 0)) out.push(e); } if (this.quick) out.push('quicken'); return out; }
   /** element icons + health pips, drawn as one-frame sprites */
   markers(camRight) {
-    if (this.dead || this.spawnT < 0.5) return; const g = this.game, P = this.pos, y = P.y + this.height + 0.55, ic = g.iconSprites;
+    if (this.dead || this.spawnT < 0.5) return; const g = this.game, P = this.group.position, y = P.y + this.height + 0.55, ic = g.iconSprites;
     this.list(_list); const n = _list.length, s = 0.78, now = g.time, seen = this._seen || (this._seen = {}), ag = this.outside.out;
     for (const k in seen) if (!_list.includes(k)) delete seen[k];
     for (let i = 0; i < n; i++) { const k = _list[i], off = (i - (n - 1) / 2) * s * 0.98, t0 = seen[k] ?? (seen[k] = now), pop = 1 + 0.7 * Math.max(0, 1 - (now - t0) / 0.2), low = ag[k] !== undefined && ag[k] < 0.32 && k !== this.innate, al = low ? 0.4 + 0.6 * Math.abs(Math.sin(now * 9)) : 1, bob = Math.sin(now * 2.4 + i * 1.3 + this.id) * 0.05, ex = EL[k === 'frozen' ? 'ice' : k === 'quicken' ? 'flora' : k] || EL.phys;
@@ -382,6 +387,8 @@ export class Enemy {
   }
 }
 carries(Enemy);
+/** which way is up on the deck it is crossing */
+function deckNormal(e, out) { const L = e.link, f = e.linkFrom, b = e.linkTo, l = Math.hypot(b.x - f.x, b.z - f.z) || 1, ya = f.surf.heightAt(f.x, f.z), yb = b.surf.heightAt(b.x, b.z), y = (t) => (L.user && L.user.yAt ? L.user.yAt(t, ya, yb) : N.lerp(ya, yb, t)), t0 = Math.max(0, e.linkT - 0.1), t1 = Math.min(1, e.linkT + 0.1), g = (y(t1) - y(t0)) / ((t1 - t0) * l || 1); return out.set((-g * (b.x - f.x)) / l, 1, (-g * (b.z - f.z)) / l).normalize(); }
 /** what the motor asks of a creature as it runs into things: which bodies are not in its way, how it shoulders one aside, what a blow is to it */
 const _hit = { self: null, cy: 0, skip(b) { const u = b.user; return (u && (u.ghost || u.deck || u.link || u.flat)) || (this.self.ghostT > 0 && b.invMass === 0); }, shove(b, vx, vy, vz) { this.self.game.shove(b, vx, vy, vz); }, struck(b, closing, nrm) { this.self.struckBy(b, closing, nrm, this.cy); } }, _land = { vy: 0, y: 0 };
 const _list3 = [0, 0, 0], WHITE = [1, 1, 1], PIP_G = [0.55, 0.95, 0.5], PIP_Y = [1, 0.85, 0.3], PIP_R = [1, 0.35, 0.3], PIP_OFF = [0.12, 0.1, 0.18];

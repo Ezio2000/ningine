@@ -4,8 +4,8 @@ import * as N from 'ningine';
 import { Stage } from './stage.js';
 import { Enemy } from './enemies.js';
 import * as M from '@ningine/assets';
-import { Deeds, Exchange, Vessel, Waves, carries, share, shove, loose, blast, areaDamage, pickTarget, pairReaction, heightReach } from '@ningine/gameplay';
-import { Piece, Seed, PIECES, pieceDef, pieceLook } from './pieces.js';
+import { Deeds, ElbowRoom, Exchange, Vessel, Waves, carries, share, shove, loose, blast, areaDamage, pickTarget, pairReaction, heightReach } from '@ningine/gameplay';
+import { Piece, Seed, PIECES, pieceDef, pieceLook, brimOf } from './pieces.js';
 import { react, happen, burst, shed, EVENT } from './reactions.js';
 import { ORB, SOURCES, TERRAIN, SEED, LEY, GUST, matOf, orbOf } from './evolution.js';
 import { Ground } from './ground.js';
@@ -26,7 +26,7 @@ const TIMBER = matOf(PIECES.plank);
 class Bridge extends N.Span {
   constructor(game, o) {
     const kind = o.kind || 'wood'; super(game.stage, { ...o, sag: (full) => (kind === 'wood' ? -full * 0.035 : full * 0.05) }); this.game = game; this.o = o; this.kind = kind; const st = game.stage, ya = this.ya, yb = this.yb, dx = o.b[0] - o.a[0], dz = o.b[1] - o.a[1];
-    this.mesh = M.bridgeMesh(game, this.full + 0.6, this.width, this.kind); this.mesh.position.set((o.a[0] + o.b[0]) / 2, (ya + yb) / 2 + 0.08, (o.a[1] + o.b[1]) / 2); this.mesh.rotation.order = 'YZX'; this.mesh.rotation.y = Math.atan2(-dz, dx); this.mesh.rotation.z = Math.atan2(yb - ya, this.len); st.root.add(this.mesh);
+    { const L = this.full + 0.6, e = 0.3 / L; this.mesh = M.bridgeMesh(game, L, this.width, this.kind, this.lips.length || this.feet[0] || this.feet[1] ? (t) => this.rise(N.sat((t - e) / (1 - 2 * e))) : null, Math.atan2(yb - ya, this.len)); } this.mesh.position.set((o.a[0] + o.b[0]) / 2, (ya + yb) / 2 + 0.08, (o.a[1] + o.b[1]) / 2); this.mesh.rotation.order = 'YZX'; this.mesh.rotation.y = Math.atan2(-dz, dx); this.mesh.rotation.z = Math.atan2(yb - ya, this.len); st.root.add(this.mesh);
     this.burning = false; this.alive = true; this.env = 'bridge'; this.id = 'bridge' + game.bridges.length; this.pos = this.mid; this.reach = 0;
     if (this.kind === 'wood') { this.vessel = new Vessel(this, TIMBER); game.exchange.add(this); }   // a stone one is no part of the exchange: nothing the elements do touches it
     this.layDeck();   // the deck is solid: things can be built on it, boulders roll across it
@@ -109,11 +109,15 @@ export class Game {
     this.ghosts = {}; this.ghostPos = new THREE.Vector3(); this.ghostYaw = 0;
     st.physics.onImpact = (a, b, jn, p) => { for (const q of [a, b]) if (q && q.user && q.user.struck) q.user.struck(jn);   /* (a keg, a crystal: what a hard knock does to it is its own affair) */ const m = Math.min(a.mass || 9, b && b.mass ? b.mass : 9); const k = jn / m; if (k > 3.2) { this.soundAt({ x: p[0], y: p[1], z: p[2] }, a.user?.kind === 'plank' || b?.user?.kind === 'plank' ? 'knock' : 'thud', 0.8 + 2 / (m + 1), Math.min(1, k / 9)); if (k > 5) this.fx.dust(p[0], p[1], p[2], 3, 0xd0c8b8, 0.5); } };
     if (def.init) def.init(this);
-    this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this, n.el); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.open = 0; st.root.add(n.fl.group); st.foot(n.x, n.z, 1.0, 0.35); this.initNode(n); }
+    this.refreshNav(true); this.makeNodes(); for (const n of this.nodes) { n.fl = M.leyBlossom(this, n.el); n.fl.group.position.set(n.x, n.y - 0.02, n.z); n.fl.group.rotation.y = n.x * 1.7 + n.z; n.fl.group.scale.setScalar(1.1); n.wide = this.spread(n); n.open = 0; st.root.add(n.fl.group); st.foot(n.x, n.z, 1.0, 0.35); this.initNode(n); }
     // the blossoms are sources, each of its one element — declared, like every other, and they give as the land's other sources give: a supply of the exchange
     if (this.nodes.length) { const ley = (this.sources.ley = ex.source('ley', [...new Set(this.nodes.map((n) => n.el))])); for (const n of this.nodes) ley.supply({ el: n.el, units: LEY.units, every: LEY.every, by: n, reach: (b) => this.leyGives(n, b) }); }
     if (this.nodes.length) { this.setGoals(); this.refreshNav(true); }
+    for (const sp of this.spawns) { const P = sp.fly ? [] : this.routePts(sp.surf, sp.x, sp.z), q = P.find((p) => Math.hypot(p[0] - sp.x, p[2] - sp.z) > 3.4); if (q) sp.mesh.rotation.y = Math.atan2(q[0] - sp.x, q[2] - sp.z);   // a rift opens the way they will go
+      const a = sp.mesh.rotation.y, k = sp.mesh.scale.x; for (const [x, z, r] of sp.mesh.userData.prisms) st.posts.push({ x: sp.x + (x * Math.cos(a) + z * Math.sin(a)) * k, z: sp.z + (z * Math.cos(a) - x * Math.sin(a)) * k, y: sp.y, wide: [r * k, r * k, r * k] }); }
     this.log.mana.start = this.mana;
+    // where creatures are drawn: out of each other and of whatever stands about, and over it if they fly — but at the lamp itself, which is what they came for
+    this.elbow = new ElbowRoom(st, { solid: (a, b) => { const u = b.user; return !(u && (u.ghost || u.deck || u.link || u.flat || u.seed)); }, over: (x, z, r, a) => this.overhead(x, z, r, a) });
     // camera
     const c = def.cam || {}, W = st.W, D = st.D, rig = this.rig;
     rig.bounds = c.bounds || { x0: -Math.max(0, W / 2 - 10), x1: Math.max(0, W / 2 - 10), z0: -D / 2 + 13, z1: D / 2 - 15 }; rig.minDist = c.minDist ?? 40; rig.maxDist = c.maxDist ?? 104; rig.heightFn = (x, z) => { const y = st.yAt(x, z); return y > -1e8 ? Math.max(y, c.minY ?? -2) : (c.voidY ?? 0); };
@@ -131,6 +135,12 @@ export class Game {
     const paths = this.spawns.filter((s) => !s.fly).map((s) => this.tracePath(s)).filter((p) => p.length > 20); if (!paths.length) return;
     [0.3, 0.54, 0.76].forEach((f, i) => { const P = paths[i % paths.length], k = Math.floor(P.length * f), a = P[k], b = P[Math.min(P.length - 1, k + 3)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
       for (const side of i % 2 ? [-1, 1] : [1, -1]) for (const off of [3.4, 2.6, 4.4]) { const x = a[0] - (dz / l) * off * side, z = a[2] + (dx / l) * off * side, y = st.yAt(x, z); if (y < -1e8) continue; const surf = st._surf; if (!this.nav.walkable(surf, x, z) || st.slopeAt(x, z) > 0.5 || (surf === st.groundSurf && st.liquidAt(x, z, y)) || Math.hypot(x - this.goal.x, z - this.goal.z) < 5 || this.spawns.some((s) => Math.hypot(x - s.x, z - s.z) < 5) || out.some((n) => Math.hypot(x - n.x, z - n.z) < 6)) continue; out.push({ x, z, y, surf }); return; } });
+  }
+  /** how far each petal of a blossom can open before it lies in the ground beside it (a blossom at the foot of a wall leans off it): one angle for each, the outer ones first */
+  spread(n) {
+    const st = this.stage, P = n.fl.group, out = [], len = [1.7, 1.25], a0 = P.rotation.y; for (const [q, ring] of [n.fl.outer, n.fl.inner].entries()) for (const piv of ring) {
+      const a = a0 + piv.parent.rotation.y, clear = (w) => { for (const u of [0.55, 0.8, 1]) { const r = (piv.position.z + len[q] * u * Math.sin(w)) * 1.1; if (st.markAt(n.x + Math.sin(a) * r, n.z + Math.cos(a) * r) > n.y + (0.2 + len[q] * u * Math.cos(w)) * 1.1 - 0.02) return false; } return true; }; let w = 1.6; while (w > 0.15 && !clear(w)) w -= 0.05; out.push(w); }
+    return out;
   }
   // ── ley blossoms: a prize for you, a lure for them. Anything that can strike will leave the road to trample one, and a few blows are enough ──
   initNode(n) {
@@ -336,7 +346,7 @@ export class Game {
     const R = ORB.r; this.mana -= ORB.cost; this.log.orb(ORB.cost);
     const at = { x, y, z }; this.fx.orb(el, x, y, z, R); this.soundAt(at, 'shot_' + el, 0.8); this.soundAt(at, 'orb');
     this.log.as('orb', undefined, () => this.release(this.sources.orb, x, y, z, R, el, ORB.units, 'orb'));   // (an orb of wind is a gust besides, as any wind let go is: release)
-    this.hud(); if (this.hooks.orbed) this.hooks.orbed(el, x, y, z); return true;
+    this.hud(); return true;
   }
   /** nearest-to-the-lamp enemy in reach. With `y` (the shooter's base height) reach follows the high-ground rule */
   pickTarget(x, z, R, el, y) { return pickTarget(this.enemies, x, z, R, this.goal, el, y); }
@@ -472,16 +482,18 @@ export class Game {
       res.hits.push({ p, share: k, turn: f.turn ? f.turn.to : f.spent ? p.D.from : null, level: f.level, works: f.reacts.length > 0 || p.vessel.m.lets(el) }); }
     if (this.mana < ORB.cost) res.why = 'mana'; res.ok = !res.why; return res;
   }
-  /** nothing is put down inside something else: slide the spot out of whatever solid is in the way (scenery, kegs, the shrine, other pieces), the way the piece itself would be shouldered aside */
+  /** nothing is put down inside something else: slide the spot out of whatever solid is in the way (scenery, kegs, the shrine, other pieces), the way the piece itself would be shouldered aside — beside it as wide as both are drawn, under a tree clear of its crown */
   settle(res, kind) {
-    const D = pieceDef(kind), st = this.stage, ph = st.physics, hy = D.radius || D.half[1], rf = (D.radius || Math.max(D.half[0], D.half[2])) + 0.04, tall = hy > rf + 0.05, B = ph.bodies, skip = res.on && res.on.body;
+    const D = pieceDef(kind), st = this.stage, ph = st.physics, hy = D.radius || D.half[1], rf = (D.radius || Math.max(D.half[0], D.half[2])) + 0.04, tall = hy > rf + 0.05, B = ph.bodies, skip = res.on && res.on.body, rim = brimOf(D), high = D.turret || D.seat ? 3 : 2 * hy;
     for (let it = 0; it < 8; it++) { let moved = false;
       for (let i = 0; i < B.length; i++) { const b = B[i], u = b.user; if (b === skip || b === res.perch || b.sensor || (u && (u.ghost || u.seed || (u.deck && res.deck))) || (b.invMass > 0 && !b.sleeping && b.speed > 1)) continue;
-        const R = b.radius + rf + hy, dx = res.x - b.pos.x, dy = res.y - b.pos.y, dz = res.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > R * R) continue;
-        for (let k = 0; k < (tall ? 2 : 1); k++) { const ty = tall ? res.y + (k ? hy - rf : rf - hy) : res.y, d = ph.pointDist(b, res.x, ty, res.z, _nrm); if (d >= rf - 0.01) continue; const push = rf - d + 0.02;
+        const R = b.radius + rf + hy + rim * 2, dx = res.x - b.pos.x, dy = res.y - b.pos.y, dz = res.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > R * R) continue;
+        for (let k = 0; k < (tall ? 2 : 1); k++) { const ty = tall ? res.y + (k ? hy - rf : rf - hy) : res.y, d = ph.pointDist(b, res.x, ty, res.z, _nrm), need = rf + (Math.abs(_nrm[1]) < 0.5 ? rim + (u instanceof Piece ? u.brim : 0) : 0); if (d >= need - 0.01) continue; const push = need - d + 0.02;
           if (_nrm[1] > 0.7) { res.y += push; res.lifted = b; } // it is lying under us: we end up on top of it
           else { let nx = _nrm[0], nz = _nrm[2], nl = Math.hypot(nx, nz); if (nl < 0.05) { nx = dx; nz = dz; nl = Math.hypot(nx, nz); if (nl < 0.05) { nx = 1; nz = 0; nl = 1; } } res.x += (nx / nl) * push; res.z += (nz / nl) * push; res.node = null; }
           moved = true; } }
+      for (const q of st.posts) { if (q.gone) continue; const dx = res.x - q.x, dz = res.z - q.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue; const foot = res.y - hy - q.y, w = N.widest(q.wide, foot + 0.1, foot + high); if (!w) continue;
+        const l = Math.hypot(dx, dz), need = w * 0.85 + rf; if (l >= need - 0.01) continue; const k = l > 0.05 ? (need + 0.02) / l : 0; res.x = k ? q.x + dx * k : q.x + need; res.z = k ? q.z + dz * k : q.z; res.node = null; moved = true; }
       if (!moved) break;
       if (res.ground && !res.lifted && res.surf) { const h = res.surf.heightAt(res.x, res.z); if (h > -1e8) res.y = h + hy + 0.04; }
     }
@@ -511,7 +523,7 @@ export class Game {
     const kind = res.kind, D = pieceDef(kind); this.mana -= D.cost;
     const p = new Piece(this, kind, { x: res.x, y: res.y + (res.quat ? 0.08 : 0.25), z: res.z }, res.yaw, res.quat ? { quat: res.quat } : undefined); this.pieces.push(p); this.navDirty = true; this.log.build(p);
     const gy = res.y - (D.radius || D.half[1]); this.fx.dust(res.x, gy, res.z, 8, 0xe0d8c0, 0.7);
-    p.fresh = this.phase === 'build'; this.soundAt(p.pos, D.el ? 'place_core' : 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
+    p.fresh = this.phase === 'build'; this.soundAt(p.pos, D.el ? 'place_core' : 'place'); this.hud(); return p;
   }
   /** free pre-placed piece (level set-pieces) */
   spawnPiece(kind, x, z, yaw = 0, dy = 0) { const D = pieceDef(kind), y = this.stage.yAt(x, z) + (D.radius || D.half[1]) + 0.05 + dy, p = new Piece(this, kind, { x, y, z }, yaw); p.spent = 0; this.pieces.push(p); this.navDirty = true; return p; }
@@ -538,7 +550,7 @@ export class Game {
     const sp = this.measureSpan(a, b), D = PIECES.plank, dx = b.x - a.x, dz = b.z - a.z, e = new THREE.Euler(0, Math.atan2(-dz, dx), Math.atan2(b.y - a.y, sp.d), 'YZX');
     this.mana -= sp.cost; const p = new Piece(this, 'plank', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + D.half[1] + 0.05, z: (a.z + b.z) / 2 }, 0, { quat: new THREE.Quaternion().setFromEuler(e), len: sp.len }); p.spent = sp.cost; this.log.build(p); p.fresh = this.phase === 'build'; this.pieces.push(p); this.navDirty = true;
     if (sp.gap) { p._triedLink = true; this.tryBridge(p); } // laid across a gap it is a crossing at once, resting on both banks
-    for (const q of [a, b]) this.fx.dust(q.x, q.y, q.z, 6, 0xe0d8c0, 0.6); this.soundAt(p.pos, 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
+    for (const q of [a, b]) this.fx.dust(q.x, q.y, q.z, 6, 0xe0d8c0, 0.6); this.soundAt(p.pos, 'place'); this.hud(); return p;
   }
   hideSpanGhost() { const g = this.ghosts.plank; if (g) g.visible = false; }
 
@@ -595,7 +607,7 @@ export class Game {
   }
   launch(f) { this.flingVel(f, _v); this.issue({ do: 'fling', id: f.p.id, v: [_v.x, _v.y, _v.z], pow: f.pow }); }
   throwPiece(p, v, pow) {
-    const b = p.body; b.wake(); b.vel.set(v[0], v[1], v[2]); b.ang.set(v[2] * 0.8, 0, -v[0] * 0.8); p.flingCd = 1.4; this.soundAt(b.pos, 'whoosh', 0.8 + pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 8); if (this.hooks.flung) this.hooks.flung();
+    const b = p.body; b.wake(); b.vel.set(v[0], v[1], v[2]); b.ang.set(v[2] * 0.8, 0, -v[0] * 0.8); p.flingCd = 1.4; this.soundAt(b.pos, 'whoosh', 0.8 + pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 8);
   }
 
   // ── frame ──
@@ -616,6 +628,7 @@ export class Game {
       const Q = this.projectiles; for (let i = Q.length - 1; i >= 0; i--) { const q = Q[i]; log.as(q.o.src, q.o.rx, () => q.update(dt)); if (q.dead) Q.splice(i, 1); }
       const Sd = this.seeds; for (let i = Sd.length - 1; i >= 0; i--) { const s = Sd[i]; log.as(s, undefined, () => s.update(dt)); if (s.dead) Sd.splice(i, 1); }
       for (const b of this.bridges) b.update(dt);
+      this.elbow.settle(E, dt); for (const e of E) e.place(); this.trample(E, P);
       this.exchange.step(dt);   // what touches passes on what it carries; the land gives what it gives
       this.tacT -= dt; if (this.tacT <= 0) { this.tacT = 0.4; this.updateTactics(); }
       this.navT -= dt; if ((this.navDirty || this.noRouteT > 0) && this.navT <= 0) this.refreshNav();
@@ -627,17 +640,28 @@ export class Game {
     if (dt > 0 && this.recorder) this.recorder.frame(dt);
     // grass benders
     const A = _bend; A.length = 0; const tx = rig.target.x, tz = rig.target.z;
-    for (const e of this.enemies) { if (A.length >= 6) break; if (e.dead || e.fly || Math.abs(e.pos.x - tx) > 16 || Math.abs(e.pos.z - tz) > 30) continue; A.push([e.pos.x, e.pos.y, e.pos.z, e.radius * 2.2 + 0.4]); }
+    for (const e of this.enemies) { if (A.length >= 6) break; const q = e.group.position; if (e.dead || e.fly || Math.abs(q.x - tx) > 16 || Math.abs(q.z - tz) > 30) continue; A.push([q.x, q.y, q.z, e.radius * 2.2 + 0.4]); }
     for (const p of this.pieces) { if (A.length >= 8) break; if (p.D.radius && p.body.speed > 0.5) A.push([p.pos.x, p.pos.y - p.D.radius, p.pos.z, 1.6]); }
     this.atm.bend(A);
     // creatures: coarser meshes from afar (with slack so that a pinch does not flicker), nothing at all when out of view
     const far = creatureLod.level ? rig.dist > 54 : rig.dist > 60; creatureLod.level = far ? 1 : 0;
   }
+  /** how high something that flies has to go to clear what stands within r of (x, z): scenery, what you built, whoever walks there */
+  overhead(x, z, r, self) {
+    const G = this.goal; if ((x - G.x) * (x - G.x) + (z - G.z) * (z - G.z) < 36) return -1e9; let y = this.stage.overhead(x, z, r * 0.8);
+    for (const p of this.pieces) { if (!p.alive || p.temp) continue; const q = p.body.pos, d = r + p.footR; if (Math.abs(q.x - x) < d && Math.abs(q.z - z) < d) y = Math.max(y, p.crest); }
+    for (const e of this.enemies) { if (e.dead || e.fly || e === self) continue; const q = e.group.position, d = r + e.radius; if (Math.abs(q.x - x) < d && Math.abs(q.z - z) < d) y = Math.max(y, q.y + e.height); } return y;
+  }
+  /** bushes go down before whatever comes through them, or is set on them */
+  trample(E, P) {
+    const st = this.stage, hit = (x, z, r, stays) => { const b = st.press(x, z, r, stays); if (b) this.fx.p.emit({ pos: [b.x, st.markAt(b.x, b.z) + 0.6, b.z], count: 7, frame: S.leaf, blend: 'alpha', life: [0.5, 0.9], speed: [1.5, 3.5], dir: [0, 1, 0], spread: 1, gravity: 6, size: [0.14, 0.26], color: 0x86c05a, spin: 8 }); };
+    for (const e of E) if (!e.fly && !e.airborne && !e.removed) hit(e.group.position.x, e.group.position.z, e.radius * 0.7); for (const p of P) if (p.alive) hit(p.pos.x, p.pos.z, p.footR * 0.7, p._still);
+  }
   /** after the camera has moved: skip what it cannot see (grass cells, scattered copies, creatures) */
   cull() {
     if (this.disposed) return; const fr = this.stage.cull(this.eng.camera), sph = (this._sph = this._sph || new N.THREE.Sphere());
     // the margin keeps the shadows that fall into view
-    for (const e of this.enemies) { sph.center.set(e.pos.x, e.pos.y + 0.6, e.pos.z); sph.radius = 1.6 * e.scale + 3; e.group.visible = fr.intersectsSphere(sph); }
+    for (const e of this.enemies) { sph.center.copy(e.group.position).y += 0.6; sph.radius = 1.6 * e.scale + 3; e.group.visible = fr.intersectsSphere(sph); }
   }
   updateShrine(dt) {
     const s = this.shrine, k = this.lamp / this.lampMax, t = this.time; if (this.phase !== 'lost') { s.flame.position.y = 2.85 + Math.sin(t * 1.8) * 0.12; s.flame.rotation.y += dt * 0.9; const sc = 0.55 + 0.55 * k + Math.sin(t * 5) * 0.03; s.flame.scale.set(sc, sc, sc); }
@@ -658,13 +682,13 @@ export class Game {
     for (const n of this.nodes) { const used = this.pieces.some((p) => p.node === n), near = holding && Math.hypot(this.ghostPos.x - n.x, this.ghostPos.z - n.z) < 6, fl = n.fl;
       // trampled: it lies flat and dark until the wave is over
       n.wilt = N.damp(n.wilt, n.alive ? 0 : 1, n.alive ? 3 : 7, realDt); { const w = n.wilt, sy = 1.1 * (1 - w * 0.72) * (1 + (n.alive && w > 0.02 ? Math.sin(w * Math.PI) * 0.25 : 0)); fl.group.scale.set(1.1 * (1 - w * 0.12), sy, 1.1 * (1 - w * 0.12)); }
-      if (!n.alive) { n.open = N.damp(n.open, 1, 6, realDt); const o = n.open; for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = 0.42 + o * 1.12; for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = 0.2 + o * 1.3; fl.orb.scale.setScalar(0.001); fl.halo.scale.setScalar(0.001); continue; }
+      if (!n.alive) { n.open = N.damp(n.open, 1, 6, realDt); const o = n.open; for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = Math.min(n.wide[k], 0.42 + o * 1.12); for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = Math.min(n.wide[7 + k], 0.2 + o * 1.3); fl.orb.scale.setScalar(0.001); fl.halo.scale.setScalar(0.001); continue; }
       if (this.time - n.hpT < 4 || n.hp < n.maxHp) { const K2 = N.clamp(this.rig.dist / 40, 1, 2.4), k = N.sat(n.hp / n.maxHp), m = 4, w = 0.24 * K2, col = k > 0.6 ? HP_G : k > 0.35 ? HP_Y : HP_R; for (let i = 0; i < m; i++) { const off = (i - (m - 1) / 2) * w, on = i < Math.ceil(k * m - 1e-6); this.markers.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.27 * K2, S.dot, RING_INK, 0.7); this.markers.sprite('alpha', n.x + _right.x * off, n.y + 2.5, n.z + _right.z * off, 0.19 * K2, S.dot, on ? col : HP_OFF, 1); } }
       if (n.lured && (tac || this.place)) this.hoop(n.x, n.y + 0.6, n.z, 1.4 + 0.12 * Math.sin(t * 5), AMBER, 0.9, -t * 0.6);   // the route runs through this one: they will come for it
       if (!used && (holding || tac)) { for (let k = 0; k < 2; k++) ps.sprite('alpha', n.x, n.y + 2.9 + k * 0.5 + Math.sin(t * 5 - k * 0.8) * 0.12, n.z, 1.15, S.chev, n.rgb, 0.95, Math.PI); this.hoop(n.x, n.y + 0.66, n.z, 1.7, n.rgb, 0.9, t * 0.5); }
       // the blossom: half-closed and breathing; it leans open as a core comes near and lies flat around one that is set on it
       n.open = N.damp(n.open, used ? 1 : near ? 0.38 : 0, 5, realDt); const o = n.open, br = Math.sin(t * 1.7 + n.x) * 0.05;
-      for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = 0.42 + br + o * 1.02 + Math.sin(t * 2.3 + k * 1.1) * 0.03; for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = 0.2 + br * 0.6 + o * 1.18 + Math.sin(t * 2.6 + k * 1.7) * 0.03;
+      for (let k = 0; k < fl.outer.length; k++) fl.outer[k].rotation.x = Math.min(n.wide[k], 0.42 + br + o * 1.02 + Math.sin(t * 2.3 + k * 1.1) * 0.03); for (let k = 0; k < fl.inner.length; k++) fl.inner[k].rotation.x = Math.min(n.wide[7 + k], 0.2 + br * 0.6 + o * 1.18 + Math.sin(t * 2.6 + k * 1.7) * 0.03);
       const os = Math.max(0.001, 1 - o * 1.4); fl.orb.scale.setScalar(os * (1 + Math.sin(t * 3) * 0.06)); fl.orb.position.y = 1.5 + Math.sin(t * 1.9 + n.z) * 0.1; fl.orb.rotation.y = t * 1.2; fl.halo.scale.setScalar(os); fl.halo.position.y = fl.orb.position.y; fl.halo.rotation.set(0.5 + Math.sin(t) * 0.3, t * 0.8, 0);
             for (let k = 0; k < 3; k++) { const u = (t * 0.45 + k / 3 + n.x) % 1, rr = used ? 1.2 : 0.55; ps.sprite('alpha', n.x + Math.sin(k * 2.1 + t) * rr, n.y + 0.3 + u * 2.4, n.z + Math.cos(k * 2.1 + t) * rr, 0.24, S.star, n.rgb, (1 - u) * 0.9, t); }
       { const K2 = N.clamp(this.rig.dist / 44, 1, 2.2), iy = n.y + 2.2 + (used ? 1.6 : 0); ps.sprite('alpha', n.x, iy, n.z, 0.95 * K2, S.dot, RING_INK, 0.6); ic.sprite('alpha', n.x, iy, n.z, 0.78 * K2, ICON[n.el], WHITE, 0.95); } }   // which element this one gives

@@ -34,15 +34,16 @@ export function gateMesh(ctx, w = 3.3, h = 2.9) {
   const m = withOutline(new THREE.Mesh(N.occlude(N.merge(parts)), plainMat(ctx, 'gate', { spec: 0.7, rim: 0.5 }))); m.castShadow = true; return m;
 }
 /** stone / rope bridge deck between two points (visual only). kind: 'stone' | 'wood' */
-export function bridgeMesh(ctx, len, width = 2.2, kind = 'wood') {
-  const parts = [], n = Math.max(3, Math.round(len / 0.75));
+export function bridgeMesh(ctx, len, width = 2.2, kind = 'wood', rise = null, lean = 0) {
+  const parts = [], n = Math.max(3, Math.round(len / 0.75)), up = rise || (() => 0), sn = Math.sin(lean), cs = Math.cos(lean);
+  const bent = (g, t, y) => { const h = up(t), d = 0.4 / len, a = Math.atan2((up(Math.min(1, t + d)) - up(Math.max(0, t - d))) * cs, (Math.min(1, t + d) - Math.max(0, t - d)) * len); if (a) N.xform(g, { r: [0, 0, a] }); N.xform(g, { t: [(t - 0.5) * len + h * sn, y + h * cs, 0] }); };
   if (kind === 'wood') {
-    for (let i = 0; i < n; i++) { const g = N.softBox(0.62, 0.16, width, { bevel: 0.04, seg: 3, noise, amp: 0.02 }); const t = (i + 0.5) / n, sag = -Math.sin(t * Math.PI) * len * 0.035; N.xform(g, { r: [0, (noise.n2(i, 3) * 0.08), 0] }); N.xform(g, { t: [(t - 0.5) * len, sag, 0] }); N.paint(g, () => new THREE.Color(0xffffff).multiplyScalar(0.85 + noise.n2(i * 3, 1) * 0.15)); parts.push(g); }
-    for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push([(t - 0.5) * len, -Math.sin(t * Math.PI) * len * 0.035 + 0.02, s * (width / 2 - 0.12)]); } const rope = N.tube(pts, 0.06, 5); N.paint(rope, () => 0x6a4a30); parts.push(rope);
+    for (let i = 0; i < n; i++) { const g = N.softBox(0.62, 0.16, width, { bevel: 0.04, seg: 3, noise, amp: 0.02 }); const t = (i + 0.5) / n, sag = -Math.sin(t * Math.PI) * len * 0.035; N.xform(g, { r: [0, (noise.n2(i, 3) * 0.08), 0] }); bent(g, t, sag); N.paint(g, () => new THREE.Color(0xffffff).multiplyScalar(0.85 + noise.n2(i * 3, 1) * 0.15)); parts.push(g); }
+    for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 20; i++) { const t = i / 20, h = up(t); pts.push([(t - 0.5) * len + h * sn, -Math.sin(t * Math.PI) * len * 0.035 + 0.02 + h * cs, s * (width / 2 - 0.12)]); } const rope = N.tube(pts, 0.06, 5); N.paint(rope, () => 0x6a4a30); parts.push(rope);
       for (const e of [-1, 1]) { const post = N.tube([[e * (len / 2 + 0.1), -0.3, s * width / 2], [e * (len / 2 + 0.1), 0.9, s * width / 2]], (t) => 0.1 * (1 - t * 0.3), 6); N.paint(post, () => 0x8a623c); parts.push(post); } }
     const m = withOutline(new THREE.Mesh(N.occlude(N.merge(parts), { ground: false, cells: 60, reach: 0.12 }), woodMat(ctx))); m.castShadow = true; m.receiveShadow = true; return m;
   }
-  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, arch = Math.sin(t * Math.PI) * len * 0.05; const g = N.softBox(len / n + 0.04, 0.5, width, { bevel: 0.08, seg: 3, noise, amp: 0.03 }); N.xform(g, { t: [(t - 0.5) * len, arch - 0.25, 0] }); N.paint(g, () => new THREE.Color(0xffffff).multiplyScalar(0.84 + noise.n2(i * 3, 7) * 0.16)); parts.push(g); }
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, arch = Math.sin(t * Math.PI) * len * 0.05; const g = N.softBox(len / n + 0.04, 0.5, width, { bevel: 0.08, seg: 3, noise, amp: 0.03 }); bent(g, t, arch - 0.25); N.paint(g, () => new THREE.Color(0xffffff).multiplyScalar(0.84 + noise.n2(i * 3, 7) * 0.16)); parts.push(g); }
   const m = withOutline(new THREE.Mesh(N.occlude(N.merge(parts), { ground: false, cells: 50, reach: 0.12 }), stoneMat(ctx))); m.castShadow = true; m.receiveShadow = true; return m;
 }
 /** ruined pillar / arch pieces for scenery */

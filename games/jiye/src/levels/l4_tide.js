@@ -32,6 +32,7 @@ export default {
   water: [{ level: WL, style: T.water, res: 0.9, rise: 1.6, wet: 0.14, film: 0.045 }],   // (at low water the hollows of the flat are just as high as the sea: a film of it is left standing in them)
   decorate(S, c) {
     const n = c.noise, g = S.game, dry = (y) => y > 1.9;
+    for (const [x, z, r] of [[-3.4, 20.6, 0.3], [3.4, 20.8, -0.3]]) S.addProp(M.lantern(g, 0xd8c8ff), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
     S.addGrass(9000, { colors: T.grass.colors, tip: T.grass.tip, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && (dry(y) || n.n2(x * 0.2, z * 0.2) > 0.25) });
     S.addFlowers(300, { colors: [0xc8b0ff, 0xffffff, 0x9ad8ff], where: (x, z, y, sl, lq) => sl < 0.4 && !lq && dry(y) && n.n2(x * 0.09, z * 0.09 + 7) > 0.05 });
     S.addTrees('dead', 7, { rect: inPlay(S, 1), minDist: 6, scale: [0.8, 1.15], where: (x, z, y, sl, lq) => sl < 0.3 && !lq && y < 0.6 && Math.abs(x) > 6 && x < 9 });
@@ -40,7 +41,6 @@ export default {
     S.addTrees('bush', 18, { minDist: 2.6, where: (x, z, y, sl, lq) => sl < 0.5 && !lq && dry(y) && y < 3 && Math.abs(x) > 5 });
     S.addRocks(24, { where: (x, z, y, sl, lq) => sl < 1.2 && Math.abs(x) > 4 && (!lq || lq.depth < 0.4) && Math.hypot(x, z - 23.5) > 6, scale: [0.4, 1.2] });
     S.addRocks(36, { rect: [-110, -130, 220, 250], where: (x, z) => !S.inPlay(x, z, -6), scale: [1.5, 4.5], minDist: 9 });
-    for (const [x, z, r] of [[-3.4, 20.6, 0.3], [3.4, 20.8, -0.3]]) S.addProp(M.lantern(g, 0xd8c8ff), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
   },
   init(g) {
     storm(g);

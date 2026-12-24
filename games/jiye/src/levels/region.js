@@ -13,7 +13,7 @@ import { BALANCE } from '../balance.js';
 /** the figures of everything set down here are BALANCE.fixtures */
 const F = BALANCE.fixtures;
 const { THREE } = N;
-const S = N.SPR, TAU = Math.PI * 2;
+const S = N.SPR, TAU = Math.PI * 2, _v = new THREE.Vector3();
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 
 /** a circle of marks laid on the terrain, so that it reads on slopes and beside cliffs (the engine's Gizmos) */
@@ -69,7 +69,7 @@ const BLAST = F.keg.r;
 export function kegs(game, list) {
   const stg = game.stage;
   for (const k of list) {
-    const y = stg.yAt(k.x, k.z), mesh = M.kegMesh(game); mesh.position.set(k.x, y, k.z); mesh.rotation.y = k.x * 3; stg.root.add(mesh);
+    const y = stg.yAt(k.x, k.z), mesh = M.kegMesh(game); mesh.rotation.y = k.x * 3; stg.settleOn(mesh, k.x, k.z, 0.5, 0.6); stg.root.add(mesh);
     const kg = new Keg(game, { env: 'keg', mat: SCENERY.powder, x: k.x, z: k.z, y, h: 0.56, reach: 0.9, mark: 0.7, touch: 40, kind: 'keg', mesh });
     kg.body = stg.physics.add(new N.Body({ shape: 'box', half: [0.45, 0.56, 0.45], mass: 0, pos: [k.x, y + 0.56, k.z], user: kg }));
   }
@@ -85,7 +85,7 @@ class Bough extends Fixture {
   act() { if (this.charge < 0.6 || this.game.phase !== 'wave') this.game.audio.play('tap', 0.7); else this.fire(); }
   fire() {
     const g = this.game, { x, y, z, spread } = this, top = [x, y + 3.4, z], units = this.vessel.draw('volt', 99); this.pulse = 1; let n = 0;
-    for (const e of g.enemies) { if (e.dead || Math.hypot(e.pos.x - x, e.pos.z - z) > spread + e.radius) continue; if (n++ < 7) g.ribbons.bolt(top, [e.pos.x, e.pos.y + e.height * 0.5, e.pos.z], { width: 0.3, color: 0xe8d0ff, life: 0.28, jag: 0.9, forks: 1 }); }
+    for (const e of g.enemies) { if (e.dead || Math.hypot(e.pos.x - x, e.pos.z - z) > spread + e.radius) continue; if (n++ < 7) g.ribbons.bolt(top, e.seen(_v).toArray(), { width: 0.3, color: 0xe8d0ff, life: 0.28, jag: 0.9, forks: 1 }); }
     g.fx.crawl(x, y, z, spread, 6, EL.volt.hi, 0.1); g.fx.spray(x, y + 3.2, z, 16, S.petal, 0xf08ae0, { speed: [2, 6], gravity: 4, drag: 1, size: [0.16, 0.3], life: [0.7, 1.3] }); g.fx.forks(x, y + 3.2, z, 6, EL.volt.hi, 1.4, 1.2); g.soundAt(this.pos, 'thunder', 1.3); g.soundAt(this.pos, 'shot_volt'); g.shake(0.35);
     g.area(x, y + 1, z, spread, 'volt', g.reactBase * F.bough.dmg, { src: this, dry: true, air: true, lent: { el: 'volt', units } });
   }
@@ -93,6 +93,8 @@ class Bough extends Fixture {
     const g = this.game, t = g.time, { x, y, z, mesh } = this, wave = g.phase === 'wave'; this.pulse = Math.max(0, (this.pulse || 0) - dt * 2);
     if (wave && this.charge > 0.95 && this.tempted(this.crowd(this.spread * 0.85), dt)) this.fire();
     const k = this.charge, ready = k > 0.95, s = 1 + this.pulse * 0.12; mesh.scale.set(s, 1 + this.pulse * 0.06, s);
+    let lx = 0, lz = 0; for (const e of g.enemies) { if (e.dead || e.height < 2.6) continue; const P = e.group.position, dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz) || 1, R = e.girth[1] * 0.8 + 1.4; if (d < R) { const w = Math.min(1, (e.height / 4.6) * 1.6 * (1 - d / R)) / d; lx += dx * w; lz += dz * w; } }   // whoever reaches into its crown bends it aside in passing
+    mesh.rotation.x = N.damp(mesh.rotation.x, N.clamp(lz, -1, 1) * 0.6, 3, dt); mesh.rotation.z = N.damp(mesh.rotation.z, N.clamp(-lx, -1, 1) * 0.6, 3, dt);
     g.particles.sprite('add', x, y + 4.1 + Math.sin(t * 2 + x) * 0.12, z, ready ? 0.7 : 0.3 + k * 0.3, S.star, VOLT_HI, ready ? 1 : 0.5, t * 1.5);
     if (ready && (g.app.opt.tac || wave)) groundRing(g, x, z, this.spread, VOLT, 0.35, t * 0.2); if (!ready) dial(g, x, y + 4.1, z, 0.62, k, VOLT_HI);
     if (ready && g.fx.rng.chance(dt * 5)) g.fx.arcs(x, y + 3.2, z, 1.1, 1, EL.volt.hi, 0.1, 0.14);

@@ -11,7 +11,7 @@
     "dev": "node tools/build/build.mjs --dev --watch",
     "preview": "node tools/build/build.mjs --preview",
     "check": "node tools/build/layers.mjs",
-    "test": "node tools/test/engine.mjs && node tools/test/evolve.mjs && node tools/test/matter.mjs && node tools/build/build.mjs --preview && node tools/test/audio.cjs && node tools/test/regress.cjs && node tools/test/evolve.cjs && node tools/test/assets.cjs"
+    "test": "node tools/test/engine.mjs && node tools/test/evolve.mjs && node tools/test/elbow.mjs && node tools/test/matter.mjs && node tools/build/build.mjs --preview && node tools/test/audio.cjs && node tools/test/regress.cjs && node tools/test/clip.cjs && node tools/test/evolve.cjs && node tools/test/assets.cjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0"
