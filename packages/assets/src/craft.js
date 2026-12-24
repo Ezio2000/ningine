@@ -8,10 +8,10 @@ const geos = new Map();
 export const G = (key, make, shade = 0.7) => { let g = geos.get(key); if (!g) { g = make(); if (shade) N.occlude(g, { strength: shade }); geos.set(key, g); } return g; };
 /** a piece for a model: a geometry with its paint (colour or function) and its glow */
 export const part = (g, c, gl = 0) => { N.paint(g, typeof c === 'function' ? c : () => c); N.glow(g, gl); return g; };
-/** a course of n dressed blocks laid in a ring from r0 to r1, y0 up to y1, with open joints; tone(i) → colour */
-export function courseGeo(n, r0, r1, y0, y1, tone, { bevel = 0.035, gap = 0.03, a0 = 0 } = {}) {
+/** a course of n dressed blocks laid in a ring from r0 to r1, y0 up to y1, with open joints; tone(i) → colour. heave(i, a) → what time has done to the block at angle a: null (it is gone), or [how far it has risen, how far it leans outward, how far to its side, how much of its length is left] */
+export function courseGeo(n, r0, r1, y0, y1, tone, { bevel = 0.035, gap = 0.03, a0 = 0, seg = 4, heave = null } = {}) {
   const parts = [], rm = (r0 + r1) / 2, da = TAU / n, w = da * rm - gap;
-  for (let i = 0; i < n; i++) { const g = N.softBox(w, y1 - y0, r1 - r0, { bevel, seg: 4 }), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const a = a0 + i * da + (p.getX(k) / rm), r = rm + p.getZ(k); p.setXYZ(k, Math.cos(a) * r, p.getY(k) + (y0 + y1) / 2 + noise.n2(i * 3.1, r0) * 0.018, Math.sin(a) * r); } const ix = g.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k]; ix[k] = ix[k + 1]; ix[k + 1] = t; } g.computeVertexNormals(); parts.push(part(g, tone(i))); }
+  for (let i = 0; i < n; i++) { const h = heave ? heave(i, a0 + i * da) : [0, 0, 0, 1]; if (!h) continue; const g = N.softBox(w * h[3], y1 - y0, r1 - r0, { bevel, seg }), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const a = a0 + i * da + (p.getX(k) / rm), r = rm + p.getZ(k); p.setXYZ(k, Math.cos(a) * r, p.getY(k) + (y0 + y1) / 2 + noise.n2(i * 3.1, r0) * 0.018, Math.sin(a) * r); } const ix = g.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k]; ix[k] = ix[k + 1]; ix[k + 1] = t; } g.computeVertexNormals(); part(g, tone(i)); if (heave) { const a = a0 + i * da; N.xform(g, { r: [0, a, 0] }); N.xform(g, { t: [-rm, -y1, 0] }); N.xform(g, { r: [h[2], 0, h[1]] }); N.xform(g, { t: [rm, y1 + h[0], 0] }); N.xform(g, { r: [0, -a, 0] }); } parts.push(g); }
   return N.merge(parts);
 }
 export const shadeY = (lo, hi, y0, y1) => { const a = new THREE.Color(lo), b = new THREE.Color(hi), c = new THREE.Color(); return (x, y) => c.copy(a).lerp(b, N.sat((y - y0) / (y1 - y0))); };

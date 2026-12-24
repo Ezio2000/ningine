@@ -3,6 +3,7 @@
 import * as N from 'ningine';
 const { THREE } = N;
 import { groundTex } from '../textures/textures.js';
+import { INK } from '../themes/elements.js';
 const mats = new Map();
 export function mat(ctx, key, make) { let m = mats.get(key); if (!m) mats.set(key, (m = make())); return m; }
 export const STONE = ['#77788e', '#9b9cb2', '#c4c4d6', '#f0e6d2'], WOOD = ['#7a5236', '#a67648', '#c99a62', '#e8c890'];
@@ -12,7 +13,8 @@ export function rockMat(ctx) { return mat(ctx, 'rock', () => N.toon(ctx.atm, { v
 export function plainMat(ctx, key = 'plain', o = {}) { return mat(ctx, key, () => N.toon(ctx.atm, { vertexColors: true, rim: 0.35, outline: 0.015, ...o })); }
 export function glowMat(ctx, color, key) { return mat(ctx, 'glow' + key, () => N.toon(ctx.atm, { vertexColors: true, emissive: color, rim: 0.9, rimColor: 0xffffff, spec: 0.6 })); }
 export function withOutline(mesh) { N.addOutline(mesh); return mesh; }
-export function riftBridgeMat(ctx) { return mat(ctx, 'riftbridge', () => N.toon(ctx.atm, { vertexColors: true, color: 0x5a3ca8, emissive: 0x6a4cff, glowAll: 0.35, rim: 0.9, rimColor: 0xd0b8ff, spec: 0.6 })); }
+/** stone that has just come up out of the black water */
+export function drownedMat(ctx) { return mat(ctx, 'drowned', () => N.toon(ctx.atm, { vertexColors: true, color: 0x7f8bbc, map: groundTex('tile', STONE, 21), triplanar: 0.55, rim: 0.5, rimColor: INK.hi, spec: 0.4 })); }
 export function lobeMaterial(atm, { sway = 0.05, rimColor = 0xf6ffd0 } = {}) { return N.toon(atm, { vertexColors: true, rim: 0.16, rimColor, sway: { amp: sway, freq: 1.5, start: 1.2 } }); }
 
 /** foliage material (alpha-cut leaf cards, wind sway, soft sphere normals) */

@@ -76,6 +76,14 @@ export function leafTexture(style = 'round', seed = 5, size = 128) {
   const t = canvasTexture(c, { repeat: false }); return t;
 }
 
+/** still black water from above, its middle in the middle of the sheet: night in its depth, bluer toward the rim, and the few long strokes a brush gives to water that turns slowly */
+export const inkWaterTex = () => resources.get('tex:inkwater', () => {
+  const S = 256, H = S / 2, c = makeCanvas(S), x = c.getContext('2d'), rng = new RNG(5), g = x.createRadialGradient(H, H, 0, H, H, H); for (const [k, v] of [[0, '#0c1022'], [0.5, '#151b36'], [0.8, '#20294c'], [1, '#36436e']]) g.addColorStop(k, v); x.fillStyle = g; x.fillRect(0, 0, S, S);
+  const stroke = (r, a, len, w, ink) => { const n = 28, side = (k) => { for (let j = 0; j <= n; j++) { const t = (k > 0 ? j : n - j) / n, q = a + len * t, d = r + 0.014 * Math.sin(q * 3 + r * 31) + 0.01 * Math.sin(q * 5 - r * 47) + k * w * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.02)), 0.8); x.lineTo(H + Math.cos(q) * d * H, H + Math.sin(q) * d * H); } }; x.fillStyle = ink; x.beginPath(); side(1); side(-1); x.closePath(); x.fill(); };
+  for (let r = 0.16; r < 0.97; r += 0.085) { const n = 2 + Math.floor(r * 3); for (let i = 0; i < n; i++) { const a = ((i + rng.range(-0.25, 0.25)) / n) * TAU + r * 5, u = rng.next(); stroke(r + rng.range(-0.02, 0.02), a, rng.range(0.55, 1.35) * (TAU / n) * 0.62, 0.006 + 0.012 * rng.next(), u < 0.62 ? 'rgba(62,80,138,0.75)' : u < 0.9 ? 'rgba(104,128,190,0.7)' : 'rgba(186,204,244,0.75)'); } }
+  return canvasTexture(c, { repeat: false });
+});
+
 /** shared copies: the same (kind, palette, seed) is painted once */
 export const groundTex = (kind, pal, seed) => resources.get('tex:g' + kind + pal.join() + seed, () => groundTexture(kind, pal, seed));
 export const leafTex = (style, seed = 5) => resources.get('tex:l' + style + seed, () => leafTexture(style, seed));

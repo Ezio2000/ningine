@@ -3,7 +3,7 @@
 // on the snow ridge, fuel vents on the volcano, spring-cap mushrooms in the great tree. All of them are fixtures (fixture.js): matter, a vessel in the
 // exchange, with no word of its own for what an element does to it. What is written here is what each does with what it holds, and what that looks like.
 import * as N from 'ningine';
-import { EL } from '@ningine/assets';
+import { EL, INK } from '@ningine/assets';
 import * as M from '@ningine/assets';
 import { Vessel } from '@ningine/gameplay';
 import { SCENERY } from '../evolution.js';
@@ -287,11 +287,12 @@ class Mire extends Fixture {
   gives(b) { return !b.terrain && !b.ground; }   // (it wets what stands in it, not the ground it lies on)
   tick(dt) {
     const g = this.game, t = g.time, { x, y, z, r } = this, full = N.sat(this.vessel.on('water') / this.vessel.m.hold('water')), k = (this.k = N.damp(this.k ?? 1, full, 3, dt)), R = g.fx.rng;
-    if (this.was > 0.15 && full <= 0.15) { g.fx.kick(x, y, z, r * 1.4, 0x6a4a9a, 10); g.soundAt(this.pos, 'shatter', 1.4); } this.was = full; if (!(k > 0.02)) return;   // (it has just been emptied)
+    if (this.was > 0.15 && full <= 0.15) { g.fx.kick(x, y, z, r * 1.4, INK.color, 10); g.soundAt(this.pos, 'shatter', 1.4); } this.was = full; if (!(k > 0.02)) return;   // (it has just been emptied)
     for (let i = 0; i < 5; i++) { const a = i * 2.4 + x, rr = i ? r * 0.45 : 0; g.particles.sprite('alpha', x + Math.cos(a) * rr, y + 0.45, z + Math.sin(a) * rr, r * (i ? 1.25 : 2) * (0.55 + 0.45 * k) * (1 + Math.sin(t * 0.8 + i) * 0.05), S.scorch, OOZE, 0.8 * Math.min(1, k * 1.6), a + t * 0.05, 1); }
-    g.particles.sprite('alpha', x, y + 0.5, z, r * 2.5 * (0.55 + 0.45 * k), S.splat, [0.16, 0.08, 0.26], 0.75 * Math.min(1, k * 1.6), x, 1); g.particles.sprite('alpha', x, y + 0.52, z, r * 2.2 * (0.55 + 0.45 * k), S.spiral, [0.85, 0.35, 1], (0.3 + Math.sin(t * 2 + x) * 0.08) * k, t * 0.25, 1);
-    if (R.chance(dt * 6 * k)) { const a = R.next() * TAU, rr = R.range(0, r * 0.8); g.fx.p.emit({ pos: [x + Math.cos(a) * rr, y + 0.4, z + Math.sin(a) * rr], count: 1, frame: R.chance(0.5) ? S.bubble : S.wisp, blend: 'alpha', life: [0.8, 1.5], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.3, size: [0.2, 0.5], grow: 1.5, color: 0x5a2a9a, alpha: 0.7, fadeIn: 0.2, fadeOut: 0.5 }); }
+    g.particles.sprite('alpha', x, y + 0.5, z, r * 2.5 * (0.55 + 0.45 * k), S.splat, [0.05, 0.07, 0.14], 0.8 * Math.min(1, k * 1.6), x, 1);
+    for (let i = 0; i < 3; i++) { const u = (t * 0.2 + i / 3 + z) % 1; g.particles.sprite('alpha', x + Math.cos(i * 2.1 + z) * r * 0.24, y + 0.52, z + Math.sin(i * 2.1 + z) * r * 0.24, r * (0.25 + 0.95 * u) * (0.55 + 0.45 * k), S.ripple, SHEEN, 0.36 * k * Math.sin(Math.PI * u), i * 2, 1); }   // (rings run out over it: more of it is being pressed up from below)
+    if (R.chance(dt * 6 * k)) { const a = R.next() * TAU, rr = R.range(0, r * 0.8); g.fx.p.emit({ pos: [x + Math.cos(a) * rr, y + 0.4, z + Math.sin(a) * rr], count: 1, frame: R.chance(0.5) ? S.bubble : S.wisp, blend: 'alpha', life: [0.8, 1.5], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.3, size: [0.2, 0.5], grow: 1.5, color: INK.color, alpha: 0.7, fadeIn: 0.2, fadeOut: 0.5 }); }
   }
 }
-const OOZE = [0.34, 0.08, 0.55];
+const OOZE = [0.1, 0.13, 0.27], SHEEN = new THREE.Color(INK.hi).toArray();
 export function darkMire(game, list) { for (const m of list) { const r = m.r ?? F.mire.r; new Mire(game, { env: 'mire', mat: SCENERY.mire, x: m.x, z: m.z, h: 0.2, r, reach: r * 0.8, mark: 0.4 }).pours(F.mire.every); } }

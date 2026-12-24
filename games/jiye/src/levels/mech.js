@@ -40,10 +40,10 @@ export function setOut(game, list) {
   set(); game.rests.push(set); game.calls.push(mend); return out;
 }
 
-/** a level's wooden bridges are put up again when a fight is over, and what the rift threw across in their place (it holds a way open only while a wave lasts) is gone */
+/** a level's wooden bridges are put up again when a fight is over, and what the black water threw across in their place (it holds a way open only while a wave lasts) is gone */
 export function rebuildBridges(game) {
   game.rests.push(() => {
-    for (const b of [...game.bridges]) if (b.rift && b.alive) { b.alive = false; b.drop(); b.mesh.removeFromParent(); b.rift.restored = false; }
+    for (const b of [...game.bridges]) if (b.stands && b.alive) { b.alive = false; b.drop(); b.mesh.removeFromParent(); b.stands.restored = false; }
     for (const b of [...game.bridges]) if (!b.alive && b.kind === 'wood' && !b.restored) { b.restored = true; game.addBridge(b.o); game.fx.dust(b.mid.x, b.mid.y, b.mid.z, 8, 0xe0d0b0, 0.9); }
     game.navDirty = true;
   });

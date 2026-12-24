@@ -26,7 +26,7 @@ export default {
   islands: [isle(A, 2.4), high, isle(D, 2.6, { depth: 15 }), isle(E, 4, { depth: 13 }), ...PERCH.map((p) => isle([p], 5.3, { depth: 8, wob: 0.8, amp: 0.2 }))],
   decorate(S, c) {
     const n = c.noise, g = S.game, R = [-18, -33, 36, 66], rim = (surf, x, z, a, b) => surf.maskFn(x, z) < a && surf.maskFn(x, z) > b;
-    S.addProp(M.arch(g, 4.4, 4, true), { x: 4, z: 25.25, rot: 0.79, collider: [[0.5, 2, 0.5, -2.2, 2, 0], [0.5, 2, 0.5, 2.2, 2, 0]], feet: [[-2.2, 0, 0.6], [2.2, 0, 0.6]] });
+    S.addProp(M.arch(g, 4.4, 4, 2), { x: 4, z: 25.25, rot: 0.79, collider: [[0.5, 2, 0.5, -2.2, 2, 0], [0.5, 2, 0.5, 2.2, 2, 0]], feet: [[-2.2, 0, 0.6], [2.2, 0, 0.6]] });
     S.addGrass(9000, { colors: T.grass.colors, tip: T.grass.tip, rect: R, where: (x, z, y, sl, lq, surf) => sl < 0.5 && surf.maskFn(x, z) < -0.5 });
     S.addFlowers(360, { rect: R, colors: [0xffffff, 0xffe27a, 0xa8d8ff, 0xffb8d8], where: (x, z, y, sl, lq, surf) => sl < 0.4 && surf.maskFn(x, z) < -1 && n.n2(x * 0.12, z * 0.12 + 7) > 0 });
     S.addTrees('broadleaf', 6, { rect: R, minDist: 6, scale: [0.65, 0.9], where: (x, z, y, sl, lq, surf) => sl < 0.4 && rim(surf, x, z, -1.2, -2.4) && !onWay(x, z) && Math.hypot(x - HEAD[0], z - HEAD[1]) > 7 });

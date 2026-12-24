@@ -10,5 +10,7 @@ export const EL = {
   steam: { color: 0xe6eef4, hi: 0xffffff, dark: 0x8a98a8, css: '#e6eef4' },   // what fire leaves of water: it has a look, but no orb and no core
   phys: { color: 0xe8e8f0, hi: 0xffffff, dark: 0x808090, css: '#e8e8f0' },
 };
+/** the deep's black water, wherever it comes up: its depth, the light on it, the brightest stroke of that */
+export const INK = { dark: 0x141a34, color: 0x3a4a80, hi: 0x93abe2 };
 // atlas cell of each glyph in the icon atlas (see icons/icons.js)
 export const ICON = { fire: 0, water: 1, volt: 2, ice: 3, wind: 4, stone: 5, flora: 6, steam: 7, vaporize: 7, condense: 1, melt: 7, overload: 8, charged: 9, superconduct: 9, frozen: 10, shatter: 10, swirl: 11, crystal: 12, burning: 13, bloom: 14, burgeon: 14, hyperbloom: 14, quicken: 15, aggravate: 15, spread: 15 };

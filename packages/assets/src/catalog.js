@@ -11,7 +11,7 @@ import * as N from 'ningine';
 import { makeCreature } from './characters/creatures.js';
 import { blockMesh, plankMesh, bastionMesh, gateMesh, bridgeMesh, pillarMesh } from './buildings/structures.js';
 import { coreMesh, seatMesh } from './buildings/cores.js';
-import { shrineMesh, riftMesh, windmill, lantern, arch } from './buildings/landmarks.js';
+import { shrineMesh, deadCourtMesh, windmill, lantern, arch } from './buildings/landmarks.js';
 import { kegMesh, boughMesh, brazierMesh, ventMesh, wardStoneMesh, prismMesh, resonatorMesh, capMesh } from './buildings/fixtures.js';
 import { makeTree, rootGeo } from './nature/trees.js';
 import { rockGeometry, crystalGeometry, boulderMesh, spikeGeo, skyRockGeo } from './nature/rocks.js';
@@ -52,7 +52,7 @@ export const CATALOG = [
   ...ELS.map((el) => model('buildings', 'core-' + el, (c) => coreMesh(c, el))),
   
   ...[['fountain', 'water'], ['jet', 'fire'], ['pylon', 'volt'], ['lantern', 'ice'], ['bellows', 'wind'], ['pod', 'flora']].map(([dev, el]) => model('buildings', 'device-' + dev, (c) => coreMesh(c, el, dev))),
-  model('buildings', 'shrine', (c) => shrineMesh(c)), model('buildings', 'rift', (c) => riftMesh(c)), model('buildings', 'gate', (c) => gateMesh(c)),
+  model('buildings', 'shrine', (c) => shrineMesh(c)), model('buildings', 'dead-court', (c) => deadCourtMesh(c)), model('buildings', 'gate', (c) => gateMesh(c)),
   model('buildings', 'bridge-wood', (c) => bridgeMesh(c, 8, 2.2, 'wood')), model('buildings', 'bridge-stone', (c) => bridgeMesh(c, 8, 2.2, 'stone')),
   model('buildings', 'pillar', (c) => pillarMesh(c)), model('buildings', 'windmill', (c) => { const w = windmill(c); return { object: w.group, update: (dt) => { w.rotor.rotation.z += dt * 0.9; } }; }),
   model('buildings', 'stone-lantern', (c) => lantern(c)), model('buildings', 'arch', (c) => arch(c)),

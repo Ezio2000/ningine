@@ -21,7 +21,7 @@
   };
   window.clips = ({ least = 0.01 } = {}) => {
     const g = __g.game, st = g.stage, root = st.root; g.cull(); root.updateMatrixWorld(true); cols = new Map(); things = [];
-    const name = new Map(), nm = (o, s) => o && name.set(o, s); g.spawns.forEach((s) => nm(s.mesh, 'rift')); nm(g.shrine.group, 'shrine'); g.nodes.forEach((n) => nm(n.fl.group, 'blossom')); g.fixtures.forEach((f) => nm(f.mesh, f.env)); g.pieces.forEach((p) => nm(p.mesh, p.kind)); g.bridges.forEach((b) => nm(b.mesh, 'bridge')); g.enemies.forEach((e) => nm(e.group, null));
+    const name = new Map(), nm = (o, s) => o && name.set(o, s); g.spawns.forEach((s) => nm(s.mesh, 'dead court')); nm(g.shrine.group, 'shrine'); g.nodes.forEach((n) => nm(n.fl.group, 'blossom')); g.fixtures.forEach((f) => nm(f.mesh, f.env)); g.pieces.forEach((p) => nm(p.mesh, p.kind)); g.bridges.forEach((b) => nm(b.mesh, 'bridge')); g.enemies.forEach((e) => nm(e.group, null));
     const no = new Set([st.terrain, st.sky, ...st.islands.map((s) => s.mesh), ...st.waters.map((w) => w.mesh)]), D = (o) => o.material.defines || {}, solid = (o) => o.isMesh && !o.isInstancedMesh && o.name !== 'outline' && !o.material.transparent && o.material.side !== 1 && !D(o).ALPHA_CUT && !(o.material.uniforms && (o.material.uniforms.uSea || o.material.uniforms.uTipColor));
     const near = (x, z) => Math.abs(x) < st.W / 2 + 4 && Math.abs(z) < st.D / 2 + 4, flowers = [], stood = new Map();
     for (const c of root.children) {

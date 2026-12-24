@@ -40,7 +40,7 @@ export default {
     S.addRocks(24, { where: (x, z, y, sl, lq) => (!lq || lq.depth < 0.5) && sl < 1.4 && !lane(x, z) && Math.hypot(x, z - 24) > 6, scale: [0.4, 1.3] });
     S.addRocks(40, { rect: [-110, -130, 220, 250], where: (x, z) => !S.inPlay(x, z, -6), scale: [1.5, 4.5], minDist: 9 });
     for (const [x, z, r] of [[-3.2, 19.5, 0.3], [3.4, 19.8, -0.3]]) S.addProp(M.lantern(g, 0xa8f0ff), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
-    S.addProp(M.arch(g, 4.4, 3.6, true), { x: -1, z: -20.5, rot: 0.15, collider: [[0.5, 1.8, 0.5, -2.2, 1.8, 0], [0.5, 1.8, 0.5, 2.2, 1.8, 0]] }); S.blockers.push({ x: -3.2, z: -20.8, r: 0.7, s: null }, { x: 1.2, z: -20.2, r: 0.7, s: null });
+    S.addProp(M.arch(g, 4.4, 3.6, 2), { x: -1, z: -20.5, rot: 0.15, collider: [[0.5, 1.8, 0.5, -2.2, 1.8, 0], [0.5, 1.8, 0.5, 2.2, 1.8, 0]] }); S.blockers.push({ x: -3.2, z: -20.8, r: 0.7, s: null }, { x: 1.2, z: -20.2, r: 0.7, s: null });
     for (const [x, z, h, b] of [[11.5, -14, 2.6, 0.5], [-12.5, 12, 3, 0.35], [6, 16.5, 2.2, 0.6]]) S.addProp(M.pillarMesh(g, h, b), { x, z, rot: x, collider: [0.45, h / 2, 0.45], block: 0.75 });
   },
   init(g) { kegs(g, [[-3.4, -15.8], [8.3, -15.6], [2.8, 10.2], [-2.8, 4.5]].map(([x, z]) => ({ x, z }))); },   // camp powder kegs beside both roads
