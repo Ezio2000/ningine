@@ -21,6 +21,7 @@ export class Atmosphere {
       uActorN: { value: 0 },
       uActors: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, // xyz + radius: grass benders
       uSunMap: { value: null }, uStillMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uSunP: { value: new THREE.Vector4(1 / 1024, 0.06, 0.0005, 1) }, // the shadow maps (render/shadow): all of it, and only what stands still; world → map; texel, offset along the normal, bias, strength
+      uGround: { value: null }, uGroundAt: { value: new THREE.Vector4(0, 0, 0, 0) },   // the height of the ground on stage (world/terrain: GroundMap) and where it lies: x0, z0, 1/width, 1/depth (all 0: there is none)
       uPx: { value: 0 },                                           // how big one screen pixel is at unit distance (0: ink lines keep their modelled width)
     };
     this.shadow = new SunShadow(this.uniforms, shadowSize);

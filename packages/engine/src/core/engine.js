@@ -47,9 +47,10 @@ export class Tweens {
  * likes (not at all holds the world still) and returns the simulated seconds that went by.
  */
 export class Engine {
-  constructor({ canvas, maxPixelRatio = 2, fixedStep = 1 / 60 } = {}) {
+  /** screenDepth: false when a post chain draws the scene into a target of its own, and the screen only takes the finished picture */
+  constructor({ canvas, maxPixelRatio = 2, fixedStep = 1 / 60, screenDepth = true } = {}) {
     this.canvas = canvas;
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: screenDepth }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
     r.autoClear = true; r.info.autoReset = false; r.shadowMap.enabled = false; this.sun = null; // whoever draws the sun's shadows before a frame (render/shadow; an Atmosphere hangs its own here)
     this.maxPixelRatio = maxPixelRatio; this.pixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);

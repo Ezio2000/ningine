@@ -22,7 +22,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem('jiye.' + k); r
 class App {
   constructor() {
     const canvas = document.getElementById('gl'), q = new URLSearchParams(location.search);
-    const eng = (this.eng = new N.Engine({ canvas, maxPixelRatio: 2 })); this.atm = new N.Atmosphere(); this.atm.attach(eng); this.atm.uniforms.uCloudTex.value = N.sharedNoise();
+    const eng = (this.eng = new N.Engine({ canvas, maxPixelRatio: 2, screenDepth: false })); this.atm = new N.Atmosphere(); this.atm.attach(eng); this.atm.uniforms.uCloudTex.value = N.sharedNoise();
     this.post = eng.post = new N.PostFX(eng.renderer, {}); eng.resize();
     this.particles = new N.Particles(this.atm, N.sharedAtlas()); this.iconSprites = new N.Particles(this.atm, iconAtlas(), { maxAdd: 16, maxAlpha: 420, texMix: 1, order: 9 }); this.markers = new N.Particles(this.atm, N.sharedAtlas(), { maxAdd: 16, maxAlpha: 1600, order: 8 });   // health and element marks, drawn over every effect
     this.ribbons = new N.Ribbons();

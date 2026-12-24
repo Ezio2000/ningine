@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLSL_ENV, GLSL_SUN } from '../render/env.js';
 import { lerp } from '../core/math.js';
+import { sharedRipple } from '../resources/resources.js';
 
 /** how many holes a frozen sheet can show at once */
 const HOLES = 10;
@@ -25,7 +26,7 @@ ${GLSL_ENV}
 ${GLSL_SUN}
 uniform vec3 uShallow, uDeep, uFoam, uSpark;
 uniform vec4 uWParams, uBake; // depthRange, foamWidth, flowSpeed, emissive
-uniform sampler2D uBed, uShape;
+uniform sampler2D uBed, uShape, uRipple;
 #ifdef FROZEN
   uniform vec4 uHoles[${HOLES}];
 #endif
@@ -37,15 +38,22 @@ void main(){
   float t = uTime * uWParams.z; vec2 drift = vec2(t * 0.012, t * 0.009);
   #ifdef FLOWS   // two-phase flow so the pattern never stretches
     vec2 f = vFlow; float ph0 = fract(t * 0.25), ph1 = fract(t * 0.25 + 0.5), fl = abs(1.0 - 2.0 * ph0), run = smoothstep(0.02, 0.3, length(f)); vec2 uv0 = uv * 0.09 - f * ph0 * 0.6, uv1 = uv * 0.09 - f * ph1 * 0.6 + 0.37;
-    vec4 a = mix(texture2D(uCloudTex, uv0 + drift), texture2D(uCloudTex, uv1 - drift), fl), b = mix(texture2D(uCloudTex, uv0 * 2.3 + 0.2 - drift), texture2D(uCloudTex, uv1 * 2.3 + drift), fl);
+    vec4 a = mix(texture2D(uCloudTex, uv0 + drift), texture2D(uCloudTex, uv1 - drift), fl), b = mix(texture2D(uRipple, uv0 * 1.7 - drift), texture2D(uRipple, uv1 * 1.7 + drift), fl);
   #else
-    float run = 0.0; vec4 a = texture2D(uCloudTex, uv * 0.09 + drift), b = texture2D(uCloudTex, uv * 0.207 + 0.2 - drift);
+    float run = 0.0; vec4 a = texture2D(uCloudTex, uv * 0.09 + drift);
+    #ifndef CRUST
+      vec4 b = texture2D(uRipple, uv * 0.15 - drift * 1.6 + (a.rg - 0.5) * 0.16);
+    #endif
   #endif
-  float n = a.r * 0.6 + b.g * 0.4;
+  float n = a.r * 0.6 + a.g * 0.4;
   float shadow = vDepth.z * mix(1.0, ninSun(vSun), 0.72);
   // the edge keeps one width on the ground, whatever the bank's slope: a crisp wobbling line, and a fainter one that laps out from it
   float ew = clamp(slope * uWParams.y * mix(0.5, 0.95, run), 0.022, 0.15), wob = (n - 0.5) * ew;
-  float edge = 1.0 - smoothstep(ew * 0.55, ew * 0.95, d + wob * 1.5), lace = smoothstep(0.40, 0.52, b.b * 0.6 + a.g * 0.4);
+  #ifndef CRUST
+    wob += ((smoothstep(0.0, 0.55, b.r) - 0.6) * 0.42 + (smoothstep(0.0, 0.5, b.b) - 0.6) * 0.34) * ew;   // it runs out along the lines of the net and draws back between them
+  #endif
+  wob *= smoothstep(0.0, 0.12, slope);   // (a film on level ground is no shore)
+  float edge = 1.0 - smoothstep(ew * 0.55, ew * 0.95, d + wob * 1.5);
   #ifdef CRUST
     // melt: broad dark plates adrift on it, a skin that cools from red to black toward their middles; it is only bright where they part, and along the bank
     vec2 cu = uv * 0.082 + drift * 3.0; vec4 q0 = texture2D(uCloudTex, cu), q1 = texture2D(uCloudTex, cu * 2.7 + 0.4); float pl = q0.g * 0.62 + q1.r * 0.30 + q1.b * 0.08, bank = smoothstep(0.9, 0.0, d);
@@ -55,8 +63,9 @@ void main(){
     col = mix(col, uSpark, max(edge * 0.75, smoothstep(0.93, 1.0, heat) * 0.35)); col *= mix(0.78, 1.0, ao) * (1.0 + uWParams.w * 0.4 * smoothstep(0.4, 0.9, heat));
     float alpha = 1.0;
   #else
-    float dk = smoothstep(0.0, uWParams.x, d + (n - 0.5) * 0.35 * smoothstep(0.0, 0.5, d)), rib = smoothstep(0.075, 0.0, abs(b.b * 0.5 + a.g * 0.5 + (n - 0.5) * 0.3 - 0.5)) * (0.5 + 0.5 * smoothstep(0.3, 0.7, b.r));
-    vec3 V = normalize(cameraPosition - vWorldPos), Nw = normalize(vec3((a.r - 0.5) * 0.9, 1.0, (b.g - 0.5) * 0.9)); float sp = max(dot(reflect(-uSunDir, Nw), V), 0.0); sp *= sp; sp *= sp; sp *= sp; sp *= sp; sp *= sp; float glint = smoothstep(0.50, 0.95, sp * (0.35 + 1.1 * b.b)) * shadow * dot(uSunColor, vec3(0.45, 0.35, 0.2));
+    // light gathers in lines where round waves meet: a net over the shallows, a glimmer here and there over the deep
+    float dk = smoothstep(0.0, uWParams.x, d + (n - 0.5) * 0.35 * smoothstep(0.0, 0.5, d)), here = smoothstep(0.36, 0.62, a.b), rib = smoothstep(0.08 + 0.14 * here, 0.02, b.r) * mix(0.35 + 0.65 * here, here * here, dk) + smoothstep(0.12, 0.02, b.b) * 0.30 * (1.0 - dk), lace = smoothstep(0.05, 0.30, b.b);
+    vec3 V = normalize(cameraPosition - vWorldPos), Nw = normalize(vec3((a.r - 0.5) * 0.7 + (b.g - 0.5) * 0.35, 1.0, (a.g - 0.5) * 0.7 + (b.r - 0.4) * 0.3)); float sp = max(dot(reflect(-uSunDir, Nw), V), 0.0); sp *= sp; sp *= sp; sp *= sp; sp *= sp; sp *= sp; float glint = smoothstep(0.30, 0.90, sp) * smoothstep(0.20, 0.03, b.r) * shadow * dot(uSunColor, vec3(0.45, 0.35, 0.2));
     vec3 deepC = mix(uShallow, uDeep, dk);
     #ifdef FROZEN
       // a frozen sheet, white with frost along the shore and clear over deep water, with melt holes (xz, radius, _)
@@ -70,11 +79,12 @@ void main(){
       vec3 pool = (mix(uDeep * 0.62, uDeep, 0.3 + 0.7 * n) + uSpark * rib * 0.14) * mix(0.7, 1.0, shadow);
       vec3 col = mix(ice, pool, hole); col = mix(col, vec3(0.97, 1.0, 1.0), rim * 0.85); float alpha = 1.0;
     #else
-      vec3 col = deepC + uSpark * rib * (0.035 + 0.15 * (1.0 - dk)) * smoothstep(0.02, 0.2, d); col *= 0.93 + 0.14 * n; col = mix(col, uSkyColor, smoothstep(0.47, 0.60, n) * (1.0 - run) * 0.20);   // still water keeps patches of sky
+      vec3 col = deepC * (0.84 + 0.17 * b.g + 0.16 * n) + uSpark * rib * mix(0.22, 0.085, dk) * smoothstep(0.02, 0.2, d); col = mix(col, uSkyColor, smoothstep(0.44, 0.68, a.r) * (1.0 - run) * 0.16);   // still water keeps patches of sky
       col = mix(col * uShadowColor * 1.15, col, shadow) * mix(0.72, 1.0, ao); col += uSunColor * glint * 0.42;
       float fr = 1.0 - max(V.y, 0.0); col = mix(col, uSkyColor * 1.05, fr * fr * fr * 0.5);
-      float lapT = fract(uTime * 0.16 + a.b * 0.35), lap = smoothstep(ew * 0.42, 0.0, abs(d - ew * (1.7 + 3.2 * lapT) + wob * 1.6)) * (1.0 - lapT) * 0.5, streak = smoothstep(0.655, 0.73, n + 0.035 * run) * run * 0.34 * smoothstep(0.25, 0.8, d);
-      float foam = max(max(edge * (0.62 + 0.38 * lace), lap * lace), streak) * mix(0.62, 1.0, run); col = mix(col, uFoam * (0.72 + 0.24 * shadow), foam * 0.92);
+      float lapT = fract(uTime * 0.16 + a.b * 0.35), lap = smoothstep(ew * 0.42, 0.0, abs(d - ew * (1.7 + 3.2 * lapT) + wob * 1.6)) * (1.0 - lapT) * 0.5 * smoothstep(0.02, 0.10, slope), streak = smoothstep(0.60, 0.72, a.r * 0.7 + a.b * 0.3) * run * 0.42 * smoothstep(0.25, 0.8, d) * smoothstep(0.42, 0.10, b.b);   // (foam on a current is a net with holes in it)
+     
+      float foam = max(max(edge * (0.84 + 0.16 * lace), lap * (0.45 + 0.55 * lace)), streak) * mix(0.62, 1.0, run); col = mix(col, uFoam * (0.72 + 0.24 * shadow), foam * 0.92);
       col += col * uWParams.w; float alpha = max(mix(0.58, 0.96, smoothstep(0.0, uWParams.x * 0.8, d)), foam) * smoothstep(0.0, 0.035, d);
     #endif
   #endif
@@ -92,8 +102,11 @@ export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flow
   const bed = new Float32Array(n), S = map ? 3 : 1, on = (i, m) => i % S === 0 || i === m - 1;
   for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { const x = x0 + i * res, z = z0 + j * res; bed[k] = map && map.has(x, z) ? map.heightAt(x, z) : on(i, nx) && on(j, nz) ? groundFn(x, z) : NaN; }
   for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { if (bed[k] === bed[k]) continue; const i0 = i - (i % S), j0 = j - (j % S), i1 = Math.min(i0 + S, nx - 1), j1 = Math.min(j0 + S, nz - 1), u = (i - i0) / (i1 - i0 || 1), v = (j - j0) / (j1 - j0 || 1); bed[k] = lerp(lerp(bed[j0 * nx + i0], bed[j0 * nx + i1], u), lerp(bed[j1 * nx + i0], bed[j1 * nx + i1], u), v); }
+  // a pool that ends at a line on the map is laid one corner past it: where it really ends is where the bank comes up through it, and that is found pixel by pixel
+  const L = new Float32Array(n), top = new Float32Array(n); for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) top[k] = L[k] = levelFn(x0 + i * res, z0 + j * res);
+  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) if (L[k] < -1e8) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < nx && b < nz) top[k] = Math.max(top[k], L[b * nx + a]); }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i, x = x0 + i * res, z = z0 + j * res, lv = levelFn(x, z);
+    const k = j * nx + i, x = x0 + i * res, z = z0 + j * res, lv = top[k];
     if (lv < -1e8) { pos[k * 3] = x; pos[k * 3 + 2] = z; dep[k] = -1e3; continue; }
     const g = bed[k]; pos[k * 3] = x; pos[k * 3 + 1] = lv; pos[k * 3 + 2] = z; dep[k] = lv - g; ok[k] = dep[k] > -0.05 - rise ? 1 : 0;
     if (flowFn && dep[k] > -2.5 - rise) { f2[0] = f2[1] = 0; flowFn(x, z, f2); flow[k * 2] = f2[0]; flow[k * 2 + 1] = f2[1]; }
@@ -118,7 +131,7 @@ export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flow
       uFoam: { value: new THREE.Color(style.foam ?? 0xffffff) }, uSpark: { value: new THREE.Color(style.spark ?? 0xffffff) },
       uWParams: { value: new THREE.Vector4(style.depthRange ?? 1.6, style.foamWidth ?? 0.35, style.speed ?? 1, style.emissive ?? 0) },
       uTimeW: atm.uniforms.uTime, uWave: { value: style.wave ?? 0.04 }, uLevelOffset: { value: 0 }, uHoles: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) },
-      uBed: { value: map ? map.bed : null }, uShape: { value: map ? map.shapeTex : null }, uBake: { value: map ? map.rect : new THREE.Vector4(0, 0, 0, 0) },
+      uBed: { value: map ? map.bed : null }, uShape: { value: map ? map.shapeTex : null }, uRipple: { value: sharedRipple() }, uBake: { value: map ? map.rect : new THREE.Vector4(0, 0, 0, 0) },
     }),
     defines, vertexShader: W_VERT, fragmentShader: W_FRAG, transparent: true, depthWrite: false,
   });

@@ -33,7 +33,7 @@ export class PostFX {
   }
   setSize(w, h, pr) {
     const W = Math.max(2, Math.floor(w * pr)), H = Math.max(2, Math.floor(h * pr));
-    const mk = (ww, hh, depth, samples) => new THREE.WebGLRenderTarget(Math.max(2, ww), Math.max(2, hh), { depthBuffer: depth, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace });
+    const mk = (ww, hh, depth, samples) => new THREE.WebGLRenderTarget(Math.max(2, ww), Math.max(2, hh), { depthBuffer: depth, resolveDepthBuffer: false, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace });
     for (const k of ['rtScene', 'a1', 'a2', 'b1', 'b2', 'c1']) if (this[k]) this[k].dispose();
     this.rtScene = mk(W, H, true, pr >= 1.75 ? Math.min(this.msaa, 2) : this.msaa); // dense screens need fewer samples
     this.a1 = mk(W >> 2, H >> 2, false, 0); this.a2 = mk(W >> 2, H >> 2, false, 0); this.b1 = mk(W >> 3, H >> 3, false, 0); this.b2 = mk(W >> 3, H >> 3, false, 0); this.c1 = mk(W >> 4, H >> 4, false, 0);
@@ -41,13 +41,13 @@ export class PostFX {
   }
   /** have its shaders ready before they are first needed */
   warm() { const r = this.r, rt = r.getRenderTarget(); r.setRenderTarget(this.a1 || null); for (const m of [this.mBright, this.mDown, this.mUp, this.mFinal]) { this.quad.material = m; r.compile(this.scene, this.cam); } r.setRenderTarget(rt); }
+  /** (every pass covers its target whole and still clears it first: a phone's graphics card, which draws tile by tile, then need not fetch what was there before) */
   _draw(mat, from, target, s = 1) { const u = mat.uniforms; u.t.value = from.texture; if (u.px) u.px.value.set(s / from.width, s / from.height); this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   render(scene, camera) {
     const r = this.r; if (!this.rtScene) return;
     r.setRenderTarget(this.rtScene); r.render(scene, camera);
-    const auto = r.autoClear; r.autoClear = false;   // (every pass covers its target whole)
     this._draw(this.mBright, this.rtScene, this.a1); this._draw(this.mDown, this.a1, this.b1); this._draw(this.mDown, this.b1, this.c1);
     this.mUp.uniforms.fine.value = this.b1.texture; this._draw(this.mUp, this.c1, this.b2, 1.5); this.mUp.uniforms.fine.value = this.a1.texture; this._draw(this.mUp, this.b2, this.a2, 1.5);
-    this.mFinal.uniforms.b.value = this.a2.texture; this._draw(this.mFinal, this.rtScene, null); r.autoClear = auto;
+    this.mFinal.uniforms.b.value = this.a2.texture; this._draw(this.mFinal, this.rtScene, null);
   }
 }

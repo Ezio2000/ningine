@@ -52,6 +52,7 @@ export class Stage {
     const splat = (x, z, y, ny, o) => def.splat(x, z, y, ny, o, ctx), tone = def.tone ? (x, z, y) => def.tone(x, z, y, ctx) : (x, z) => 0.92 + this.noise.n2(x * 0.03, z * 0.03) * 0.12;
     // how the ground looks over the stage and a little way round it is worked out once, finer than the mesh; further off the mesh's own vertices do
     const rim = 10.2; this.map = def.groundMesh !== false ? new GroundMap({ x0: -W / 2 - rim, z0: -D / 2 - rim, w: W + rim * 2, d: D + rim * 2, res: 0.3, heightFn: this.heightFn, splatFn: splat, toneFn: tone, grid: this.groundSurf }) : null;
+    atm.uniforms.uGround.value = this.map ? this.map.bed : null; if (this.map) atm.uniforms.uGroundAt.value.copy(this.map.rect); else atm.uniforms.uGroundAt.value.set(0, 0, 0, 0);
     this.terrainMat = terrainMaterial(atm, { textures: texs, scales: th.texScales || [0.16, 0.11, 0.18, 0.17], strata: th.strata || [1.5, 0.55], glow: th.glow || [0, 0, 0, 0], map: this.map });
     if (this.map) {
       const ext = def.vista ?? 260;

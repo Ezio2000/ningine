@@ -262,7 +262,7 @@ export function buildIslandMesh(material, surf, { depth = 14, skirt = 5, splatFn
   const nx = xs.length, nz = zs.length, n = nx * nz, sdf = surf.maskFn, S = new Float32Array(n); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) S[j * nx + i] = sdf(xs[i], zs[j]);
   // centroid of the island for the apex
   let cx = 0, cz = 0, cn = 0; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (S[j * nx + i] < 0) { cx += xs[i]; cz += zs[j]; cn++; }
-  cx /= cn; cz /= cn;
+  cx /= cn; cz /= cn; const point = surf.heightFn(cx, cz) - depth * 1.02;
   const pos = new Float32Array(n * 3), spl = new Float32Array(n * 4), light = new Float32Array(n * 2), ok = new Uint8Array(n), s4 = [1, 0, 0, 0];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = xs[i], z = zs[j], sd = S[k]; let tone = 1, ao = 1;
@@ -277,8 +277,8 @@ export function buildIslandMesh(material, surf, { depth = 14, skirt = 5, splatFn
       const bx = x - gx * sd, bz = z - gz * sd, by = surf.heightFn(bx, bz), sc = Math.min(s, 1);
       const nzv = noise ? noise.n3(bx * 0.15, sc * 2.0, bz * 0.15) + noise.n3(bx * 0.5, sc * 3.0, bz * 0.5) * 0.35 : 0, dl = depth * (0.75 + 0.5 * (noise ? noise.n2(bx * 0.08 + 9, bz * 0.08) : 0));
       const drop = flatBottom ? Math.min(1, sc * 2.5) * flatBottom + (1 - Math.pow(1 - sc, 2)) * 0.2 * dl : (1 - Math.pow(1 - sc, 1.8)) * dl;
-      const inw = flatBottom ? sc * 0.25 : Math.pow(sc, 1.6) * (0.92 + nzv * 0.12);
-      pos[k * 3] = lerp(bx, cx, inw) + gx * nzv * 0.8 * (1 - sc); pos[k * 3 + 1] = by - drop - Math.abs(nzv) * 1.2 * sc; pos[k * 3 + 2] = lerp(bz, cz, inw) + gz * nzv * 0.8 * (1 - sc);
+      const tip = flatBottom ? 0 : clamp((sc - 0.8) / 0.2, 0, 1), inw = flatBottom ? sc * 0.25 : lerp(Math.pow(sc, 1.6) * (0.92 + nzv * 0.12), 1, tip * tip);   // (the last of it runs together in one point: nothing is left open underneath)
+      pos[k * 3] = lerp(bx, cx, inw) + gx * nzv * 0.8 * (1 - sc); pos[k * 3 + 1] = lerp(by - drop - Math.abs(nzv) * 1.2 * sc, point, tip * tip); pos[k * 3 + 2] = lerp(bz, cz, inw) + gz * nzv * 0.8 * (1 - sc);
       s4[0] = 0; s4[1] = 1; tone = 1.02 - sc * 0.3; ao = 1 - 0.5 * sc;   // (it darkens toward the point, where only the cloud below lights it)
     }
     spl.set(s4, k * 4); light[k * 2] = tone; light[k * 2 + 1] = ao;

@@ -12,7 +12,8 @@ export class Snapshots {
   /** obj → a square canvas of `size` pixels, seen from `dir`, framed with `pad` to spare, the camera raised by `lift` */
   take(obj, size, dir, pad, lift) { const buf = new Uint8Array(size * size * 4); this._shoot(obj, size, dir, pad, lift, () => this.renderer.readRenderTargetPixels(this.rt, 0, 0, size, size, buf)); return this._print(buf, size); }
   /** the same, but nobody waits for the graphics card: a promise of the canvas */
-  async develop(obj, size, dir, pad, lift) { const buf = new Uint8Array(size * size * 4); let read; this._shoot(obj, size, dir, pad, lift, () => { read = this.renderer.readRenderTargetPixelsAsync(this.rt, 0, 0, size, size, buf); }); await read; return this._print(buf, size); }
+  async develop(obj, size, dir, pad, lift) { const buf = new Uint8Array(size * size * 4); let read; this._shoot(obj, size, dir, pad, lift, () => { const r = this.renderer, gl = r.getContext(); read = r.readRenderTargetPixelsAsync(this.rt, 0, 0, size, size, buf); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); }); await read;   // (left bound while it waits, that buffer would take whatever anybody else reads in the meantime)
+    return this._print(buf, size); }
   _shoot(obj, size, dir = [0.55, 0.5, 1], pad = 1.12, lift = 0, read) {
     const r = this.renderer, atm = this.atm, px = size, u = atm.uniforms;
     if (!this.rt || this.rt.width !== px) { if (this.rt) this.rt.dispose(); this.rt = new THREE.WebGLRenderTarget(px, px, { depthBuffer: true, samples: 4, type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace }); }

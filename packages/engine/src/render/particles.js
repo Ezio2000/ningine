@@ -12,14 +12,20 @@ const LIGHT_BLEND = { blending: THREE.CustomBlending, blendEquation: THREE.AddEq
 
 const P_VERT = /* glsl */ `
 ${GLSL_ENV}
-attribute vec4 aPosSize; attribute vec4 aCol; attribute vec4 aMisc; attribute vec3 aVel; uniform float uRows, uAdd;
+attribute vec4 aPosSize; attribute vec4 aCol; attribute vec4 aMisc; attribute vec3 aVel; uniform float uRows, uAdd; uniform sampler2D uGround; uniform vec4 uGroundAt;
+// how high the ground is at a point (g: whether anything is known there)
+float ground(vec2 p, out float g){ vec2 at = (p - uGroundAt.xy) * uGroundAt.zw, e = min(at, 1.0 - at); g = step(0.002, min(e.x, e.y)); return textureLod(uGround, at, 0.0).r; }
 varying vec2 vUv; varying vec4 vCol; varying vec4 vAir;
 void main(){
   vec2 c = position.xy; float rot = aMisc.x, frame = aMisc.y, stretch = aMisc.z, flat_ = aMisc.w;
   float cs = cos(rot), sn = sin(rot);
   vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   vec3 wp;
-  if (flat_ > 0.5) { vec2 r = mat2(cs, -sn, sn, cs) * c; wp = aPosSize.xyz + vec3(r.x, 0.0, r.y) * aPosSize.w; }
+  if (flat_ > 0.5) {
+    vec2 r = mat2(cs, -sn, sn, cs) * c; wp = aPosSize.xyz + vec3(r.x, 0.0, r.y) * aPosSize.w;
+    float g0, g1, h0 = ground(aPosSize.xz, g0), h1 = ground(wp.xz, g1);   // what lies on the ground lies along it: each corner is as high above the ground there as the middle is
+    wp.y += clamp(h1 - h0, -0.4 * aPosSize.w, 0.4 * aPosSize.w) * g0 * g1 * (1.0 - smoothstep(0.7, 1.1, abs(aPosSize.y - h0)));
+  }
   else if (stretch > 0.001) {
     vec3 toCam = normalize(cameraPosition - aPosSize.xyz); vec3 v = aVel; float sp = length(v); vec3 d = sp > 0.001 ? v / sp : up;
     vec3 side = normalize(cross(d, toCam));
@@ -28,6 +34,7 @@ void main(){
   vUv = (vec2(mod(frame, 4.0), uRows - 1.0 - floor(frame / 4.0)) + (c + 0.5)) / vec2(4.0, uRows);
   vCol = aCol; vAir = ninAir(wp, cameraPosition); if (uAdd > 0.5) vCol.a *= 1.0 - smoothstep(uFogParams.x, uFogParams.y * 1.4, length(wp - cameraPosition));   // (haze veils matter; light just fades in it)
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+  if (flat_ > 0.5) { vec4 n = projectionMatrix * viewMatrix * vec4(wp + normalize(cameraPosition - wp) * 0.25, 1.0); gl_Position.z = n.z / n.w * gl_Position.w; }   // (and is not cut by a wrinkle it does not know of)
 }`;
 const P_FRAG = /* glsl */ `
 ${GLSL_BUDGET}

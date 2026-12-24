@@ -35,7 +35,7 @@ window.ablate = (frames = 5) => {
   const run = (name, on, off) => { on && on(); gpu(2); out[name] = gpu(frames); off && off(); };
   run('base');
   run('noShadow', () => { e.sun.enabled = false; }, () => { e.sun.enabled = true; });
-  run('noPost', () => { e.post.enabled = false; }, () => { e.post.enabled = true; });
+  run('noPost', () => { e.post._draw = () => {}; }, () => { delete e.post._draw; });
   { let u; run('noOutline', () => { u = hide((o) => o.name === 'outline'); }, () => u()); }
   { let u; run('noSkinned', () => { u = hide((o) => o.isSkinnedMesh || (o.parent && o.parent.isSkinnedMesh)); }, () => u()); }
   { let u; run('noInstanced', () => { u = hide((o) => o.geometry.isInstancedBufferGeometry || o.isInstancedMesh); }, () => u()); }
