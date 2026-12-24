@@ -105,17 +105,20 @@ export class Ground {
 export const NO_GROUND = NONE;
 
 // ───────────────────────── what the ground looks like ─────────────────────────
+/** how many metres a ground map takes to give way to what the mesh's vertices say */
+const SEAM = 3;
 /**
  * Two small maps laid over a rect of a height function, worked out once: `shape` (which way the ground faces, how much sky it sees, how worn or shaded it is) and `splat`
  * (how much of each of the four ground layers lies there). They are finer than the mesh and cost it nothing, so borders and shading do not follow the triangles; and the
  * height itself is kept (`bed`), for a liquid to know how deep it stands (world/water).
  */
 export class GroundMap {
-  /** splatFn(x, z, y, ny, out[4]): the layers' weights, as for a mesh; toneFn(x, z, y) → brightness, about 1 */
-  constructor({ x0, z0, w, d, res = 0.3, heightFn, splatFn, toneFn = null }) {
+  /** splatFn(x, z, y, ny, out[4]): the layers' weights, as for a mesh; toneFn(x, z, y) → brightness, about 1. grid: a Surface over the same ground, whose samples are taken over where the two fall together */
+  constructor({ x0, z0, w, d, res = 0.3, heightFn, splatFn, toneFn = null, grid = null }) {
     const nx = (this.nx = Math.round(w / res) + 1), nz = (this.nz = Math.round(d / res) + 1), n = nx * nz; Object.assign(this, { x0, z0, res, w: (nx - 1) * res, d: (nz - 1) * res });
     const h = (this.h = new Float32Array(n)), shape = (this.shape = new Uint8Array(n * 4)), splat = (this.splat = new Uint8Array(n * 4)), s4 = [1, 0, 0, 0];
-    for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) h[k] = heightFn(x0 + i * res, z0 + j * res);
+    const step = grid ? Math.round(grid.res / res) : 0, gi = grid ? Math.round((grid.x0 - x0) / res) : 0, gj = grid ? Math.round((grid.z0 - z0) / res) : 0, fits = grid && Math.abs(step * res - grid.res) < 1e-6 && Math.abs(x0 + gi * res - grid.x0) < 1e-4 && Math.abs(z0 + gj * res - grid.z0) < 1e-4;
+    for (let j = 0, k = 0; j < nz; j++) { const b = (j - gj) / step, row = fits && b >= 0 && b < grid.nz && b === (b | 0) ? b * grid.nx : -1; for (let i = 0; i < nx; i++, k++) { const a = (i - gi) / step; h[k] = row >= 0 && a >= 0 && a < grid.nx && a === (a | 0) ? grid.h[row + a] : heightFn(x0 + i * res, z0 + j * res); } }
     // the sky a point sees: in each of eight directions, how high the ground stands over its horizon
     const DIR = [], cx = (i) => (i < 0 ? 0 : i >= nx ? nx - 1 : i), cz = (j) => (j < 0 ? 0 : j >= nz ? nz - 1 : j);
     for (let a = 0; a < 8; a++) for (const r of [0.6, 1.3, 2.6, 5]) { const di = Math.round((Math.cos((a * Math.PI) / 4) * r) / res), dj = Math.round((Math.sin((a * Math.PI) / 4) * r) / res); DIR.push(a, di, dj, 1 / ((di * di + dj * dj) * res * res)); }
@@ -139,6 +142,9 @@ export class GroundMap {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = this.x0 + i * res - x, dz = this.z0 + j * res - z, u = clamp(1 - Math.sqrt(dx * dx + dz * dz) / R, 0, 1); shape[(j * nx + i) * 4 + 2] *= 1 - k * u * u * (3 - 2 * u); }
     this.shapeTex.needsUpdate = true;
   }
+  /** its height at a point inside it (`has`) */
+  has(x, z) { return x >= this.x0 && z >= this.z0 && x < this.x0 + this.w && z < this.z0 + this.d; }
+  heightAt(x, z) { const fx = (x - this.x0) / this.res, fz = (z - this.z0) / this.res, i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * this.nx + i, h = this.h, n = this.nx; return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + n] * (1 - u) + h[k + n + 1] * u) * v; }
   /** how much light the ground has at a point, 0..1 (1 outside the map) */
   lightAt(x, z) { const i = Math.round((x - this.x0) / this.res), j = Math.round((z - this.z0) / this.res); return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? 1 : this.shape[(j * this.nx + i) * 4 + 2] / 255; }
   /** the height as a texture (made when a liquid first asks for it) */
@@ -147,25 +153,26 @@ export class GroundMap {
 }
 
 const T_VERT = /* glsl */ `
+${GLSL_ENV}
 ${GLSL_SUN}
 attribute vec4 aSplat; attribute vec2 aLight;
-varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec2 vLight; varying vec3 vSun;
+varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec3 vLight; varying vec3 vSun; varying vec4 vAir;
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorldPos = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vSplat = aSplat; vLight = aLight; vSun = ninSunPos(wp.xyz, vN);
+  vWorldPos = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vSplat = aSplat; vLight = vec3(aLight, ninCloudShadow(wp.xyz)); vSun = ninSunPos(wp.xyz, vN); vAir = ninAir(wp.xyz, cameraPosition);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const T_FRAG = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
 uniform sampler2D uTex0, uTex1, uTex2, uTex3, uShape, uSplat;
-uniform vec4 uTexScale, uLod, uBake, uGlow, uShore; uniform vec3 uStrata, uTint, uShoreCol; uniform vec2 uLum[4];   // uGlow: rgb glow of layer 3, a = strength; uShore: level of the liquid beside it, how far up it is felt, 1 water / 2 lava; uLum: each texture's mean brightness and how to stretch it into relief
-varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec2 vLight; varying vec3 vSun;
+uniform vec4 uTexScale, uLod, uBake, uGlow, uShore; uniform vec3 uStrata, uTint, uShoreCol; uniform vec2 uLum[4], uSeam;   // uGlow: rgb glow of layer 3, a = strength; uShore: level of the liquid beside it, how far up it is felt, 1 water / 2 lava; uLum: each texture's mean brightness and how to stretch it into relief
+varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec3 vLight; varying vec3 vSun; varying vec4 vAir;
 vec4 relief(vec3 c, vec2 l){ return vec4(c, clamp((dot(c, vec3(0.3, 0.6, 0.1)) - l.x) * l.y, -0.5, 0.5)); }   // what is painted lighter stands higher
 void main(){
-  vec3 N; vec4 w; float ao, tone; vec2 uv = vWorldPos.xz, b = (uv - uBake.xy) * uBake.zw, eb = min(b, 1.0 - b);
-  if (min(eb.x, eb.y) > 0.004) { vec4 s = textureLod(uShape, b, 0.0); N.xz = s.xy * 2.0 - 1.0; N.y = sqrt(max(1.0 - dot(N.xz, N.xz), 0.0025)); ao = s.z; tone = s.w * 1.6; w = textureLod(uSplat, b, 0.0) * 2.0; }
-  else { N = normalize(vN); ao = vLight.y; tone = vLight.x; w = vSplat; }
+  vec3 N = vN; vec4 w = vSplat; float ao = vLight.y, tone = vLight.x; vec2 uv = vWorldPos.xz, b = (uv - uBake.xy) * uBake.zw, eb = min(b, 1.0 - b) * uSeam; float in_ = min(min(eb.x, eb.y), 1.0);
+  if (in_ > 0.0) { vec4 s = textureLod(uShape, b, 0.0); vec3 n; n.xz = s.xy * 2.0 - 1.0; n.y = sqrt(max(1.0 - dot(n.xz, n.xz), 0.0025)); N = mix(N, n, in_); ao = mix(ao, s.z, in_); tone = mix(tone, s.w * 1.6, in_); w = mix(w, textureLod(uSplat, b, 0.0) * 2.0, in_); }   // (at its rim the map gives way to the vertices over a few metres)
+  N = normalize(N);
   vec4 nz = texture2D(uCloudTex, uv * 0.045); vec3 px = dFdx(vWorldPos), py = dFdy(vWorldPos); vec4 lod = uLod + 0.5 * log2(max(dot(px, px), dot(py, py)));
   w = max(w + (nz.g - 0.5) * 0.5 * step(0.02, w), 0.0);
   // only the layers that lie here are read (each at the level of detail worked out above, so a read may stand inside a branch)
@@ -186,15 +193,14 @@ void main(){
   vec4 k = max(h - mx + 0.20, 0.0) * step(0.01, w); k /= max(k.x + k.y + k.z + k.w, 1e-4);
   vec3 base = c0.rgb * k.x + c1.rgb * k.y + c2.rgb * k.z + c3.rgb * k.w; float rise = c0.a * k.x + c1.a * k.y + c2.a * k.z + c3.a * k.w;
   base *= 1.0 - 0.34 * (1.0 - k.x) * smoothstep(0.42, 0.0, mx - h.x) * step(0.03, w.x);   // turf has a thickness: what lies against it is in its shade
-  base *= uTint * tone * mix(vec3(0.90, 0.93, 0.98), vec3(1.13, 1.09, 0.99), nz.r) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), ao);
+  base *= uTint * tone * ninDrift(nz.r) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), ao);
   if (uShore.z > 0.5 && uShore.z < 1.5) { float wet = smoothstep(uShore.x + uShore.y, uShore.x + 0.1 * uShore.y, vWorldPos.y + (nz.g - 0.5) * 0.45 * uShore.y); base *= 1.0 - wet * vec3(0.36, 0.30, 0.22); }   // the wet margin of a pool
-  float shadow = ninCloudShadow(vWorldPos) * ninSun(vSun);
-  float l = min((dot(N, uSunDir) + rise * 0.34 * side) * 0.55 + 0.5, 1.0);
-  float ramp = smoothstep(0.42, 0.62, l) * shadow; ramp = max(ramp, smoothstep(0.1, 0.3, l) * 0.3);
+  float l = min((dot(N, uSunDir) + rise * 0.34 * side) * 0.55 + 0.5, 1.0), ramp = smoothstep(0.42, 0.62, l);
+  if (ramp > 0.0) ramp *= vLight.z * ninSun(vSun); ramp = max(ramp, smoothstep(0.1, 0.3, l) * 0.3);
   vec3 col = ninShade(base, N, ramp);
   if (uGlow.a > 0.0 && k.w > 0.01) col += uGlow.rgb * (uGlow.a * k.w * (0.6 + 0.4 * sin(uTime * 1.3 + nz.g * 12.0)) * smoothstep(0.35, 0.8, c3.r));
   if (uShore.z > 1.5) { float hot = smoothstep(uShore.x + uShore.y, uShore.x, vWorldPos.y + (nz.g - 0.5) * 0.7); col += (base + 0.03) * uShoreCol * (hot * hot * hot * (1.5 + 0.35 * sin(uTime * 1.1 + nz.r * 9.0)) * (0.55 + 0.9 * rise)); }   // stone beside melt is lit by it
-  gl_FragColor = vec4(ninFog(col, vWorldPos, cameraPosition), 1.0);
+  gl_FragColor = vec4(mix(col, vAir.rgb, vAir.a), 1.0);
 }`;
 
 /** map: a GroundMap, for the part of the ground it covers; elsewhere (far hills, islands) the mesh's own vertices say what lies there */
@@ -203,7 +209,7 @@ export function terrainMaterial(atm, { textures, scales = [0.2, 0.14, 0.22, 0.2]
   return new THREE.ShaderMaterial({
     uniforms: Object.assign({}, atm.uniforms, {
       uTex0: { value: textures[0] }, uTex1: { value: textures[1] }, uTex2: { value: textures[2] }, uTex3: { value: textures[3] }, uLum: { value: lum },
-      uShape: { value: map ? map.shapeTex : null }, uSplat: { value: map ? map.splatTex : null }, uBake: { value: map ? map.rect : new THREE.Vector4(0, 0, 0, 0) },
+      uShape: { value: map ? map.shapeTex : null }, uSplat: { value: map ? map.splatTex : null }, uBake: { value: map ? map.rect : new THREE.Vector4(0, 0, 0, 0) }, uSeam: { value: map ? new THREE.Vector2(map.w / SEAM, map.d / SEAM) : new THREE.Vector2(0, 0) },
       uTexScale: { value: new THREE.Vector4(...scales) }, uLod: { value: new THREE.Vector4(...textures.map((t, i) => Math.log2(((t.image && t.image.width) || 256) * scales[i]) - 0.4)) }, uStrata: { value: new THREE.Vector3(strata[0], strata[1], 0) }, uGlow: { value: new THREE.Vector4(...glow) }, uTint: { value: new THREE.Color(...tint) },
       uShore: { value: new THREE.Vector4(0, 0.4, 0, 0) }, uShoreCol: { value: new THREE.Color(1, 0.4, 0.1) },
     }),
@@ -229,7 +235,7 @@ export function buildTerrainMesh(material, xs, zs, heightFn, splatFn, toneFn, { 
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = xs[i], z = zs[j], y = pos[k * 3 + 1], i0 = Math.max(i - 1, 0), i1 = Math.min(i + 1, nx - 1), j0 = Math.max(j - 1, 0), j1 = Math.min(j + 1, nz - 1), sx = (H(i1, j) - H(i0, j)) / (xs[i1] - xs[i0]), sz = (H(i, j1) - H(i, j0)) / (zs[j1] - zs[j0]), ny = 1 / Math.sqrt(sx * sx + 1 + sz * sz);
     nor[k * 3] = -sx * ny; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = -sz * ny; spl[k * 4] = 1; light[k * 2] = light[k * 2 + 1] = 1;
-    if (map && x > map.x0 + 1 && z > map.z0 + 1 && x < map.x0 + map.w - 1 && z < map.z0 + map.d - 1) continue;
+    if (map && x > map.x0 + SEAM + 2 && z > map.z0 + SEAM + 2 && x < map.x0 + map.w - SEAM - 2 && z < map.z0 + map.d - SEAM - 2) continue;
     s4[0] = 1; s4[1] = s4[2] = s4[3] = 0; splatFn(x, z, y, ny, s4); spl.set(s4, k * 4); light[k * 2] = toneFn ? toneFn(x, z, y) : 1;
     let shut = 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let up = 0; for (const r of [1, 2, 4]) { const a = Math.max(0, Math.min(nx - 1, i + di * r)), b = Math.max(0, Math.min(nz - 1, j + dj * r)), dh = H(a, b) - y, d2 = (xs[a] - x) ** 2 + (zs[b] - z) ** 2; if (dh > 0 && d2 > 0) up = Math.max(up, (dh * dh) / (dh * dh + d2)); } shut += up / 4; } light[k * 2 + 1] = 1 - shut * 1.1;
   }

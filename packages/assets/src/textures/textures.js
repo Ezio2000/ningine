@@ -1,5 +1,5 @@
 // Textures — the named painterly looks (ground kinds, leaf cards), painted with the engine's texture tools and kept once in the shared resource store.
-import { canvasTexture, makeCanvas, measureTexture, mixHex, paintTexture, resources, RNG, TAU, lerp } from 'ningine';
+import { canvasTexture, evenTile, makeCanvas, measureTexture, mixHex, paintTexture, resources, RNG, TAU, lerp } from 'ningine';
 
 /** preset painterly ground textures. pal = [dark, mid, light, accent] */
 export function groundTexture(kind, pal, seed = 7, size = 256) {
@@ -53,7 +53,7 @@ export function groundTexture(kind, pal, seed = 7, size = 256) {
     { type: 'dot', colors: [d], count: 14, size: [2, 5], alpha: [0.3, 0.6] },
   ];
   else L = [{ type: 'blotch', colors: [d, l], count: 40, size: [20, 60], alpha: [0.2, 0.5] }];
-  return measureTexture(canvasTexture(paintTexture(size, seed, m, L)));   // (measured: turf has to match it, and the ground reads relief out of it)
+  return measureTexture(canvasTexture(evenTile(paintTexture(size, seed, m, L), kind === 'rock' || kind === 'tile' ? 4 : 8)));   // (measured: turf has to match it, and the ground reads relief out of it)
 }
 
 /** leaf-cluster alpha card for fluffy foliage; style: 'round' | 'pine' | 'petal' | 'crystal' | 'frond' */

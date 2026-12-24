@@ -39,6 +39,8 @@ export class PostFX {
     this.a1 = mk(W >> 2, H >> 2, false, 0); this.a2 = mk(W >> 2, H >> 2, false, 0); this.b1 = mk(W >> 3, H >> 3, false, 0); this.b2 = mk(W >> 3, H >> 3, false, 0); this.c1 = mk(W >> 4, H >> 4, false, 0);
     this.W = W; this.H = H;
   }
+  /** have its shaders ready before they are first needed */
+  warm() { const r = this.r, rt = r.getRenderTarget(); r.setRenderTarget(this.a1 || null); for (const m of [this.mBright, this.mDown, this.mUp, this.mFinal]) { this.quad.material = m; r.compile(this.scene, this.cam); } r.setRenderTarget(rt); }
   _draw(mat, from, target, s = 1) { const u = mat.uniforms; u.t.value = from.texture; if (u.px) u.px.value.set(s / from.width, s / from.height); this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   render(scene, camera) {
     const r = this.r; if (!this.rtScene) return;

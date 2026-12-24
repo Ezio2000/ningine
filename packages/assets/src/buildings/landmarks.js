@@ -59,37 +59,36 @@ export function riftMesh(ctx) {
 /** hilltop windmill; returns {group, rotor} — spin rotor.rotation.z */
 export function windmill(ctx, h = 7) {
   const group = new THREE.Group();
-  const tower = N.lathe(N.smoothPts([[0, 0], [1.7, 0], [1.75, 0.3], [1.45, 0.6], [1.15, h * 0.55], [1.0, h - 0.3], [1.2, h - 0.1], [1.2, h], [0, h]], 3), 14);
-  N.paint(tower, (x, y, z) => new THREE.Color(0xf2e8d8).multiplyScalar(0.84 + 0.16 * N.sat(y / h) + pnoise.n3(x * 2, y * 0.8, z * 2) * 0.05));
-  group.add(mesh(N.occlude(tower), plainMat(ctx, 'plaster', { rim: 0.2, outline: 0.02, outlineColor: 0x5a4a44 })));
-  const roof = N.lathe(N.smoothPts([[0, h + 2.3], [0.5, h + 1.6], [1.2, h + 0.5], [1.65, h - 0.05], [1.5, h - 0.15], [0, h - 0.1]], 3), 14); N.paint(roof, shadeP(0xa84a3a, 0xe8785a, h, h + 2.3));
+  const tower = G('millTower' + h, () => { const tower = N.lathe(N.smoothPts([[0, 0], [1.7, 0], [1.75, 0.3], [1.45, 0.6], [1.15, h * 0.55], [1.0, h - 0.3], [1.2, h - 0.1], [1.2, h], [0, h]], 3), 14);
+  N.paint(tower, (x, y, z) => new THREE.Color(0xf2e8d8).multiplyScalar(0.84 + 0.16 * N.sat(y / h) + pnoise.n3(x * 2, y * 0.8, z * 2) * 0.05)); return tower; });
+  group.add(mesh(tower, plainMat(ctx, 'plaster', { rim: 0.2, outline: 0.02, outlineColor: 0x5a4a44 })));
+  const roof = G('millRoof' + h, () => { const roof = N.lathe(N.smoothPts([[0, h + 2.3], [0.5, h + 1.6], [1.2, h + 0.5], [1.65, h - 0.05], [1.5, h - 0.15], [0, h - 0.1]], 3), 14); N.paint(roof, shadeP(0xa84a3a, 0xe8785a, h, h + 2.3)); return roof; }, 0);
   group.add(mesh(roof, plainMat(ctx, 'roof', { rim: 0.24, outline: 0.02, outlineColor: 0x4a2420 })));
-  const rotor = new THREE.Group(), parts = [];
-  for (let i = 0; i < 4; i++) {
+  const rotor = new THREE.Group(), sails = G('millSails', () => { const parts = []; for (let i = 0; i < 4; i++) {
     const a = (i / 4) * TAU, spar = N.tube([[0, 0, 0], [0, 4.6, 0]], (t) => 0.09 * (1 - t * 0.4), 5); N.paint(spar, () => 0x7a5a40);
     const sail = N.softBox(1.15, 3.3, 0.06, { bevel: 0.03, seg: 3, pnoise, amp: 0.03 }); N.xform(sail, { t: [0.66, 2.75, 0.04] }); N.paint(sail, (x, y) => new THREE.Color(0xfff6e4).multiplyScalar(0.86 + 0.14 * N.sat(Math.sin(y * 4.5) * 2)));
     const g = N.merge([spar, sail]); N.xform(g, { r: [0, 0, a] }); parts.push(g);
   }
-  const hub = N.blob(0.32, 1, pnoise, 0.05, 2, [1, 1, 1.4], 3); N.paint(hub, () => 0x6a4a34); parts.push(hub);
-  rotor.add(mesh(N.merge(parts), plainMat(ctx, 'sail', { rim: 0.3, outline: 0.016, outlineColor: 0x4a3a30, side: THREE.DoubleSide }))); rotor.position.set(0, h - 0.6, 1.45); group.add(rotor);
+  const hub = N.blob(0.32, 1, pnoise, 0.05, 2, [1, 1, 1.4], 3); N.paint(hub, () => 0x6a4a34); parts.push(hub); return N.merge(parts); }, 0);
+  rotor.add(mesh(sails, plainMat(ctx, 'sail', { rim: 0.3, outline: 0.016, outlineColor: 0x4a3a30, side: THREE.DoubleSide }))); rotor.position.set(0, h - 0.6, 1.45); group.add(rotor);
   return { group, rotor };
 }
 /** six-sided stone lantern: stepped foot, post, a lit chamber under an upswept roof */
 export function lantern(ctx, color = 0xffd070, h = 1.7) {
-  const k = h / 1.7, parts = [], stone = (g, lo = 0xa29eb6, hi = 0xdedbea) => { g.deleteAttribute('uv'); const f = N.facet(g); N.paint(f, shadeP(lo, hi, 0, h * 1.2)); N.glow(f, 0); parts.push(f); };
+  const geo = G('lantern' + color + '|' + h, () => { const k = h / 1.7, parts = [], stone = (g, lo = 0xa29eb6, hi = 0xdedbea) => { g.deleteAttribute('uv'); const f = N.facet(g); N.paint(f, shadeP(lo, hi, 0, h * 1.2)); N.glow(f, 0); parts.push(f); };
   stone(N.lathe([[0, 0], [0.5 * k, 0], [0.5 * k, 0.1 * k], [0.38 * k, 0.12 * k], [0.38 * k, 0.22 * k], [0.2 * k, 0.26 * k], [0.15 * k, 0.9 * k], [0.2 * k, 0.96 * k], [0.4 * k, 1.0 * k], [0.4 * k, 1.07 * k], [0, 1.07 * k]], 6));
   for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + TAU / 12, p = N.softBox(0.07 * k, 0.36 * k, 0.07 * k, { bevel: 0.015, seg: 2 }); N.xform(p, { t: [Math.cos(a) * 0.3 * k, 1.25 * k, Math.sin(a) * 0.3 * k] }); stone(p); }
   const core = N.lathe([[0, 1.08 * k], [0.24 * k, 1.1 * k], [0.26 * k, 1.25 * k], [0.24 * k, 1.4 * k], [0, 1.42 * k]], 6); core.deleteAttribute('uv'); N.paint(core, () => new THREE.Color(color)); N.glow(core, 1); parts.push(core);
   stone(N.lathe(N.smoothPts([[0, 1.42 * k], [0.56 * k, 1.42 * k], [0.62 * k, 1.5 * k], [0.46 * k, 1.47 * k], [0.2 * k, 1.6 * k], [0.08 * k, 1.78 * k], [0, 1.86 * k]], 2), 6), 0x8a5a52, 0xd89a78);
-  const fin = N.blob(0.07 * k, 1, null, 0, 1, [1, 1.3, 1]); N.xform(fin, { t: [0, 1.9 * k, 0] }); N.paint(fin, () => 0xe8bc58); N.glow(fin, 0.2); parts.push(fin);
-  return mesh(N.occlude(N.merge(parts), { strength: 0.85 }), mat(ctx, 'lantern' + color, () => N.toon(ctx.atm, { vertexColors: true, emissive: color, rim: 0.2, outline: 0.018, outlineColor: 0x2c2a3c })));
+  const fin = N.blob(0.07 * k, 1, null, 0, 1, [1, 1.3, 1]); N.xform(fin, { t: [0, 1.9 * k, 0] }); N.paint(fin, () => 0xe8bc58); N.glow(fin, 0.2); parts.push(fin); return N.merge(parts); }, 0.85);
+  return mesh(geo, mat(ctx, 'lantern' + color, () => N.toon(ctx.atm, { vertexColors: true, emissive: color, rim: 0.2, outline: 0.018, outlineColor: 0x2c2a3c })));
 }
 /** broken ruin arch spanning `w` */
 export function arch(ctx, w = 5, h = 4.4, broken = false) {
-  const parts = [];
+  return mesh(G(`arch${w}|${h}|${broken}`, () => { const parts = [];
   for (const s of [-1, 1]) { const p = N.softBox(0.95, h, 0.95, { bevel: 0.1, seg: 5, pnoise, amp: 0.05 }); N.xform(p, { t: [s * w / 2, h / 2, 0] }); parts.push(p); const cap = N.softBox(1.25, 0.34, 1.25, { bevel: 0.08, seg: 3, pnoise, amp: 0.03 }); N.xform(cap, { t: [s * w / 2, h + 0.1, 0] }); parts.push(cap); const base = N.softBox(1.3, 0.4, 1.3, { bevel: 0.08, seg: 3, pnoise, amp: 0.03 }); N.xform(base, { t: [s * w / 2, 0.15, 0] }); parts.push(base); }
   const n = 9; for (let i = 0; i < n; i++) { if (broken && (i === 5 || i === 6)) continue; const a = Math.PI * (i + 0.5) / n, b = N.softBox(w * 0.22, 0.62, 0.9, { bevel: 0.09, seg: 3, pnoise, amp: 0.04 }); N.xform(b, { r: [0, 0, a - Math.PI / 2] }); N.xform(b, { t: [-Math.cos(a) * w / 2, h + 0.3 + Math.sin(a) * w * 0.36, 0] }); parts.push(b); }
   if (!broken) { const key = N.softBox(w * 0.2, 0.86, 1.02, { bevel: 0.1, seg: 3, pnoise, amp: 0.03 }); N.xform(key, { t: [0, h + 0.36 + w * 0.36, 0] }); parts.push(key); }
   const g = N.merge(parts); N.paint(g, (x, y, z, nx, ny) => { const c = new THREE.Color(0xffffff).multiplyScalar(0.78 + 0.22 * N.sat(y / (h + 2)) + pnoise.n3(x, y, z) * 0.06); if (ny > 0.75 && y > h * 0.8 && pnoise.n3(x * 1.5, y, z * 1.5) > -0.1) c.lerp(new THREE.Color(0x86b65a), 0.7); return c; });
-  return mesh(N.occlude(g, { strength: 0.8, cells: 34 }), stoneMat(ctx));
+  return N.occlude(g, { strength: 0.8, cells: 34 }); }, 0), stoneMat(ctx));
 }

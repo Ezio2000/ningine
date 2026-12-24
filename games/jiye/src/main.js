@@ -70,7 +70,7 @@ class App {
     }, this.game ? 480 : 60);
   }
   /** a fresh battle on stage, every clock at zero */
-  openWorld(def, hooks) { if (this.game) this.game.dispose(); this.eng.reset(); this.applyTheme(def.theme); const g = (this.game = new Game(this, def, hooks)); g.stage.setQuality(this.eng.quality); return g; }
+  openWorld(def, hooks) { if (this.game) this.game.dispose(); this.eng.reset(); this.applyTheme(def.theme); const g = (this.game = new Game(this, def, hooks)); g.stage.setQuality(this.eng.quality); this.eng.warm(); return g; }
   load(id, attract) {
     this.behindFade(() => {
       this.fought = null; const def = this.def(id);
@@ -81,7 +81,7 @@ class App {
       });
       this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; prepareCreatures(new Set(def.waves.flat().map((w) => ETYPES[w.t].rig)), this.eng.jobs);   // (who will come is made ready between frames, so that nobody's first appearance holds the game up)
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
-      else { g.recorder = record(g); this.ui.hideTitle(); g.fresh = !(this.progress[def.id] > 0); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); if (!this.seen.built) this.eng.uiTweens.delay(this.q.has('fast') ? 1.2 : 3.6, () => { if (this.game === g) this.hintBuild(); }); }
+      else { g.recorder = record(g); this.ui.hideTitle(); g.fresh = !(this.progress[def.id] > 0); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); if (!this.q.has('fast')) this.ui.arrive(def.id); if (!this.seen.built) this.eng.uiTweens.delay(this.q.has('fast') ? 1.2 : 3.6, () => { if (this.game === g) this.hintBuild(); }); }
     });
   }
   // ── the battle just fought, again ──

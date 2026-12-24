@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Noise, RNG, sat, TAU } from '../core/math.js';
 import { toon, hullNormals } from '../render/toon.js';
-import { buildSky, buildCloudLayer } from '../render/sky.js';
+import { buildSky, buildCloudSea } from '../render/sky.js';
 import { Surface, Ground, GroundMap, terrainMaterial, gridAxis, buildTerrainMesh, buildIslandMesh } from './terrain.js';
 import { buildWater } from './water.js';
 import { buildGrass, cullGrass, cullInstances, instanced, scatter } from './vegetation.js';
@@ -51,7 +51,7 @@ export class Stage {
     this.texs = texs;
     const splat = (x, z, y, ny, o) => def.splat(x, z, y, ny, o, ctx), tone = def.tone ? (x, z, y) => def.tone(x, z, y, ctx) : (x, z) => 0.92 + this.noise.n2(x * 0.03, z * 0.03) * 0.12;
     // how the ground looks over the stage and a little way round it is worked out once, finer than the mesh; further off the mesh's own vertices do
-    const rim = 10; this.map = def.groundMesh !== false ? new GroundMap({ x0: -W / 2 - rim, z0: -D / 2 - rim, w: W + rim * 2, d: D + rim * 2, res: 0.3, heightFn: this.heightFn, splatFn: splat, toneFn: tone }) : null;
+    const rim = 10.2; this.map = def.groundMesh !== false ? new GroundMap({ x0: -W / 2 - rim, z0: -D / 2 - rim, w: W + rim * 2, d: D + rim * 2, res: 0.3, heightFn: this.heightFn, splatFn: splat, toneFn: tone, grid: this.groundSurf }) : null;
     this.terrainMat = terrainMaterial(atm, { textures: texs, scales: th.texScales || [0.16, 0.11, 0.18, 0.17], strata: th.strata || [1.5, 0.55], glow: th.glow || [0, 0, 0, 0], map: this.map });
     if (this.map) {
       const ext = def.vista ?? 260;
@@ -77,7 +77,7 @@ export class Stage {
     this._shore();
     // ── sky & clouds ──
     this.sky = buildSky(atm, th.sky); this.root.add(this.sky);
-    for (const c of th.cloudLayers || []) this.root.add(buildCloudLayer(atm, c));
+    if (th.cloudSea) this.root.add(buildCloudSea(atm, th.cloudSea));
     // ── decoration ──
     this.tmat = toon(atm, { vertexColors: true, rim: 0.2 });
     this.rockMat = toon(atm, { vertexColors: true, map: texs[1], triplanar: 0.45, rim: 0.25 });
@@ -118,6 +118,8 @@ export class Stage {
   }
   /** topmost standable height at (x,z), a sheet of ice included (ground extends beyond the surface rect) */
   yAt(x, z) { let y = -1e9, surf = null; for (const s of this.islands) { const h = s.heightAt(x, z); if (h > y) { y = h; surf = s; } } if (this.def.ground !== false || this.def.groundMesh !== false) { const h = this.ground.crusts.length ? Math.max(this.heightFn(x, z), this.ground.crustAt(x, z)) : this.heightFn(x, z); if (h > y) { y = h; surf = this.groundSurf; } } this._surf = surf; return y; }
+  /** the same, off the sampled ground (which is the ground that is drawn): a few additions instead of the world's whole formula. For marks laid on it, many a frame; nothing a battle hangs on asks here */
+  markAt(x, z) { let y = -1e9; for (const s of this.islands) y = Math.max(y, s.heightAt(x, z)); if (this.def.ground !== false || this.def.groundMesh !== false) { let h = this.groundSurf.heightAt(x, z); if (h > -1e8) { if (this.ground.crusts.length) h = Math.max(h, this.ground.crustAt(x, z)); } else h = this.yAt(x, z); y = Math.max(y, h); } return y; }
   /** the walkable surface that is topmost at (x, z) */
   surfAt(x, z) { return surfAt(this, x, z); }
   /** a walkable point within `rad` of (x, z) whose ground is within `tol` of height y (null: any height) → {surf, x, z} or null */

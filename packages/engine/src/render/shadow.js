@@ -36,6 +36,12 @@ export class SunShadow {
     this.X = new THREE.Vector3(1, 0, 0); this.Y = new THREE.Vector3(0, 0, -1); this.Z = new THREE.Vector3(0, 1, 0); this.win = { x: 0, y: 0, rx: 0, ry: 0, turn: 0 }; this.sun = new THREE.Vector3(); this.sig = 0; this.movers = 0; this.was = 0;
     this.stats = { still: 0, moving: 0, redrawn: 0 };
   }
+  /** have its shader ready for every kind of thing that may cast, before the first of them does */
+  warm(r) {
+    const s = new THREE.Scene(), g = new THREE.BufferGeometry(), at = (n) => new THREE.BufferAttribute(new Float32Array(3 * n), n); g.setAttribute('position', at(3)); g.setAttribute('skinIndex', at(4)); g.setAttribute('skinWeight', at(4));
+    const one = new THREE.InstancedMesh(g, this.mat, 1), tinted = new THREE.InstancedMesh(g, this.mat, 1), skin = new THREE.SkinnedMesh(g, this.mat); tinted.setColorAt(0, new THREE.Color()); skin.bind(new THREE.Skeleton([new THREE.Bone()])); s.add(new THREE.Mesh(g, this.mat), one, tinted, skin);
+    const rt = r.getRenderTarget(); r.setRenderTarget(this.live); r.compile(s, this.cam); r.setRenderTarget(rt);
+  }
   /** everything is drawn afresh next time (another world is on stage) */
   reset() { this.win.rx = 0; this.sig = 0; }
   /** lay the window over what `camera` sees of the ground, between a little below and a little above groundY. It keeps its place while that stays inside it → did it move? */

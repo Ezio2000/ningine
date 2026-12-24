@@ -60,7 +60,7 @@ export class Review {
   }
   say(s, hold = 2.6) { this.note.textContent = s; this.note.classList.add('on'); clearTimeout(this._nt); this._nt = setTimeout(() => this.note.classList.remove('on'), hold * 1000); }
   small(parent, icon, label, fn) { const b = el('sb', parent); if (icon) b.appendChild(glyphCanvas(icon, 32)); text('', b, label, 'span'); this.ui.tapBind(b, fn); return b; }
-  hide() { this.rep.classList.remove('on'); }
+  hide() { this.rep.classList.remove('on'); this.ui.cover(); }
 
   // ── a running replay ──
   bind(rp) {
@@ -84,7 +84,7 @@ export class Review {
   reveal() { if (!this.bare) return false; this.strip(false); return true; }
 
   // ── the report ──
-  openReport() { this.rec = this.app.fought.rec; this.tab = 0; this.fillReport(); this.rep.classList.add('on'); }
+  openReport() { this.rec = this.app.fought.rec; this.tab = 0; this.fillReport(); this.rep.classList.add('on'); this.ui.cover(); }
   fillReport() { const L = this.list; L.innerHTML = ''; L.scrollTop = 0; [...this.tabs.children].forEach((d, i) => d.classList.toggle('on', i === this.tab)); [this.overview, this.unitTable, this.reactions, this.map][this.tab].call(this, L, this.rec.report); }
   sec(L, title, sub) { const s = text('sec', L, title); if (sub) text('', s, sub, 'small'); return s; }
   legend(L, items) { const g = el('lg', L); for (const [c, label, cls = ''] of items) { const s = el('', g, 'span'), k = el(cls, s, 'i'); k.style.setProperty('--k', c); s.appendChild(document.createTextNode(label)); } }

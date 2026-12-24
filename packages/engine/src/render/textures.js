@@ -16,6 +16,17 @@ export function measureTexture(tex) {
   for (let i = 0; i < d.length; i += 4) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; const l = (d[i] * 0.3 + d[i + 1] * 0.6 + d[i + 2] * 0.1) / 255; L.push(l); l1 += l; l2 += l * l; }
   const k = L.length, lum = l1 / k, dev = Math.sqrt(Math.max(l2 / k - lum * lum, 1e-5)); Object.assign(tex.userData, { mean: m.map((v) => v / k / 255), lum, gain: 0.25 / dev }); return tex;
 }
+/**
+ * Even out a tile's broad patches of light and dark (whatever is wider than about 1/cells of it; cells: a power of two), so that the eye finds nothing to count where it repeats.
+ * What varies over such distances has to come from the world it is laid on.
+ */
+export function evenTile(canvas, cells = 8) {
+  const n = canvas.width, ctx = canvas.getContext('2d'); let s = canvas; for (let k = n >> 1; k >= cells; k >>= 1) { const h = makeCanvas(k), x = h.getContext('2d', { willReadFrequently: k === cells }); x.drawImage(s, 0, 0, k, k); s = h; }   // (halved step by step: each is a true mean)
+  const d = s.getContext('2d').getImageData(0, 0, cells, cells).data, mean = [0, 0, 0], m = cells + 2, pad = makeCanvas(m), px = pad.getContext('2d'), out = px.createImageData(m, m);
+  for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) mean[c] += d[i + c] / (cells * cells);
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const i = (((y - 1 + cells) % cells) * cells + ((x - 1 + cells) % cells)) * 4, o = (y * m + x) * 4; for (let c = 0; c < 3; c++) out.data[o + c] = Math.min(255, (127.5 * mean[c]) / Math.max(d[i + c], 1)); out.data[o + 3] = 255; }
+  px.putImageData(out, 0, 0); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'overlay'; ctx.imageSmoothingEnabled = true; ctx.drawImage(pad, -n / cells, -n / cells, (n * m) / cells, (n * m) / cells); ctx.restore(); return canvas;   // (laid over it, middle grey changes nothing, lighter lifts, darker lowers)
+}
 export function makeCanvas(w, h = w) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const hex = (c) => (typeof c === 'number' ? '#' + c.toString(16).padStart(6, '0') : c);
 export function rgba(c, a = 1) { const col = new THREE.Color(c); return `rgba(${(col.r * 255) | 0},${(col.g * 255) | 0},${(col.b * 255) | 0},${a})`; }

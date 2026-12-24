@@ -57,7 +57,7 @@ export class Noise {
     for (let i = 0; i < 256; i++) p[i] = i;
     for (let i = 255; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); const t = p[i]; p[i] = p[j]; p[j] = t; }
     this.perm = new Uint8Array(512); this.pm12 = new Uint8Array(512);
-    for (let i = 0; i < 512; i++) { this.perm[i] = p[i & 255]; this.pm12[i] = this.perm[i] % 12; }
+    for (let i = 0; i < 512; i++) { this.perm[i] = p[i & 255]; this.pm12[i] = (this.perm[i] % 12) * 3; }
   }
   n2(x, y) {
     const perm = this.perm, pm = this.pm12, F2 = 0.3660254037844386, G2 = 0.21132486540518713;
@@ -66,11 +66,11 @@ export class Noise {
     const x1 = x0 - i1 + G2, y1 = y0 - j1 + G2, x2 = x0 - 1 + 2 * G2, y2 = y0 - 1 + 2 * G2;
     const ii = i & 255, jj = j & 255;
     let n = 0, tt = 0.5 - x0 * x0 - y0 * y0;
-    if (tt > 0) { const g = pm[ii + perm[jj]] * 3; tt *= tt; n += tt * tt * (G3[g] * x0 + G3[g + 1] * y0); }
+    if (tt > 0) { const g = pm[ii + perm[jj]]; tt *= tt; n += tt * tt * (G3[g] * x0 + G3[g + 1] * y0); }
     tt = 0.5 - x1 * x1 - y1 * y1;
-    if (tt > 0) { const g = pm[ii + i1 + perm[jj + j1]] * 3; tt *= tt; n += tt * tt * (G3[g] * x1 + G3[g + 1] * y1); }
+    if (tt > 0) { const g = pm[ii + i1 + perm[jj + j1]]; tt *= tt; n += tt * tt * (G3[g] * x1 + G3[g + 1] * y1); }
     tt = 0.5 - x2 * x2 - y2 * y2;
-    if (tt > 0) { const g = pm[ii + 1 + perm[jj + 1]] * 3; tt *= tt; n += tt * tt * (G3[g] * x2 + G3[g + 1] * y2); }
+    if (tt > 0) { const g = pm[ii + 1 + perm[jj + 1]]; tt *= tt; n += tt * tt * (G3[g] * x2 + G3[g + 1] * y2); }
     return 70 * n;
   }
   n3(x, y, z) {
@@ -83,13 +83,13 @@ export class Noise {
     const x1 = x0 - i1 + G, y1 = y0 - j1 + G, z1 = z0 - k1 + G, x2 = x0 - i2 + 2 * G, y2 = y0 - j2 + 2 * G, z2 = z0 - k2 + 2 * G, x3 = x0 - 1 + 0.5, y3 = y0 - 1 + 0.5, z3 = z0 - 1 + 0.5;
     const ii = i & 255, jj = j & 255, kk = k & 255;
     let n = 0, tt = 0.6 - x0 * x0 - y0 * y0 - z0 * z0;
-    if (tt > 0) { const g = pm[ii + perm[jj + perm[kk]]] * 3; tt *= tt; n += tt * tt * (G3[g] * x0 + G3[g + 1] * y0 + G3[g + 2] * z0); }
+    if (tt > 0) { const g = pm[ii + perm[jj + perm[kk]]]; tt *= tt; n += tt * tt * (G3[g] * x0 + G3[g + 1] * y0 + G3[g + 2] * z0); }
     tt = 0.6 - x1 * x1 - y1 * y1 - z1 * z1;
-    if (tt > 0) { const g = pm[ii + i1 + perm[jj + j1 + perm[kk + k1]]] * 3; tt *= tt; n += tt * tt * (G3[g] * x1 + G3[g + 1] * y1 + G3[g + 2] * z1); }
+    if (tt > 0) { const g = pm[ii + i1 + perm[jj + j1 + perm[kk + k1]]]; tt *= tt; n += tt * tt * (G3[g] * x1 + G3[g + 1] * y1 + G3[g + 2] * z1); }
     tt = 0.6 - x2 * x2 - y2 * y2 - z2 * z2;
-    if (tt > 0) { const g = pm[ii + i2 + perm[jj + j2 + perm[kk + k2]]] * 3; tt *= tt; n += tt * tt * (G3[g] * x2 + G3[g + 1] * y2 + G3[g + 2] * z2); }
+    if (tt > 0) { const g = pm[ii + i2 + perm[jj + j2 + perm[kk + k2]]]; tt *= tt; n += tt * tt * (G3[g] * x2 + G3[g + 1] * y2 + G3[g + 2] * z2); }
     tt = 0.6 - x3 * x3 - y3 * y3 - z3 * z3;
-    if (tt > 0) { const g = pm[ii + 1 + perm[jj + 1 + perm[kk + 1]]] * 3; tt *= tt; n += tt * tt * (G3[g] * x3 + G3[g + 1] * y3 + G3[g + 2] * z3); }
+    if (tt > 0) { const g = pm[ii + 1 + perm[jj + 1 + perm[kk + 1]]]; tt *= tt; n += tt * tt * (G3[g] * x3 + G3[g + 1] * y3 + G3[g + 2] * z3); }
     return 32 * n;
   }
   fbm2(x, y, oct = 4, lac = 2, gain = 0.5) { let a = 1, f = 1, s = 0, n = 0; for (let i = 0; i < oct; i++) { s += a * this.n2(x * f, y * f); n += a; a *= gain; f *= lac; } return s / n; }
@@ -97,7 +97,7 @@ export class Noise {
   /** ridged multifractal, 0..1 */
   ridge2(x, y, oct = 4, lac = 2, gain = 0.5) { let a = 1, f = 1, s = 0, n = 0; for (let i = 0; i < oct; i++) { const v = 1 - Math.abs(this.n2(x * f, y * f)); s += a * v * v; n += a; a *= gain; f *= lac; } return s / n; }
 }
-const G3 = new Float32Array([1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 0, 1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, -1, 0, 1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1]);
+const G3 = new Float64Array([1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 0, 1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, -1, 0, 1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1]);
 
 /** critically damped spring (scalar) — returns [value, velocity] via object mutation */
 export function springStep(s, target, freq, damping, dt) {
@@ -108,12 +108,19 @@ export function springStep(s, target, freq, damping, dt) {
   s.x = x; s.v = v; return s;
 }
 
-/** distance from (x,z) to polyline pts [[x,z],...]; out = {d, t (0..1 along length), px, pz, seg} */
+/** is (x, z) certainly further than r from every point of a polyline? (a rough answer, but never a wrong yes) */
+export function polyFar(pts, x, z, r) {
+  let b = pts.box; if (!b) { b = pts.box = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of pts) { if (p[0] < b[0]) b[0] = p[0]; if (p[1] < b[1]) b[1] = p[1]; if (p[0] > b[2]) b[2] = p[0]; if (p[1] > b[3]) b[3] = p[1]; } }
+  return x < b[0] - r || z < b[1] - r || x > b[2] + r || z > b[3] + r;
+}
+
+/** distance from (x,z) to polyline pts [[x,z],...]; out = {d, t (0..1 along length), px, pz, seg}. (A line is measured once and remembers it: it is not to be bent afterwards) */
 export function polyDist(pts, x, z, out = {}) {
-  let best = Infinity, acc = 0, total = 0; const lens = [];
-  for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); lens.push(l); total += l; }
-  for (let i = 0; i < pts.length - 1; i++) {
-    const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1], dx = bx - ax, dz = bz - az;
+  let best = Infinity, acc = 0, lens = pts.lens; const n = pts.length - 1;
+  if (!lens) { lens = new Float64Array(n + 1); let t = 0; for (let i = 0; i < n; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); lens[i] = l; t += l; } lens[n] = t; pts.lens = lens; }
+  const total = lens[n];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[i + 1], ax = a[0], az = a[1], dx = b[0] - ax, dz = b[1] - az;
     const u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = ax + dx * u, pz = az + dz * u, d = Math.hypot(x - px, z - pz);
     if (d < best) { best = d; out.d = d; out.t = (acc + lens[i] * u) / (total || 1); out.px = px; out.pz = pz; out.seg = i; out.dx = dx / (lens[i] || 1); out.dz = dz / (lens[i] || 1); }
     acc += lens[i];

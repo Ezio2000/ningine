@@ -11,8 +11,9 @@ const GLSL_BUDGET = /* glsl */ `vec4 ninLight(vec3 c){ c *= 0.8; return vec4(c, 
 const LIGHT_BLEND = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
 
 const P_VERT = /* glsl */ `
-attribute vec4 aPosSize; attribute vec4 aCol; attribute vec4 aMisc; attribute vec3 aVel; uniform float uRows;
-varying vec2 vUv; varying vec4 vCol; varying vec3 vW;
+${GLSL_ENV}
+attribute vec4 aPosSize; attribute vec4 aCol; attribute vec4 aMisc; attribute vec3 aVel; uniform float uRows, uAdd;
+varying vec2 vUv; varying vec4 vCol; varying vec4 vAir;
 void main(){
   vec2 c = position.xy; float rot = aMisc.x, frame = aMisc.y, stretch = aMisc.z, flat_ = aMisc.w;
   float cs = cos(rot), sn = sin(rot);
@@ -25,20 +26,21 @@ void main(){
     wp = aPosSize.xyz + (side * c.x + d * c.y * (1.0 + stretch * sp)) * aPosSize.w;
   } else { vec2 r = mat2(cs, -sn, sn, cs) * c; wp = aPosSize.xyz + (right * r.x + up * r.y) * aPosSize.w; }
   vUv = (vec2(mod(frame, 4.0), uRows - 1.0 - floor(frame / 4.0)) + (c + 0.5)) / vec2(4.0, uRows);
-  vCol = aCol; vW = wp;
+  vCol = aCol; vAir = ninAir(wp, cameraPosition); if (uAdd > 0.5) vCol.a *= 1.0 - smoothstep(uFogParams.x, uFogParams.y * 1.4, length(wp - cameraPosition));   // (haze veils matter; light just fades in it)
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const P_FRAG = /* glsl */ `
-${GLSL_ENV}
 ${GLSL_BUDGET}
 uniform sampler2D uAtlas; uniform float uAdd; uniform float uTexMix;
-varying vec2 vUv; varying vec4 vCol; varying vec3 vW;
+varying vec2 vUv; varying vec4 vCol; varying vec4 vAir;
 void main(){
   vec4 t = texture2D(uAtlas, vUv); float a = t.a * vCol.a; if (a < 0.004) discard;
   vec3 col = vCol.rgb * mix(vec3(1.0), t.rgb, uTexMix);
-  if (uAdd > 0.5) { float f = 1.0 - smoothstep(uFogParams.x, uFogParams.y * 1.4, length(vW - cameraPosition)); gl_FragColor = ninLight(col * a * f); }
-  else { col = ninFog(col, vW, cameraPosition); gl_FragColor = vec4(col, a); }
+  gl_FragColor = uAdd > 0.5 ? ninLight(col * a) : vec4(mix(col, vAir.rgb, vAir.a), a);
 }`;
+
+/** numbers an immediate-mode sprite takes: x y z size | frame r g b | rot flat alpha */
+const IMM = 11;
 
 class Pool {
   constructor(atm, atlas, max, additive, texMix, order) {
@@ -46,12 +48,12 @@ class Pool {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const mk = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
-    this.aPos = mk(4); this.aCol = mk(4); this.aMisc = mk(4); this.aVel = mk(3);
+    this.aPos = mk(4); this.aCol = mk(4); this.aMisc = mk(4); this.aVel = mk(3); this.attrs = [this.aPos, this.aCol, this.aMisc, this.aVel];
     g.setAttribute('aPosSize', this.aPos); g.setAttribute('aCol', this.aCol); g.setAttribute('aMisc', this.aMisc); g.setAttribute('aVel', this.aVel);
     g.instanceCount = 0; this.geo = g;
     const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, atm.uniforms, { uAtlas: { value: atlas }, uAdd: { value: additive ? 1 : 0 }, uRows: { value: (atlas.userData && atlas.userData.rows) || 4 }, uTexMix: { value: texMix } }), vertexShader: P_VERT, fragmentShader: P_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...(additive ? LIGHT_BLEND : { blending: THREE.NormalBlending }) });   // flat (ground-hugging) sprites face either way
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order + (additive ? 1 : 0); this.mesh.matrixAutoUpdate = false;
-    this.imm = []; this.immA = []; this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
+    this.imm = new Float32Array(max * IMM); this.m = 0; this.P = new Array(max); for (let i = 0; i < max; i++) this.P[i] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, r: 0, spin: 0, frame: 0, stretch: 0, flat: 0, g: 0, drag: 0, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, fadeIn: 0.1, fadeOut: 0.5, sEase: 0 };
   }
   spawn() { if (this.n >= this.max) return this.P[(Math.random() * this.max) | 0]; return this.P[this.n++]; }
   update(dt) {
@@ -71,15 +73,15 @@ class Pool {
     }
     this.n = n;
     // immediate-mode sprites (markers, HUD-in-world): they stand until the next begin()
-    const I = this.imm; let m = 0;
-    for (let k = 0; k < I.length && n + m < this.max; k += 10, m++) { const i = n + m, j = i * 4; pa[j] = I[k]; pa[j + 1] = I[k + 1]; pa[j + 2] = I[k + 2]; pa[j + 3] = I[k + 3]; ma[j] = I[k + 8]; ma[j + 1] = I[k + 4]; ma[j + 2] = 0; ma[j + 3] = I[k + 9]; ca[j] = I[k + 5]; ca[j + 1] = I[k + 6]; ca[j + 2] = I[k + 7]; ca[j + 3] = this.immA[m]; va[i * 3] = va[i * 3 + 1] = va[i * 3 + 2] = 0; }
-    n += m; this.geo.instanceCount = n;
-    if (n > 0) { for (const a of [this.aPos, this.aCol, this.aMisc, this.aVel]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } }
+    const I = this.imm, m = Math.min(this.m, this.max - n);
+    for (let q = 0, k = 0; q < m; q++, k += IMM) { const i = n + q, j = i * 4; pa[j] = I[k]; pa[j + 1] = I[k + 1]; pa[j + 2] = I[k + 2]; pa[j + 3] = I[k + 3]; ma[j] = I[k + 8]; ma[j + 1] = I[k + 4]; ma[j + 2] = 0; ma[j + 3] = I[k + 9]; ca[j] = I[k + 5]; ca[j + 1] = I[k + 6]; ca[j + 2] = I[k + 7]; ca[j + 3] = I[k + 10]; va[i * 3] = va[i * 3 + 1] = va[i * 3 + 2] = 0; }
+    n += m; this.geo.instanceCount = n; if (!n) return;
+    for (const a of this.attrs) { const R = a.updateRanges; if (R.length) { R.length = 1; R[0].start = 0; R[0].count = n * a.itemSize; } else a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
   }
 }
 
 const _col = new THREE.Color();
-const rgb = (c) => { if (Array.isArray(c)) return c; _col.set(c); return [_col.r, _col.g, _col.b]; };
+const _rgb = new Map(), rgb = (c) => { if (Array.isArray(c)) return c; let v = _rgb.get(c); if (!v) { if (_rgb.size > 400) _rgb.clear(); _col.set(c); _rgb.set(c, (v = [_col.r, _col.g, _col.b])); } return v; };
 export const SPR = { puff: 0, dot: 1, star: 2, smoke: 3, splat: 4, shard: 5, leaf: 6, drop: 7, flake: 8, flame: 9, streak: 10, petal: 11, frost: 12, gust: 13, bubble: 14, dust: 15,
   chev: 16, sprout: 17, facet: 18, crystal: 19, spiral: 20, arc: 21, fork: 22, wisp: 23, crown: 24, spark: 25, vine: 26, flower: 27, crack: 28, ripple: 29, chunk: 30, scorch: 31 };
 
@@ -117,9 +119,9 @@ export class Particles {
     }
   }
   /** the world is about to move: last frame's sprites are dropped. A frame in which it stands still keeps them */
-  begin() { for (const p of [this.add, this.alpha]) { p.imm.length = 0; p.immA.length = 0; } }
+  begin() { this.add.m = this.alpha.m = 0; }
   /** one-frame sprite (call between begin and update). color: [r,g,b] */
-  sprite(blend, x, y, z, size, frame, color, alpha = 1, rot = 0, flat = 0) { const p = blend === 'alpha' ? this.alpha : this.add; p.imm.push(x, y, z, size, frame, color[0], color[1], color[2], rot, flat); p.immA.push(alpha); }
+  sprite(blend, x, y, z, size, frame, color, alpha = 1, rot = 0, flat = 0) { const p = blend === 'alpha' ? this.alpha : this.add; if (p.m >= p.max) return; const I = p.imm; let k = p.m++ * IMM; I[k++] = x; I[k++] = y; I[k++] = z; I[k++] = size; I[k++] = frame; I[k++] = color[0]; I[k++] = color[1]; I[k++] = color[2]; I[k++] = rot; I[k++] = flat; I[k] = alpha; }
   update(dt) { this.add.update(dt); this.alpha.update(dt); }
   clear() { this.begin(); this.add.n = 0; this.alpha.n = 0; this.add.geo.instanceCount = 0; this.alpha.geo.instanceCount = 0; }
 }

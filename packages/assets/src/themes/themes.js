@@ -60,7 +60,7 @@ export const THEMES = {
   sky: T({
     atm: { sunDir: [0.5, 0.75, 0.36], sun: 0xfff8e6, sky: 0xb8dcff, ground: 0xa8b0d0, shadow: 0x6482d4, fog: 0xd6eaff, fog2: 0xfff4dc, fogParams: [95, 420, -40, 0.012], wind: [1, 0.3, 1.2, 1.2], cloud: [0.009, 0.3, 0.025, 0] },
     sky: { zenith: 0x2f78e0, horizon: 0xd4ecff, cloud: 0xffffff, cloudShade: 0xb0c4f0, cover: 0.55 },
-    cloudLayers: [{ y: -34, cover: 1.7, opacity: 1, color: 0xc8daf6, shade: 0x7c9ade, scale: 0.016, speed: 0.004, seedOff: 0.4 }, { y: -20, cover: 0.58, opacity: 0.9, color: 0xdce8fa, shade: 0x94b0ea, scale: 0.024, speed: 0.008 }],
+    cloudSea: { y: -20, deep: 15, cover: 0.47, color: 0xd9e6fb, shade: 0x7fa4ec },
     tex: [['grass', ['#3f9a58', '#5cb866', '#8cd870', '#d0f088']], ['rock', ['#84809a', '#a6a0b6', '#ccc6d2', '#f0e8e0']], ['dirt', ['#a08868', '#b8a07c', '#d0b894', '#e8d4b0']], ['tile', ['#9c98b0', '#b6b2c8', '#d0ccdc', '#ecE8f4'.toLowerCase()]]],
     post: { bloom: 0.72, threshold: 0.86, saturation: 1.14, contrast: 1.05, vignette: 0.26 },
     water: { shallow: 0x7ae6e0, deep: 0x2e8ad0, foam: 0xffffff, spark: 0xffffff },
@@ -99,7 +99,7 @@ export const THEMES = {
   crown: T({
     atm: { sunDir: [-0.56, 0.56, 0.42], sun: 0xffe2aa, sky: 0xf4dcc8, ground: 0x9c8a6a, shadow: 0x6c5aaa, fog: 0xffe2c0, fog2: 0xfff0b4, fogParams: [85, 400, -30, 0.012], wind: [1, 0.4, 1, 1], cloud: [0.009, 0.24, 0.02, 0] },
     sky: { zenith: 0x4878d8, horizon: 0xffd8a0, cloud: 0xfff0d4, cloudShade: 0xc898b4, cover: 0.5 },
-    cloudLayers: [{ y: -36, cover: 1.7, opacity: 1, color: 0xf0cca8, shade: 0xa878ac, scale: 0.016, speed: 0.004, seedOff: 0.4 }, { y: -22, cover: 0.58, opacity: 0.9, color: 0xf6d8b8, shade: 0xbc8cb8, scale: 0.024, speed: 0.008 }],
+    cloudSea: { y: -22, deep: 15, cover: 0.5, color: 0xffe6cc, shade: 0xb084b4 },
     tex: [['grass', ['#4f9a50', '#6cb65c', '#9cd468', '#e0f088']], ['wood', ['#5a4030', '#7a5a40', '#a07c58', '#d0b080']], ['dirt', ['#8a6a48', '#a48458', '#c0a070', '#e0c898']], ['sand', ['#8f9a3c', '#a6ae4a', '#c0c462', '#e6e08e']]],
     glow: [1, 0.8, 0.3, 0.3], strata: [1.2, 0.4],
     post: { bloom: 0.85, threshold: 0.82, saturation: 1.15, contrast: 1.06, vignette: 0.3 },

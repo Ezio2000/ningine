@@ -28,10 +28,10 @@ void main(){
   for (int i = 0; i < 8; i++) { if (i >= uActorN) break; vec3 d = aOffset.xyz - uActors[i].xyz; float r = uActors[i].w; float l = length(d.xz); float k = (1.0 - smoothstep(r * 0.4, r, l)) * step(abs(d.y), 1.6) * step(0.001, r); push += (d.xz / max(l, 0.05)) * k * 0.55; }
   wp.xz += (sway + push) * h * h * aOffset.w; wp.y -= (dot(push, push) * 0.5 + dot(sway, sway) * 0.6) * h * aOffset.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-  float drift = textureLod(uCloudTex, aOffset.xz * 0.045, 0.0).r;   // the same broad patches of warmer and cooler green the ground has
+  float drift = textureLod(uCloudTex, aOffset.xz * 0.045, 0.0).r;
   float shadow = ninCloudShadow(wp) * ninSun(ninSunPos(aOffset.xyz + vec3(0.0, 0.12, 0.0), vec3(0.0, 1.0, 0.0)));
   vec3 body = mix(aColorRot.rgb, uTipColor, h * h * (0.26 + 0.34 * gust)) * (0.88 + 0.24 * aShade);
-  vec3 base = mix(uRoot * (0.80 + 0.34 * h), body, smoothstep(0.05, 0.75, h)) * mix(vec3(0.90, 0.93, 0.98), vec3(1.13, 1.09, 0.99), drift) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), light);
+  vec3 base = mix(uRoot * (0.80 + 0.34 * h), body, smoothstep(0.05, 0.75, h)) * ninDrift(drift) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), light);
   vCol = ninFog(ninShade(base, vec3(0.0, 1.0, 0.0), shadow * (0.82 + 0.18 * h)), wp, cameraPosition);
 }`;
 const G_FRAG = /* glsl */ `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`;

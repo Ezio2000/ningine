@@ -20,7 +20,7 @@ const CSS = `
 .stat.hurt{animation:hurt .5s ease}
 @keyframes hurt{0%{transform:translateX(0)}20%{transform:translateX(-5px) scale(1.1);background:rgba(190,40,70,.8)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}100%{transform:none}}
 .btns{display:flex;gap:6px}.rb.lit{background:linear-gradient(180deg,#8ff0ff,#3a9ae8);border-color:#e8fbff;box-shadow:0 4px 16px rgba(60,170,255,.5),inset 0 1px 0 rgba(255,255,255,.6)}
-.tip{position:absolute;left:0;top:0;padding:5px 11px;border-radius:13px;font-size:12.5px;line-height:1.2;white-space:nowrap;color:#3a2a08;background:linear-gradient(180deg,#fff0b8,#ffc84a);border:1px solid #fff6d0;box-shadow:0 4px 14px rgba(120,80,0,.4);opacity:0;pointer-events:none;transition:opacity .16s}.tip.on{opacity:1}.info{position:absolute;left:64px;right:90px;bottom:calc(104px + env(safe-area-inset-bottom));padding:9px 13px 10px;border-radius:14px;color:#f4f0ff;background:rgba(24,22,44,.84);border:1px solid var(--ic,#fff6d0);box-shadow:0 6px 20px rgba(0,0,20,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transform:translateY(10px) scale(.97);pointer-events:none;transition:opacity .18s,transform .28s cubic-bezier(.2,1.3,.4,1)}.info.on{opacity:1;transform:none}.info b{display:block;font-size:14px;color:var(--ic,#ffe9a8);margin-bottom:3px;letter-spacing:.5px}.info span{display:block;font-size:12px;line-height:1.5;opacity:.92}.tip.bad{background:linear-gradient(180deg,#ffe6b0,#ffab3c);border-color:#fff2d8;color:#4a2804}.tip.no{background:linear-gradient(180deg,#e4e6f2,#a8acc4);border-color:#f4f6ff;color:#22263c;box-shadow:0 4px 14px rgba(20,24,60,.35)}.tip.ley{background:linear-gradient(180deg,#e0f8ff,#6cc8ff);border-color:#f0fcff;color:#08304a;box-shadow:0 4px 14px rgba(0,80,140,.4)}.tip b{margin-right:5px}
+.tip{position:absolute;left:0;top:0;padding:5px 11px;border-radius:13px;font-size:12.5px;line-height:1.2;white-space:nowrap;color:#3a2a08;background:linear-gradient(180deg,#fff0b8,#ffc84a);border:1px solid #fff6d0;box-shadow:0 4px 14px rgba(120,80,0,.4);opacity:0;pointer-events:none;transition:opacity .16s}.tip.on{opacity:1}.info{position:absolute;left:64px;right:90px;bottom:calc(104px + env(safe-area-inset-bottom));padding:9px 13px 10px;border-radius:14px;color:#f4f0ff;background:rgba(24,22,44,.84);border:1px solid var(--ic,#fff6d0);box-shadow:0 6px 20px rgba(0,0,20,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;visibility:hidden;transform:translateY(10px) scale(.97);pointer-events:none;transition:opacity .18s,transform .28s cubic-bezier(.2,1.3,.4,1),visibility 0s .2s}.info.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}.info b{display:block;font-size:14px;color:var(--ic,#ffe9a8);margin-bottom:3px;letter-spacing:.5px}.info span{display:block;font-size:12px;line-height:1.5;opacity:.92}.tip.bad{background:linear-gradient(180deg,#ffe6b0,#ffab3c);border-color:#fff2d8;color:#4a2804}.tip.no{background:linear-gradient(180deg,#e4e6f2,#a8acc4);border-color:#f4f6ff;color:#22263c;box-shadow:0 4px 14px rgba(20,24,60,.35)}.tip.ley{background:linear-gradient(180deg,#e0f8ff,#6cc8ff);border-color:#f0fcff;color:#08304a;box-shadow:0 4px 14px rgba(0,80,140,.4)}.tip b{margin-right:5px}
 .rb{pointer-events:auto;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,rgba(34,38,68,.7),rgba(16,18,36,.7));border:1px solid rgba(255,255,255,.22);box-shadow:0 4px 14px rgba(8,10,30,.28),inset 0 1px 0 rgba(255,255,255,.16);transition:transform .18s cubic-bezier(.3,1.6,.5,1),background .2s;touch-action:none;cursor:pointer}
 .rb:active{transform:scale(.88)}
 .rb canvas{width:22px;height:22px}
@@ -73,12 +73,16 @@ const CSS = `
 .stars{display:flex;gap:6px;align-items:flex-end;height:110px}
 .stars canvas{width:84px;height:84px;transform:scale(0) rotate(-60deg);filter:drop-shadow(0 6px 16px rgba(255,190,60,.55))}
 .stars canvas:nth-child(2){width:108px;height:108px}
-.stars canvas.dim{filter:none;opacity:.55}
+.stars canvas.dim{filter:none;opacity:.3}
 .veil.on .stars canvas{animation:starin .6s cubic-bezier(.3,1.7,.5,1) forwards}
 .veil.on .stars canvas:nth-child(1){animation-delay:.25s}.veil.on .stars canvas:nth-child(2){animation-delay:.5s}.veil.on .stars canvas:nth-child(3){animation-delay:.75s}
 @keyframes starin{to{transform:scale(1) rotate(0)}}
+.resh{display:flex;flex-direction:column;align-items:center;gap:7px;margin-bottom:-6px}.resh span{font-size:12px;letter-spacing:4px;padding-left:4px;color:rgba(230,238,255,.86);text-shadow:0 1px 6px rgba(6,10,34,.9)}
+.resh b{font:900 36px "Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;letter-spacing:10px;padding-left:10px;line-height:1.15;background:linear-gradient(180deg,#fff 25%,#ffe9a8);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 10px rgba(255,190,70,.4))}.resh.lost b{background-image:linear-gradient(180deg,#eef2ff 25%,#94a2d6);filter:drop-shadow(0 2px 10px rgba(80,100,200,.5))}
+.resn{display:flex;gap:26px;margin:-4px 0}.resn div{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:46px}.resn b{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}.resn div{text-shadow:0 1px 6px rgba(6,10,34,.9)}.resn span{font-size:11.5px;font-weight:600;letter-spacing:1px;color:rgba(214,224,255,.78)}
+.veil .resh,.veil .resn{opacity:0;transform:translateY(12px);transition:opacity .5s ease,transform .6s cubic-bezier(.2,.9,.3,1)}.veil.on .resh,.veil.on .resn{opacity:1;transform:none}.veil.on .resn{transition-delay:.35s}
 .emblem canvas{width:120px;height:120px;filter:drop-shadow(0 0 24px rgba(140,170,255,.5))}
-.title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;pointer-events:none;opacity:0;transition:opacity .6s ease;background:linear-gradient(180deg,rgba(10,14,36,.62) 0%,rgba(10,14,36,.1) 26%,rgba(10,14,36,.16) 60%,rgba(8,10,26,.72) 100%)}
+.title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;pointer-events:none;opacity:0;transition:opacity .6s ease;background:linear-gradient(180deg,rgba(10,14,36,.7) 0%,rgba(10,14,36,.24) 26%,rgba(10,14,36,.3) 62%,rgba(8,10,26,.8) 100%)}
 .title.on{opacity:1;pointer-events:auto}
 .logo{margin-top:calc(34px + env(safe-area-inset-top));font:900 58px "Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;letter-spacing:14px;padding-left:14px;background:linear-gradient(180deg,#fff 20%,#bfe6ff 60%,#ffe9a8);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 14px rgba(60,120,255,.6));transform:translateY(-16px);transition:transform .9s cubic-bezier(.2,.9,.3,1)}
 .title.on .logo{transform:none}
@@ -93,14 +97,24 @@ const CSS = `
 .medal canvas{width:66px;height:66px}
 .node.next .medal{animation:pulse 1.6s ease-in-out infinite}
 .node.next .medal::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(255,235,160,.9);box-shadow:0 0 16px rgba(255,220,120,.7)}
+.lbl{position:absolute;top:10px;display:flex;flex-direction:column;gap:3px;height:46px;justify-content:center;white-space:nowrap;pointer-events:none}
+.lbl b{font:800 17px "Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;letter-spacing:3px;line-height:1;color:#fff;text-shadow:0 1px 3px rgba(6,10,34,.9),0 0 12px rgba(6,10,34,.6)}
+.lbl.r{left:33px;align-items:flex-start;padding:0 30px 0 47px;border-radius:0 23px 23px 0;background:linear-gradient(90deg,rgba(9,13,36,.78) 40%,rgba(9,13,36,0))}
+.lbl.l{right:33px;align-items:flex-end;padding:0 47px 0 30px;border-radius:23px 0 0 23px;background:linear-gradient(-90deg,rgba(9,13,36,.78) 40%,rgba(9,13,36,0))}.lbl.l b{margin-right:-3px}
+.node.next .lbl b{color:#ffe9a8}
 .num{position:absolute;left:-4px;top:-4px;min-width:22px;height:22px;border-radius:11px;padding:0 5px;display:grid;place-items:center;font-size:12.5px;background:linear-gradient(180deg,#2c3360,#161a36);border:1px solid rgba(255,255,255,.4)}
-.ns{display:flex;gap:1px;height:16px}.ns canvas{width:16px;height:16px}
+.ns{display:flex;gap:2px;height:15px}.ns canvas{width:15px;height:15px}.ns canvas.dim{opacity:.5}
+.place{position:absolute;left:0;right:0;top:23%;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;opacity:0;text-shadow:0 2px 12px rgba(6,10,40,.75),0 1px 3px rgba(6,10,40,.6)}
+.place span{font-size:13px;letter-spacing:8px;padding-left:8px;color:rgba(236,243,255,.94)}.place b{font:900 40px "Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;letter-spacing:12px;padding-left:12px;line-height:1.1}
+.place i{width:190px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent)}
+.place.on{animation:place 3.6s .45s cubic-bezier(.3,0,.3,1) both}
+@keyframes place{0%{opacity:0;transform:translateY(10px)}16%{opacity:1;transform:none}74%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}
 .hand{position:absolute;left:0;top:0;width:54px;height:54px;margin:-5px 0 0 -27px;pointer-events:none;opacity:0;filter:drop-shadow(0 4px 8px rgba(0,0,20,.5))}
 .hand canvas{width:54px;height:54px}
 .fader{position:absolute;inset:0;background:#0b0e16;opacity:1;pointer-events:none;transition:opacity .45s ease;display:grid;place-items:center}
 .fader.clear{opacity:0}
 .fader .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#bfe6ff;animation:spin .8s linear infinite}
-.fader.clear .spin{display:none}
+.fader.clear .spin{display:none}.fader #boot{position:absolute}.fader:has(#boot) .spin{margin-top:150px}
 .toast{position:absolute;left:50%;top:22%;transform:translate(-50%,0) scale(.6);opacity:0;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:26px;background:rgba(14,16,34,.7);border:1px solid rgba(255,255,255,.22);transition:transform .4s cubic-bezier(.3,1.6,.5,1),opacity .3s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0) scale(1)}
 .toast canvas{width:38px;height:38px}
@@ -131,7 +145,7 @@ const CSS = `
 .tbar{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px;pointer-events:none}
 .tbar .mb{pointer-events:auto;height:42px;background:linear-gradient(180deg,rgba(40,46,86,.88),rgba(18,20,42,.9));box-shadow:0 6px 18px rgba(0,0,20,.4)}
 .title .map{margin-bottom:calc(66px + env(safe-area-inset-bottom))}
-.dex{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(24,28,58,.97),rgba(12,14,32,.98));opacity:0;pointer-events:none;transform:translateY(16px);transition:opacity .3s,transform .35s cubic-bezier(.2,.9,.3,1)}
+.dex{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#181c3a,#0c0e20);opacity:0;pointer-events:none;transform:translateY(16px);transition:opacity .3s,transform .35s cubic-bezier(.2,.9,.3,1)}
 .dex.on{opacity:1;pointer-events:auto;transform:none}
 .dex .hd{display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 14px 8px}
 .dex .hd b{font:800 20px "Songti SC","STSong","Noto Serif CJK SC",serif;letter-spacing:8px}
@@ -140,7 +154,7 @@ const CSS = `
 .tabs div.on{background:linear-gradient(180deg,#7fd8ff,#3a8ae8);color:#fff}
 .dlist{flex:1;overflow-y:auto;padding:4px 12px calc(20px + env(safe-area-inset-bottom));touch-action:pan-y;display:flex;flex-direction:column;gap:8px;scrollbar-width:none}
 .dlist::-webkit-scrollbar{display:none}
-.de{display:flex;gap:11px;align-items:center;padding:9px 11px;border-radius:16px;background:linear-gradient(180deg,rgba(60,68,116,.5),rgba(34,38,74,.5));border:1px solid rgba(255,255,255,.12);animation:dein .35s cubic-bezier(.2,.9,.3,1) backwards}
+.de{display:flex;gap:11px;align-items:flex-start;padding:9px 11px;border-radius:16px;background:linear-gradient(180deg,rgba(60,68,116,.5),rgba(34,38,74,.5));border:1px solid rgba(255,255,255,.12);animation:dein .35s cubic-bezier(.2,.9,.3,1) backwards}
 @keyframes dein{from{opacity:0;transform:translateY(10px)}}
 .de .pic{flex:none;width:66px;height:66px;border-radius:14px;background:radial-gradient(circle at 50% 70%,var(--c,#6a78c0),#1a1e3c 75%);display:grid;place-items:center;overflow:hidden;border:1px solid rgba(255,255,255,.18)}
 .de .pic canvas{width:66px;height:66px}
@@ -171,7 +185,9 @@ const CSS = `
 .toast i{font-style:normal;font-size:20px;opacity:.9}.toast em{font-style:normal;font-size:14px;letter-spacing:1px;color:#ffd6ee;margin-left:2px;white-space:nowrap}.toast{white-space:nowrap}.toast .th{width:44px;height:44px;margin:-3px}
 `;
 export const el = (cls, parent, tag = 'div') => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
-function starCanvas(on, size = 128) { const c = N.makeCanvas(size), ctx = c.getContext('2d'); const g = ctx.createLinearGradient(0, 0, 0, size); if (on) { g.addColorStop(0, '#fff6c0'); g.addColorStop(1, '#f0a020'); } else { g.addColorStop(0, '#5a6088'); g.addColorStop(1, '#2c3050'); } glyph(ctx, 'star', size / 2, size / 2, size * 0.42, g); if (!on) c.className = 'dim'; return c; }
+/** a level's name in its two parts: the country, and the place in it */
+const levelName = (id) => { const p = (LEVEL_INFO[id] || [''])[0].split(' · '); return [p.length > 1 ? p[0] : '', p[p.length - 1]]; };
+function starCanvas(on, size = 128) { const c = N.makeCanvas(size), ctx = c.getContext('2d'); const g = ctx.createLinearGradient(0, 0, 0, size); if (on) { g.addColorStop(0, '#fff6c0'); g.addColorStop(1, '#f0a020'); } else { g.addColorStop(0, '#a6aed8'); g.addColorStop(1, '#6a74a4'); } glyph(ctx, 'star', size / 2, size / 2, size * 0.42, g); if (!on) c.className = 'dim'; return c; }
 
 export class UI {
   constructor(app) {
@@ -187,7 +203,7 @@ export class UI {
     // radial (selected piece)
     const rad = (this.radial = el('radial', hud)); this.lv = el('lv', rad); for (let i = 0; i < 3; i++) el('', this.lv, 'i');
     this.bSell = this.button(rad, 'sell', () => this.game && this.game.sell(this.game.selected)); this.sellGain = el('', this.bSell, 'span'); this.stk = el('stk', rad);   // stk: what the piece holds of its element, and how much it takes to change
-    this.toast = el('toast', hud);
+    this.toast = el('toast', hud); this.placeV = el('place', hud);
     // overlays
     const pv = (this.pauseV = el('veil', root)), pp = el('panel', pv); el('', pp, 'h2').textContent = '暂停';
     this.menuBtn(pp, 'play', '继续游戏', () => app.pause(false)).classList.add('gold'); this.menuBtn(pp, 'retry', '重新开始', () => app.retry()); this.menuBtn(pp, 'book', '图鉴', () => this.codex(true)); this.menuBtn(pp, 'gear', '设置', () => this.settings(true)); this.menuBtn(pp, 'home', '返回地图', () => app.home());
@@ -196,7 +212,7 @@ export class UI {
     tog('sfx', 'sound', '音效'); tog('music', 'music', '音乐'); tog('shake', 'burst', '震屏'); tog('quality', 'star', '画质'); tog('speed', 'fast', '默认二倍速');
     this.bReset = this.menuBtn(sp, 'sell', '清除存档', () => { if (this.bReset._arm) { app.resetProgress(); this.bReset._arm = 0; this.bReset.lastChild.textContent = '已清除'; } else { this.bReset._arm = 1; this.bReset.lastChild.textContent = '再点一次确认'; } }); this.bReset.classList.add('warn');
     this.menuBtn(sp, 'close', '关闭', () => this.settings(false));
-    const rv = (this.resultV = el('veil', root)); this.stars = el('stars', rv); this.emblem = el('emblem', rv); this.resRow = el('row', rv); this.resMore = el('row', rv);
+    const rv = (this.resultV = el('veil', root)); this.resH = el('resh', rv); this.stars = el('stars', rv); this.emblem = el('emblem', rv); this.resN = el('resn', rv); this.resRow = el('row', rv); this.resMore = el('row', rv);
     // title / level map
     const tv = (this.titleV = el('title', root)); el('logo', tv).textContent = '霁野'; el('sub', tv).textContent = 'NINGINE'; this.map = el('map', tv);
     const tb = el('tbar', tv); this.menuBtn(tb, 'book', '图鉴', () => this.codex(true)); this.menuBtn(tb, 'gear', '设置', () => this.settings(true));
@@ -207,7 +223,7 @@ export class UI {
       x.shadowColor = 'rgba(0,10,40,.45)'; x.shadowBlur = 8; x.shadowOffsetY = 3; x.lineJoin = 'round'; x.lineWidth = 5; x.strokeStyle = 'rgba(40,52,96,.9)'; x.fillStyle = '#fff'; shape(); x.shadowColor = 'transparent'; x.lineWidth = 0.01; x.strokeStyle = '#fff'; shape();
       x.strokeStyle = 'rgba(40,52,96,.28)'; x.lineWidth = 2.5; x.lineCap = 'round'; for (const X of [63, 73]) { x.beginPath(); x.moveTo(X, 50); x.lineTo(X, 62); x.stroke(); }
       this.hand.appendChild(c); }
-    this.fader = el('fader', root); el('spin', this.fader);
+    this.fader = el('fader', root); el('spin', this.fader); { const b = document.getElementById('boot'); if (b) this.fader.appendChild(b); }
     this.manaShown = 0; this.radT = 0; this.handAnim = null;
   }
   stat(parent, icon, color) { const s = el('stat', parent); s.appendChild(glyphCanvas(icon, 54, color)); const v = el('', s, 'span'); v.textContent = '0'; return { el: s, v, last: null }; }
@@ -216,30 +232,34 @@ export class UI {
   setIcon(b, icon) { if (b._icon === icon) return; b._icon = icon; b.replaceChild(glyphCanvas(icon, 64), b.firstChild); }
   tapBind(node, fn) { node.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); this.app.audio.unlock(); node._down = true; }); node.addEventListener('pointerup', (e) => { e.stopPropagation(); if (node._down) { node._down = false; fn(e); } }); node.addEventListener('pointerleave', () => { node._down = false; }); }
   pos(e) { const r = this.root.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-  fade(dark, spin = false) { this.fader.classList.toggle('clear', !dark); this.fader.firstChild.style.display = spin ? '' : 'none'; }
+  fade(dark, spin = false) { const b = dark ? null : document.getElementById('boot'); if (b) setTimeout(() => b.remove(), 500); this.fader.classList.toggle('clear', !dark); this.fader.firstChild.style.display = spin ? '' : 'none'; }
 
   // ── level map ──
   showTitle(levels, progress) {
     const map = this.map; map.innerHTML = ''; const W = this.root.clientWidth, H = Math.max(360, this.root.clientHeight - 150), n = levels.length, step = Math.max(64, Math.min(78, (H - 70) / (n - 1))), total = step * (n - 1) + 110;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('width', W); svg.setAttribute('height', total); map.appendChild(svg);
     const pts = levels.map((L, i) => [W / 2 + Math.sin(i * 1.25 + 0.6) * Math.min(105, W * 0.27), total - 56 - i * step]);
-    let d = ''; pts.forEach((p, i) => { if (!i) d = `M${p[0]},${p[1]}`; else { const q = pts[i - 1]; d += ` C${q[0]},${q[1] - step * 0.55} ${p[0]},${p[1] + step * 0.55} ${p[0]},${p[1]}`; } });
-    svg.innerHTML = `<path d="${d}" fill="none" stroke="rgba(10,14,40,.35)" stroke-width="9" stroke-linecap="round"/><path d="${d}" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9"/>`;
+    // the way from level to level: gold as far as it has been walked
+    const leg = (i) => { const q = pts[i - 1], p = pts[i]; return `M${q[0]},${q[1]} C${q[0]},${q[1] - step * 0.55} ${p[0]},${p[1] + step * 0.55} ${p[0]},${p[1]}`; }, line = (d, c, w, dash) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"${dash ? ' stroke-dasharray="1 9"' : ''}/>`;
+    svg.innerHTML = pts.map((p, i) => (i ? line(leg(i), 'rgba(10,14,40,.42)', 9) + line(leg(i), progress[levels[i - 1].id] > 0 ? '#ffd978' : 'rgba(255,255,255,.75)', 3, true) : '')).join('');
     let nextIdx = levels.findIndex((L) => !(progress[L.id] > 0)); if (nextIdx < 0) nextIdx = -1;
     levels.forEach((L, i) => {
       const nd = el('node', map); nd.style.left = pts[i][0] + 'px'; nd.style.top = pts[i][1] + 'px'; nd.style.transitionDelay = 0.15 + i * 0.05 + 's'; if (i === nextIdx) nd.classList.add('next');
       const md = el('medal', nd), c = N.makeCanvas(132), ctx = c.getContext('2d'); badge(ctx, 'fire', 66, 66, 62, L.medal || ['#7fb0ff', '#2a3c80'], L.glyph || 'lamp'); md.appendChild(c); el('num', md).textContent = L.id;
-      const ns = el('ns', nd), st = progress[L.id] || 0; for (let k = 0; k < 3; k++) ns.appendChild(starCanvas(k < st, 32));
+      const lb = el('lbl ' + (pts[i][0] < W / 2 ? 'r' : 'l'), nd); nd.insertBefore(lb, md); el('', lb, 'b').textContent = levelName(L.id)[1]; const ns = el('ns', lb), st = progress[L.id] || 0; for (let k = 0; k < 3; k++) ns.appendChild(starCanvas(k < st, 32));
       let sy = 0; nd.addEventListener('pointerdown', (e) => { sy = e.clientY; this.app.audio.unlock(); }); nd.addEventListener('pointerup', (e) => { if (Math.abs(e.clientY - sy) < 10) { this.app.audio.play('tap'); this.app.startLevel(L.id); } });
     });
     this.titleV.classList.add('on'); map.scrollTop = Math.max(0, pts[Math.max(0, nextIdx)][1] - H * 0.6);
   }
   hideTitle() { this.titleV.classList.remove('on'); }
+  /** the name of the place, once, as its world opens */
+  arrive(id) { const v = this.placeV, [land, place] = levelName(id); v.innerHTML = ''; if (land) el('', v, 'span').textContent = land; el('', v, 'i'); el('', v, 'b').textContent = place; el('', v, 'i'); v.classList.remove('on'); void v.offsetWidth; v.classList.add('on'); }
 
   // ── game binding ──
   bind(game) {
     this.game = game; this.cards.innerHTML = ''; this.cardEls = []; this.pips.innerHTML = ''; this.select(null); this.manaShown = game.mana; this.lamp.last = this.mana.last = null; this.hideHint();
-    const hand = game.spectate ? [] : BASE_HAND, els = game.spectate ? [] : ELS; this.orbs.innerHTML = ''; this.orbEls = []; this.hud.classList.toggle('spectate', game.spectate);   // the hand is the same in every level: five simple pieces, an orb of every element this.bSpeed.style.display = this.bPause.style.display = game.spectate ? 'none' : '';
+    const hand = game.spectate ? [] : BASE_HAND, els = game.spectate ? [] : ELS; this.orbs.innerHTML = ''; this.orbEls = []; this.hud.classList.toggle('spectate', game.spectate);   // the hand is the same in every level: five simple pieces, an orb of every element
+    this.bSpeed.style.display = this.bPause.style.display = game.spectate ? 'none' : '';   // (a replay is steered from its own bar)
     const nC = hand.length, scroll = nC > 7, cw = scroll ? 52 : Math.min(58, Math.floor((this.root.clientWidth - 14) / nC) - 5); this.cards.style.gap = (nC > 6 ? 4 : 6) + 'px'; this.cards.classList.toggle('scroll', scroll); this.cards.scrollLeft = 0; // a long hand scrolls sideways instead of shrinking
     hand.forEach((kind, i) => {
       const D = pieceDef(kind), I = pieceInfo(kind), c = el('card pop', this.cards); c.style.animationDelay = 0.5 + i * 0.07 + 's'; c.style.width = cw + 'px';
@@ -268,7 +288,7 @@ export class UI {
     for (let i = 0; i < game.waveCount; i++) el('', this.pips, 'i');
     this.hud.classList.add('on'); this.onHud(game);
   }
-  unbind() { this.nextW.classList.add('off'); this._nw = -2; this.game = null; this.orbs.innerHTML = ''; this.hud.classList.remove('on'); this.radial.classList.remove('on'); this.hideHint(); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); }
+  unbind() { this.placeV.classList.remove('on'); this.nextW.classList.add('off'); this._nw = -2; this.game = null; this.orbs.innerHTML = ''; this.hud.classList.remove('on'); this.radial.classList.remove('on'); this.hideHint(); this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); }
   refreshCards() { const g = this.game; if (!g) return; for (const c of this.cardEls) { const off = g.mana < c.D.cost; if (c.off === true && !off) { c.el.classList.remove('pop', 'ok'); void c.el.offsetWidth; c.el.classList.add('ok'); } c.off = off; c.el.classList.toggle('off', off); c.el.classList.toggle('armed', g.armed === c.kind); } for (const o of this.orbEls || []) { o.el.classList.toggle('armed', g.armed === o.term); o.el.classList.toggle('off', g.mana < ORB.cost); } }
   onHud(g) {
     if (g !== this.game) return; const L = this.lamp, v = Math.ceil(g.lamp);
@@ -312,7 +332,9 @@ export class UI {
   pause(on) { this.pauseV.classList.toggle('on', on); if (on) this.hideHint(); }
   settings(on) { this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }
   syncOptions() { const o = this.app.opt, T = { quality: { auto: '自动', high: '高', low: '低' }[o.quality] }; for (const k in this.sw) { const v = k === 'quality' ? true : !!o[k]; this.sw[k].textContent = T[k] || (v ? '开' : '关'); this.sw[k].classList.toggle('on', v); } }
-  codex(on) { this.dexV.classList.toggle('on', on); if (on) this.fillCodex(); }
+  codex(on) { this.dexV.classList.toggle('on', on); if (on) this.fillCodex(); this.cover(); }
+  /** a page over everything (the codex, the report): the world behind it need not be drawn */
+  cover() { this.app.eng.covered = this.root.querySelector('.dex.on') !== null; }
   fillCodex() {
     const L = this.dlist, app = this.app, seen = app.seen, th = app.thumbs; L.innerHTML = ''; L.scrollTop = 0; [...this.tabs.children].forEach((d, i) => d.classList.toggle('on', i === this.dexTab));
     const row = (i, unk) => { const d = el('de' + (unk ? ' unk' : ''), L); d.style.animationDelay = Math.min(i, 10) * 0.035 + 's'; return d; };
@@ -331,7 +353,9 @@ export class UI {
     EVOLUTION_INFO.forEach((r, i) => { const d = row(i + 1, false), p = el('pic', d); p.style.setProperty('--c', '#b0508a'); p.appendChild(glyphCanvas(['fuse', 'spark', 'burst', 'next', 'frost', 'gem', 'flora'][i] || 'star', 132, '#ffd6ee')); const t = el('tx', d); el('', t, 'b').textContent = r[0]; t.appendChild(document.createTextNode(r[1].replace('{orb}', ORB.cost))); });
   }
   result(res, hasNext) {
-    const v = this.resultV; this.hideHint(); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = '';
+    const v = this.resultV, R = res.rec.report, t = Math.round(R.time); this.hideHint(); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = ''; this.resH.innerHTML = ''; this.resN.innerHTML = '';
+    this.resH.classList.toggle('lost', !res.win); el('', this.resH, 'span').textContent = `${R.level} · ${levelName(R.level)[1]}`; el('', this.resH, 'b').textContent = res.win ? '灯火长明' : '灯火熄灭';
+    for (const [n, k] of [[`${R.lamp}/${R.lampMax}`, '灯火'], [R.kills, '击破'], [R.reactions, '反应'], [`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, '用时']]) { const d = el('', this.resN); el('', d, 'b').textContent = n; el('', d, 'span').textContent = k; }
     if (res.win) { this.stars.style.display = ''; for (let i = 0; i < 3; i++) this.stars.appendChild(starCanvas(i < res.stars, 216)); for (let i = 0; i < res.stars; i++) setTimeout(() => this.app.audio.play('star', 1 + i * 0.12), 250 + i * 250); }
     else { this.stars.style.display = 'none'; this.emblem.appendChild(glyphCanvas('lamp', 240, '#8fa0d8')); }
     this.button(this.resRow, 'home', () => this.app.home()).classList.add('big'); const r = this.button(this.resRow, 'retry', () => this.app.retry()); r.classList.add('big'); if (!res.win) r.classList.add('gold');
@@ -339,7 +363,7 @@ export class UI {
     this.resMore.innerHTML = ''; this.menuBtn(this.resMore, 'chart', '战报', () => this.app.review.openReport()); this.menuBtn(this.resMore, 'reel', '回放', () => this.app.watch());
     void v.offsetWidth; v.classList.add('on');
   }
-  hideOverlays() { this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); }
+  hideOverlays() { this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); this.cover(); }
   /** wordless tutorial: a hand that drags from a to b, looping */
   /** a short explanation above the hand: a card that was tapped, or scenery tapped in tactical view */
   showInfo(title, text, color = '#ffe9a8', hold = 7) { this.infoB.textContent = title; this.infoS.textContent = text; this.info.style.setProperty('--ic', color); this.info.classList.add('on'); clearTimeout(this.infoT); this.infoT = setTimeout(() => this.hideInfo(), hold * 1000); }

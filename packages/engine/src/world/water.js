@@ -2,19 +2,21 @@
 // shallows follow the bank and not the triangles; beyond that map the mesh's own vertices say it
 import * as THREE from 'three';
 import { GLSL_ENV, GLSL_SUN } from '../render/env.js';
+import { lerp } from '../core/math.js';
 
 /** how many holes a frozen sheet can show at once */
 const HOLES = 10;
 
 const W_VERT = /* glsl */ `
+${GLSL_ENV}
 ${GLSL_SUN}
 attribute float aDepth; attribute vec2 aFlow;
-varying vec3 vWorldPos; varying float vDepth; varying float vLevel; varying vec2 vFlow; varying vec3 vSun;
+varying vec3 vWorldPos; varying vec3 vDepth; varying vec2 vFlow; varying vec3 vSun; varying vec4 vAir;   // vDepth: depth, level, how much of the sun the clouds let through
 uniform float uTimeW, uWave, uLevelOffset;
 void main(){
-  vec3 p = position; p.y += uLevelOffset; vDepth = aDepth + uLevelOffset; vLevel = p.y;
-  p.y += (sin(position.x * 0.6 + uTimeW * 1.3) + cos(position.z * 0.5 + uTimeW * 1.1)) * uWave * smoothstep(0.0, 1.0, vDepth);
-  vWorldPos = p; vFlow = aFlow; vSun = ninSunPos(p, vec3(0.0, 1.0, 0.0)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  vec3 p = position; p.y += uLevelOffset; vDepth = vec3(aDepth + uLevelOffset, p.y, 1.0);
+  p.y += (sin(position.x * 0.6 + uTimeW * 1.3) + cos(position.z * 0.5 + uTimeW * 1.1)) * uWave * smoothstep(0.0, 1.0, vDepth.x);
+  vWorldPos = p; vFlow = aFlow; vSun = ninSunPos(p, vec3(0.0, 1.0, 0.0)); vDepth.z = ninCloudShadow(p); vAir = ninAir(p, cameraPosition); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   // where it is all but level with its bank the two would flicker through each other: it is drawn a hand's breadth nearer than it is, and the bank it does not cover is cut out below by depth
   vec4 c = projectionMatrix * viewMatrix * vec4(p + normalize(cameraPosition - p) * 0.14, 1.0); gl_Position.z = c.z / c.w * gl_Position.w;
 }`;
@@ -27,10 +29,10 @@ uniform sampler2D uBed, uShape;
 #ifdef FROZEN
   uniform vec4 uHoles[${HOLES}];
 #endif
-varying vec3 vWorldPos; varying float vDepth; varying float vLevel; varying vec2 vFlow; varying vec3 vSun;
+varying vec3 vWorldPos; varying vec3 vDepth; varying vec2 vFlow; varying vec3 vSun; varying vec4 vAir;
 void main(){
-  vec2 uv = vWorldPos.xz, at = (uv - uBake.xy) * uBake.zw, ea = min(at, 1.0 - at); float d = vDepth, slope = 0.3, ao = 1.0;
-  if (min(ea.x, ea.y) > 0.004) { d = vLevel - textureLod(uBed, at, 0.0).r; vec4 s = textureLod(uShape, at, 0.0); vec2 g = s.xy * 2.0 - 1.0; slope = length(g) / sqrt(max(1.0 - dot(g, g), 0.02)); ao = s.z; }
+  vec2 uv = vWorldPos.xz, at = (uv - uBake.xy) * uBake.zw, ea = min(at, 1.0 - at); float d = vDepth.x, slope = 0.3, ao = 1.0;
+  if (min(ea.x, ea.y) > 0.004) { d = vDepth.y - textureLod(uBed, at, 0.0).r; vec4 s = textureLod(uShape, at, 0.0); vec2 g = s.xy * 2.0 - 1.0; slope = length(g) / sqrt(max(1.0 - dot(g, g), 0.02)); ao = s.z; }
   if (d < 0.0) discard;
   float t = uTime * uWParams.z; vec2 drift = vec2(t * 0.012, t * 0.009);
   #ifdef FLOWS   // two-phase flow so the pattern never stretches
@@ -40,7 +42,7 @@ void main(){
     float run = 0.0; vec4 a = texture2D(uCloudTex, uv * 0.09 + drift), b = texture2D(uCloudTex, uv * 0.207 + 0.2 - drift);
   #endif
   float n = a.r * 0.6 + b.g * 0.4;
-  float shadow = ninCloudShadow(vWorldPos) * mix(1.0, ninSun(vSun), 0.72);
+  float shadow = vDepth.z * mix(1.0, ninSun(vSun), 0.72);
   // the edge keeps one width on the ground, whatever the bank's slope: a crisp wobbling line, and a fainter one that laps out from it
   float ew = clamp(slope * uWParams.y * mix(0.5, 0.95, run), 0.022, 0.15), wob = (n - 0.5) * ew;
   float edge = 1.0 - smoothstep(ew * 0.55, ew * 0.95, d + wob * 1.5), lace = smoothstep(0.40, 0.52, b.b * 0.6 + a.g * 0.4);
@@ -76,7 +78,7 @@ void main(){
       col += col * uWParams.w; float alpha = max(mix(0.58, 0.96, smoothstep(0.0, uWParams.x * 0.8, d)), foam) * smoothstep(0.0, 0.035, d);
     #endif
   #endif
-  gl_FragColor = vec4(ninFog(col, vWorldPos, cameraPosition), alpha);
+  gl_FragColor = vec4(mix(col, vAir.rgb, vAir.a), alpha);
 }`;
 
 /**
@@ -86,10 +88,14 @@ void main(){
 export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flowFn, style = {}, rise = 0, frozen = false, map = null }) {
   const nx = Math.round(w / res) + 1, nz = Math.round(d / res) + 1, n = nx * nz;
   const pos = new Float32Array(n * 3), dep = new Float32Array(n), ok = new Uint8Array(n), f2 = [0, 0]; let flow = new Float32Array(n * 2);
+  // the bed: as the map has it where there is one, and further off (where only a far shore is seen) asked for at every third corner
+  const bed = new Float32Array(n), S = map ? 3 : 1, on = (i, m) => i % S === 0 || i === m - 1;
+  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { const x = x0 + i * res, z = z0 + j * res; bed[k] = map && map.has(x, z) ? map.heightAt(x, z) : on(i, nx) && on(j, nz) ? groundFn(x, z) : NaN; }
+  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { if (bed[k] === bed[k]) continue; const i0 = i - (i % S), j0 = j - (j % S), i1 = Math.min(i0 + S, nx - 1), j1 = Math.min(j0 + S, nz - 1), u = (i - i0) / (i1 - i0 || 1), v = (j - j0) / (j1 - j0 || 1); bed[k] = lerp(lerp(bed[j0 * nx + i0], bed[j0 * nx + i1], u), lerp(bed[j1 * nx + i0], bed[j1 * nx + i1], u), v); }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = x0 + i * res, z = z0 + j * res, lv = levelFn(x, z);
     if (lv < -1e8) { pos[k * 3] = x; pos[k * 3 + 2] = z; dep[k] = -1e3; continue; }
-    const g = groundFn(x, z); pos[k * 3] = x; pos[k * 3 + 1] = lv; pos[k * 3 + 2] = z; dep[k] = lv - g; ok[k] = dep[k] > -0.05 - rise ? 1 : 0;
+    const g = bed[k]; pos[k * 3] = x; pos[k * 3 + 1] = lv; pos[k * 3 + 2] = z; dep[k] = lv - g; ok[k] = dep[k] > -0.05 - rise ? 1 : 0;
     if (flowFn && dep[k] > -2.5 - rise) { f2[0] = f2[1] = 0; flowFn(x, z, f2); flow[k * 2] = f2[0]; flow[k * 2 + 1] = f2[1]; }
   }
   // a course given as a broken line turns all at once: the current takes its bends gradually
@@ -101,9 +107,10 @@ export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flow
     if (Math.min(dep[a], dep[b], dep[c], dep[e]) < -900) continue;
     idx.push(a, c, e, a, e, b);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aDepth', new THREE.BufferAttribute(dep, 1)); g.setAttribute('aFlow', new THREE.BufferAttribute(flow, 2));
-  g.setIndex(idx); g.computeBoundingSphere();
+  // only the corners that are used go to the graphics card: most of the rect is dry land
+  const to = new Int32Array(n).fill(-1), used = []; for (let i = 0; i < idx.length; i++) { const k = idx[i]; if (to[k] < 0) { to[k] = used.length; used.push(k); } idx[i] = to[k]; }
+  const pick = (src, m) => { const o = new Float32Array(used.length * m); used.forEach((k, i) => { for (let c = 0; c < m; c++) o[i * m + c] = src[k * m + c]; }); return new THREE.BufferAttribute(o, m); };
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', pick(pos, 3)); g.setAttribute('aDepth', pick(dep, 1)); g.setAttribute('aFlow', pick(flow, 2)); g.setIndex(idx); g.computeBoundingSphere();
   const defines = {}; if (flowFn) defines.FLOWS = 1; if (frozen) defines.FROZEN = 1; if (style.crust) defines.CRUST = 1;
   const mat = new THREE.ShaderMaterial({
     uniforms: Object.assign({}, atm.uniforms, {

@@ -58,7 +58,7 @@ export class Engine {
     this.events = new Emitter(); this.tweens = new Tweens(); this.uiTweens = new Tweens(); this.jobs = new Jobs();
     this.systems = []; this.post = null;
     this.time = 0; this.realTime = 0; this.timeScale = 1; this.fixedStep = fixedStep; this._acc = 0; this.frame = 0; this.clock = null;
-    this.running = false; this.paused = false;
+    this.running = false; this.paused = false; this.covered = false;   // covered: an opaque page lies over the whole view, so there is nothing to draw
     this.stats = { fps: 60, ms: 16, calls: 0, tris: 0, logicMs: 0 };
     this.quality = 1; this._slow = 0; this._fast = 0; this.autoQuality = true;
     this._loop = this._loop.bind(this);
@@ -107,7 +107,9 @@ export class Engine {
     const dt = this.clock ? this.clock.frame(realDt, this) : this.advance(this.paused ? 0 : realDt * this.timeScale, realDt);
     for (const s of this.systems) if (s.lateUpdate) s.lateUpdate(dt, this, realDt);
     this.stats.logicMs += (performance.now() - t0 - this.stats.logicMs) * 0.05;
-    if (!this.skipRender) { if (!(this.paused && this.frame % 3)) this.render(); /* a frozen scene behind a menu needs few frames */ if (this.jobs.list.length) this.jobs.run(3); }
+    if (this.skipRender) return;
+    if (!this.covered && !(this.paused && this.frame % 3)) this.render();   // (a frozen scene behind a menu needs few frames)
+    const J = this.jobs.list; if (J.length) this.jobs.run(this.covered ? 12 : J[0].soon ? clamp(realDt * 250, 5, 20) : 3);   // what can wait gets a few milliseconds of every frame: more if somebody waits for it, most of it if nothing else is to be done
   }
   /** move the world on by `dt` seconds; 0 updates it in place */
   advance(dt, realDt) {
@@ -121,6 +123,8 @@ export class Engine {
     for (const s of this.systems) if (s.update) s.update(dt, this, realDt);
     return dt;
   }
+  /** hand the graphics card every shader the scene on stage will want, all at once: a card that can works on them side by side, and nothing is compiled in the middle of things because something is drawn for the first time */
+  warm() { const r = this.renderer, rt = r.getRenderTarget(); if (this.sun && this.sun.warm) this.sun.warm(r); if (this.post) { this.post.warm(); r.setRenderTarget(this.post.rtScene); } r.compile(this.scene, this.camera); r.setRenderTarget(rt); }
   render() {
     const r = this.renderer; r.info.reset();
     this.scene.updateMatrixWorld(); if (this.sun) this.sun.render(r, this.scene, this.camera);

@@ -34,7 +34,7 @@ window.ablate = (frames = 5) => {
   const A = __g, e = A.eng, r = e.renderer, sc = e.scene, out = {}; const hide = (pred) => { const L = []; sc.traverse((o) => { if (o.isMesh && o.visible && pred(o)) { o.visible = false; L.push(o); } }); return () => { for (const o of L) o.visible = true; }; };
   const run = (name, on, off) => { on && on(); gpu(2); out[name] = gpu(frames); off && off(); };
   run('base');
-  run('noShadow', () => { A.atm.sunLight.castShadow = false; }, () => { A.atm.sunLight.castShadow = true; });
+  run('noShadow', () => { e.sun.enabled = false; }, () => { e.sun.enabled = true; });
   run('noPost', () => { e.post.enabled = false; }, () => { e.post.enabled = true; });
   { let u; run('noOutline', () => { u = hide((o) => o.name === 'outline'); }, () => u()); }
   { let u; run('noSkinned', () => { u = hide((o) => o.isSkinnedMesh || (o.parent && o.parent.isSkinnedMesh)); }, () => u()); }

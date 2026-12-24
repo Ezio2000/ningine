@@ -48,7 +48,7 @@ export function bridgeMesh(ctx, len, width = 2.2, kind = 'wood') {
 /** ruined pillar / arch pieces for scenery */
 export function pillarMesh(ctx, h = 3.2, broken = 0.3) {
   // a broken shaft ends in a level break (chipped round the rim, never above it), so whatever is stood on it sits flush; `stand` is that height
-  const whole = broken < 0.15, H = whole ? h : h * (1 - broken * 0.25), top = whole ? H + 0.19 : H;
+  const whole = broken < 0.15, H = whole ? h : h * (1 - broken * 0.25), top = whole ? H + 0.19 : H, geo = G(`pillar${h}|${broken}`, () => {
   const prof = N.smoothPts(whole ? [[0, 0], [0.62, 0], [0.64, 0.16], [0.46, 0.3], [0.42, H * 0.5], [0.44, H - 0.3], [0.58, H - 0.14], [0.56, H], [0, H]] : [[0, 0], [0.62, 0], [0.64, 0.16], [0.46, 0.3], [0.42, H * 0.5], [0.43, H - 0.05], [0.4, H], [0, H]], 3);
   const g = N.lathe(prof, 10), p = g.attributes.position, y0 = H - 0.5 - broken * 0.5; for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z), f = 1 + Math.cos(a * 8) * 0.04 * (y > 0.35 && y < H - 0.35 ? 1 : 0), cut = !whole && y > y0 && r > 0.3 ? Math.max(0, noise.n2(a * 2, 3 + h)) * 1.1 * broken * (y - y0) : 0; p.setXYZ(i, x * f, y - cut, z * f); }
   g.computeVertexNormals(); N.paint(g, (x, y) => new THREE.Color(0xffffff).multiplyScalar(0.8 + 0.2 * N.sat(y / h)));
@@ -56,5 +56,5 @@ export function pillarMesh(ctx, h = 3.2, broken = 0.3) {
   if (broken < 0.15) { const ab = N.softBox(1.36, 0.26, 1.36, { bevel: 0.06, seg: 3, noise, amp: 0.03 }); N.xform(ab, { t: [0, h + 0.06, 0] }); N.paint(ab, () => new THREE.Color(0xf0ecf6)); parts.push(ab); }
   else for (let i = 0; i < 3; i++) { const rb = N.blob(0.26 + i * 0.05, 1, noise, 0.3, 1.5, [1, 0.7, 1], i * 5 + h); N.xform(rb, { t: [Math.cos(i * 2.2 + h) * (0.9 + i * 0.25), 0.12, Math.sin(i * 2.2 + h) * (0.9 + i * 0.25)] }); N.paint(rb, () => new THREE.Color(0xc4c0d0)); parts.push(N.facet(rb)); }   // fallen rubble
   for (let i = 0; i < 5; i++) { const a = i * 1.9 + h, y0 = 0.3 + (i / 5) * h * 0.55, iv = N.blob(0.2, 1, noise, 0.3, 2, [1.2, 0.6, 0.5], i * 3); N.xform(iv, { t: [Math.cos(a) * 0.46, y0, Math.sin(a) * 0.46] }); N.paint(iv, () => new THREE.Color(i % 2 ? 0x5a9a4a : 0x7cba58)); parts.push(iv); }   // creeping ivy
-  const m = withOutline(new THREE.Mesh(N.occlude(N.merge(parts), { strength: 0.85 }), stoneMat(ctx))); m.castShadow = true; m.receiveShadow = true; m.userData.stand = top; return m;
+  return N.merge(parts); }, 0.85), m = withOutline(new THREE.Mesh(geo, stoneMat(ctx))); m.castShadow = true; m.receiveShadow = true; m.userData.stand = top; return m;
 }

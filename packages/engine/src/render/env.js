@@ -58,14 +58,15 @@ float ninCloudShadow(vec3 wp){   // (one read: its coarse and its finer octaves 
   vec4 c = texture2D(uCloudTex, wp.xz * uCloudParams.x + uWind.xy * (uTime * uCloudParams.z));
   return 1.0 - uCloudParams.y * smoothstep(0.5, 0.72, c.r * 0.65 + c.g * 0.35);
 }
-vec3 ninFog(vec3 col, vec3 wp, vec3 camPos){
-  vec3 d = wp - camPos; float dist = length(d);
-  float f = smoothstep(uFogParams.x, uFogParams.y, dist);
-  float hf = exp(-max(wp.y - uFogParams.z, 0.0) * uFogParams.w);
-  f = clamp(f * (0.35 + 0.65 * hf) + (1.0 - exp(-dist * 0.0012)) * hf * 0.5, 0.0, 1.0);
-  float sunAmt = max(dot(d, normalize(vec3(uSunDir.x, 0.0, uSunDir.z))) / dist, 0.0); sunAmt *= sunAmt * sunAmt;
-  return mix(col, mix(uFogColor, uFogColor2, sunAmt * 0.7), f);
+// the air between the eye and a point: its colour, and how much of it there is. It changes slowly, so a mesh works it out at its corners and a pixel only mixes it in
+vec4 ninAir(vec3 wp, vec3 camPos){
+  vec3 d = wp - camPos; float dist = length(d), hf = exp(-max(wp.y - uFogParams.z, 0.0) * uFogParams.w), s = max(dot(d.xz, uSunDir.xz) / (dist * length(uSunDir.xz)), 0.0);
+  float f = smoothstep(uFogParams.x, uFogParams.y, dist) * (0.35 + 0.65 * hf) + (1.0 - exp(-dist * 0.0012)) * hf * 0.5;
+  return vec4(mix(uFogColor, uFogColor2, s * s * s * 0.7), clamp(f, 0.0, 1.0));
 }
+vec3 ninFog(vec3 col, vec3 wp, vec3 camPos){ vec4 a = ninAir(wp, camPos); return mix(col, a.rgb, a.a); }
+/* broad patches of warmer and of cooler ground, by the world's own noise (n: uCloudTex.r at xz * 0.045): turf and the blades that stand in it take the same */
+vec3 ninDrift(float n){ return mix(vec3(0.86, 0.92, 1.00), vec3(1.14, 1.09, 0.96), smoothstep(0.26, 0.74, n)); }
 // two-band cel ramp with soft terminator
 float ninRamp(float ndl, float shadow){
   float l = min(ndl * 0.5 + 0.5, 1.0);
@@ -90,9 +91,9 @@ vec3 ninSunPos(vec3 wp, vec3 n){ return (uSunMat * vec4(wp + n * uSunP.y, 1.0)).
 float ninSunEdge(vec3 p){ vec2 e = min(p.xy, 1.0 - p.xy); return p.z >= 1.0 ? 0.0 : clamp(min(e.x, e.y) * 24.0, 0.0, 1.0) * uSunP.w; }   // beyond the window nothing is known: it fades to lit
 float ninSun(vec3 p){
   float k = ninSunEdge(p); if (k <= 0.0) return 1.0;
-  float z = p.z - uSunP.z; vec2 t = vec2(uSunP.x);
-  float s = texture(uSunMap, vec3(p.xy + t * vec2(-1.1, -0.42), z)) + texture(uSunMap, vec3(p.xy + t * vec2(0.42, -1.1), z)) + texture(uSunMap, vec3(p.xy + t * vec2(1.1, 0.42), z)) + texture(uSunMap, vec3(p.xy + t * vec2(-0.42, 1.1), z));
-  return 1.0 - k * (1.0 - s * 0.25);
+  float z = p.z - uSunP.z, t = uSunP.x * 0.82, s = texture(uSunMap, vec3(p.xy - t, z)) + texture(uSunMap, vec3(p.xy + t, z));
+  if (s > 0.0 && s < 2.0) s = (s + texture(uSunMap, vec3(p.x - t, p.y + t, z)) + texture(uSunMap, vec3(p.x + t, p.y - t, z))) * 0.5;   // two reads tell sunlight from shade; only where they waver is there an edge to soften
+  return 1.0 - k * (1.0 - s * 0.5);
 }
 /** the same, in one read */
 float ninSunFast(vec3 p){ float k = ninSunEdge(p); return k <= 0.0 ? 1.0 : 1.0 - k * (1.0 - texture(uSunMap, vec3(p.xy, p.z - uSunP.z))); }
