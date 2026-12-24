@@ -14,7 +14,7 @@ const river = [[9.5, -36], [7.6, -22], [7.2, -10], [7.6, 0], [6, 6], [1, 8.3], [
 const SLIDES = [-15, -5], LANES = [-2.1, 0, 2.1], LIP = -7.1;
 /** the west terrace, 0..1: its top leans a little toward the lip (so that what waits there leans on the dam), then the face */
 const terrace = (x, z) => ss(-26, -21.5, z) * ss(2, -1.5, z) * (1 - 0.05 * N.sat((x + 10.8) / 3.7)) * ss(-1.8, -6.9, x);
-const groove = (x, z) => { let k = 0; for (const z0 of SLIDES) for (const dz of LANES) k = Math.max(k, ss(1.05, 0.45, Math.abs(z - z0 - dz))); return k * ss(-6.9, -6, x) * ss(-1.4, -2.4, x); };
+const groove = (x, z) => { let k = 0; for (const z0 of SLIDES) for (const dz of LANES) k = Math.max(k, ss(1.05, 0.45, Math.abs(z - z0 - dz))); return k * ss(-10, -9.2, x) * ss(-1.4, -2.4, x); };   // (each begins behind its boulder: on the bare lip one would creep along the dam and round its end)
 
 export default {
   id: 1, key: 'scree', glyph: 'flora', medal: ['#9be36a', '#2e8a4a'], seed: 17, size: [32, 64], theme: T, ...level('scree'),
@@ -60,10 +60,10 @@ export default {
   cam: { x: 0, z: 1.5, dist: 82 },
   // one fire core below each chute, a third over the ford; then they are fed. Nothing is touched once a wave is called
   plan: [
-    [['seat', -8.6, -10, 'fire'], ['seat', 5.6, 15.5, 'fire']],
+    [['seat', -8.6, -10, 'fire'], ['seat', 4.8, 18.5, 'fire']],
     [['orb', 'fire', -8.6, -10, 1]],
     [['seat', -5, 15.5, 'water'], ['orb', 'fire', -8.6, -10, 1]],
-    [['orb', 'fire', 5.6, 15.5, 2], ['orb', 'water', -5, 15.5, 1]],
-    [['orb', 'fire', -8.6, -10, 2], ['orb', 'fire', 5.6, 15.5, 2], ['orb', 'water', -5, 15.5, 1]],
+    [['orb', 'fire', 4.8, 18.5, 2], ['orb', 'water', -5, 15.5, 1]],
+    [['orb', 'fire', -8.6, -10, 2], ['orb', 'fire', 4.8, 18.5, 2], ['orb', 'water', -5, 15.5, 1]],
   ],
 };
