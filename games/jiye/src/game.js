@@ -336,7 +336,7 @@ export class Game {
     const R = ORB.r; this.mana -= ORB.cost; this.log.orb(ORB.cost);
     this.fx.orb(el, x, y, z, R); this.audio.play('shot_' + el, 0.8); this.audio.play('place_core', 1.3);
     this.log.as('orb', undefined, () => this.release(this.sources.orb, x, y, z, R, el, ORB.units, 'orb'));   // (an orb of wind is a gust besides, as any wind let go is: release)
-    this.hud(); if (this.hooks.orbed) this.hooks.orbed(el, x, y, z); return true;
+    this.hud(); return true;
   }
   /** nearest-to-the-lamp enemy in reach. With `y` (the shooter's base height) reach follows the high-ground rule */
   pickTarget(x, z, R, el, y) { return pickTarget(this.enemies, x, z, R, this.goal, el, y); }
@@ -505,7 +505,7 @@ export class Game {
     const kind = res.kind, D = pieceDef(kind); this.mana -= D.cost;
     const p = new Piece(this, kind, { x: res.x, y: res.y + (res.quat ? 0.08 : 0.25), z: res.z }, res.yaw, res.quat ? { quat: res.quat } : undefined); this.pieces.push(p); this.navDirty = true; this.log.build(p);
     const gy = res.y - (D.radius || D.half[1]); this.fx.dust(res.x, gy, res.z, 8, 0xe0d8c0, 0.7);
-    p.fresh = this.phase === 'build'; this.audio.play(D.el ? 'place_core' : 'place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
+    p.fresh = this.phase === 'build'; this.audio.play(D.el ? 'place_core' : 'place'); this.hud(); return p;
   }
   /** free pre-placed piece (level set-pieces) */
   spawnPiece(kind, x, z, yaw = 0, dy = 0) { const D = pieceDef(kind), y = this.stage.yAt(x, z) + (D.radius || D.half[1]) + 0.05 + dy, p = new Piece(this, kind, { x, y, z }, yaw); p.spent = 0; this.pieces.push(p); this.navDirty = true; return p; }
@@ -532,7 +532,7 @@ export class Game {
     const sp = this.measureSpan(a, b), D = PIECES.plank, dx = b.x - a.x, dz = b.z - a.z, e = new THREE.Euler(0, Math.atan2(-dz, dx), Math.atan2(b.y - a.y, sp.d), 'YZX');
     this.mana -= sp.cost; const p = new Piece(this, 'plank', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + D.half[1] + 0.05, z: (a.z + b.z) / 2 }, 0, { quat: new THREE.Quaternion().setFromEuler(e), len: sp.len }); p.spent = sp.cost; this.log.build(p); p.fresh = this.phase === 'build'; this.pieces.push(p); this.navDirty = true;
     if (sp.gap) { p._triedLink = true; this.tryBridge(p); } // laid across a gap it is a crossing at once, resting on both banks
-    for (const q of [a, b]) this.fx.dust(q.x, q.y, q.z, 6, 0xe0d8c0, 0.6); this.audio.play('place'); this.hud(); if (this.hooks.built) this.hooks.built(p); return p;
+    for (const q of [a, b]) this.fx.dust(q.x, q.y, q.z, 6, 0xe0d8c0, 0.6); this.audio.play('place'); this.hud(); return p;
   }
   hideSpanGhost() { const g = this.ghosts.plank; if (g) g.visible = false; }
 
@@ -589,7 +589,7 @@ export class Game {
   }
   launch(f) { this.flingVel(f, _v); this.issue({ do: 'fling', id: f.p.id, v: [_v.x, _v.y, _v.z], pow: f.pow }); }
   throwPiece(p, v, pow) {
-    const b = p.body; b.wake(); b.vel.set(v[0], v[1], v[2]); b.ang.set(v[2] * 0.8, 0, -v[0] * 0.8); p.flingCd = 1.4; this.audio.play('whoosh', 0.8 + pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 8); if (this.hooks.flung) this.hooks.flung();
+    const b = p.body; b.wake(); b.vel.set(v[0], v[1], v[2]); b.ang.set(v[2] * 0.8, 0, -v[0] * 0.8); p.flingCd = 1.4; this.audio.play('whoosh', 0.8 + pow * 0.5); this.fx.dust(b.pos.x, b.pos.y - b.radius, b.pos.z, 8);
   }
 
   // ── frame ──
