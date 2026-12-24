@@ -42,12 +42,12 @@ class Keg extends Fixture {
   onReact(rx, d) { super.onReact(rx, d); if (d.product === 'blast') this.light(0.1); }
   struck(jn) { if (jn > F.keg.knock) this.light(0.12); }
   act() {
-    const g = this.game, m = this.mesh; if (this.fuse > 0) return; if (g.phase === 'wave' && this.live) { this.light(F.keg.tapFuse); g.audio.play('ignite'); return; }
+    const g = this.game, m = this.mesh; if (this.fuse > 0) return; if (g.phase === 'wave' && this.live) { this.light(F.keg.tapFuse); g.soundAt(this.pos, 'ignite'); return; }
     g.audio.play('tap', 0.7); g.eng.tweens.to(m.scale, { x: 1.12, y: 0.9, z: 1.12 }, 0.08, { onDone: () => g.eng.tweens.to(m.scale, { x: 1, y: 1, z: 1 }, 0.3, { ease: N.Ease.elasticOut }) });
   }
   blow() {
     const g = this.game, { x, y, z } = this; this.gone = true; this.fuse = 0; this.mesh.visible = false; g.stage.physics.remove(this.body); this.body.removed = false;
-    g.fx.explosion(x, y + 0.6, z, BLAST, 0xff8038, 0xfff0b0); g.fx.spray(x, y + 0.8, z, 12, S.shard, 0x8a5a38, { speed: [4, 10], gravity: 16, size: [0.2, 0.5], spin: 10 }); g.fx.embers(x, y + 0.8, z, 18, 0xffc060, 7); g.fx.decal(S.scorch, x, y, z, 4.4, 0x201410, 6); g.audio.play('boom'); g.shake(0.6);
+    g.fx.explosion(x, y + 0.6, z, BLAST, 0xff8038, 0xfff0b0); g.fx.spray(x, y + 0.8, z, 12, S.shard, 0x8a5a38, { speed: [4, 10], gravity: 16, size: [0.2, 0.5], spin: 10 }); g.fx.embers(x, y + 0.8, z, 18, 0xffc060, 7); g.fx.decal(S.scorch, x, y, z, 4.4, 0x201410, 6); g.soundAt(this.pos, 'boom'); g.shake(0.6);
     g.area(x, y + 0.5, z, BLAST, 'fire', g.reactBase * F.keg.dmg, { src: this, dry: true, air: true }); g.blast(x, y, z, BLAST, F.keg.out, F.keg.up); g.burst(this, BLAST);
   }
   rest() {
@@ -86,7 +86,7 @@ class Bough extends Fixture {
   fire() {
     const g = this.game, { x, y, z, spread } = this, top = [x, y + 3.4, z], units = this.vessel.draw('volt', 99); this.pulse = 1; let n = 0;
     for (const e of g.enemies) { if (e.dead || Math.hypot(e.pos.x - x, e.pos.z - z) > spread + e.radius) continue; if (n++ < 7) g.ribbons.bolt(top, e.seen(_v).toArray(), { width: 0.3, color: 0xe8d0ff, life: 0.28, jag: 0.9, forks: 1 }); }
-    g.fx.crawl(x, y, z, spread, 6, EL.volt.hi, 0.1); g.fx.spray(x, y + 3.2, z, 16, S.petal, 0xf08ae0, { speed: [2, 6], gravity: 4, drag: 1, size: [0.16, 0.3], life: [0.7, 1.3] }); g.fx.forks(x, y + 3.2, z, 6, EL.volt.hi, 1.4, 1.2); g.audio.play('thunder', 1.3); g.audio.play('shot_volt'); g.shake(0.35);
+    g.fx.crawl(x, y, z, spread, 6, EL.volt.hi, 0.1); g.fx.spray(x, y + 3.2, z, 16, S.petal, 0xf08ae0, { speed: [2, 6], gravity: 4, drag: 1, size: [0.16, 0.3], life: [0.7, 1.3] }); g.fx.forks(x, y + 3.2, z, 6, EL.volt.hi, 1.4, 1.2); g.soundAt(this.pos, 'thunder', 1.3); g.soundAt(this.pos, 'shot_volt'); g.shake(0.35);
     g.area(x, y + 1, z, spread, 'volt', g.reactBase * F.bough.dmg, { src: this, dry: true, air: true, lent: { el: 'volt', units } });
   }
   tick(dt) {
@@ -118,10 +118,10 @@ class Draft extends Fixture {
   wells() { return this.vessel.inside('wind') < 2; }
   tick(dt) {
     const g = this.game, t = g.time, { x, y, z } = this, w = g.exchange.wind, blown = Math.hypot(w.x, w.z), k = N.sat((this.vessel.inside('wind') - 2.5) / 3), r = this.r * (1 + k * 0.6), el = this.vessel.wears, R = g.fx.rng;
-    if (k > 0 && !this.fed) { g.fx.kick(x, y, z, this.r * 2, 0xe0ecdc, 10); g.audio.play('whoosh', 1.2); } this.fed = k > 0; this.reach = r;
+    if (k > 0 && !this.fed) { g.fx.kick(x, y, z, this.r * 2, 0xe0ecdc, 10); g.soundAt(this.pos, 'whoosh', 1.2); } this.fed = k > 0; this.reach = r;
     g.particles.sprite('alpha', x, y + 0.55, z, r * 2.3, S.spiral, el ? rgb(EL[el].hi) : WIND_HI, 0.42 + k * 0.25, -t * (2.4 + k * 3), 1);
     if (R.chance(dt * (16 + k * 22))) { const a = R.next() * TAU, rr = R.range(0.1, r), own = el && R.chance(0.6); g.fx.p.emit({ pos: [x + Math.cos(a) * rr, y + 0.2, z + Math.sin(a) * rr], count: 1, frame: own ? g.fx.bit(el) : R.chance(0.75) ? S.streak : S.leaf, blend: 'alpha', life: [0.6, 1], vel: [w.x * 5, 7 + k * 5, w.z * 5], size: own ? [0.2, 0.36] : [0.1, 0.2], stretch: own ? 0 : 0.16, color: own ? EL[el].hi : 0xf0fff8, alpha: 0.8, fadeIn: 0.15, fadeOut: 0.4 }); }
-    if (toss(this, r, F.draft.up + k * F.draft.upFed, blown > 0.4 ? F.draft.gustOut : F.draft.out + k * F.draft.outFed, blown > 0.4 ? [w.x / blown, w.z / blown] : null)) { g.fx.whirl(x, y, z, r, 8, 0xe8fff4, { speed: 9, h: 3, rise: 6 }); g.audio.play('whoosh', 1.5); }
+    if (toss(this, r, F.draft.up + k * F.draft.upFed, blown > 0.4 ? F.draft.gustOut : F.draft.out + k * F.draft.outFed, blown > 0.4 ? [w.x / blown, w.z / blown] : null)) { g.fx.whirl(x, y, z, r, 8, 0xe8fff4, { speed: 9, h: 3, rise: 6 }); g.soundAt(this.pos, 'whoosh', 1.5); }
   }
 }
 export function updrafts(game, list) { for (const v of list) { const r = v.r ?? F.draft.r; new Draft(game, { env: 'updraft', mat: SCENERY.draft, x: v.x, z: v.z, r, reach: r, mark: 1.2 }); } }
@@ -135,7 +135,7 @@ export function updrafts(game, list) { for (const v of list) { const r = v.r ?? 
 class Brazier extends Fixture {
   get lit() { return this.vessel.on('fire') / this.vessel.m.hold('fire'); }
   act() { if (this.lit < 0.9) { this.source.give(this, 'fire', 4); this.flare(); } }
-  flare() { const g = this.game, { x, y, z } = this; g.fx.explosion(x, y + 1.5, z, 1.2, 0xff8038, 0xfff0b0); g.fx.puff(x, y + 0.3, z, 8, 1.6, 0xffffff, 0.3, 0.5); g.audio.play('ignite'); }
+  flare() { const g = this.game, { x, y, z } = this; g.fx.explosion(x, y + 1.5, z, 1.2, 0xff8038, 0xfff0b0); g.fx.puff(x, y + 0.3, z, 8, 1.6, 0xffffff, 0.3, 0.5); g.soundAt(this.pos, 'ignite'); }
   tick(dt) {
     const g = this.game, t = g.time, { x, y, z } = this, k = this.lit, on = k > 0.05, K = N.clamp(g.rig.dist / 34, 1, 2.6), R = g.fx.rng;
     if (on && this.out) this.flare(); this.out = !on;
@@ -194,11 +194,11 @@ class Cap extends Fixture {
   tick(dt) {
     const g = this.game, t = g.time, { x, y, z, mesh, r } = this, dead = this.flat, live = this.awake && !dead, R = g.fx.rng, fire = this.vessel.on('fire'); this.sq = N.damp(this.sq || 0, 0, 9, dt);
     const sy = (dead ? 0.45 : 1) * (1 - this.sq * 0.5) + (live ? Math.sin(t * 9) * 0.05 : 0), sxz = (dead ? 0.85 : 1) * (1 + this.sq * 0.3); mesh.scale.set(N.damp(mesh.scale.x, sxz, 12, dt), N.damp(mesh.scale.y, sy, 12, dt), N.damp(mesh.scale.z, sxz, 12, dt));
-    if (live && !this.was) g.audio.play('shot_volt', 1.3); this.was = live; if (fire > 0.05 && R.chance(dt * 20)) g.fx.flames(x + R.range(-0.7, 0.7), y + 0.9, z + R.range(-0.7, 0.7), 1, 0.9);
+    if (live && !this.was) g.soundAt(this.pos, 'shot_volt', 1.3); this.was = live; if (fire > 0.05 && R.chance(dt * 20)) g.fx.flames(x + R.range(-0.7, 0.7), y + 0.9, z + R.range(-0.7, 0.7), 1, 0.9);
     if (dead) { if (R.chance(dt * 3)) g.fx.steam(x, y + 0.5, z, 1, 0.6, 0x504840); g.particles.sprite('alpha', x, y + 0.5, z, 3, S.scorch, [0.12, 0.1, 0.08], 0.6, x, 1); return; }
     if (live || g.app.opt.tac) groundRing(g, x, z, r * 1.1, live ? VOLT_HI : FLORA_HI, live ? 0.8 : 0.4, t * 0.3); if (live && R.chance(dt * 7)) g.fx.arcs(x, y + 0.9, z, 1.2, 1, EL.volt.hi, 0.1, 0.14);
     if (!toss(this, r, live ? F.cap.upAwake : F.cap.up, live ? F.cap.outAwake : F.cap.out, live ? this.dir : null)) return;
-    this.sq = 1; g.audio.play('thud', live ? 1.6 : 1.2); g.fx.kick(x, y, z, r * 1.6, 0xd8e4c8, 8); g.fx.p.emit({ pos: [x, y + 0.8, z], count: 6, frame: S.leaf, blend: 'alpha', life: [0.5, 0.9], speed: [2, 5], dir: [0, 1, 0], spread: 0.8, gravity: 8, size: [0.14, 0.26], color: live ? 0xe8d0ff : 0xa8ffd0, spin: 6 });
+    this.sq = 1; g.soundAt(this.pos, 'thud', live ? 1.6 : 1.2); g.fx.kick(x, y, z, r * 1.6, 0xd8e4c8, 8); g.fx.p.emit({ pos: [x, y + 0.8, z], count: 6, frame: S.leaf, blend: 'alpha', life: [0.5, 0.9], speed: [2, 5], dir: [0, 1, 0], spread: 0.8, gravity: 8, size: [0.14, 0.26], color: live ? 0xe8d0ff : 0xa8ffd0, spin: 6 });
   }
 }
 export function springCaps(game, list) {
@@ -216,7 +216,7 @@ export function springCaps(game, list) {
 class WardStone extends Fixture {
   get ready() { return !(this.cd > 0) && !(this.t > 0); }
   act() { const g = this.game; if (!this.ready || !g.storm || g.phase !== 'wave') g.audio.play('tap', 0.7); else this.call(); }
-  call() { const g = this.game, st = g.storm; this.t = F.ward.call; st.lure = this; st.pending = null; st.t = Math.min(st.t, 1.5); g.audio.play('shot_volt', 0.8); g.fx.arcs(this.x, this.top, this.z, 1.6, 4, EL.volt.hi, 0.08, 0.25); }
+  call() { const g = this.game, st = g.storm; this.t = F.ward.call; st.lure = this; st.pending = null; st.t = Math.min(st.t, 1.5); g.soundAt(this.pos, 'shot_volt', 0.8); g.fx.arcs(this.x, this.top, this.z, 1.6, 4, EL.volt.hi, 0.08, 0.25); }
   /** the bolt it called has come down on it */
   answered() { const g = this.game; this.t = 0; this.cd = F.ward.wait; g.fx.kick(this.x, this.y, this.z, this.wide, 0xd8d0e8, 26); g.fx.crawl(this.x, this.y, this.z, this.wide, 10, EL.volt.hi, 0.12); }
   tick(dt) {
@@ -245,7 +245,7 @@ class Prism extends Fixture {
   /** what its light carries (null: nothing but light) */
   get el() { return this.vessel.wears; }
   act() { if (this.cd > GATHER * 0.4 || this.on > 0) this.game.audio.play('tap', 0.7); else this.shine(); }
-  shine() { const a = this.game.audio; this.on = F.prism.shine; this.beat = 0.35; this.cd = GATHER; a.play('whoosh', 1.6); a.play('shot_' + seen(this.el || 'fire'), 0.8); }
+  shine() { const g = this.game; this.on = F.prism.shine; this.beat = 0.35; this.cd = GATHER; g.soundAt(this.pos, 'whoosh', 1.6); g.soundAt(this.pos, 'shot_' + seen(this.el || 'fire'), 0.8); }
   /** a point of the beam, u of the way along it, `up` above the line of the road */
   at(u, up = 0) { return [N.lerp(this.x, this.bx, u), N.lerp(this.y, this.by, u) + up, N.lerp(this.z, this.bz, u)]; }
   inWay() { let n = 0; for (const e of this.game.enemies) { if (e.dead || e.spawnT < 0.5) continue; const u = this.along(e.pos.x, e.pos.z), p = this.at(u); if (u > 0.05 && u < 1 && Math.hypot(p[0] - e.pos.x, p[2] - e.pos.z) < BEAM + e.radius && Math.abs(e.pos.y - p[1]) < 3) n++; } return n; }
@@ -287,7 +287,7 @@ class Mire extends Fixture {
   gives(b) { return !b.terrain && !b.ground; }   // (it wets what stands in it, not the ground it lies on)
   tick(dt) {
     const g = this.game, t = g.time, { x, y, z, r } = this, full = N.sat(this.vessel.on('water') / this.vessel.m.hold('water')), k = (this.k = N.damp(this.k ?? 1, full, 3, dt)), R = g.fx.rng;
-    if (this.was > 0.15 && full <= 0.15) { g.fx.kick(x, y, z, r * 1.4, 0x6a4a9a, 10); g.audio.play('shatter', 1.4); } this.was = full; if (!(k > 0.02)) return;   // (it has just been emptied)
+    if (this.was > 0.15 && full <= 0.15) { g.fx.kick(x, y, z, r * 1.4, 0x6a4a9a, 10); g.soundAt(this.pos, 'shatter', 1.4); } this.was = full; if (!(k > 0.02)) return;   // (it has just been emptied)
     for (let i = 0; i < 5; i++) { const a = i * 2.4 + x, rr = i ? r * 0.45 : 0; g.particles.sprite('alpha', x + Math.cos(a) * rr, y + 0.45, z + Math.sin(a) * rr, r * (i ? 1.25 : 2) * (0.55 + 0.45 * k) * (1 + Math.sin(t * 0.8 + i) * 0.05), S.scorch, OOZE, 0.8 * Math.min(1, k * 1.6), a + t * 0.05, 1); }
     g.particles.sprite('alpha', x, y + 0.5, z, r * 2.5 * (0.55 + 0.45 * k), S.splat, [0.16, 0.08, 0.26], 0.75 * Math.min(1, k * 1.6), x, 1); g.particles.sprite('alpha', x, y + 0.52, z, r * 2.2 * (0.55 + 0.45 * k), S.spiral, [0.85, 0.35, 1], (0.3 + Math.sin(t * 2 + x) * 0.08) * k, t * 0.25, 1);
     if (R.chance(dt * 6 * k)) { const a = R.next() * TAU, rr = R.range(0, r * 0.8); g.fx.p.emit({ pos: [x + Math.cos(a) * rr, y + 0.4, z + Math.sin(a) * rr], count: 1, frame: R.chance(0.5) ? S.bubble : S.wisp, blend: 'alpha', life: [0.8, 1.5], speed: [0.3, 1], dir: [0, 1, 0], spread: 0.3, size: [0.2, 0.5], grow: 1.5, color: 0x5a2a9a, alpha: 0.7, fadeIn: 0.2, fadeOut: 0.5 }); }

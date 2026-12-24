@@ -36,8 +36,8 @@
 | --- | --- | --- | --- |
 | 游戏 | [`games/jiye`](games/jiye) | `jiye` | 《霁野》——元素演化 × 刚体物理塔防，八关，竖屏全触屏。每关一种物理奇观；所有可调数值集中在 `src/balance.js` |
 | 玩法框架 | [`packages/gameplay`](packages/gameplay) | `@ningine/gameplay` | 不止一个游戏用得上的规则与机制：不画画面、不出声音、不认识任何素材 |
-| 素材库 | [`packages/assets`](packages/assets) | `@ningine/assets` | 全部运行时生成的角色、建筑、自然物、材质、贴图、特效、音效、图标、主题 |
-| 引擎 | [`packages/engine`](packages/engine) | `ningine` | 渲染后端为 three.js，其余自研：风格化渲染、程序化世界、SDF 建模与骨骼动画、刚体物理、自由寻路、合成音频 |
+| 素材库 | [`packages/assets`](packages/assets) | `@ningine/assets` | 运行时生成的角色、建筑、自然物、材质、贴图、特效与图标，场景主题、本地配乐和音效 |
+| 引擎 | [`packages/engine`](packages/engine) | `ningine` | 渲染后端为 three.js，其余自研：风格化渲染、程序化世界、SDF 建模与骨骼动画、刚体物理、自由寻路、Web Audio 混音 |
 | 工具 | [`tools`](tools) | — | 构建、分层检查、回归测试、截图脚本、性能探针、调试助手、素材预览 |
 
 ## 分层规则
@@ -58,7 +58,7 @@
 
 ```bash
 npm install
-npm run build        # 分层检查 + 打包《霁野》→ dist/index.html + dist/game.js
+npm run build        # 分层检查 + 打包《霁野》→ dist/index.html + dist/game.js + dist/audio/
 npx serve dist       # 或任意静态服务器
 ```
 
@@ -66,8 +66,10 @@ npx serve dist       # 或任意静态服务器
 npm run dev          # 未压缩 + sourcemap，监听改动
 npm run preview      # 另外打包素材预览 → dist/preview/
 npm run check        # 只做分层检查
-npm test             # 元素演化规则单测 + 站位单测 + 表现守则 + 回归测试（每关按「设计布防」和「朴素 bot」各打一遍，对比战局指纹；设计布防必须放手通关）+ 穿模测试 + 演化测试 + 素材测试（需要 playwright）
+npm test             # 元素演化规则单测 + 站位单测 + 表现守则 + 音频测试 + 回归测试（每关按「设计布防」和「朴素 bot」各打一遍，对比战局指纹；设计布防必须放手通关）+ 穿模测试 + 演化测试 + 素材测试（需要 playwright）
 ```
+
+请通过静态服务器打开游戏，并将 `dist/audio/` 随页面一起部署。首次点按后开始播放，标题页和暂停菜单中的「设置」可分别调节音乐与音效。运行 `npm run preview` 后，可在 `/preview/` 的「音乐」「环境声」「音效」中逐项试听。
 
 工具的完整说明见 [`tools/README.md`](tools/README.md)。
 

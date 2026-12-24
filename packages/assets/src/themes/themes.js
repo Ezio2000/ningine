@@ -1,5 +1,5 @@
 // Themes — the look and mood of a place in one record: light and fog, sky, the four terrain layers, water, grass, post-processing, ambient particles, music.
-import { MUSIC } from '../audio/music.js';
+import { MUSIC, AMBIENCE } from '../audio/music.js';
 const T = (o) => o;
 export const THEMES = {
   meadow: T({
@@ -9,7 +9,7 @@ export const THEMES = {
     post: { bloom: 0.7, threshold: 0.84, saturation: 1.14, contrast: 1.06, vignette: 0.3 },
     water: { shallow: 0x62dccf, deep: 0x2b86c8, foam: 0xffffff, spark: 0xffffff, depthRange: 1.5, foamWidth: 0.32 },
     grass: { colors: [0x58a94c, 0x66b852, 0x7cc658], tip: 0xdaf58c },
-    ambient: 'pollen', music: MUSIC.meadow,
+    ambient: 'pollen', music: MUSIC.meadow, battle: MUSIC.rally, ambience: AMBIENCE.brook,
   }),
   blossom: T({
     atm: { sunDir: [-0.5, 0.74, 0.44], sun: 0xfff0dc, sky: 0xf2d8ec, ground: 0xa8908a, shadow: 0x8468c0, fog: 0xf4d6e6, fog2: 0xfff0d8, fogParams: [65, 280, -8, 0.03], wind: [0.9, 0.3, 1, 1], cloud: [0.012, 0.28, 0.016, 0] },
@@ -18,7 +18,7 @@ export const THEMES = {
     post: { bloom: 0.75, threshold: 0.84, saturation: 1.12, contrast: 1.05, vignette: 0.3 },
     water: { shallow: 0x86e8d4, deep: 0x2a8ab4, foam: 0xffffff, spark: 0xffffff, depthRange: 1.8, foamWidth: 0.3 },
     grass: { colors: [0x5cab66, 0x74bf70, 0x92d27e], tip: 0xf0ffb8 },
-    ambient: 'petals', music: MUSIC.blossom,
+    ambient: 'petals', music: MUSIC.blossom, battle: MUSIC.rally, ambience: AMBIENCE.grove,
   }),
   highland: T({
     atm: { sunDir: [0.62, 0.56, 0.36], sun: 0xffe8b8, sky: 0xbfd8ff, ground: 0x9a8a60, shadow: 0x6468b8, fog: 0xdce8f2, fog2: 0xffe2b0, fogParams: [70, 300, -4, 0.028], wind: [1, 0.15, 1.5, 1.4], cloud: [0.01, 0.36, 0.03, 0] },
@@ -27,7 +27,7 @@ export const THEMES = {
     post: { bloom: 0.72, threshold: 0.84, saturation: 1.14, contrast: 1.06, vignette: 0.3 },
     water: { shallow: 0x6cdcd8, deep: 0x2c80c8, foam: 0xffffff, spark: 0xffffff, depthRange: 1.5, foamWidth: 0.3 },
     grass: { colors: [0x86ac46, 0x9cbc4e, 0xbccc5c], tip: 0xfff2a0 },
-    ambient: 'pollen', music: MUSIC.highland,
+    ambient: 'pollen', music: MUSIC.highland, battle: MUSIC.rally, ambience: AMBIENCE.ridge,
   }),
   marsh: T({
     atm: { sunDir: [0.3, 0.8, -0.42], sun: 0xe0eaff, sky: 0x8aa0d8, ground: 0x4c6674, shadow: 0x6474b0, fog: 0x5c78a6, fog2: 0x8ea2d0, fogParams: [70, 260, -2, 0.035], wind: [0.6, 0.8, 1.2, 1.6], cloud: [0.014, 0.45, 0.05, 0] },
@@ -36,7 +36,7 @@ export const THEMES = {
     post: { bloom: 0.8, threshold: 0.8, saturation: 1.14, contrast: 1.04, vignette: 0.28 },
     water: { shallow: 0x5fa9c6, deep: 0x24578e, foam: 0xc4e2f0, spark: 0xb0dcff, depthRange: 1.3, foamWidth: 0.26 },
     grass: { colors: [0x3a8a6c, 0x48a07c, 0x60b88c], tip: 0xb4f8cc },
-    ambient: 'rain', music: MUSIC.marsh,
+    ambient: 'rain', music: MUSIC.marsh, battle: MUSIC.surge, ambience: AMBIENCE.rain,
   }),
   frost: T({
     atm: { sunDir: [-0.42, 0.7, 0.5], sun: 0xfff4e6, sky: 0xd0e6ff, ground: 0xa8b8d8, shadow: 0x6c92d8, fog: 0xdcecff, fog2: 0xfff0e0, fogParams: [70, 300, -10, 0.025], wind: [1, 0.4, 0.8, 1], cloud: [0.01, 0.22, 0.02, 0] },
@@ -45,7 +45,7 @@ export const THEMES = {
     post: { bloom: 0.6, threshold: 0.93, saturation: 1.1, contrast: 1.05, vignette: 0.28 },
     water: { shallow: 0x8ad8f0, deep: 0x2a70b8, foam: 0xffffff, spark: 0xffffff, depthRange: 1.2, foamWidth: 0.3 },
     grass: { colors: [0x9ab4c0, 0xb0c8d0, 0xc8dce0], tip: 0xf4fbff },
-    ambient: 'snow', music: MUSIC.frost,
+    ambient: 'snow', music: MUSIC.frost, battle: MUSIC.surge, ambience: AMBIENCE.alpine,
   }),
   ember: T({
     atm: { sunDir: [0.25, 0.62, 0.5], sun: 0xffdcb8, sky: 0xb87468, ground: 0x8a4a34, shadow: 0x7a4c6c, fog: 0x6a3c44, fog2: 0xff9a60, fogParams: [70, 260, -6, 0.035], wind: [0.4, 0.9, 0.6, 1], cloud: [0.012, 0.4, 0.03, 0] },
@@ -55,7 +55,7 @@ export const THEMES = {
     post: { bloom: 0.85, threshold: 0.8, saturation: 1.12, contrast: 1.05, vignette: 0.28 },
     water: { shallow: 0xffb030, deep: 0xe23a0a, foam: 0xfff0a0, spark: 0xffe080, depthRange: 0.9, foamWidth: 0.22, emissive: 0.4, speed: 0.35, wave: 0.02, crust: 1 },
     grass: { colors: [0x4a4048, 0x5a4c50, 0x6c5a58], tip: 0xff9a50 },
-    ambient: 'embers', music: MUSIC.ember,
+    ambient: 'embers', music: MUSIC.ember, battle: MUSIC.surge, ambience: AMBIENCE.lava,
   }),
   sky: T({
     atm: { sunDir: [0.5, 0.75, 0.36], sun: 0xfff8e6, sky: 0xb8dcff, ground: 0xa8b0d0, shadow: 0x6482d4, fog: 0xd6eaff, fog2: 0xfff4dc, fogParams: [95, 420, -40, 0.012], wind: [1, 0.3, 1.2, 1.2], cloud: [0.009, 0.3, 0.025, 0] },
@@ -65,7 +65,7 @@ export const THEMES = {
     post: { bloom: 0.72, threshold: 0.86, saturation: 1.14, contrast: 1.05, vignette: 0.26 },
     water: { shallow: 0x7ae6e0, deep: 0x2e8ad0, foam: 0xffffff, spark: 0xffffff },
     grass: { colors: [0x4ea85c, 0x62bc66, 0x84d06e], tip: 0xe8ffa0 },
-    ambient: 'pollen', music: MUSIC.sky,
+    ambient: 'pollen', music: MUSIC.sky, battle: MUSIC.ascend, ambience: AMBIENCE.ridge,
   }),
   ruins: T({
     atm: { sunDir: [0.72, 0.44, 0.32], sun: 0xffc890, sky: 0xd0b0e0, ground: 0x94705c, shadow: 0x5c4c9c, fog: 0xeeb8a4, fog2: 0xffd890, fogParams: [60, 260, -4, 0.035], wind: [0.9, 0.3, 0.8, 1], cloud: [0.011, 0.3, 0.02, 0] },
@@ -74,7 +74,7 @@ export const THEMES = {
     post: { bloom: 0.8, threshold: 0.84, saturation: 1.14, contrast: 1.07, vignette: 0.34 },
     water: { shallow: 0x7adcc8, deep: 0x2a78a8, foam: 0xfff4e0, spark: 0xffe8c0 },
     grass: { colors: [0x789a48, 0x8caa52, 0xa6b65e], tip: 0xf2e494 },
-    ambient: 'leaves', music: MUSIC.ruins,
+    ambient: 'leaves', music: MUSIC.marsh, ambience: AMBIENCE.grove,
   }),
   cavern: T({
     atm: { sunDir: [0.12, 0.95, 0.22], sun: 0xe4e6ff, sky: 0x7c72d0, ground: 0x44387c, shadow: 0x6258b4, fog: 0x2c2458, fog2: 0x5a4aa0, fogParams: [60, 210, -6, 0.035], wind: [0.5, 0.5, 0.4, 0.6], cloud: [0.02, 0.0, 0.01, 0] },
@@ -84,7 +84,7 @@ export const THEMES = {
     post: { bloom: 0.9, threshold: 0.74, saturation: 1.14, contrast: 1.04, vignette: 0.3 },
     water: { shallow: 0x48e6d6, deep: 0x0c3468, foam: 0xc8fff4, spark: 0xa0fff0, emissive: 0.3, depthRange: 1.4, foamWidth: 0.26 },
     grass: { colors: [0x3a3c7a, 0x4a4c94, 0x5c64b0], tip: 0x9ae8ff },
-    ambient: 'motes', music: MUSIC.cavern,
+    ambient: 'motes', music: MUSIC.frost, ambience: AMBIENCE.brook,
   }),
   hall: T({
     atm: { sunDir: [0.3, 0.86, 0.4], sun: 0xffecd0, sky: 0xd8c4b4, ground: 0x9a7c64, shadow: 0x7c68a4, fog: 0x4a3c4c, fog2: 0x8a6c5c, fogParams: [80, 240, -8, 0.02], wind: [0.4, 0.2, 0.25, 0.4], cloud: [0.01, 0.0, 0.01, 0] },
@@ -94,7 +94,7 @@ export const THEMES = {
     post: { bloom: 0.8, threshold: 0.84, saturation: 1.12, contrast: 1.05, vignette: 0.3 },
     water: { shallow: 0x7ae0d8, deep: 0x2a7ab0, foam: 0xffffff, spark: 0xffffff },
     grass: { colors: [0x5a9a58, 0x6cae62, 0x86c070], tip: 0xe0f0a0 },
-    ambient: 'motes', music: MUSIC.hall,
+    ambient: 'motes', music: MUSIC.crown, ambience: AMBIENCE.alpine,
   }),
   crown: T({
     atm: { sunDir: [-0.56, 0.56, 0.42], sun: 0xffe2aa, sky: 0xf4dcc8, ground: 0x9c8a6a, shadow: 0x6c5aaa, fog: 0xffe2c0, fog2: 0xfff0b4, fogParams: [85, 400, -30, 0.012], wind: [1, 0.4, 1, 1], cloud: [0.009, 0.24, 0.02, 0] },
@@ -105,7 +105,7 @@ export const THEMES = {
     post: { bloom: 0.85, threshold: 0.82, saturation: 1.15, contrast: 1.06, vignette: 0.3 },
     water: { shallow: 0x8af0e0, deep: 0x2e90d0, foam: 0xffffff, spark: 0xffffff },
     grass: { colors: [0x58a850, 0x6cb458, 0x88c662], tip: 0xf4f0a0 },
-    ambient: 'leaves', music: MUSIC.crown,
+    ambient: 'leaves', music: MUSIC.crown, battle: MUSIC.ascend, ambience: AMBIENCE.grove,
   }),
 };
 

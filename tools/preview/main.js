@@ -5,7 +5,7 @@ import * as N from 'ningine';
 import { CATALOG, CATEGORIES, FX, iconAtlas, defineSfx, THEMES, plainMat } from '@ningine/assets';
 const { THREE } = N;
 
-const LABEL = { characters: '角色', buildings: '建筑', nature: '自然', textures: '贴图', icons: '图标', fx: '特效', sfx: '音效', music: '音乐', themes: '主题' };
+const LABEL = { characters: '角色', buildings: '建筑', nature: '自然', textures: '贴图', icons: '图标', fx: '特效', sfx: '音效', music: '音乐', ambience: '环境声', themes: '主题' };
 const $ = (id) => document.getElementById(id), canvas = $('gl'), flat = $('flat'), info = $('info');
 
 // ── a small stage: light, sky, a disc to stand on ──
@@ -13,7 +13,8 @@ const eng = new N.Engine({ canvas, maxPixelRatio: 2 }), atm = new N.Atmosphere()
 const post = (eng.post = new N.PostFX(eng.renderer, {})); eng.autoQuality = false; eng.resize();
 const particles = new N.Particles(atm, N.sharedAtlas()), icons = new N.Particles(atm, iconAtlas(), { maxAdd: 16, maxAlpha: 64, texMix: 1, order: 9 }), ribbons = new N.Ribbons();
 eng.scene.add(particles.group, icons.group, ribbons.mesh);
-const ctx = { atm, particles, iconSprites: icons, ribbons, shake() {} }, fx = new FX(ctx), audio = new N.Audio(); defineSfx(audio);
+const ctx = { atm, particles, iconSprites: icons, ribbons, shake() {} }, fx = new FX(ctx), audio = new N.Audio({ baseURL: '../' }); defineSfx(audio); audio.prepare();
+document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
 const rig = new N.TopDownRig(eng.camera, { dist: 16, pitch: 24, fov: 30, minDist: 3, maxDist: 90 });
 const disc = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 0.3, 64), plainMat(ctx, 'preview-disc', { rim: 0.1, outline: 0 })); disc.position.y = -0.15; disc.receiveShadow = true;
 { const n = disc.geometry.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.set([0.62, 0.66, 0.6], i * 3); disc.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
@@ -25,7 +26,7 @@ setTheme(THEMES.meadow);
 // ── what is on show ──
 let shown = null, entry = null, spin = true, fxT = 0, cat = null;
 const holder = new THREE.Group(); eng.scene.add(holder);
-function clear() { if (shown && shown.object) shown.object.removeFromParent(); shown = null; flat.style.display = 'none'; flat.textContent = ''; audio.stopMusic(); }
+function clear() { if (shown && shown.object) shown.object.removeFromParent(); shown = null; flat.style.display = 'none'; flat.textContent = ''; audio.stopMusic(); audio.clearSfx(); }
 function frame(obj) {
   const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   obj.position.x -= c.x; obj.position.z -= c.z; obj.position.y -= box.min.y;
@@ -36,8 +37,8 @@ function show(e) {
   if (e.kind === 'model') { shown = e.make(ctx); shown.object.traverse((o) => { if (o.isMesh) o.castShadow = true; }); holder.add(shown.object); holder.rotation.y = 0.6; frame(shown.object); note = '拖动旋转 · 滚轮缩放'; }
   else if (e.kind === 'texture' || e.kind === 'icon') { const src = e.kind === 'texture' ? e.texture().image : e.draw(256), c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); c.style.width = c.style.height = 'min(56vmin, 512px)'; flat.appendChild(c); flat.style.display = 'flex'; note = `${src.width}×${src.height}`; }
   else if (e.kind === 'fx') { rig.goal.set(0, 1, 0); rig.goalDist = 22; fxT = 0; note = '循环播放 · 点击画面再放一次'; }
-  else if (e.kind === 'sfx') { audio.unlock(); audio.play(e.name); note = '点击列表项再听一次'; }
-  else if (e.kind === 'music') { audio.unlock(); audio.startMusic(e.score); note = JSON.stringify(e.score); }
+  else if (e.kind === 'sfx') { audio.unlock(); const play = () => { if (entry === e) audio.play(e.name); }; if (audio.loading) audio.loading.then(play); else play(); note = e.title + ' · 点击列表项再听一次'; }
+  else if (e.kind === 'music') { audio.unlock(); audio.startMusic(e.score); note = e.title + ' · 循环播放'; }
   else if (e.kind === 'theme') { setTheme(e.theme); rig.goal.set(0, 1, 0); rig.goalDist = 30; note = `环境粒子：${e.theme.ambient || '无'}`; }
   info.innerHTML = `<b>${e.id}</b>　${note}`; location.hash = e.id;
   for (const b of $('list').children) b.classList.toggle('on', b.dataset.id === e.id);
@@ -47,7 +48,7 @@ function show(e) {
 function listCat(c) {
   cat = c; for (const b of $('cats').children) b.classList.toggle('on', b.dataset.c === c);
   const L = $('list'); L.textContent = '';
-  for (const e of CATALOG.filter((x) => x.category === c)) { const b = document.createElement('button'); b.textContent = e.id.split('/')[1]; b.dataset.id = e.id; b.onclick = () => show(e); L.appendChild(b); }
+  for (const e of CATALOG.filter((x) => x.category === c)) { const b = document.createElement('button'); b.textContent = e.title || e.id.split('/')[1]; b.dataset.id = e.id; b.onclick = () => show(e); L.appendChild(b); }
 }
 for (const c of CATEGORIES) { const b = document.createElement('button'); b.textContent = `${LABEL[c]} ${CATALOG.filter((x) => x.category === c).length}`; b.dataset.c = c; b.onclick = () => show(CATALOG.find((x) => x.category === c)); $('cats').appendChild(b); }
 
@@ -70,4 +71,4 @@ eng.add({
 eng.start();
 const first = CATALOG.find((x) => x.id === decodeURIComponent(location.hash.slice(1))) || CATALOG[0];
 show(first);
-window.__p = { eng, rig, atm, show, CATALOG, holder };
+window.__p = { eng, rig, atm, show, CATALOG, holder, audio };

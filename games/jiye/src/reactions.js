@@ -33,7 +33,7 @@ export const EVENT = B.reactions.event;
 export const seen = (el) => (el === 'quicken' ? 'flora' : el === 'frozen' ? 'ice' : el);
 const NOT_GROUND = { skip: (n) => n.terrain || n.ground }, ONLY_GROUND = { skip: (n) => !n.terrain };
 /** what each reaction sounds like: [sound, pitch, volume] */
-const SOUND = { vaporize: ['hiss'], melt: ['hiss', 1.4], condense: ['plip', 0.7, 0.6], frozen: ['freeze', 1.2], overload: ['boom'], superconduct: ['shatter', 1.3], charged: ['zap', 1.2], shatter: ['shatter'], swirl: ['gust'], crystal: ['coin', 0.8, 0.6], burning: ['ignite'], bloom: ['puff', 1.3], quicken: ['zap', 1.6], aggravate: ['zap', 1.4], burgeon: ['boom', 0.8], hyperbloom: ['zap', 1.4] };
+const SOUND = { vaporize: ['hiss'], melt: ['hiss', 1.4], condense: ['plip', 0.7, 0.6], frozen: ['freeze', 1.2], overload: ['boom'], superconduct: ['shatter', 1.3], charged: ['zap', 1.2], shatter: ['shatter'], swirl: ['gust'], crystal: ['coin', 0.8, 0.6], burning: ['ignite'], bloom: ['puff', 1.3], quicken: ['zap', 1.6], aggravate: ['zap', 1.4], spread: ['puff', 0.85], burgeon: ['boom', 0.8], hyperbloom: ['zap', 1.4] };
 
 /** where something happened, read off whatever it happened on: its foot (x, y, z), how far it extends (r), its middle and its top */
 function placeOf(h) { const P = h.pos, y = h.baseY ?? P.y, tall = h.height ?? (h.halfH ? h.halfH * 2 : 0.5); return { x: P.x, y, z: P.z, r: h.reach || 1, mid: y + tall * 0.6, top: y + tall, host: h }; }
@@ -141,7 +141,7 @@ export function react(g, host, rx, d, event = true) {
 export function happen(g, host, rx, d = {}) {
   const at = placeOf(host);
   g.log.as(undefined, g.log.reaction(rx, at.x, at.z), () => {
-    g.fx.reaction(rx, at.x, at.y, at.z, seen(d.with)); const s = SOUND[rx]; if (s) g.audio.play(s[0], s[1], s[2]);
+    g.fx.reaction(rx, at.x, at.y, at.z, seen(d.with)); const s = SOUND[rx]; if (s) g.soundAt(at, s[0], s[1], s[2]);
     if (host.feel) host.feel(rx, d);
     const row = WORLD[rx]; if (row) row(g, at, d);
     if (g.hooks.reaction) g.hooks.reaction(rx);

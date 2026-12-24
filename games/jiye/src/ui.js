@@ -140,6 +140,18 @@ const CSS = `
 .mb .sw{margin-left:auto;min-width:54px;height:26px;border-radius:13px;background:rgba(10,12,30,.55);display:grid;place-items:center;font-size:12px;letter-spacing:0;color:#9aa4d0;transition:background .2s,color .2s}
 .mb .sw.on{background:linear-gradient(180deg,#7fd8ff,#3a8ae8);color:#fff}
 .mb.warn{color:#ffb0b0}
+.mb.mix{height:75px;padding:0 16px;display:grid;grid-template-columns:1fr 54px;grid-template-rows:40px 30px;column-gap:8px;row-gap:0;cursor:default;transform:none}
+.mix .label{display:flex;align-items:center;gap:12px}.mix output{margin-left:auto;letter-spacing:0;font-size:12px;font-variant-numeric:tabular-nums;color:#cce6ff}
+.mix button.sw{font-family:inherit;font-weight:inherit;border:0;cursor:pointer}
+.mix input{grid-column:1/-1;appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:30px;background:transparent;margin:0;cursor:pointer;touch-action:none}
+.mix input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,#74d8ff,#a3eeff var(--fill),#191e3d var(--fill))}
+.mix input::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(to right,#74d8ff,#a3eeff var(--fill),#191e3d var(--fill))}
+.mix input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;border:2px solid #fff;background:#a8eaff;box-shadow:0 2px 6px #09153c99}
+.mix input::-moz-range-thumb{width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:#a8eaff;box-shadow:0 2px 6px #09153c99}
+.mix.off .label,.mix.off input{opacity:.55}
+.mix :focus-visible{outline:2px solid #ffda88;outline-offset:2px}
+@media(max-width:319px),(max-height:610px){.settings .mb{padding-inline:10px;gap:6px;letter-spacing:1px}.settings .mb.mix{row-gap:0}.settings .mb:not(.mix) span{white-space:nowrap}}
+@media(max-height:530px){.settings .panel{gap:5px;padding:8px 14px;max-height:97%;overflow-y:auto;touch-action:pan-y}.settings .mb{flex-shrink:0;height:38px}.settings .mix{height:66px;grid-template-rows:34px 28px}.settings .panel h2{margin:0}}
 .tbar{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px;pointer-events:none}
 .tbar .mb{pointer-events:auto;height:42px;background:linear-gradient(180deg,rgba(40,46,86,.88),rgba(18,20,42,.9));box-shadow:0 6px 18px rgba(0,0,20,.4)}
 .title .map{margin-bottom:calc(66px + env(safe-area-inset-bottom))}
@@ -193,7 +205,7 @@ export class UI {
     // HUD
     const hud = (this.hud = el('hud', root)), top = el('top', hud), stats = el('stats', top);
     this.lamp = this.stat(stats, 'lamp', '#8ae8ff'); this.mana = this.stat(stats, 'mana', '#bff4ff');
-    const btns = el('btns', top); this.bComp = this.button(btns, 'compass', () => this.game && this.game.rotateStep()); this.bTac = this.button(btns, 'eye', () => app.toggleTactical()); this.tip = el('tip', hud); this.tipKey = ''; this.info = el('info', hud); this.infoB = el('', this.info, 'b'); this.infoS = el('', this.info, 'span'); this.bSpeed = this.button(btns, 'fast', () => app.toggleSpeed()); this.bPause = this.button(btns, 'pause', () => app.pause(true));
+    const btns = el('btns', top); this.bComp = this.button(btns, 'compass', () => this.game && this.game.rotateStep()); this.bTac = this.button(btns, 'eye', () => app.toggleTactical()); this.tip = el('tip', hud); this.tipKey = ''; this.info = el('info', hud); this.infoB = el('', this.info, 'b'); this.infoS = el('', this.info, 'span'); this.bSpeed = this.button(btns, 'fast', () => app.toggleSpeed()); this.bPause = this.button(btns, 'pause', () => { app.audio.play('tap'); app.pause(true); });
     this.cards = el('cards', hud); this.orbs = el('orbs', hud); this.pips = el('pips', hud); this.nextW = el('next-w off', hud);
     const wv = (this.wave = el('wave', hud)); wv.innerHTML = '<svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="30" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="4"/><circle class="arc" cx="33" cy="33" r="30" fill="none" stroke="#ffd978" stroke-width="4" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="0"/></svg>';
     this.waveArc = wv.querySelector('.arc'); this.waveCore = el('core', wv); this.waveIcons = { play: glyphCanvas('next', 64), busy: glyphCanvas('skull', 64) }; this.waveCore.appendChild(this.waveIcons.play);
@@ -205,9 +217,18 @@ export class UI {
     // overlays
     const pv = (this.pauseV = el('veil', root)), pp = el('panel', pv); el('', pp, 'h2').textContent = '暂停';
     this.menuBtn(pp, 'play', '继续游戏', () => app.pause(false)).classList.add('gold'); this.menuBtn(pp, 'retry', '重新开始', () => app.retry()); this.menuBtn(pp, 'book', '图鉴', () => this.codex(true)); this.menuBtn(pp, 'gear', '设置', () => this.settings(true)); this.menuBtn(pp, 'home', '返回地图', () => app.home());
-    const sv = (this.setV = el('veil', root)), sp = el('panel', sv); el('', sp, 'h2').textContent = '设置'; this.sw = {};
+    const sv = (this.setV = el('veil settings', root)), sp = el('panel', sv); el('', sp, 'h2').textContent = '设置'; this.sw = {}; this.sliders = {}; sv.inert = true;
     const tog = (key, icon, label) => { const b = this.menuBtn(sp, icon, label, () => app.setOption(key)); this.sw[key] = el('sw', b); };
-    tog('sfx', 'sound', '音效'); tog('music', 'music', '音乐'); tog('shake', 'burst', '震屏'); tog('quality', 'star', '画质'); tog('speed', 'fast', '默认二倍速');
+    for (const [key, icon, label] of [['sfx', 'sound', '音效'], ['music', 'music', '音乐']]) {
+      const row = el('mb mix', sp), name = el('label', row); name.appendChild(glyphCanvas(icon, 48, '#fff')); el('', name, 'span').textContent = label;
+      const value = el('', name, 'output'), toggle = (this.sw[key] = el('sw', row, 'button')), slider = el('', row, 'input');
+      toggle.type = 'button'; toggle.setAttribute('role', 'switch'); toggle.setAttribute('aria-label', label); toggle.onclick = () => { app.setOption(key); app.audio.play('tap'); };
+      slider.type = 'range'; slider.min = 0; slider.max = 100; slider.setAttribute('aria-label', label + '音量');
+      slider.oninput = () => app.setVolume(key, slider.valueAsNumber);
+      if (key === 'sfx') slider.onchange = () => app.audio.play('tap');
+      this.sliders[key] = { slider, row, value };
+    }
+    tog('shake', 'burst', '震屏'); tog('quality', 'star', '画质'); tog('speed', 'fast', '默认二倍速');
     this.bReset = this.menuBtn(sp, 'sell', '清除存档', () => { if (this.bReset._arm) { app.resetProgress(); this.bReset._arm = 0; this.bReset.lastChild.textContent = '已清除'; } else { this.bReset._arm = 1; this.bReset.lastChild.textContent = '再点一次确认'; } }); this.bReset.classList.add('warn');
     this.menuBtn(sp, 'close', '关闭', () => this.settings(false));
     const rv = (this.resultV = el('veil', root)); this.resH = el('resh', rv); this.stars = el('stars', rv); this.emblem = el('emblem', rv); this.resN = el('resn', rv); this.resRow = el('row', rv); this.resMore = el('row', rv);
@@ -223,7 +244,7 @@ export class UI {
   menuBtn(parent, icon, label, fn) { const b = el('mb', parent); b.appendChild(glyphCanvas(icon, 48, '#fff')); el('', b, 'span').textContent = label; this.tapBind(b, () => { this.app.audio.play('tap'); fn(); }); return b; }
   button(parent, icon, fn) { const b = el('rb', parent); b.appendChild(glyphCanvas(icon, 64)); b._icon = icon; this.tapBind(b, fn); return b; }
   setIcon(b, icon) { if (b._icon === icon) return; b._icon = icon; b.replaceChild(glyphCanvas(icon, 64), b.firstChild); }
-  tapBind(node, fn) { node.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); this.app.audio.unlock(); node._down = true; }); node.addEventListener('pointerup', (e) => { e.stopPropagation(); if (node._down) { node._down = false; fn(e); } }); node.addEventListener('pointerleave', () => { node._down = false; }); }
+  tapBind(node, fn) { node.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); node._down = true; }); node.addEventListener('pointerup', (e) => { e.stopPropagation(); if (node._down) { node._down = false; fn(e); } }); node.addEventListener('pointerleave', () => { node._down = false; }); }
   pos(e) { const r = this.root.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   fade(dark, spin = false) { const b = dark ? null : document.getElementById('boot'); if (b) setTimeout(() => b.remove(), 500); this.fader.classList.toggle('clear', !dark); this.fader.firstChild.style.display = spin ? '' : 'none'; }
 
@@ -240,7 +261,7 @@ export class UI {
       const nd = el('node', map); nd.style.left = pts[i][0] + 'px'; nd.style.top = pts[i][1] + 'px'; nd.style.transitionDelay = 0.15 + i * 0.05 + 's'; if (i === nextIdx) nd.classList.add('next');
       const md = el('medal', nd), c = N.makeCanvas(132), ctx = c.getContext('2d'); badge(ctx, 'fire', 66, 66, 62, L.medal || ['#7fb0ff', '#2a3c80'], L.glyph || 'lamp'); md.appendChild(c); el('num', md).textContent = L.id;
       const lb = el('lbl ' + (pts[i][0] < W / 2 ? 'r' : 'l'), nd); nd.insertBefore(lb, md); el('', lb, 'b').textContent = levelName(L.id)[1]; const ns = el('ns', lb), st = progress[L.id] || 0; for (let k = 0; k < 3; k++) ns.appendChild(starCanvas(k < st, 32));
-      let sy = 0; nd.addEventListener('pointerdown', (e) => { sy = e.clientY; this.app.audio.unlock(); }); nd.addEventListener('pointerup', (e) => { if (Math.abs(e.clientY - sy) < 10) { this.app.audio.play('tap'); this.app.startLevel(L.id); } });
+      let sy = 0; nd.addEventListener('pointerdown', (e) => { sy = e.clientY; }); nd.addEventListener('pointerup', (e) => { if (Math.abs(e.clientY - sy) < 10) { this.app.audio.play('tap'); this.app.startLevel(L.id); } });
     });
     this.titleV.classList.add('on'); map.scrollTop = Math.max(0, pts[Math.max(0, nextIdx)][1] - H * 0.6);
   }
@@ -258,7 +279,7 @@ export class UI {
       const D = pieceDef(kind), I = pieceInfo(kind), c = el('card pop', this.cards); c.style.animationDelay = 0.5 + i * 0.07 + 's'; c.style.width = cw + 'px';
       const art = el('art', c); art.appendChild(this.app.thumbs.piece(kind, 192)); const cost = el('cost', c); el('', cost, 'i'); el('', cost, 'span').textContent = kind === 'plank' ? '2/m' : D.cost; this.cardEls.push({ el: c, kind, D });
       let st = null; const cardInfo = () => { if (!I) return; if (this.infoKind === kind && this.info.classList.contains('on')) { this.hideInfo(); this.infoKind = null; return; } this.infoKind = kind; game.infoShown = null; this.showInfo(I.name + (kind === 'plank' ? '' : '  ◆' + D.cost), I.desc, '#ffe9a8', 9); };
-      c.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.app.audio.unlock(); try { c.setPointerCapture(e.pointerId); } catch (_) {} st = { x: e.clientX, y: e.clientY, drag: false, scroll: false, sl: this.cards.scrollLeft }; });
+      c.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { c.setPointerCapture(e.pointerId); } catch (_) {} st = { x: e.clientX, y: e.clientY, drag: false, scroll: false, sl: this.cards.scrollLeft }; });
       c.addEventListener('pointermove', (e) => { if (!st) return; const p = this.pos(e), ddx = e.clientX - st.x, ddy = e.clientY - st.y; if (!st.drag && !st.scroll && scroll && Math.abs(ddx) > 9 && Math.abs(ddx) > Math.abs(ddy) * 1.3) st.scroll = true; if (st.scroll) { this.cards.scrollLeft = st.sl - ddx; return; } if (kind === 'plank') { if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; st.arm = true; } return; } if (!st.drag && Math.hypot(ddx, ddy) > 9) { st.drag = true; game.armed = null; c.classList.add('drag'); this.hideInfo(); game.beginPlace(kind, p.x, p.y, true); this.refreshCards(); } if (st.drag) { const bar = this.cards.getBoundingClientRect(), r = this.root.getBoundingClientRect(), back = p.y > bar.top - r.top - 2; if (back !== st.back) { st.back = back; c.classList.toggle('drag', !back); c.classList.toggle('back', back); this.cards.classList.toggle('cancel', back); if (back) this.app.audio.play('tap', 0.8); } if (game.place) game.place.cancel = back; game.updatePlace(p.x, p.y); } });
       const up = (e) => { if (!st) return; const s = st; st = null; c.classList.remove('drag', 'back'); this.cards.classList.remove('cancel'); if (s.scroll) return; const p = this.pos(e); if (kind === 'plank') { game.armed = s.arm ? 'plank' : game.armed === 'plank' ? null : game.mana >= D.cost ? 'plank' : null; if (game.armed) game.setSelected(null); if (s.arm) this.hideInfo(); else cardInfo(); this.app.audio.play(game.armed ? 'tap' : 'deny'); this.refreshCards(); return; }
         if (s.drag) game.endPlace(p.x, p.y, e.type === 'pointercancel' || !!s.back);   // let go over the hand: the card goes back, nothing is built
@@ -270,7 +291,7 @@ export class UI {
     els.forEach((e, i) => {
       const term = orb(e), o = el('orb', this.orbs); o.style.animationDelay = 0.7 + i * 0.07 + 's'; o.style.setProperty('--c', EL[e].css); o.style.setProperty('--g', EL[e].css + '88'); o.appendChild(badgeCanvas(e, 96)); el('', o, 'i').textContent = ORB.cost; this.orbEls.push({ el: o, term });
       let st = null; const say = () => { if (this.infoKind === term && this.info.classList.contains('on')) { this.hideInfo(); this.infoKind = null; return; } this.infoKind = term; game.infoShown = null; const makes = GRID.rows.map((k) => [k, GRID.cell(k, e)]).filter((m) => m[1]).map((m) => `${pieceInfo(m[0]).name}→${pieceInfo(m[1]).name}`); this.showInfo(`${EL_NAME[e]}珠  ◆${ORB.cost}`, `拖到地面上松手（或先点它，再点地面）：落地放出 ${ORB.units} 份${EL_NAME[e]}元素，圈里的地面、构件和敌人都分得到。${makes.join('，')}。`, EL[e].css, 9); };
-      o.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); this.app.audio.unlock(); try { o.setPointerCapture(ev.pointerId); } catch (_) {} st = { x: ev.clientX, y: ev.clientY, drag: false }; });
+      o.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); try { o.setPointerCapture(ev.pointerId); } catch (_) {} st = { x: ev.clientX, y: ev.clientY, drag: false }; });
       o.addEventListener('pointermove', (ev) => { if (!st) return; const p = this.pos(ev); if (!st.drag && Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 9) { st.drag = true; game.armed = null; o.classList.add('drag'); this.hideInfo(); game.beginPlace(term, p.x, p.y, true); this.refreshCards(); }
         if (st.drag) { const bar = this.cards.getBoundingClientRect(), col = this.orbs.getBoundingClientRect(), r = this.root.getBoundingClientRect(), back = p.y > bar.top - r.top - 2 || (p.x < col.right - r.left + 4 && p.y > col.top - r.top - 4); if (back !== st.back) { st.back = back; o.classList.toggle('drag', !back); o.classList.toggle('back', back); if (back) this.app.audio.play('tap', 0.8); } if (game.place) game.place.cancel = back; game.updatePlace(p.x, p.y); } });
       const up = (ev) => { if (!st) return; const s0 = st; st = null; o.classList.remove('drag', 'back'); const p = this.pos(ev);
@@ -323,8 +344,14 @@ export class UI {
   orbSays(r) { const n = EL_NAME[r.orb] + '珠'; for (const h of r.hits) if (h.turn) return `${pieceInfo(h.p.kind).name} → ${pieceInfo(h.turn).name}`; for (const h of r.hits) if (h.level !== h.p.level) return `${pieceInfo(h.p.kind).name} ${h.level > h.p.level ? '升到' : '降到'} ${h.level} 级`; return r.hits.some((h) => h.works) ? `${n} · 还不够` : n; }
   // ── overlays ──
   pause(on) { this.pauseV.classList.toggle('on', on); }
-  settings(on) { this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }
-  syncOptions() { const o = this.app.opt, T = { quality: { auto: '自动', high: '高', low: '低' }[o.quality] }; for (const k in this.sw) { const v = k === 'quality' ? true : !!o[k]; this.sw[k].textContent = T[k] || (v ? '开' : '关'); this.sw[k].classList.toggle('on', v); } }
+  settings(on) { this.setV.inert = !on; this.setV.classList.toggle('on', on); if (on) { this.bReset._arm = 0; this.bReset.children[1].textContent = '清除存档'; this.syncOptions(); } }
+  syncOptions() { const o = this.app.opt, T = { quality: { auto: '自动', high: '高', low: '低' }[o.quality] }; for (const k in this.sw) { const v = k === 'quality' ? true : !!o[k]; this.sw[k].textContent = T[k] || (v ? '开' : '关'); this.sw[k].classList.toggle('on', v); }
+    for (const [key, { slider, row, value }] of Object.entries(this.sliders)) {
+      const v = o[key] ? o[key + 'Volume'] : 0;
+      row.classList.toggle('off', !o[key]); this.sw[key].setAttribute('aria-checked', String(!!o[key]));
+      slider.value = v; slider.style.setProperty('--fill', v + '%'); slider.setAttribute('aria-valuetext', v + '%'); value.textContent = v + '%';
+    }
+  }
   codex(on) { this.dexV.classList.toggle('on', on); if (on) this.fillCodex(); this.cover(); }
   /** a page over everything (the codex, the report): the world behind it need not be drawn */
   cover() { this.app.eng.covered = this.root.querySelector('.dex.on') !== null; }
@@ -349,14 +376,19 @@ export class UI {
     const v = this.resultV, R = res.rec.report, t = Math.round(R.time); this.stars.innerHTML = ''; this.emblem.innerHTML = ''; this.resRow.innerHTML = ''; this.resH.innerHTML = ''; this.resN.innerHTML = '';
     this.resH.classList.toggle('lost', !res.win); el('', this.resH, 'span').textContent = `${R.level} · ${levelName(R.level)[1]}`; el('', this.resH, 'b').textContent = res.win ? '灯火长明' : '灯火熄灭';
     for (const [n, k] of [[`${R.lamp}/${R.lampMax}`, '灯火'], [R.kills, '击破'], [R.reactions, '反应'], [`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, '用时']]) { const d = el('', this.resN); el('', d, 'b').textContent = n; el('', d, 'span').textContent = k; }
-    if (res.win) { this.stars.style.display = ''; for (let i = 0; i < 3; i++) this.stars.appendChild(starCanvas(i < res.stars, 216)); for (let i = 0; i < res.stars; i++) setTimeout(() => this.app.audio.play('star', 1 + i * 0.12), 250 + i * 250); }
-    else { this.stars.style.display = 'none'; this.emblem.appendChild(glyphCanvas('lamp', 240, '#8fa0d8')); }
+    if (res.win) {
+      this.stars.style.display = '';
+      for (let i = 0; i < 3; i++) {
+        const star = this.stars.appendChild(starCanvas(i < res.stars, 216));
+        if (i < res.stars) star.addEventListener('animationstart', () => this.app.audio.play('star', 1 + i * 0.12), { once: true });
+      }
+    } else { this.stars.style.display = 'none'; this.emblem.appendChild(glyphCanvas('lamp', 240, '#8fa0d8')); }
     this.button(this.resRow, 'home', () => this.app.home()).classList.add('big'); const r = this.button(this.resRow, 'retry', () => this.app.retry()); r.classList.add('big'); if (!res.win) r.classList.add('gold');
     if (res.win && hasNext) this.button(this.resRow, 'next', () => this.app.next()).classList.add('big', 'gold');
     this.resMore.innerHTML = ''; this.menuBtn(this.resMore, 'chart', '战报', () => this.app.review.openReport()); this.menuBtn(this.resMore, 'reel', '回放', () => this.app.watch());
     void v.offsetWidth; v.classList.add('on');
   }
-  hideOverlays() { this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.setV.classList.remove('on'); this.dexV.classList.remove('on'); this.cover(); }
+  hideOverlays() { this.pauseV.classList.remove('on'); this.resultV.classList.remove('on'); this.settings(false); this.dexV.classList.remove('on'); this.cover(); }
   /** a short explanation above the hand: a card that was tapped, or scenery tapped in tactical view */
   showInfo(title, text, color = '#ffe9a8', hold = 7) { this.infoB.textContent = title; this.infoS.textContent = text; this.info.style.setProperty('--ic', color); this.info.classList.add('on'); clearTimeout(this.infoT); this.infoT = setTimeout(() => this.hideInfo(), hold * 1000); }
   hideInfo() { if (!this.info) return; clearTimeout(this.infoT); this.info.classList.remove('on'); if (this.game) this.game.infoShown = null; }

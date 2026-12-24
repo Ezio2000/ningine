@@ -37,5 +37,5 @@ export * from './world/cover.js';
 export * from './world/camera.js';
 export * from './world/span.js';
 export * from './world/stage.js';
-// Audio — synthesiser and generative music
+// Audio — sample playback, mixing and looping
 export * from './audio/audio.js';
