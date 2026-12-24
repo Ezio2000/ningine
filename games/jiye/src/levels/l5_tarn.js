@@ -31,8 +31,8 @@ export default {
   decorate(S, c) {
     const n = c.noise, onLake = (x, z) => lake(x, z, n.n2(x * 0.12, z * 0.12)) > 0.03, lane = (x, z) => Math.abs(x) < 6 || (x < -8.5 && x > -15.5);
     S.addGrass(3000, { colors: T.grass.colors, tip: T.grass.tip, height: 0.42, where: (x, z, y, sl, lq) => sl < 0.5 && y > LV + 0.3 && !onLake(x, z) && n.n2(x * 0.12 + 4, z * 0.12) > 0.05 });
-    S.addTrees('pine', 10, { rect: inPlay(S, 1), minDist: 4.5, opt: { leaf: [0x3a6a78, 0x8ab8c8, 0xf4fbff] }, where: (x, z, y, sl) => sl < 0.5 && y > LV + 0.4 && y < 6.5 && !onLake(x, z) && !lane(x, z) && Math.hypot(x, z - 23.5) > 7, scale: [0.9, 1.4], rimColor: 0xffffff });
-    S.addTrees('pine', 50, { seed: 240, minDist: 9, rect: [-130, -150, 260, 300], opt: { leaf: [0x3a6a78, 0x8ab8c8, 0xf4fbff] }, where: (x, z, y, sl) => !S.inPlay(x, z, -6) && sl < 0.9 && y > 4 && y < 60, scale: [1.6, 3], rimColor: 0xffffff });
+    S.addTrees('pine', 10, { rect: inPlay(S, 1), minDist: 4.5, opt: { leaf: [0x54869a, 0x94bfd0, 0xeef8ff] }, where: (x, z, y, sl) => sl < 0.5 && y > LV + 0.4 && y < 6.5 && !onLake(x, z) && !lane(x, z) && Math.hypot(x, z - 23.5) > 7, scale: [0.9, 1.4], rimColor: 0xffffff });
+    S.addTrees('pine', 50, { seed: 240, minDist: 9, rect: [-130, -150, 260, 300], opt: { leaf: [0x54869a, 0x94bfd0, 0xeef8ff] }, where: (x, z, y, sl) => !S.inPlay(x, z, -6) && sl < 0.9 && y > 4 && y < 60, scale: [1.6, 3], rimColor: 0xffffff });
     S.addRocks(22, { where: (x, z, y, sl) => y > LV + 0.3 && sl < 1.6 && !onLake(x, z) && !lane(x, z), scale: [0.5, 1.4], colors: [0x7a88a8, 0xf0f6ff] });
     S.addCrystals(12, { rect: inPlay(S, 1), colors: [0x6ac0f0, 0xf0fcff], emissive: 0x4aa0e0, where: (x, z, y, sl) => y > LV + 0.5 && sl < 0.7 && !onLake(x, z) && !lane(x, z), scale: [0.6, 1.2] });
     S.addRocks(40, { rect: [-130, -150, 260, 300], where: (x, z, y) => !S.inPlay(x, z, -8) && y > 2, scale: [2, 6], minDist: 10, colors: [0x7a88a8, 0xf0f6ff] });

@@ -157,15 +157,19 @@ const SPEC = {
   ray: { model: rayModel.bind(null, { pal: PAL.ray }), clips: rayClips, springs: raySprings, cell: 0.036, stride: 1, hip: 0, outline: 0.016 },
 };
 for (const k in SPEC) SPEC[k].clips.rest = { base: true, fn() {} };   // neutral base so a death pose is not fighting a walk / flail cycle
-const cache = new Map();
-function getProto(kind) {
-  let p = cache.get(kind); if (p) return p; const s = SPEC[kind], model = s.model();
-  // three densities in one buffer: close-up, the usual far view, and a coarse one that only casts the shadow
-  const geo = N.lodGeometry([1, 1.6, 2.6].map((k) => model.build({ cell: s.cell * k, skinFalloff: s.cell * 1.6 }))); p = { model, geo, spec: s }; cache.set(kind, p); return p;
+const cache = new Map(), making = new Map();
+/** a kind's mesh, in small steps: three densities in one buffer — close-up, the usual far view, and a coarse one that only casts the shadow */
+function* protoSteps(kind) {
+  const s = SPEC[kind], model = s.model(), geos = []; for (const [i, k] of [1, 1.6, 2.6].entries()) geos.push(yield* model.steps({ cell: s.cell * k, skinFalloff: s.cell * 1.6, rough: i === 2 }));
+  const p = { model, geo: N.lodGeometry(geos), spec: s }; cache.set(kind, p); making.delete(kind); return p;
 }
+function getProto(kind) { const p = cache.get(kind); if (p) return p; let it = making.get(kind); if (!it) it = protoSteps(kind); let r = it.next(); while (!r.done) r = it.next(); return cache.get(kind); }
 /** which density creatures draw at; the game sets it from the camera distance */
 export const creatureLod = { level: 0 };
-export function warmCreatures(kinds) { for (const k of kinds) getProto(k); }
+/** go on with a kind, one small step at a time, until it is there */
+export function* creatureSteps(kind) { if (!cache.has(kind) && !making.has(kind)) making.set(kind, protoSteps(kind)); while (!cache.has(kind)) { making.get(kind).next(); yield; } }
+/** have some kinds made between frames (jobs: the engine's); one that is wanted before it is ready is finished at once */
+export function prepareCreatures(kinds, jobs) { for (const k of kinds) if (!cache.has(k) && !making.has(k)) { const it = protoSteps(k); making.set(k, it); jobs.add(it); } }
 
 /**
  * Instantiate a creature. Returns {group, mesh, anim, mat, spec}. opts: scale, tint (hex mixed into body), glow (emissive colour)
@@ -174,7 +178,8 @@ export function makeCreature(atm, kind, opts = {}) {
   const { model, geo, spec } = getProto(kind), sk = model.makeSkeleton();
   const mat = N.toon(atm, { vertexColors: true, outline: spec.outline, dissolve: true, emissive: new THREE.Color(opts.glow ?? PAL[kind]?.[3] ?? 0xffffff).multiplyScalar(0.55), rim: 0.45, rimColor: opts.rim ?? 0xcfe8ff, outlineColor: opts.outlineColor ?? 0x241c38, dissolveColor: opts.glow ?? 0x9af0ff });
   if (opts.tint !== undefined) { mat.uniforms.uTint.value.set(opts.tint); mat.uniforms.uTintAmt.value = opts.tintAmt ?? 0.45; }
-  const mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(sk.root); mesh.bind(sk.skeleton); mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false;
+  const mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(sk.root); mesh.bind(sk.skeleton); mesh.castShadow = true; mesh.receiveShadow = false;
+  if (!geo.userData.reach) { geo.computeBoundingSphere(); geo.userData.reach = new THREE.Sphere(geo.boundingSphere.center.clone(), geo.boundingSphere.radius * 1.5); } mesh.boundingSphere = geo.userData.reach;   // (one for all of a kind, wide enough for whatever pose it takes: left to itself, three would skin every vertex of every newcomer by hand to find it)
   N.addOutline(mesh); N.useLod(mesh, () => creatureLod.level, 2);
   const group = new THREE.Group(); group.add(mesh); const sc = opts.scale ?? 1; mesh.scale.setScalar(sc);
   const anim = new N.Animator(sk, spec.clips, spec.springs); anim.play(spec.baseClip || 'idle', 0.01);

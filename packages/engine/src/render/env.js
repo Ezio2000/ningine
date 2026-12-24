@@ -1,9 +1,10 @@
 // ningine/render/env — shared atmosphere uniforms + GLSL library used by every ningine material
 import * as THREE from 'three';
+import { SunShadow } from './shadow.js';
 
 /** Shared uniforms: one object referenced by all materials, updated once per frame. */
 export class Atmosphere {
-  constructor() {
+  constructor({ shadowSize = 1024 } = {}) {
     this.uniforms = {
       uTime: { value: 0 },
       uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() },
@@ -19,13 +20,14 @@ export class Atmosphere {
       uCloudParams: { value: new THREE.Vector4(0.012, 0.35, 0.02, 0.0) }, // scale, strength, speed, _
       uActorN: { value: 0 },
       uActors: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, // xyz + radius: grass benders
+      uSunMap: { value: null }, uStillMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uSunP: { value: new THREE.Vector4(1 / 1024, 0.06, 0.0005, 1) }, // the shadow maps (render/shadow): all of it, and only what stands still; world → map; texel, offset along the normal, bias, strength
+      uGround: { value: null }, uGroundAt: { value: new THREE.Vector4(0, 0, 0, 0) },   // the height of the ground on stage (world/terrain: GroundMap) and where it lies: x0, z0, 1/width, 1/depth (all 0: there is none)
+      uPx: { value: 0 },                                           // how big one screen pixel is at unit distance (0: ink lines keep their modelled width)
     };
-    this.sunLight = new THREE.DirectionalLight(0xffffff, 1);
-    this.sunLight.castShadow = true;
-    const s = this.sunLight.shadow; s.mapSize.set(1024, 1024); s.bias = -0.0015; s.normalBias = 0.06;
-    this.shadowRadius = 34; this._tgt = new THREE.Vector3();
+    this.shadow = new SunShadow(this.uniforms, shadowSize);
   }
-  attach(scene) { scene.add(this.sunLight, this.sunLight.target); }
+  /** hang this atmosphere's sun over an engine: its shadows are drawn before each frame */
+  attach(eng) { eng.sun = this.shadow; }
   /** what bends the grass this frame: up to eight [x, y, z, radius] (none: it stands) */
   bend(list) { const A = this.uniforms.uActors.value, n = Math.min(list ? list.length : 0, A.length); for (let i = 0; i < n; i++) A[i].set(list[i][0], list[i][1], list[i][2], list[i][3]); this.uniforms.uActorN.value = n; for (let i = n; i < A.length; i++) A[i].set(0, -999, 0, 0); }
   /** copy a palette (plain object) onto uniforms */
@@ -37,26 +39,12 @@ export class Atmosphere {
     if (p.wind) u.uWind.value.set(...p.wind);
     if (p.cloud) u.uCloudParams.value.set(...p.cloud);
   }
-  update(time, focus) {
-    const u = this.uniforms; u.uTime.value = time;
-    // keep the shadow frustum centred on the camera focus, snapped to texels to avoid shimmer
-    const L = this.sunLight, R = this.shadowRadius, cam = L.shadow.camera;
-    if (cam.right !== R) { cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.near = 1; cam.far = 220; cam.updateProjectionMatrix(); }
-    const snap = (2 * R) / L.shadow.mapSize.x * 4;
-    this._tgt.set(Math.round(focus.x / snap) * snap, Math.round(focus.y / snap) * snap, Math.round(focus.z / snap) * snap);
-    L.target.position.copy(this._tgt); L.position.copy(this._tgt).addScaledVector(u.uSunDir.value, 110);
-    L.target.updateMatrixWorld(); L.updateMatrixWorld();
+  /** once a frame: the clock, the ground the camera looks at (focus) and how it looks at it (camera, viewH: the view's height in pixels) */
+  update(time, focus, camera, viewH) {
+    const u = this.uniforms; u.uTime.value = time; this.shadow.groundY = Math.round(focus.y / 4) * 4;
+    if (camera) u.uPx.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / viewH;
   }
 }
-
-// three's stock filter reads the shadow map 17 times per pixel; under a hard toon ramp a rotated 5-tap kernel looks the same
-THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
-  /shadow = \(\s*texture2DCompare\( shadowMap, shadowCoord\.xy \+ vec2\( dx0, dy0 \)[\s\S]*?\* \( 1\.0 \/ 17\.0 \);/,
-  `shadow = ( texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z ) * 2.0 +
-    texture2DCompare( shadowMap, shadowCoord.xy + vec2( dx0 * 0.8, dy2 * 0.5 ), shadowCoord.z ) +
-    texture2DCompare( shadowMap, shadowCoord.xy + vec2( dx3 * 0.5, dy0 * 0.8 ), shadowCoord.z ) +
-    texture2DCompare( shadowMap, shadowCoord.xy + vec2( dx1 * 0.8, dy3 * 0.5 ), shadowCoord.z ) +
-    texture2DCompare( shadowMap, shadowCoord.xy + vec2( dx2 * 0.5, dy1 * 0.8 ), shadowCoord.z ) ) * ( 1.0 / 6.0 );`);
 
 /** GLSL shared by all ningine shaders (declared uniforms mirror Atmosphere.uniforms). */
 export const GLSL_ENV = /* glsl */ `
@@ -67,19 +55,19 @@ uniform sampler2D uCloudTex;
 float ninHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float ninNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(ninHash(i), ninHash(i+vec2(1,0)), f.x), mix(ninHash(i+vec2(0,1)), ninHash(i+vec2(1,1)), f.x), f.y); }
-float ninCloudShadow(vec3 wp){
-  vec2 uv = wp.xz * uCloudParams.x + uWind.xy * (uTime * uCloudParams.z);
-  float c = texture2D(uCloudTex, uv).r * 0.65 + texture2D(uCloudTex, uv * 2.7 + 0.31).g * 0.35;
-  return 1.0 - uCloudParams.y * smoothstep(0.5, 0.72, c);
+float ninCloudShadow(vec3 wp){   // (one read: its coarse and its finer octaves drift together)
+  vec4 c = texture2D(uCloudTex, wp.xz * uCloudParams.x + uWind.xy * (uTime * uCloudParams.z));
+  return 1.0 - uCloudParams.y * smoothstep(0.5, 0.72, c.r * 0.65 + c.g * 0.35);
 }
-vec3 ninFog(vec3 col, vec3 wp, vec3 camPos){
-  vec3 d = wp - camPos; float dist = length(d);
-  float f = smoothstep(uFogParams.x, uFogParams.y, dist);
-  float hf = exp(-max(wp.y - uFogParams.z, 0.0) * uFogParams.w);
-  f = clamp(f * (0.35 + 0.65 * hf) + (1.0 - exp(-dist * 0.0012)) * hf * 0.5, 0.0, 1.0);
-  float sunAmt = pow(max(dot(normalize(d), normalize(vec3(uSunDir.x, 0.0, uSunDir.z))), 0.0), 3.0);
-  return mix(col, mix(uFogColor, uFogColor2, sunAmt * 0.7), f);
+// the air between the eye and a point: its colour, and how much of it there is. It changes slowly, so a mesh works it out at its corners and a pixel only mixes it in
+vec4 ninAir(vec3 wp, vec3 camPos){
+  vec3 d = wp - camPos; float dist = length(d), hf = exp(-max(wp.y - uFogParams.z, 0.0) * uFogParams.w), s = max(dot(d.xz, uSunDir.xz) / (dist * length(uSunDir.xz)), 0.0);
+  float f = smoothstep(uFogParams.x, uFogParams.y, dist) * (0.35 + 0.65 * hf) + (1.0 - exp(-dist * 0.0012)) * hf * 0.5;
+  return vec4(mix(uFogColor, uFogColor2, s * s * s * 0.7), clamp(f, 0.0, 1.0));
 }
+vec3 ninFog(vec3 col, vec3 wp, vec3 camPos){ vec4 a = ninAir(wp, camPos); return mix(col, a.rgb, a.a); }
+/* broad patches of warmer and of cooler ground, by the world's own noise (n: uCloudTex.r at xz * 0.045): turf and the blades that stand in it take the same */
+vec3 ninDrift(float n){ return mix(vec3(0.86, 0.92, 1.00), vec3(1.14, 1.09, 0.96), smoothstep(0.26, 0.74, n)); }
 // two-band cel ramp with soft terminator
 float ninRamp(float ndl, float shadow){
   float l = min(ndl * 0.5 + 0.5, 1.0);
@@ -87,10 +75,29 @@ float ninRamp(float ndl, float shadow){
   float mid = smoothstep(0.12, 0.2, l) * 0.35;
   return max(lit, mid * (0.4 + 0.6 * shadow));
 }
+// lit and shaded are two paints of the same thing; where one turns into the other (a terminator, the rim of a cast shadow) the light runs warm into the shade
 vec3 ninShade(vec3 base, vec3 N, float ramp){
   vec3 hemi = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5);
   vec3 shadowCol = base * uShadowColor * (0.75 + 0.5 * hemi);
   vec3 litCol = base * uSunColor * (0.82 + 0.3 * hemi);
-  return mix(shadowCol, litCol, ramp);
+  float warm = smoothstep(0.34, 0.6, ramp) * smoothstep(1.0, 0.72, ramp);
+  return mix(shadowCol, litCol, ramp) + base * base * vec3(0.30, 0.12, 0.03) * warm;
 }
+`;
+
+/** GLSL for whoever takes the sun's shadow: 1 lit, 0 in shade. p: a point in map space (ninSunPos). Works in either shader stage */
+export const GLSL_SUN = /* glsl */ `
+uniform highp sampler2DShadow uSunMap, uStillMap; uniform mat4 uSunMat; uniform vec4 uSunP;
+vec3 ninSunPos(vec3 wp, vec3 n){ return (uSunMat * vec4(wp + n * uSunP.y, 1.0)).xyz; }
+float ninSunEdge(vec3 p){ vec2 e = min(p.xy, 1.0 - p.xy); return p.z >= 1.0 ? 0.0 : clamp(min(e.x, e.y) * 24.0, 0.0, 1.0) * uSunP.w; }   // beyond the window nothing is known: it fades to lit
+float ninSun(vec3 p){
+  float k = ninSunEdge(p); if (k <= 0.0) return 1.0;
+  float z = p.z - uSunP.z, t = uSunP.x * 0.82, s = texture(uSunMap, vec3(p.xy - t, z)) + texture(uSunMap, vec3(p.xy + t, z));
+  if (s > 0.0 && s < 2.0) s = (s + texture(uSunMap, vec3(p.x - t, p.y + t, z)) + texture(uSunMap, vec3(p.x + t, p.y - t, z))) * 0.5;   // two reads tell sunlight from shade; only where they waver is there an edge to soften
+  return 1.0 - k * (1.0 - s * 0.5);
+}
+/** the same, in one read */
+float ninSunFast(vec3 p){ float k = ninSunEdge(p); return k <= 0.0 ? 1.0 : 1.0 - k * (1.0 - texture(uSunMap, vec3(p.xy, p.z - uSunP.z))); }
+/** only what stands still counts: for whatever moves, which would otherwise stand in its own shadow */
+float ninStill(vec3 p){ float k = ninSunEdge(p); return k <= 0.0 ? 1.0 : 1.0 - k * (1.0 - texture(uStillMap, vec3(p.xy, p.z - uSunP.z * 2.0))); }
 `;

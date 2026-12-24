@@ -4,17 +4,17 @@
 // The stage knows nothing about what is planted or which game runs on it: looks come in through `opts` and through whoever extends it.
 import * as THREE from 'three';
 import { Noise, RNG, sat, TAU } from '../core/math.js';
-import { toon } from '../render/toon.js';
-import { buildSky, buildCloudLayer } from '../render/sky.js';
-import { Surface, Ground, terrainMaterial, gridAxis, buildTerrainMesh, buildIslandMesh } from './terrain.js';
+import { toon, hullNormals } from '../render/toon.js';
+import { buildSky, buildCloudSea } from '../render/sky.js';
+import { Surface, Ground, GroundMap, terrainMaterial, gridAxis, buildTerrainMesh, buildIslandMesh } from './terrain.js';
 import { buildWater } from './water.js';
-import { buildGrass, instanced, scatter } from './vegetation.js';
+import { buildGrass, cullGrass, cullInstances, instanced, scatter } from './vegetation.js';
 import { NavField } from '../navigation/nav.js';
 import { Body, PhysicsWorld } from '../physics/physics.js';
 import { surfAt } from './span.js';
-import { cullInstances } from './vegetation.js';
 import { lerp } from '../core/math.js';
 
+const _pv = new THREE.Matrix4();
 /** what a level's height, splat and mask functions are given */
 export const levelCtx = (def, noise) => { const [W, D] = def.size; return { noise, W, D, def, border: (x, z) => Math.hypot(Math.max(Math.abs(x) - W / 2, 0), Math.max(Math.abs(z) - D / 2, 0)) }; };
 export class Stage {
@@ -49,36 +49,40 @@ export class Stage {
     // ── terrain meshes ──
     const T = th.tex, tex = this.opts.groundTexture, texs = [tex(T[0][0], T[0][1], 1), tex(T[1][0], T[1][1], 2), tex(T[2][0], T[2][1], 3), tex(T[3][0], T[3][1], 4)];
     this.texs = texs;
-    this.terrainMat = terrainMaterial(atm, { textures: texs, scales: th.texScales || [0.16, 0.11, 0.18, 0.17], strata: th.strata || [1.5, 0.55], glow: th.glow || [0, 0, 0, 0] });
-    const splat = (x, z, y, ny, o) => def.splat(x, z, y, ny, o, ctx), tint = def.tint ? (x, z, y, o) => def.tint(x, z, y, o, ctx) : (x, z, y, o) => { const v = 0.92 + this.noise.n2(x * 0.03, z * 0.03) * 0.12; o[0] = v * 1.02; o[1] = v; o[2] = v * 0.97; };
-    if (def.groundMesh !== false) {
+    const splat = (x, z, y, ny, o) => def.splat(x, z, y, ny, o, ctx), tone = def.tone ? (x, z, y) => def.tone(x, z, y, ctx) : (x, z) => 0.92 + this.noise.n2(x * 0.03, z * 0.03) * 0.12;
+    // how the ground looks over the stage and a little way round it is worked out once, finer than the mesh; further off the mesh's own vertices do
+    const rim = 10.2; this.map = def.groundMesh !== false ? new GroundMap({ x0: -W / 2 - rim, z0: -D / 2 - rim, w: W + rim * 2, d: D + rim * 2, res: 0.3, heightFn: this.heightFn, splatFn: splat, toneFn: tone, grid: this.groundSurf }) : null;
+    atm.uniforms.uGround.value = this.map ? this.map.bed : null; if (this.map) atm.uniforms.uGroundAt.value.copy(this.map.rect); else atm.uniforms.uGroundAt.value.set(0, 0, 0, 0);
+    this.terrainMat = terrainMaterial(atm, { textures: texs, scales: th.texScales || [0.16, 0.11, 0.18, 0.17], strata: th.strata || [1.5, 0.55], glow: th.glow || [0, 0, 0, 0], map: this.map });
+    if (this.map) {
       const ext = def.vista ?? 260;
-      const tr = def.meshRes ?? 0.6; this.terrain = buildTerrainMesh(this.terrainMat, gridAxis(-W / 2 - pad, W / 2 + pad, tr, ext, 1.2), gridAxis(-D / 2 - pad, D / 2 + pad, tr, ext, 1.2), this.heightFn, splat, tint);
+      const tr = def.meshRes ?? 0.6; this.terrain = buildTerrainMesh(this.terrainMat, gridAxis(-W / 2 - pad, W / 2 + pad, tr, ext, 1.2), gridAxis(-D / 2 - pad, D / 2 + pad, tr, ext, 1.2), this.heightFn, splat, tone, { map: this.map, grid: this.groundSurf });
       this.root.add(this.terrain);
     }
     for (const s of this.islands) {
-      const isl = s.isl, m = buildIslandMesh(this.terrainMat, s, { depth: isl.depth ?? 12, skirt: isl.skirt ?? 5, flatBottom: isl.flatBottom ?? 0, noise: this.noise, splatFn: (x, z, y, ny, o) => (isl.splat || def.splat)(x, z, y, ny, o, ctx), tintFn: isl.tint ? (x, z, y, o) => { tint(x, z, y, o); o[0] *= isl.tint[0]; o[1] *= isl.tint[1]; o[2] *= isl.tint[2]; } : tint });
+      const isl = s.isl, m = buildIslandMesh(this.terrainMat, s, { depth: isl.depth ?? 12, skirt: isl.skirt ?? 5, flatBottom: isl.flatBottom ?? 0, noise: this.noise, splatFn: (x, z, y, ny, o) => (isl.splat || def.splat)(x, z, y, ny, o, ctx), toneFn: tone, res: 0.6 });
       this.root.add(m); s.mesh = m;
     }
     // ── water / lava ──
     this.waters = [];
     for (const w of def.water || []) {
       const base = typeof w.level === 'function' ? (x, z) => w.level(x, z, ctx) : () => w.level;
-      const wo = { def: w, kind: w.kind || 'water', offset: 0, frozen: !!w.frozen, holed: null };
+      const wo = { def: w, kind: w.kind || 'water', offset: 0, film: w.film || 0, frozen: !!w.frozen, holed: null };   // (film: how much higher than it stands it is drawn — ground exactly as high as the water shows as wet, not as two sheets fighting for one place)
       wo.levelFn = (x, z) => base(x, z) + wo.offset;
       const r = w.rect || [-W / 2 - 80, -D / 2 - 80, W + 160, D + 160];
-      wo.mesh = buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 1.1, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0, frozen: wo.frozen });
+      wo.mesh = buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 1.1, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0, frozen: wo.frozen, map: this.map }); wo.mesh.material.uniforms.uLevelOffset.value = wo.film;
       this.root.add(wo.mesh); this.waters.push(wo);
       // frozen over from shore to shore: a sheet lies on all of it, but for the holes in it (`holed(x, z)`: whoever owns the stage says where those are)
       if (wo.frozen) this.ground.crusts.push((x, z) => { const lv = wo.levelFn(x, z); return lv > this.groundSurf.rawHeight(x, z) && !(wo.holed && wo.holed(x, z)) ? lv : -1e9; });
     }
+    this._shore();
     // ── sky & clouds ──
     this.sky = buildSky(atm, th.sky); this.root.add(this.sky);
-    for (const c of th.cloudLayers || []) this.root.add(buildCloudLayer(atm, c));
+    if (th.cloudSea) this.root.add(buildCloudSea(atm, th.cloudSea));
     // ── decoration ──
     this.tmat = toon(atm, { vertexColors: true, rim: 0.2 });
     this.rockMat = toon(atm, { vertexColors: true, map: texs[1], triplanar: 0.45, rim: 0.25 });
-    if (def.decorate) def.decorate(this, ctx);
+    this.sown = []; this.bare = []; if (def.decorate) def.decorate(this, ctx);
     // ── navigation ──
     this.nav = new NavField(this.walkSurfaces, { cell: 1, walkFn: (s, x, z) => this.walkCost(s, x, z) });
     // ── physics ──
@@ -115,6 +119,8 @@ export class Stage {
   }
   /** topmost standable height at (x,z), a sheet of ice included (ground extends beyond the surface rect) */
   yAt(x, z) { let y = -1e9, surf = null; for (const s of this.islands) { const h = s.heightAt(x, z); if (h > y) { y = h; surf = s; } } if (this.def.ground !== false || this.def.groundMesh !== false) { const h = this.ground.crusts.length ? Math.max(this.heightFn(x, z), this.ground.crustAt(x, z)) : this.heightFn(x, z); if (h > y) { y = h; surf = this.groundSurf; } } this._surf = surf; return y; }
+  /** the same, off the sampled ground (which is the ground that is drawn): a few additions instead of the world's whole formula. For marks laid on it, many a frame; nothing a battle hangs on asks here */
+  markAt(x, z) { let y = -1e9; for (const s of this.islands) y = Math.max(y, s.heightAt(x, z)); if (this.def.ground !== false || this.def.groundMesh !== false) { let h = this.groundSurf.heightAt(x, z); if (h > -1e8) { if (this.ground.crusts.length) h = Math.max(h, this.ground.crustAt(x, z)); } else h = this.yAt(x, z); y = Math.max(y, h); } return y; }
   /** the walkable surface that is topmost at (x, z) */
   surfAt(x, z) { return surfAt(this, x, z); }
   /** a walkable point within `rad` of (x, z) whose ground is within `tol` of height y (null: any height) → {surf, x, z} or null */
@@ -131,13 +137,14 @@ export class Stage {
     return raw;
   }
   /** raise or lower a liquid (`i`: which of def.water) by `off` from where it was defined: what is drawn and what is asked of it follow at once (the nav field is the caller's to rebuild) */
-  setLiquidOffset(i, off) { const wo = this.waters[i]; wo.offset = off; wo.mesh.material.uniforms.uLevelOffset.value = off; }
+  setLiquidOffset(i, off) { const wo = this.waters[i]; wo.offset = off; wo.mesh.material.uniforms.uLevelOffset.value = off + wo.film; if (i === 0) this._shore(); }
+  /** the ground beside a liquid knows how high it stands: a wet margin round a pool, stone lit by the melt (`wet` in its definition: how far up that is felt, in metres) */
+  _shore() { const w = this.waters[0]; if (!w || typeof w.def.level === 'function') return; const lava = w.kind === 'lava'; this.terrainMat.uniforms.uShore.value.set(w.def.level + w.offset + w.film, w.def.wet ?? (lava ? 1.1 : 0.42), lava ? 2 : w.frozen ? 0 : 1, 0); if (lava && w.def.style) this.terrainMat.uniforms.uShoreCol.value.set(w.def.style.deep); }
   /** after the camera has moved: skip what it cannot see (grass cells, instanced copies) → the frustum, for whoever has more to cull */
   cull(camera) {
     const fr = (this._fr = this._fr || new THREE.Frustum()), pm = (this._pm = this._pm || new THREE.Matrix4());
-    camera.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const m of this.grassMeshes || []) m.visible = fr.intersectsBox(m.userData.box);
-    if (!this._inst) { const L = (this._inst = []); this.root.traverse((o) => { if (o.userData.inst) L.push(o); }); }
+    if (this.sown) this._settle(); camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (this._fr0 && _pv.equals(pm)) return fr; this._fr0 = true; pm.copy(_pv); fr.setFromProjectionMatrix(pm);   // (a camera that has not moved sees what it saw)
+    cullGrass(this.grassMeshes, fr, camera.position);
     cullInstances(this._inst, fr); return fr;
   }
   slopeAt(x, z) { const e = 0.6, f = (a, b) => this.yAt(a, b); return Math.hypot(f(x + e, z) - f(x - e, z), f(x, z + e) - f(x, z - e)) / (2 * e); }
@@ -154,27 +161,46 @@ export class Stage {
     const pts = this._scatter(count, 0, where, o.rect || [-this.W / 2 - 8, -this.D / 2 - 10, this.W + 16, this.D + 20]);
     const tmp = new THREE.Color();
     const items = pts.map((p) => { const t = sat(this.noise.n2(p.x * 0.055 + 9, p.z * 0.055) * 0.9 + 0.5 + rng.range(-0.18, 0.18)) * (cols.length - 1), i0 = Math.min(cols.length - 2, Math.floor(t)); tmp.copy(cols[i0]).lerp(cols[i0 + 1], t - i0); const v = 0.92 + rng.next() * 0.14; return { x: p.x, y: p.y - 0.03, z: p.z, s: rng.range(0.75, 1.3) * (o.size ?? 1) * (typeof p.extra === 'number' ? p.extra : 1), rot: rng.next() * TAU, color: [tmp.r * v, tmp.g * v, tmp.b * v] }; });
-    const m = buildGrass(this.atm, items, { tipColor: o.tip ?? 0xdaf58c, height: o.height ?? 0.5, width: o.width ?? 0.1 }); this.root.add(m); (this.grassMeshes = this.grassMeshes || []).push(...m.children); return m;
+    this.sown.push({ items, o });
   }
+  /** nothing small is drawn growing within r of (x, z): a floor or a pit lies there. (Only drawn: `grassAt` still says what the ground is) */
+  clearing(x, z, r) { this.bare.push([x, z, r]); }
+  /** a floor is laid at height y over the ground within r of (x, z): what is drawn of the ground there is kept under it. (What the ground *is* stays as it was: a floor follows it closely enough) */
+  sink(x, z, r, y) { for (const m of [this.terrain, ...this.islands.map((s) => s.mesh)]) { if (!m) continue; const p = m.geometry.attributes.position; let any = false; for (let i = 0; i < p.count; i++) { const dx = p.getX(i) - x, dz = p.getZ(i) - z; if (dx * dx + dz * dz < r * r && p.getY(i) > y && p.getY(i) < y + 3) { p.setY(i, y); any = true; } } if (any) p.needsUpdate = true; } }
+  /**
+   * The first time it is looked at — by then whoever owns the stage has set everything down: what was sown comes up. Blades take the light their piece of ground has, and grow in
+   * drifts, taller here and shorter there; nothing comes up through a floor
+   */
+  _settle() {
+    const u = this.atm.uniforms, mean = this.texs[0].userData.mean, open = (x, z) => { for (const [a, b, r] of this.bare) if ((x - a) * (x - a) + (z - b) * (z - b) < r * r) return false; return true; }; this.grassMeshes = [];
+    for (const { items, o } of this.sown) {
+      const up = items.filter((it) => open(it.x, it.z)); for (const it of up) { it.s *= 0.82 + 0.34 * sat(this.noise.n2(it.x * 0.17 + 31, it.z * 0.17) * 0.9 + 0.5); if (this.map) it.light = this.map.lightAt(it.x, it.z); }
+      const m = buildGrass(this.atm, up, { tipColor: o.tip ?? 0xdaf58c, root: mean, height: o.height ?? 0.5 }); this.root.add(m); this.grassMeshes.push(...m.children);
+    }
+    this._inst = []; this.root.traverse((q) => { if (q.userData.inst) this._inst.push(q); }); for (const m of this._inst) if (m.userData.soft) { const c = m.userData.inst.ctr; for (let i = 0; i < c.length; i += 4) if (!open(c[i], c[i + 2])) c[i + 3] = -1e6; }
+    this.sown = null; if (this._q !== undefined) this.setQuality(this._q);
+  }
+  /** something stands at (x, z), about r wide at its foot: the ground round it is a little darker */
+  foot(x, z, r, k = 0.45) { if (this.map) this.map.shadeAt(x, z, r, k); }
   /** add an arbitrary static mesh with optional box collider + nav blocker */
   addProp(mesh, { x, z, y, rot = 0, collider = null, block = 0, surf = null } = {}) {
     const yy = y ?? this.yAt(x, z); mesh.position.set(x, yy, z); mesh.rotation.y = rot; mesh.updateMatrixWorld(true); this.root.add(mesh);
     mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     if (collider) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot); const one = !Array.isArray(collider[0]), stand = one && mesh.userData.stand ? mesh.userData.stand : 0; for (const c0 of one ? [collider] : collider) { const c = stand ? [c0[0], stand / 2, c0[2]] : c0, off = new THREE.Vector3(c[3] || 0, c[4] ?? c[1], c[5] || 0).applyQuaternion(q); this.staticBodies.push(new Body({ shape: 'box', half: [c[0], c[1], c[2]], mass: 0, pos: [x + off.x, yy + off.y, z + off.z], quat: q, user: { kind: 'prop', stand: stand ? yy + stand : 0 } })); } }
-    if (block) this.blockers.push({ x, z, r: block, s: surf });
+    if (block) { this.blockers.push({ x, z, r: block, s: surf }); this.foot(x, z, block * 1.15); }
     return mesh;
   }
   /** many copies of one crafted mesh (keeps its outline) with optional colliders / nav blockers */
   addInstanced(mesh, items, { collider = null, block = 0, surf = null, cast = true } = {}) {
     const its = items.map((it) => ({ ...it, y: it.y ?? this.yAt(it.x, it.z) }));
-    this.root.add(instanced(mesh.geometry, mesh.material, its, { cast })); if (mesh.material.outlineMaterial) this.root.add(instanced(mesh.geometry, mesh.material.outlineMaterial, its, { cast: false, receive: false }));
+    this.root.add(instanced(mesh.geometry, mesh.material, its, { cast })); if (mesh.material.outlineMaterial) this.root.add(instanced(hullNormals(mesh.geometry), mesh.material.outlineMaterial, its, { cast: false, receive: false }));
     for (const it of its) { if (collider) this.staticBodies.push(new Body({ shape: 'box', half: [collider[0], collider[1], collider[2]], mass: 0, pos: [it.x, it.y + collider[1], it.z], user: { kind: 'prop' } })); if (block) this.blockers.push({ x: it.x, z: it.z, r: block, s: surf }); }
   }
   /** scale instance-heavy dressing with the engine's adaptive quality (0.5..1) */
-  setQuality(q) { const k = sat(0.35 + 0.65 * (q - 0.5) / 0.5); for (const m of this.grassMeshes || []) m.geometry.instanceCount = Math.floor(m.userData.count * k); }
+  setQuality(q) { this._q = q; const k = sat(0.35 + 0.65 * (q - 0.5) / 0.5); for (const m of this.grassMeshes || []) m.geometry.instanceCount = Math.floor(m.userData.count * k); }
   update(dt) { for (const u of this.updaters) u(dt); }
   dispose() {
-    this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { o.material.dispose(); if (o.material.outlineMaterial) o.material.outlineMaterial.dispose(); } });
+    if (this.map) this.map.dispose(); this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { o.material.dispose(); if (o.material.outlineMaterial) o.material.outlineMaterial.dispose(); } });
     this.root.removeFromParent();
   }
 }

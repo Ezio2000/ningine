@@ -2,7 +2,8 @@
 // with automatic vertex colours, glow masks and skin weights. Used for all organic characters & props.
 import * as THREE from 'three';
 
-const _q = new THREE.Quaternion(), _v = new THREE.Vector3();
+/** how far out a fold is felt, and how much each distance counts */
+const FOLD = [0.045, 0.11, 0.24], FOLDS = [0.3, 0.4, 0.45];
 
 export class SDFModel {
   constructor() { this.prims = []; this.bones = new Map(); this.boneList = []; }
@@ -10,7 +11,7 @@ export class SDFModel {
   bone(name, parent, pos) { const b = { name, parent, pos, index: this.boneList.length }; this.bones.set(name, b); this.boneList.push(b); return this; }
   _add(p, o) {
     p.k = o.k ?? 0.08; p.color = new THREE.Color(o.color ?? 0xffffff); p.glow = o.glow ?? 0; p.sub = !!o.sub; p.bone = o.bone ?? null; p.bone2 = o.bone2 ?? null; p.ck = o.ck ?? 0.05; p.cw = o.cw ?? 1;
-    this.prims.push(p);
+    this.prims.push(p); this._flat = null;
     if (o.mirror) { const m = this._mirror(p); m.bone = p.bone ? swapLR(p.bone) : null; m.bone2 = p.bone2 ? swapLR(p.bone2) : null; this.prims.push(m); }
     return this;
   }
@@ -28,29 +29,31 @@ export class SDFModel {
     if (o.rot) { p.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.rot)); p.qi = p.q.clone().invert(); }
     p.bs = boundOf(p); return this._add(p, o);
   }
-  dist(x, y, z) {
-    let d = 1e9; const P = this.prims;
-    for (let i = 0; i < P.length; i++) {
-      const p = P[i], bs = p.bs, bx = x - bs[0], by = y - bs[1], bz = z - bs[2], lim = bs[3] + p.k + Math.max(d, 0) ;
-      if (!p.sub && bx * bx + by * by + bz * bz > (lim + 0.0) * (lim + 0.0) && d < 1e8) { continue; }
-      const di = primDist(p, x, y, z);
-      if (p.sub) { const k = p.k, h = Math.max(k - Math.abs(-di - d), 0) / k; d = Math.max(d, -di) + h * h * k * 0.25; }
-      else { const k = p.k, h = Math.max(k - Math.abs(di - d), 0) / k; d = Math.min(d, di) - h * h * k * 0.25; }
+  /** the primitives as the field reads them */
+  get flat() { return this._flat || (this._flat = this.prims.map((p) => new Prim(p, this.bones))); }
+  /** signed distance at a point. P: the primitives (of `flat`) that can matter there */
+  dist(x, y, z, P = this.flat) {
+    let d = 1e9;
+    for (let i = 0, n = P.length; i < n; i++) {
+      const p = P[i], bx = x - p.sx, by = y - p.sy, bz = z - p.sz, k = p.k, lim = p.sr + k + (d > 0 ? d : 0);
+      if (d < 1e8 && !p.sub && bx * bx + by * by + bz * bz > lim * lim) continue;
+      let di = primDist(p, x, y, z), a = 0;
+      if (p.sub) { di = -di; a = d - di; const h = k - (a < 0 ? -a : a); d = a > 0 ? d : di; if (h > 0) d += (h * h * 0.25) / k; }
+      else { a = di - d; const h = k - (a < 0 ? -a : a); if (a < 0) d = di; if (h > 0) d -= (h * h * 0.25) / k; }
     }
     return d;
   }
   /** per-vertex attributes at a surface point */
-  shade(x, y, z, out) {
-    const P = this.prims; let wsum = 0, r = 0, g = 0, b = 0, gl = 0; const bw = out.bw; bw.fill(0);
-    for (let i = 0; i < P.length; i++) {
-      const p = P[i]; if (p.sub) continue; const di = primDist(p, x, y, z);
+  shade(x, y, z, out, P = this.flat) {
+    let wsum = 0, r = 0, g = 0, b = 0, gl = 0; const bw = out.bw; bw.fill(0);
+    for (let i = 0, n = P.length; i < n; i++) {
+      const p = P[i]; if (p.sub) continue; let di = primDist(p, x, y, z); if (di < 0) di = 0;
       // colour: tight falloff ; skin: wider falloff
-      const wc = Math.exp(-Math.max(di, 0) / p.ck) * p.cw; wsum += wc; r += p.color.r * wc; g += p.color.g * wc; b += p.color.b * wc; gl += p.glow * wc;
-      if (p.bone) {
-        const ws = Math.exp(-Math.max(di, 0) / (out.skinFalloff));
-        const bi = this.bones.get(p.bone).index;
-        if (p.bone2 && p.t === 0) { const u = segParam(p, x, y, z), b2 = this.bones.get(p.bone2).index, s = u * u * (3 - 2 * u); bw[bi] += ws * (1 - s); bw[b2] += ws * s; }
-        else bw[bi] += ws;
+      const wc = Math.exp(-di / p.ck) * p.cw; wsum += wc; r += p.r * wc; g += p.g * wc; b += p.b * wc; gl += p.glow * wc;
+      if (p.b1 >= 0) {
+        const ws = Math.exp(-di / out.skinFalloff);
+        if (p.b2 >= 0) { let u = ((x - p.ax) * p.bx + (y - p.ay) * p.by + (z - p.az) * p.bz) * p.il2; u = u < 0 ? 0 : u > 1 ? 1 : u; const s = u * u * (3 - 2 * u); bw[p.b1] += ws * (1 - s); bw[p.b2] += ws * s; }
+        else bw[p.b1] += ws;
       }
     }
     out.r = r / wsum; out.g = g / wsum; out.b = b / wsum; out.glow = gl / wsum;
@@ -60,44 +63,61 @@ export class SDFModel {
     for (const p of this.prims) { if (p.sub) continue; for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], p.bs[a] - p.bs[3]); mx[a] = Math.max(mx[a], p.bs[a] + p.bs[3]); } }
     return { min: mn.map((v) => v - pad), max: mx.map((v) => v + pad) };
   }
-  /** mesh with surface nets. cell: voxel size. Returns BufferGeometry (position, normal, color, aGlow, skinIndex, skinWeight) */
-  build({ cell = 0.06, skinFalloff = 0.08, smooth = 1 } = {}) {
+  /**
+   * mesh with surface nets. cell: voxel size; shut: how dark a fold gets where the body closes in on itself (baked into the colours); rough: only a shape is wanted (what casts a
+   * shadow), so nothing is worked out about how it looks. Returns BufferGeometry (position, normal, color, aGlow, skinIndex, skinWeight).
+   * The field is asked block by block: one the surface is nowhere near is passed over, and the others only hear the few primitives that reach into them
+   */
+  build(o) { const it = this.steps(o); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  /** the same work in small steps (a generator that returns the geometry), for whoever can spare a few milliseconds a frame (core/jobs) */
+  *steps({ cell = 0.06, skinFalloff = 0.08, shut = 0.7, rough = false } = {}) {
     const { min, max } = this.bounds(cell * 2), nx = Math.ceil((max[0] - min[0]) / cell) + 1, ny = Math.ceil((max[1] - min[1]) / cell) + 1, nz = Math.ceil((max[2] - min[2]) / cell) + 1;
-    const F = new Float32Array(nx * ny * nz), sxy = nx * ny;
-    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) F[k * sxy + j * nx + i] = this.dist(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
-    const vid = new Int32Array(nx * ny * nz).fill(-1), pos = [], idx = [];
+    const F = new Float32Array(nx * ny * nz), sxy = nx * ny, B = 4, bnx = Math.ceil(nx / B), bny = Math.ceil(ny / B), bnz = Math.ceil(nz / B), near = [], half = ((B - 1) * cell) / 2, reach = half * 1.7321 + cell, all = this.flat;
+    for (let bk = 0; bk < bnz; bk++) for (let bj = 0; bj < bny; bj++, yield) for (let ba = 0; ba < bnx; ba++) {
+      const i0 = ba * B, j0 = bj * B, k0 = bk * B, i1 = Math.min(nx, i0 + B), j1 = Math.min(ny, j0 + B), k1 = Math.min(nz, k0 + B), cx = min[0] + i0 * cell + half, cy = min[1] + j0 * cell + half, cz = min[2] + k0 * cell + half, dc = this.dist(cx, cy, cz);
+      if (Math.abs(dc) > reach * 1.7) { for (let k = k0; k < k1; k++) for (let j = j0; j < j1; j++) { const r = k * sxy + j * nx; F.fill(dc, r + i0, r + i1); } continue; }
+      const P = [], lim = reach * 2.4 + (dc > 0 ? dc : 0) + 0.06; for (let q = 0; q < all.length; q++) { const p = all[q], x = cx - p.sx, y = cy - p.sy, z = cz - p.sz, l = lim + p.sr + p.k; if (p.sub || x * x + y * y + z * z < l * l) P.push(p); }
+      near.push({ i0, j0, k0, i1, j1, k1, P });
+      for (let k = k0; k < k1; k++) for (let j = j0; j < j1; j++) for (let i = i0, q = k * sxy + j * nx + i0; i < i1; i++, q++) F[q] = this.dist(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell, P);
+    }
+    const vid = new Int32Array(nx * ny * nz).fill(-1), pos = [], idx = [], from = [];
     const co = [0, 1, nx, nx + 1, sxy, sxy + 1, sxy + nx, sxy + nx + 1], cx = [0, 1, 0, 1, 0, 1, 0, 1], cy = [0, 0, 1, 1, 0, 0, 1, 1], cz = [0, 0, 0, 0, 1, 1, 1, 1];
-    const edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-    for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-      const base = k * sxy + j * nx + i; let mask = 0;
-      for (let c = 0; c < 8; c++) if (F[base + co[c]] < 0) mask |= 1 << c;
-      if (mask === 0 || mask === 255) continue;
+    const ea = [0, 2, 4, 6, 0, 1, 4, 5, 0, 1, 2, 3], eb = [1, 3, 5, 7, 2, 3, 6, 7, 4, 5, 6, 7];
+    const cells = (m, b, fn) => { for (let k = Math.max(m, b.k0), k1 = Math.min(nz - 1, b.k1); k < k1; k++) for (let j = Math.max(m, b.j0), j1 = Math.min(ny - 1, b.j1); j < j1; j++) for (let i = Math.max(m, b.i0), i1 = Math.min(nx - 1, b.i1); i < i1; i++) fn(k * sxy + j * nx + i, i, j, k, b); };
+    const corner = (base, i, j, k, b) => {
+      let mask = 0; for (let c = 0; c < 8; c++) if (F[base + co[c]] < 0) mask |= 1 << c;
+      if (mask === 0 || mask === 255) return;
       let px = 0, py = 0, pz = 0, n = 0;
       for (let e = 0; e < 12; e++) {
-        const a = edges[e][0], b = edges[e][1], fa = F[base + co[a]], fb = F[base + co[b]];
+        const a = ea[e], q = eb[e], fa = F[base + co[a]], fb = F[base + co[q]];
         if ((fa < 0) === (fb < 0)) continue; const t = fa / (fa - fb);
-        px += cx[a] + (cx[b] - cx[a]) * t; py += cy[a] + (cy[b] - cy[a]) * t; pz += cz[a] + (cz[b] - cz[a]) * t; n++;
+        px += cx[a] + (cx[q] - cx[a]) * t; py += cy[a] + (cy[q] - cy[a]) * t; pz += cz[a] + (cz[q] - cz[a]) * t; n++;
       }
-      vid[base] = pos.length / 3; pos.push(min[0] + (i + px / n) * cell, min[1] + (j + py / n) * cell, min[2] + (k + pz / n) * cell);
-    }
+      vid[base] = from.length; from.push(b.P); pos.push(min[0] + (i + px / n) * cell, min[1] + (j + py / n) * cell, min[2] + (k + pz / n) * cell);
+    };
+    for (let q = 0; q < near.length; q++) { cells(0, near[q], corner); if ((q & 31) === 31) yield; }
     // quads across sign-changing edges
-    for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-      const base = k * sxy + j * nx + i, f0 = F[base] < 0;
-      if (f0 !== (F[base + 1] < 0)) { const a = vid[base - nx - sxy], b = vid[base - sxy], c = vid[base], d = vid[base - nx]; if (a >= 0 && b >= 0 && c >= 0 && d >= 0) f0 ? idx.push(a, b, c, a, c, d) : idx.push(a, c, b, a, d, c); }
-      if (f0 !== (F[base + nx] < 0)) { const a = vid[base - 1 - sxy], b = vid[base - 1], c = vid[base], d = vid[base - sxy]; if (a >= 0 && b >= 0 && c >= 0 && d >= 0) f0 ? idx.push(a, b, c, a, c, d) : idx.push(a, c, b, a, d, c); }
-      if (f0 !== (F[base + sxy] < 0)) { const a = vid[base - 1 - nx], b = vid[base - nx], c = vid[base], d = vid[base - 1]; if (a >= 0 && b >= 0 && c >= 0 && d >= 0) f0 ? idx.push(a, b, c, a, c, d) : idx.push(a, c, b, a, d, c); }
-    }
-    const nv = pos.length / 3, P = new Float32Array(pos), Nn = new Float32Array(nv * 3), C = new Float32Array(nv * 3), G = new Float32Array(nv), SI = new Uint16Array(nv * 4), SW = new Float32Array(nv * 4);
-    const out = { bw: new Float32Array(Math.max(1, this.boneList.length)), skinFalloff, r: 1, g: 1, b: 1, glow: 0 }, e = cell * 0.5;
+    const faces = (base) => {
+      const f0 = F[base] < 0, quad = (a, b, c, d) => { if (a >= 0 && b >= 0 && c >= 0 && d >= 0) f0 ? idx.push(a, b, c, a, c, d) : idx.push(a, c, b, a, d, c); };
+      if (f0 !== (F[base + 1] < 0)) quad(vid[base - nx - sxy], vid[base - sxy], vid[base], vid[base - nx]);
+      if (f0 !== (F[base + nx] < 0)) quad(vid[base - 1 - sxy], vid[base - 1], vid[base], vid[base - sxy]);
+      if (f0 !== (F[base + sxy] < 0)) quad(vid[base - 1 - nx], vid[base - nx], vid[base], vid[base - 1]);
+    };
+    for (let q = 0; q < near.length; q++) { cells(1, near[q], faces); if ((q & 63) === 63) yield; }
+    const nv = from.length, P = new Float32Array(pos), Nn = new Float32Array(nv * 3), C = new Float32Array(nv * 3), G = new Float32Array(nv), SI = new Uint16Array(nv * 4), SW = new Float32Array(nv * 4);
+    const out = { bw: new Float32Array(Math.max(1, this.boneList.length)), skinFalloff, r: 1, g: 1, b: 1, glow: 0 }, e = cell * 0.4;
     for (let v = 0; v < nv; v++) {
-      let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], gx, gy, gz;
-      for (let it = 0; it <= smooth; it++) { // project onto the true iso-surface
-        gx = this.dist(x + e, y, z) - this.dist(x - e, y, z); gy = this.dist(x, y + e, z) - this.dist(x, y - e, z); gz = this.dist(x, y, z + e) - this.dist(x, y, z - e);
-        const l = Math.hypot(gx, gy, gz) || 1; gx /= l; gy /= l; gz /= l;
-        if (it < smooth) { const d = this.dist(x, y, z); x -= gx * d * 0.8; y -= gy * d * 0.8; z -= gz * d * 0.8; }
+      if ((v & 127) === 127) yield;
+      let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], gx = 0, gy = 1, gz = 0; const L = from[v];
+      for (let it = 0; it < (rough ? 1 : 2); it++) { // project onto the true iso-surface: four readings round a point give both the way out of it and how far out it is
+        const a = this.dist(x + e, y - e, z - e, L), b = this.dist(x - e, y - e, z + e, L), c = this.dist(x - e, y + e, z - e, L), d = this.dist(x + e, y + e, z + e, L);
+        gx = a - b - c + d; gy = c + d - a - b; gz = b + d - a - c; const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; gx /= l; gy /= l; gz /= l;
+        if (!it) { const o = (a + b + c + d) * 0.2; x -= gx * o; y -= gy * o; z -= gz * o; }
       }
       P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z; Nn[v * 3] = gx; Nn[v * 3 + 1] = gy; Nn[v * 3 + 2] = gz;
-      this.shade(x, y, z, out); C[v * 3] = out.r; C[v * 3 + 1] = out.g; C[v * 3 + 2] = out.b; G[v] = out.glow;
+      this.shade(x, y, z, out, L); G[v] = out.glow;
+      let fold = 0; if (shut && !rough) for (let q = 0; q < 3; q++) { const h = FOLD[q]; fold += FOLDS[q] * Math.max(0, 1 - this.dist(x + gx * h, y + gy * h, z + gz * h) / h); }   // out along the normal the field should grow as fast as one walks: where it does not, something is closing in
+      const dim = Math.min(1, fold) * shut * (1 - Math.min(1, out.glow)); C[v * 3] = out.r * (1 - dim * 0.62); C[v * 3 + 1] = out.g * (1 - dim * 0.66); C[v * 3 + 2] = out.b * (1 - dim * 0.45);
       // top-4 bone weights
       const bw = out.bw; let tot = 0;
       for (let s = 0; s < 4; s++) { let bi = 0, bv = -1; for (let q = 0; q < bw.length; q++) if (bw[q] > bv) { bv = bw[q]; bi = q; } SI[v * 4 + s] = bi; SW[v * 4 + s] = Math.max(bv, 0); tot += Math.max(bv, 0); bw[bi] = -1; }
@@ -107,7 +127,7 @@ export class SDFModel {
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(G, 1));
     if (this.boneList.length) { g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); }
     g.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1));
-    g.computeBoundingSphere(); g.computeBoundingBox();
+    g.computeBoundingSphere(); g.computeBoundingBox(); g.userData.smooth = true;
     return g;
   }
   /** instantiate a THREE bone hierarchy for this model. returns {root, bones[], byName} */
@@ -127,20 +147,28 @@ function boundOf(p) {
   if (p.t === 0) { const cx = (p.a[0] + p.b[0]) / 2, cy = (p.a[1] + p.b[1]) / 2, cz = (p.a[2] + p.b[2]) / 2; return [cx, cy, cz, Math.hypot(p.a[0] - p.b[0], p.a[1] - p.b[1], p.a[2] - p.b[2]) / 2 + Math.max(p.ra, p.rb)]; }
   return [p.c[0], p.c[1], p.c[2], Math.max(p.r[0], p.r[1], p.r[2])];
 }
-function segParam(p, x, y, z) { const bax = p.b[0] - p.a[0], bay = p.b[1] - p.a[1], baz = p.b[2] - p.a[2]; const u = ((x - p.a[0]) * bax + (y - p.a[1]) * bay + (z - p.a[2]) * baz) / (bax * bax + bay * bay + baz * baz || 1); return u < 0 ? 0 : u > 1 ? 1 : u; }
-function primDist(p, x, y, z) {
-  if (p.t === 0) { // round cone (iq)
-    const a = p.a, b = p.b, r1 = p.ra, r2 = p.rb, bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2], l2 = bax * bax + bay * bay + baz * baz;
-    const pax = x - a[0], pay = y - a[1], paz = z - a[2];
-    if (l2 < 1e-10) return Math.hypot(pax, pay, paz) - Math.max(r1, r2);
-    const rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1 / l2, yy = pax * bax + pay * bay + paz * baz, zz = yy - l2;
-    const qx = pax * l2 - bax * yy, qy = pay * l2 - bay * yy, qz = paz * l2 - baz * yy, x2 = qx * qx + qy * qy + qz * qz, y2 = yy * yy * l2, z2 = zz * zz * l2, k = Math.sign(rr) * rr * rr * x2;
-    if (Math.sign(zz) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
-    if (Math.sign(yy) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
-    return (Math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - r1;
+/** a primitive with everything a distance to it needs worked out beforehand, and every field always there and in the same order: the field is asked hundreds of thousands of times */
+class Prim {
+  constructor(p, bones) {
+    this.t = p.t; this.sub = p.sub; this.k = p.k; this.sx = p.bs[0]; this.sy = p.bs[1]; this.sz = p.bs[2]; this.sr = p.bs[3];
+    const cone = p.t === 0, a = cone ? p.a : p.c, x = cone ? p.b[0] - a[0] : 0, y = cone ? p.b[1] - a[1] : 0, z = cone ? p.b[2] - a[2] : 0, l2 = x * x + y * y + z * z, rr = cone ? p.ra - p.rb : 0;
+    this.ax = a[0]; this.ay = a[1]; this.az = a[2]; this.bx = x; this.by = y; this.bz = z; this.r1 = cone ? p.ra : 0; this.r2 = cone ? p.rb : 0; this.l2 = l2; this.il2 = 1 / (l2 || 1); this.rr = rr; this.a2 = l2 - rr * rr; this.cc = (rr < 0 ? -1 : rr > 0 ? 1 : 0) * rr * rr;
+    this.ix = cone ? 0 : 1 / p.r[0]; this.iy = cone ? 0 : 1 / p.r[1]; this.iz = cone ? 0 : 1 / p.r[2]; this.rm = cone ? 0 : Math.min(p.r[0], p.r[1], p.r[2]); this.turned = !!p.qi;
+    const m = p.qi ? new THREE.Matrix4().makeRotationFromQuaternion(p.qi).elements : ONE; this.m0 = m[0]; this.m1 = m[1]; this.m2 = m[2]; this.m4 = m[4]; this.m5 = m[5]; this.m6 = m[6]; this.m8 = m[8]; this.m9 = m[9]; this.m10 = m[10];
+    this.r = p.color.r; this.g = p.color.g; this.b = p.color.b; this.glow = p.glow; this.ck = p.ck; this.cw = p.cw; this.b1 = p.bone ? bones.get(p.bone).index : -1; this.b2 = p.bone2 && cone ? bones.get(p.bone2).index : -1;
   }
-  let px = x - p.c[0], py = y - p.c[1], pz = z - p.c[2];
-  if (p.qi) { _v.set(px, py, pz).applyQuaternion(p.qi); px = _v.x; py = _v.y; pz = _v.z; }
-  const r = p.r, ax = px / r[0], ay = py / r[1], az = pz / r[2], k0 = Math.hypot(ax, ay, az), k1 = Math.hypot(ax / r[0], ay / r[1], az / r[2]);
-  return k1 < 1e-9 ? -Math.min(r[0], r[1], r[2]) : (k0 * (k0 - 1)) / k1;
+}
+const ONE = new THREE.Matrix4().elements;
+function primDist(p, x, y, z) {
+  let px = x - p.ax, py = y - p.ay, pz = z - p.az;
+  if (p.t === 0) { // round cone (iq)
+    const l2 = p.l2; if (l2 < 1e-10) return Math.sqrt(px * px + py * py + pz * pz) - Math.max(p.r1, p.r2);
+    const yy = px * p.bx + py * p.by + pz * p.bz, zz = yy - l2, qx = px * l2 - p.bx * yy, qy = py * l2 - p.by * yy, qz = pz * l2 - p.bz * yy, x2 = qx * qx + qy * qy + qz * qz, y2 = yy * yy * l2, z2 = zz * zz * l2, k = p.cc * x2;
+    if ((zz < 0 ? -z2 : z2) * p.a2 > k) return Math.sqrt(x2 + z2) * p.il2 - p.r2;
+    if ((yy < 0 ? -y2 : y2) * p.a2 < k) return Math.sqrt(x2 + y2) * p.il2 - p.r1;
+    return (Math.sqrt(x2 * p.a2 * p.il2) + yy * p.rr) * p.il2 - p.r1;
+  }
+  if (p.turned) { const u = px, v = py, w = pz; px = p.m0 * u + p.m4 * v + p.m8 * w; py = p.m1 * u + p.m5 * v + p.m9 * w; pz = p.m2 * u + p.m6 * v + p.m10 * w; }
+  px *= p.ix; py *= p.iy; pz *= p.iz; const k0 = Math.sqrt(px * px + py * py + pz * pz); px *= p.ix; py *= p.iy; pz *= p.iz; const k1 = Math.sqrt(px * px + py * py + pz * pz);
+  return k1 < 1e-9 ? -p.rm : (k0 * (k0 - 1)) / k1;
 }

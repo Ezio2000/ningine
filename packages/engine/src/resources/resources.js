@@ -1,6 +1,6 @@
 // ningine/resources — one keyed store for everything that is expensive to make and safe to share: textures, materials, geometries, prototypes.
 // Nothing is loaded from disk: a resource is whatever `make()` returns the first time its key is asked for.
-import { noiseTexture, particleAtlas } from '../render/textures.js';
+import { noiseTexture, particleAtlas, rippleTexture } from '../render/textures.js';
 
 export class ResourceCache {
   constructor() { this.map = new Map(); }
@@ -19,6 +19,7 @@ export class ResourceCache {
 /** the process-wide store: asset libraries and games share it so the same texture is never painted twice */
 export const resources = new ResourceCache();
 
-/** the two textures the engine itself needs a single copy of */
+/** the textures the engine itself needs a single copy of */
 export const sharedNoise = () => resources.get('tex:noise', () => noiseTexture(256, 3));
+export const sharedRipple = () => resources.get('tex:ripple', () => rippleTexture());
 export const sharedAtlas = () => resources.get('tex:atlas', () => particleAtlas(128));

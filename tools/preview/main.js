@@ -9,7 +9,7 @@ const LABEL = { characters: '角色', buildings: '建筑', nature: '自然', tex
 const $ = (id) => document.getElementById(id), canvas = $('gl'), flat = $('flat'), info = $('info');
 
 // ── a small stage: light, sky, a disc to stand on ──
-const eng = new N.Engine({ canvas, maxPixelRatio: 2 }), atm = new N.Atmosphere(); atm.attach(eng.scene); atm.uniforms.uCloudTex.value = N.sharedNoise();
+const eng = new N.Engine({ canvas, maxPixelRatio: 2 }), atm = new N.Atmosphere(); atm.attach(eng); atm.uniforms.uCloudTex.value = N.sharedNoise();
 const post = (eng.post = new N.PostFX(eng.renderer, {})); eng.autoQuality = false; eng.resize();
 const particles = new N.Particles(atm, N.sharedAtlas()), icons = new N.Particles(atm, iconAtlas(), { maxAdd: 16, maxAlpha: 64, texMix: 1, order: 9 }), ribbons = new N.Ribbons();
 eng.scene.add(particles.group, icons.group, ribbons.mesh);
@@ -65,7 +65,7 @@ eng.add({
     if (entry && entry.kind === 'fx') { fxT -= dt; if (fxT <= 0) { fxT = 1.8; entry.fire(fx, 0, 0, 0); } }
     if (entry && entry.kind === 'theme') fx.ambient(theme.ambient, dt, { x: 0, y: 0, z: 0 });
   },
-  lateUpdate: (dt, e, rdt) => { rig.update(rdt); atm.update(e.time, rig.target); particles.update(dt); icons.update(dt); ribbons.update(dt, e.camera.position); },
+  lateUpdate: (dt, e, rdt) => { rig.update(rdt); atm.update(e.time, rig.target, e.camera, e.height); particles.update(dt); icons.update(dt); ribbons.update(dt, e.camera.position); },
 });
 eng.start();
 const first = CATALOG.find((x) => x.id === decodeURIComponent(location.hash.slice(1))) || CATALOG[0];

@@ -29,14 +29,14 @@ export function merge(geos) {
 export function lodGeometry(geos) {
   const g = merge(geos), lods = []; let start = 0;
   for (const p of geos) { lods.push({ start, count: p.index.count }); start += p.index.count; }
-  g.userData.lods = lods; g.setDrawRange(0, lods[0].count); return g;
+  g.userData.lods = lods; g.userData.smooth = geos.every((p) => p.userData.smooth); g.setDrawRange(0, lods[0].count); return g;
 }
 /** choose the version a mesh draws: level() for the view (and its outline), a fixed coarse one for the shadow pass */
 export function useLod(mesh, level, shadow = null) {
   const L = mesh.geometry.userData.lods; if (!L) return;
   const view = () => { const l = L[Math.min(L.length - 1, level())]; mesh.geometry.setDrawRange(l.start, l.count); };
-  mesh.onBeforeRender = view; if (mesh.outline) mesh.outline.onBeforeRender = view;
-  if (shadow !== null) { const s = L[Math.min(L.length - 1, shadow)]; mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(s.start, s.count); }
+  const s = shadow === null ? null : L[Math.min(L.length - 1, shadow)];
+  mesh.onBeforeRender = s ? (r, sc, cam, g, mat) => { if (mat.isCaster) mesh.geometry.setDrawRange(s.start, s.count); else view(); } : view; if (mesh.outline) mesh.outline.onBeforeRender = view;
 }
 export function xform(geo, { t, r, s } = {}) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(...(t || [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(r || [0, 0, 0]))), typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...(s || [1, 1, 1])));
@@ -78,8 +78,9 @@ export function tube(pts, radius, seg = 7, { capStart = true, capEnd = true, ell
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
-/** lathe from profile [[r,y],...] with smooth normals */
+/** lathe from profile [[r,y],...] with smooth normals. It may be given from the foot up or from the top down: either way its outside is out */
 export function lathe(profile, seg = 16) {
+  let area = 0; for (let i = 0; i < profile.length; i++) { const [r0, y0] = profile[i], [r1, y1] = profile[(i + 1) % profile.length]; area += r0 * y1 - r1 * y0; } if (area < -1e-6) profile = profile.slice().reverse();
   const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(r, 0.0001), y)), seg); g.deleteAttribute('uv');
   const m = mergeVertices(g, 1e-4); m.computeVertexNormals(); return m;
 }
@@ -106,4 +107,29 @@ export function softBox(w, h, d, { bevel = 0.12, seg = 4, noise = null, amp = 0.
   }
   g.computeVertexNormals(); return g;
 }
+/**
+ * Darken a model's vertex colours where it shuts itself in: under an eave, between two steps, where a leaf meets its stem. The model is stamped into a coarse grid and every
+ * vertex looks out of it in a few directions — a few milliseconds once, nothing when it is drawn. strength: how dark the deepest corner gets; reach: how far a wall is felt,
+ * as a share of the model's size; ground: it stands on something at its foot; tint: what the shade leaves of each channel (cool, like every shade here); by: the model that
+ * shuts it in, if that is another one (leaves on a crown)
+ */
+export function occlude(geo, { strength = 0.75, reach = 0.32, ground = true, tint = [0.36, 0.33, 0.52], cells = 30, by = geo } = {}) {
+  const p = geo.attributes.position, n = geo.attributes.normal, c = geo.attributes.color; if (!c || !n) return geo; by.computeBoundingBox(); const b = by.boundingBox, P = by.attributes.position, sx = b.max.x - b.min.x, sy = b.max.y - b.min.y, sz = b.max.z - b.min.z, size = Math.max(sx, sy, sz); if (!(size > 1e-4)) return geo;
+  const h = size / cells, NX = Math.ceil(sx / h) + 3, NY = Math.ceil(sy / h) + 3, NZ = Math.ceil(sz / h) + 3, G = new Uint8Array(NX * NY * NZ), ox = b.min.x - h, oy = b.min.y - h, oz = b.min.z - h, ix = by.index, T = (ix ? ix.count : P.count) / 3, at = (t) => (ix ? ix.getX(t) : t);
+  for (let t = 0; t < T; t++) {
+    const i = at(t * 3), j = at(t * 3 + 1), k = at(t * 3 + 2), ax = P.getX(i), ay = P.getY(i), az = P.getZ(i), ux = P.getX(j) - ax, uy = P.getY(j) - ay, uz = P.getZ(j) - az, vx = P.getX(k) - ax, vy = P.getY(k) - ay, vz = P.getZ(k) - az;
+    const m = Math.min(40, Math.ceil(Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (ux - vx) ** 2 + (uy - vy) ** 2 + (uz - vz) ** 2)) / (h * 0.8)) + 1);
+    for (let a = 0; a <= m; a++) for (let q = 0; q <= m - a; q++) { const u = a / m, v = q / m; G[(((az + uz * u + vz * v - oz) / h) | 0) * NX * NY + (((ay + uy * u + vy * v - oy) / h) | 0) * NX + (((ax + ux * u + vx * v - ox) / h) | 0)] = 1; }
+  }
+  const R = size * reach, steps = Math.max(3, Math.min(10, Math.round(R / h))), floor = b.min.y;
+  for (let i = 0; i < p.count; i++) {
+    const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i), x0 = p.getX(i) + nx * h * 1.6, y0 = p.getY(i) + ny * h * 1.6, z0 = p.getZ(i) + nz * h * 1.6; let shut = 0, all = 0;
+    for (const [dx, dy, dz] of LOOK) { const w = dx * nx + dy * ny + dz * nz; if (w < 0.12) continue; all += w;
+      for (let s = 0; s < steps; s++) { const d = ((s + 0.5) / steps) * R, x = x0 + dx * d, y = y0 + dy * d, z = z0 + dz * d; if (ground && y < floor) { shut += w * (1 - s / steps) * 0.7; break; } const a = ((x - ox) / h) | 0, e = ((y - oy) / h) | 0, f = ((z - oz) / h) | 0; if (x < ox || y < oy || z < oz || a >= NX || e >= NY || f >= NZ) break; if (G[f * NX * NY + e * NX + a]) { shut += w * (1 - (s / steps) * 0.7); break; } } }
+    const k = all ? Math.min(1, (shut / all) * strength * 1.25) : 0; c.setXYZ(i, c.getX(i) * (1 - k * (1 - tint[0])), c.getY(i) * (1 - k * (1 - tint[1])), c.getZ(i) * (1 - k * (1 - tint[2])));
+  }
+  return geo;
+}
+/** the directions a vertex looks out in: twenty of them, evenly over the sphere */
+const LOOK = Array.from({ length: 20 }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / 20, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
 export { mergeVertices, lerp };

@@ -1,15 +1,17 @@
 // ningine — public API, one namespace over ten modules.
 // Dependencies point one way only: core ← everything; nothing here knows about a gameplay framework, an asset library or a game.
 export * as THREE from 'three';
-// Core — main loop, clocks and tweens, maths, seeded randomness
+// Core — main loop, clocks and tweens, work that can wait, maths, seeded randomness
 export * from './core/math.js';
+export * from './core/jobs.js';
 export * from './core/engine.js';
 // Input — unified pointer gestures
 export * from './input/input.js';
 // Resources — the shared store for textures, materials, geometries
 export * from './resources/resources.js';
-// Render — atmosphere, toon shading, texture painting, particles, in-world interface marks, portraits, sky, post-processing
+// Render — atmosphere, the sun's shadows, toon shading, texture painting, particles, in-world interface marks, portraits, sky, post-processing
 export * from './render/env.js';
+export * from './render/shadow.js';
 export * from './render/toon.js';
 export * from './render/textures.js';
 export * from './render/sky.js';

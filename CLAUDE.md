@@ -34,12 +34,14 @@
 npm install
 npm run build                      # 分层检查 + 打包《霁野》→ dist/
 npm test                           # 全部测试（需要 playwright 的 Chromium）
+node tools/test/engine.mjs         # 引擎里省下的计算与原式逐位等价（纯 node）
 node tools/test/evolve.mjs         # 框架的元素规则（纯 node）
 node tools/test/matter.mjs         # 表现守则（纯 node）
 node tools/test/evolve.cjs         # 游戏里的元素演化（需先 build）
 node tools/test/regress.cjs        # 每关按「设计布防」（关卡的 plan）和「朴素 bot」各打一遍，对比 tools/test/golden.json；plan 必须赢
 node tools/test/play.cjs --levels 3   # 试打一关（默认按 plan，--mode bot 换朴素 bot），逐波报告；--tune "路径=值;…" 临时改数值
 node tools/test/regress.cjs --update   # 有意改了规则或数值之后，重写 golden.json
+node tools/perf/compare.cjs <旧 dist> dist   # 两个构建交错对比性能（分开跑的两次测量不可比）
 ```
 
 ## 约定

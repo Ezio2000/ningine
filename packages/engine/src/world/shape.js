@@ -1,19 +1,19 @@
 // ningine/world/shape — the vocabulary a world definition's `height`, `splat` and `islands` are written in: bumps, mesas, channels along a polyline,
 // far mountains, blob and box masks, floating islands. Pure functions of (x, z) and the level context `c` ({noise, W, D, border}: see stage.levelCtx);
 // they know nothing of any game, and one world may use them in any mixture.
-import { smoothstep, sat, smin, polyDist } from '../core/math.js';
+import { smoothstep, sat, smin, polyDist, polyFar } from '../core/math.js';
 
 const ss = smoothstep, _pd = {};
 /** smooth radial bump 0..1 */
 export const bump = (x, z, cx, cz, r) => { const d = ((x - cx) ** 2 + (z - cz) ** 2) / (r * r); return d >= 1 ? 0 : (1 - d) * (1 - d); };
 /** plateau mask with a noisy edge: 1 inside radius r, falling to 0 over `edge` */
-export const mesa = (c, x, z, cx, cz, r, edge = 2.5, wob = 2.5, f = 0.09) => ss(r + edge, r, Math.hypot(x - cx, z - cz) + c.noise.n2(x * f + cx, z * f - cz) * wob);
+export const mesa = (c, x, z, cx, cz, r, edge = 2.5, wob = 2.5, f = 0.09) => { const d = Math.hypot(x - cx, z - cz); if (edge > 0) { const w = Math.abs(wob) * 1.2; if (d - w > r + edge) return 0; if (d + w < r) return 1; } return ss(r + edge, r, d + c.noise.n2(x * f + cx, z * f - cz) * wob); };   // (its edge is only asked for where it can be)
 /** distance to a polyline (a shared scratch result: read it before the next call) */
 export const pdist = (pts, x, z) => polyDist(pts, x, z, _pd);
 /** a channel carved along a polyline → blend factor 0..1 (1 at its middle) */
-export const channel = (pts, x, z, half, bank) => 1 - ss(half, half + bank, pdist(pts, x, z).d);
+export const channel = (pts, x, z, half, bank) => (polyFar(pts, x, z, half + bank + 1e-3) ? 0 : 1 - ss(half, half + bank, pdist(pts, x, z).d));
 /** distant mountains outside the play rect */
-export const vista = (c, x, z, { start = 3, rise = 8, peak = 46, f = 0.011, base = 0, ridge = 1 } = {}) => { const b = c.border(x, z); if (b <= start) return 0; const k = ss(start, start + 55, b); return k * (rise + (ridge ? c.noise.ridge2(x * f, z * f, 4) : c.noise.fbm2(x * f, z * f, 4) * 0.5 + 0.5) * peak * ss(10, 120, b)) + base * k; };
+export const vista = (c, x, z, { start = 3, rise = 8, peak = 46, f = 0.011, base = 0, ridge = 1 } = {}) => { const b = c.border(x, z); if (b <= start) return 0; const k = ss(start, start + 55, b), far = ss(10, 120, b); return k * (rise + (far > 0 ? (ridge ? c.noise.ridge2(x * f, z * f, 4) : c.noise.fbm2(x * f, z * f, 4) * 0.5 + 0.5) * peak * far : 0)) + base * k; };   // (no peaks yet in the foothills)
 /** blob mask sdf (negative inside) for islands: a union of circles [[cx, cz, r], …] with a noisy rim */
 export const blobMask = (circles, wob = 1.6, f = 0.12) => (c) => (x, z) => { let d = 1e9; for (const [cx, cz, r] of circles) d = smin(d, Math.hypot(x - cx, z - cz) - r, 3.5); return d + c.noise.n2(x * f, z * f) * wob; };
 /** the rect [x0, z0, w, d] that holds a set of circles */
