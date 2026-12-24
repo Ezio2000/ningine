@@ -38,7 +38,7 @@ export default {
   decorate(S, c) {
     const n = c.noise, g = S.game, lane = (x, z) => x > -2.5 && x < 5 && z > -31 && z < 12 || Math.abs(x) < 5 && z >= 12, slide = (x, z) => terrace(x, z) > 0.03 && x > -11;
     for (const [x, z, r] of [[-3.4, 20.2, 0.3], [3.4, 20.4, -0.3]]) S.addProp(M.lantern(g, 0xa8f0ff), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
-    S.addProp(M.arch(g, 6, 3, true), { x: 0, z: -25.2, rot: 0.1, collider: [[0.5, 1.8, 0.5, -3, 1.8, 0], [0.5, 1.8, 0.5, 3, 1.8, 0]], feet: [[-3, 0, 0.6], [3, 0, 0.6]] }); S.blockers.push({ x: -3, z: -24.9, r: 0.7, s: null }, { x: 3, z: -25.5, r: 0.7, s: null });
+    S.addProp(M.arch(g, 6, 3, 5), { x: 0, z: -25.2, rot: 0.1, collider: [[0.5, 1.8, 0.5, -3, 1.8, 0], [0.5, 1.8, 0.5, 3, 1.8, 0]], feet: [[-3, 0, 0.6], [3, 0, 0.6]] }); S.blockers.push({ x: -3, z: -24.9, r: 0.7, s: null }, { x: 3, z: -25.5, r: 0.7, s: null });
     for (const [x, z, h, b] of [[-6.5, -28.5, 2.6, 0.5], [-13, 3.7, 3, 0.35], [6.5, 15.5, 2.2, 0.6]]) S.addProp(M.pillarMesh(g, h, b), { x, z, rot: x, collider: [0.45, h / 2, 0.45], block: 0.75, feet: [[0, 0, 0.7]] });
     S.addGrass(11000, { colors: T.grass.colors, tip: T.grass.tip, where: (x, z, y, sl, lq) => sl < 0.9 && !lq && y > WL + 0.25 });
     S.addFlowers(460, { where: (x, z, y, sl, lq) => sl < 0.4 && !lq && y > 0 && n.n2(x * 0.09, z * 0.09 + 7) > 0.05 });

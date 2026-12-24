@@ -27,12 +27,11 @@ export class Enemy {
     this.scale = T.scale * (o.scale ?? 1); this.group = c.group; this.anim = c.anim; this.mat = c.mat; game.stage.root.add(this.group);
     this.girth = c.girth; this.shift = new THREE.Vector3();   // how much room its body takes, and how far from `pos` it is shown to find it (the framework's ElbowRoom; the battle knows only `pos`)
     this.surf = spawn.surf || game.stage.walkSurfaces[0]; this.pos = new THREE.Vector3(spawn.x + game.rng.range(-0.8, 0.8), 0, spawn.z + game.rng.range(-0.8, 0.8));
-    this.fly = T.fly || 0; this.flyH = this.fly; const gy = this.groundY(); this.pos.y = gy + this.fly;
+    this.fly = T.fly || 0; this.flyH = this.fly; this.aloft = 1; const gy = this.groundY(); this.pos.y = gy + this.fly;
     this.vel = new THREE.Vector3(); this.yaw = Math.atan2(game.goal.x - this.pos.x, game.goal.z - this.pos.z); this.tilt = new THREE.Vector3(0, 1, 0);
     this.airborne = false; this.link = null; this.linkT = 0; this.stunT = 0; this.slow = 1; this.wade = null; this.attackT = 0; this.attacking = null; this.dead = false; this.dying = 0; this.removed = false; this.hitCd = 0; this.flash = 0; this.spawnT = 0; this.healT = 2; this.target = null;
     this.frozen = false; this.freezeResist = T.boss ? C.freeze.resist.boss : T.smasher ? C.freeze.resist.smasher : 1; this.freezeBase = this.freezeResist; this.lastSrc = null; this.wob = game.rng.next() * 10; this.moveSpeed = 0; this.icd = new Map(); this.side = game.rng.sign(); this.leak = false; this.height = T.height * (o.scale ?? 1);
-    this.mat.uniforms.uDissolve.value = 1; this.group.position.copy(this.pos); this.group.rotation.y = this.yaw;
-    game.fx.rift(this.pos.x, gy, this.pos.z, 1.2 * this.radius + 0.5);
+    this.rise = 0.55 + 0.12 * (this.height + this.fly); this.deep = (this.height + this.fly) * 1.15; this.place(); this.group.rotation.y = this.yaw; game.fx.emerge(this.pos.x, gy, this.pos.z, 0.8 * this.radius + 0.5);
     this.creature = true; game.exchange.add(this);
   }
   // ── in the exchange ──
@@ -153,7 +152,7 @@ export class Enemy {
   /** the middle of it where it is seen: for what is drawn at it, and nothing else */
   seen(out) { const P = this.group.position; return out.set(P.x, P.y + this.height * 0.5, P.z); }
   /** it is drawn where there is room for it */
-  place() { const P = this.pos, S = this.shift; this.group.position.set(P.x + S.x, P.y + S.y, P.z + S.z); }
+  place() { const P = this.pos, S = this.shift; this.group.position.set(P.x + S.x, P.y + S.y - this.deep, P.z + S.z); }   // (deep: how far under the black water it is still, in the first moment of its life — the larger it is the longer it takes to climb out, `rise`. Only drawn, too: the battle has it on the ground from the start)
 
   /** what it carries shows as that matter coming off it: it drips, smoulders, crackles, sheds leaves and snow (the icons over its head say which, and how much is left) */
   shed(dt) {
@@ -214,7 +213,7 @@ export class Enemy {
 
   update(dt) {
     const g = this.game, st = g.stage, P = this.pos, T = this.T;
-    this.spawnT += dt; if (this.spawnT < 0.6) { this.mat.uniforms.uDissolve.value = 1 - N.Ease.cubicOut(this.spawnT / 0.6); } else if (!this.dead) this.mat.uniforms.uDissolve.value = 0;
+    this.spawnT += dt; this.deep = this.spawnT < this.rise ? (this.height + this.flyH) * 1.15 * (1 - N.Ease.cubicOut(this.spawnT / this.rise)) : 0;
     this.flash = Math.max(0, this.flash - dt * 5); this.mat.uniforms.uFlash.value = this.flash * 0.4; this.hitCd -= dt;
     if (this.dead) return this.updateDead(dt);
     this.wade = null;   // (found again below, if it is still in the water)
@@ -261,7 +260,7 @@ export class Enemy {
     if (this.ghostT > 0) this.ghostT -= dt;
     if (this.navV !== g.nav.version) { this.navV = g.nav.version; this.lastDist = undefined; }
     this.progT = (this.progT || 0) + dt; if (this.progT > 2.5) { this.progT = 0; g.nav.flow(this.surf, P.x, P.z, _flow); const d0 = _flow.dist; if (active && !this.attacking && !this.link && this.lastDist !== undefined && d0 < 1e8 && this.lastDist - d0 < 0.6) this.ghostT = 3; this.lastDist = d0; }
-    // lost (knocked somewhere with no way to the lamp): the rift pulls it back
+    // lost (knocked somewhere with no way to the lamp): the black water takes it, and gives it up again where it came from
     if (active && !this.attacking) { g.nav.flow(this.surf, P.x, P.z, _flow); if (_flow.dist >= 1e8) { this.lostT = (this.lostT || 0) + dt; if (this.lostT > 3.5) { this.lostT = 0; this.recall(); return; } } else this.lostT = 0; }
     if (active) {
       if (this.attacking) this.updateAttack(dt);
@@ -296,7 +295,7 @@ export class Enemy {
   }
   updateFly(dt, active) {
     const g = this.game, st = g.stage, P = this.pos;
-    if (!active || this.airborne) { // falling out of the sky
+    if (!active || this.airborne) { this.aloft = 0; // falling out of the sky
       this.vel.y -= G * dt; P.addScaledVector(this.vel, dt); this.anim.play('flail', 0.1); const gy = st.yAt(P.x, P.z);
       if (P.y <= gy + 0.2 && gy > -1e8) { const vy = -this.vel.y; P.y = gy + 0.2; this.vel.set(0, 0, 0); g.fx.dust(P.x, gy, P.z, 6); if (vy > 6) g.log.as(this.shoveBy || 'terrain', undefined, () => this.damage(vy * 12, 'phys', { kinetic: true, silent: true, fell: true })); this.airborne = false; this.flyH = 0.3; }
       else if (P.y < st.physics.killY + 4) { this.hp = 0; this.die({ fell: true }); }
@@ -304,7 +303,7 @@ export class Enemy {
     }
     this.flyH = N.damp(this.flyH, this.fly, 1.5, dt);
     const dx = g.goal.x - P.x, dz = g.goal.z - P.z, d = Math.hypot(dx, dz) || 1; this.wob += dt;
-    if (d < 1.8) { this.reachGoal(); return; }
+    if (d < 1.8) { this.reachGoal(); return; } this.aloft = Math.min(this.flyH / this.fly, (d - 1.8) / 6.2);   // how much of its height it has: less and less as it comes down on the lamp (ElbowRoom: it is shown striking that, not something beside it)
     const px = -dz / d, pz = dx / d, wv = Math.sin(this.wob * 0.9) * 0.55 * Math.min(1, d / 10), sp = this.speed * (this.on('ice') > TRACE ? 0.7 : 1);
     let vx = (dx / d + px * wv) * sp, vz = (dz / d + pz * wv) * sp; const dr = Math.exp(-3 * dt), x0 = P.x, z0 = P.z;
     if (this.dodgeT > 0) { this.dodgeT -= dt; vx = (dx / d * 0.25 + px * this.dodge) * sp; vz = (dz / d * 0.25 + pz * this.dodge) * sp; }
@@ -348,7 +347,7 @@ export class Enemy {
       if (user && user.onHitEnemy) user.onHitEnemy(this, e);
     }); }
   }
-  recall() { const g = this.game, sp = g.spawns[(this.id + g.wave) % g.spawns.length], P = this.pos; g.fx.rift(P.x, P.y, P.z, 1.4); P.set(sp.x + g.rng.range(-1, 1), sp.y, sp.z + g.rng.range(-1, 1)); this.surf = sp.surf; P.y = this.groundY(); this.vel.set(0, 0, 0); this.airborne = false; this.link = null; this.spawnT = 0; g.fx.rift(P.x, P.y, P.z, 1.6); }
+  recall() { const g = this.game, sp = g.spawns[(this.id + g.wave) % g.spawns.length], P = this.pos; g.fx.emerge(P.x, P.y, P.z, 1.2); P.set(sp.x + g.rng.range(-1, 1), sp.y, sp.z + g.rng.range(-1, 1)); this.surf = sp.surf; P.y = this.groundY(); this.vel.set(0, 0, 0); this.airborne = false; this.link = null; this.spawnT = 0; g.fx.emerge(P.x, P.y, P.z, 1.4); }
   reachGoal() { const g = this.game; this.leak = true; g.log.leak(this); g.lampHit(this); this.hp = 0; this.dead = true; this.dying = 0.75; this.attacking = null; g.fx.puff(this.pos.x, this.pos.y + 0.8, this.pos.z, 4, 0.9, 0x6a3048, 0.5, 0.6); }
   updateDead(dt) {
     this.dying += dt; const P = this.pos, st = this.game.stage; this.mat.uniforms.uFrost.value = 0;

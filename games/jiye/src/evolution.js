@@ -3,7 +3,7 @@
 //
 // Nothing is put together by hand. A player has simple pieces and element orbs; an orb is thrown at the ground, lets go of a set amount there
 // and is gone. From then on the element is the world's, and the world has four laws for it — the same four for a seat, a river, a boulder and
-// whatever walks in at the rift:
+// whatever comes up out of the black water:
 //   相遇   where two elements meet they use each other up, one becomes the other, wind throws the other wider, stone binds it into a crystal.
 //          What a meeting leaves is an element again (steam, meltwater, ice), so one meeting sets off the next
 //   传递   what clings to a thing passes to what it touches, and is gone from it; fire and steam go with the wind; lightning runs through whatever is wet

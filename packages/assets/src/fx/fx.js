@@ -6,7 +6,7 @@
 // bright it is — so twenty of them at once still leave the battlefield legible. What burns is drawn additively (flame, spark, lightning) and is
 // only ever as big as the thing that burns; everything else is alpha-blended and takes the scene's light.
 import * as N from 'ningine';
-import { EL, ICON } from '../themes/elements.js';
+import { EL, ICON, INK } from '../themes/elements.js';
 const S = N.SPR, TAU = Math.PI * 2;
 /** the bit of matter each element is made of, for anything that throws "some of that element" about */
 const BIT = { fire: S.flame, water: S.drop, volt: S.fork, ice: S.flake, wind: S.gust, stone: S.chunk, flora: S.leaf, steam: S.puff };
@@ -210,8 +210,11 @@ export class FX {
     this.m({ pos: [x, y + 0.35, z], count: 20, frame: bit, blend: lit ? 'add' : 'alpha', life: [0.4, 0.7], speed: [r * 2.2, r * 3.4], ringOut: 0.12, drag: 3.2, size: [0.18, 0.34], color: lit ? c.hi : c.color, colorEnd: c.color, spin: 5, alpha: 0.95 });
     this.kick(x, y, z, r, el === 'stone' ? 0xd8c090 : 0xd8d4c8);
   }
-  /** something comes up out of the dark: murk boils at its feet */
-  rift(x, y, z, r) { this.m({ pos: [x, y + 0.2, z], count: 7, frame: [S.puff, S.wisp], radius: r * 0.6, flatSpawn: true, life: [0.5, 0.9], speed: [0.4, 1.6], dir: [0, 1, 0], spread: 0.5, size: [0.5, 0.9], grow: 1.8, color: 0x3a2a5a, alpha: 0.5, fadeIn: 0.1, fadeOut: 0.6 }); this.m({ pos: [x, y + 0.3, z], count: 6, frame: S.shard, life: [0.4, 0.7], speed: [1, 3], dir: [0, 1, 0], spread: 0.7, gravity: 8, size: [0.1, 0.2], color: 0x8a6ad8, spin: 8 }); }
+  /** something comes up out of the black water: a crown of it goes up, drops fall back, rings run out over it */
+  emerge(x, y, z, r) {
+    this.m({ pos: [x, y + 0.1, z], count: 2, frame: S.crown, radius: 0.2 * r, flatSpawn: true, life: [0.4, 0.55], size: [0.75 * r, 1.05 * r], grow: 2.1, color: INK.color, alpha: 0.95, sEase: 1, fadeOut: 0.5 }); this.drops(x, y + 0.15, z, Math.round(6 + 8 * r), 0.8 + 0.35 * r, INK.color);
+    for (let i = 0; i < 2; i++) this.decal(S.ripple, x, y, z, 0.7 * r, INK.hi, 0.9, { grow: 2.3, alpha: 0.6, delay: i * 0.22 });
+  }
   splash(x, y, z, k = 1) { this.m({ pos: [x, y + 0.05, z], count: 1, frame: S.crown, life: [0.3, 0.3], size: [0.4 * k, 0.4 * k], grow: 3, color: 0xdff2ff, alpha: 0.9, sEase: 1, fadeOut: 0.6 }); this.drops(x, y + 0.1, z, 10 * k, k, 0xe8f8ff); this.decal(S.ripple, x, y - 0.05, z, 0.6 * k, 0xffffff, 0.6, { grow: 2.6, alpha: 0.5 }); }
   /** ambient theme particles around the camera focus */
   ambient(kind, dt, f) {

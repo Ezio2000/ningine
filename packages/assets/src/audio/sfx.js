@@ -45,7 +45,7 @@ export const SFX = {
   shot_flora: { title: '草弹', start: 45264, duration: 246, volume: 0.39, gap: 0.132 },
   orb: { title: '投珠', start: 45603, duration: 605, volume: 0.52, gap: 0.082, priority: true },
   bridge: { title: '木桥崩塌', start: 46300, duration: 2198, volume: 0.72, gap: 0.31, priority: true },
-  rift: { title: '通路重开', start: 48590, duration: 1479, volume: 0.57, gap: 0.62, priority: true },
+  reopen: { title: '通路重开', start: 48590, duration: 1479, volume: 0.57, gap: 0.62, priority: true },
   warden: { title: '守卫现身', start: 50161, duration: 1708, volume: 0.58, gap: 1.1, priority: true },
   ward: { title: '重铸护盾', start: 51961, duration: 948, volume: 0.48, gap: 0.4, priority: true },
 };

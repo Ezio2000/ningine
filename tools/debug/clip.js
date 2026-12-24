@@ -3,8 +3,8 @@
 // things that are inside at one height in one column stand in each other there. Leaves on cards, glass, water and sky are nothing one could stand in.
 //   clips()          the stage as it is now, in play and a little round it → {things, pairs: [{a, b, m3, deep}], turf: [{thing, blades}], sunk: [{bridge, metres, deep}]}: pairs that share room above the
 //                    ground; tufts and flowers that come up through the top of something they are rooted under; bridges that run through the edge of a bank
-//   jostle()         the creatures as they are drawn now → {foot, deep, pairs, wings, through: [[who, what]]}: how many are on foot; how many pairs of them reach into each other, and how many deeply; how many
-//                    fly, and what any of them is flying through (needs a clips() before it: that has read the scenery)
+//   jostle()         the creatures as they are drawn now → {foot, deep, pairs, wings, stack, through: [[who, what]]}: how many are on foot; how many pairs of them reach into each other, and how many deeply; how many
+//                    fly, how many pairs of those lie deep over one another as seen from above (whatever their heights), and what any of them is flying through (needs a clips() before it: that has read the scenery)
 (() => {
   const H = 0.12, OX = 0.0137, OZ = 0.0091, key = (i, j) => (i + 4096) * 8192 + (j + 4096), cell = (x, z) => key(Math.round((x - OX) / H), Math.round((z - OZ) / H)); let cols = new Map(), things = [];
   /** the triangles of a mesh, in the world */
@@ -21,7 +21,7 @@
   };
   window.clips = ({ least = 0.01 } = {}) => {
     const g = __g.game, st = g.stage, root = st.root; g.cull(); root.updateMatrixWorld(true); cols = new Map(); things = [];
-    const name = new Map(), nm = (o, s) => o && name.set(o, s); g.spawns.forEach((s) => nm(s.mesh, 'rift')); nm(g.shrine.group, 'shrine'); g.nodes.forEach((n) => nm(n.fl.group, 'blossom')); g.fixtures.forEach((f) => nm(f.mesh, f.env)); g.pieces.forEach((p) => nm(p.mesh, p.kind)); g.bridges.forEach((b) => nm(b.mesh, 'bridge')); g.enemies.forEach((e) => nm(e.group, null));
+    const name = new Map(), nm = (o, s) => o && name.set(o, s); g.spawns.forEach((s) => nm(s.mesh, 'dead court')); nm(g.shrine.group, 'shrine'); g.nodes.forEach((n) => nm(n.fl.group, 'blossom')); g.fixtures.forEach((f) => nm(f.mesh, f.env)); g.pieces.forEach((p) => nm(p.mesh, p.kind)); g.bridges.forEach((b) => nm(b.mesh, 'bridge')); g.enemies.forEach((e) => nm(e.group, null));
     const no = new Set([st.terrain, st.sky, ...st.islands.map((s) => s.mesh), ...st.waters.map((w) => w.mesh)]), D = (o) => o.material.defines || {}, solid = (o) => o.isMesh && !o.isInstancedMesh && o.name !== 'outline' && !o.material.transparent && o.material.side !== 1 && !D(o).ALPHA_CUT && !(o.material.uniforms && (o.material.uniforms.uSea || o.material.uniforms.uTipColor));
     const near = (x, z) => Math.abs(x) < st.W / 2 + 4 && Math.abs(z) < st.D / 2 + 4, flowers = [], stood = new Map();
     for (const c of root.children) {
@@ -43,9 +43,10 @@
   const off = (x, z, s) => { const dx = s[2] - s[0], dz = s[3] - s[1], l = dx * dx + dz * dz, t = l > 1e-9 ? Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / l)) : 0; return Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t); }, turn = (ax, az, bx, bz, cx, cz) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
   const gap = (a, b) => (turn(a[0], a[1], a[2], a[3], b[0], b[1]) * turn(a[0], a[1], a[2], a[3], b[2], b[3]) < 0 && turn(b[0], b[1], b[2], b[3], a[0], a[1]) * turn(b[0], b[1], b[2], b[3], a[2], a[3]) < 0 ? 0 : Math.min(off(a[0], a[1], b), off(a[2], a[3], b), off(b[0], b[1], a), off(b[2], b[3], a)));
   window.jostle = () => {
-    const E = __g.game.enemies.filter((e) => !e.dead && !e.airborne && e.spawnT > 0.8), F = E.filter((e) => !e.fly), S = F.map(spine), out = { foot: F.length, pairs: 0, deep: 0, wings: E.length - F.length, through: [] };
+    const E = __g.game.enemies.filter((e) => !e.dead && !e.airborne && e.spawnT > 0.8), F = E.filter((e) => !e.fly), S = F.map(spine), out = { foot: F.length, pairs: 0, deep: 0, wings: E.length - F.length, stack: 0, through: [] }, W = E.filter((e) => e.fly), T = W.map(spine);
     for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) { if (Math.abs(F[i].group.position.y - F[j].group.position.y) > 1.6) continue; const d = S[i][4] + S[j][4] - gap(S[i], S[j]); if (d > 0.1) out.pairs++; if (d > 0.8 * Math.min(S[i][4], S[j][4])) out.deep++; }
-    for (const e of E) if (e.fly) { const p = e.group.position, s = spine(e); let hit = null; for (const t of [0, 0.5, 1]) for (const [id, iv] of cols.get(cell(s[0] + (s[2] - s[0]) * t, s[1] + (s[3] - s[1]) * t)) || []) for (let q = 0; q < iv.length; q += 2) if (Math.min(iv[q + 1], p.y + 0.4) - Math.max(iv[q], p.y - 0.2) > 0.1) hit = things[id].name; if (hit) out.through.push([e.kind, hit]); }
+    for (let i = 0; i < W.length; i++) for (let j = i + 1; j < W.length; j++) if (T[i][4] + T[j][4] - gap(T[i], T[j]) > 0.8 * Math.min(T[i][4], T[j][4])) out.stack++;
+    for (const e of W) { const p = e.group.position, s = spine(e), sn = Math.sin(e.yaw), cs = Math.cos(e.yaw); let hit = null; for (const [a, b] of [[0, 0], [e.girth[0], 0], [-e.girth[0], 0], [0, e.girth[1]], [0, -e.girth[1]]]) if (__g.game.stage.yAt(p.x + (sn * a + cs * b) * 0.85, p.z + (cs * a - sn * b) * 0.85) > p.y + 0.05) hit = 'the ground'; for (const t of [0, 0.5, 1]) for (const [id, iv] of cols.get(cell(s[0] + (s[2] - s[0]) * t, s[1] + (s[3] - s[1]) * t)) || []) for (let q = 0; q < iv.length; q += 2) if (Math.min(iv[q + 1], p.y + 0.4) - Math.max(iv[q], p.y - 0.2) > 0.1) hit = things[id].name; if (hit) out.through.push([e.kind, hit]); }
     return out;
   };
 })();
