@@ -27,7 +27,7 @@ export class Enemy {
     this.scale = T.scale * (o.scale ?? 1); this.group = c.group; this.anim = c.anim; this.mat = c.mat; game.stage.root.add(this.group);
     this.girth = c.girth; this.shift = new THREE.Vector3();   // how much room its body takes, and how far from `pos` it is shown to find it (the framework's ElbowRoom; the battle knows only `pos`)
     this.surf = spawn.surf || game.stage.walkSurfaces[0]; this.pos = new THREE.Vector3(spawn.x + game.rng.range(-0.8, 0.8), 0, spawn.z + game.rng.range(-0.8, 0.8));
-    this.fly = T.fly || 0; this.flyH = this.fly; const gy = this.groundY(); this.pos.y = gy + this.fly;
+    this.fly = T.fly || 0; this.flyH = this.fly; this.aloft = 1; const gy = this.groundY(); this.pos.y = gy + this.fly;
     this.vel = new THREE.Vector3(); this.yaw = Math.atan2(game.goal.x - this.pos.x, game.goal.z - this.pos.z); this.tilt = new THREE.Vector3(0, 1, 0);
     this.airborne = false; this.link = null; this.linkT = 0; this.stunT = 0; this.slow = 1; this.wade = null; this.attackT = 0; this.attacking = null; this.dead = false; this.dying = 0; this.removed = false; this.hitCd = 0; this.flash = 0; this.spawnT = 0; this.healT = 2; this.target = null;
     this.frozen = false; this.freezeResist = T.boss ? C.freeze.resist.boss : T.smasher ? C.freeze.resist.smasher : 1; this.freezeBase = this.freezeResist; this.lastSrc = null; this.wob = game.rng.next() * 10; this.moveSpeed = 0; this.icd = new Map(); this.side = game.rng.sign(); this.leak = false; this.height = T.height * (o.scale ?? 1);
@@ -296,7 +296,7 @@ export class Enemy {
   }
   updateFly(dt, active) {
     const g = this.game, st = g.stage, P = this.pos;
-    if (!active || this.airborne) { // falling out of the sky
+    if (!active || this.airborne) { this.aloft = 0; // falling out of the sky
       this.vel.y -= G * dt; P.addScaledVector(this.vel, dt); this.anim.play('flail', 0.1); const gy = st.yAt(P.x, P.z);
       if (P.y <= gy + 0.2 && gy > -1e8) { const vy = -this.vel.y; P.y = gy + 0.2; this.vel.set(0, 0, 0); g.fx.dust(P.x, gy, P.z, 6); if (vy > 6) g.log.as(this.shoveBy || 'terrain', undefined, () => this.damage(vy * 12, 'phys', { kinetic: true, silent: true, fell: true })); this.airborne = false; this.flyH = 0.3; }
       else if (P.y < st.physics.killY + 4) { this.hp = 0; this.die({ fell: true }); }
@@ -304,7 +304,7 @@ export class Enemy {
     }
     this.flyH = N.damp(this.flyH, this.fly, 1.5, dt);
     const dx = g.goal.x - P.x, dz = g.goal.z - P.z, d = Math.hypot(dx, dz) || 1; this.wob += dt;
-    if (d < 1.8) { this.reachGoal(); return; }
+    if (d < 1.8) { this.reachGoal(); return; } this.aloft = Math.min(this.flyH / this.fly, (d - 1.8) / 6.2);   // how much of its height it has: less and less as it comes down on the lamp (ElbowRoom: it is shown striking that, not something beside it)
     const px = -dz / d, pz = dx / d, wv = Math.sin(this.wob * 0.9) * 0.55 * Math.min(1, d / 10), sp = this.speed * (this.on('ice') > TRACE ? 0.7 : 1);
     let vx = (dx / d + px * wv) * sp, vz = (dz / d + pz * wv) * sp; const dr = Math.exp(-3 * dt), x0 = P.x, z0 = P.z;
     if (this.dodgeT > 0) { this.dodgeT -= dt; vx = (dx / d * 0.25 + px * this.dodge) * sp; vz = (dz / d * 0.25 + pz * this.dodge) * sp; }

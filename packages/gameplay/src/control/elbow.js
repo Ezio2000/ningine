@@ -5,10 +5,10 @@
 // An agent is what the motor's is, and besides: girth: [half its length, half its breadth], shift: a Vector3.
 import { damp, widest } from 'ningine';
 
-/** how far from where it is a body may be shown at most (m); how soon it goes back when nothing keeps it (1/s); how soon it is where there is room (1/s), but never faster than a quick step aside (m/s); how much air two of them keep between them (m) */
-const MOST = 2, BACK = 2.2, EASE = 10, PACE = 3.4, GAP = 0.06;
-/** over what it flies: how much air there is between, how far ahead it looks (m); how thick a flyer is, for the one above it */
-const AIR = 1, AHEAD = [0, 1.7, 3.4], THICK = 1.05;
+/** how far from where it is a body may be shown at most (m); how soon it goes back when nothing keeps it (1/s); how soon it is where there is room (1/s), but never faster than a quick step aside (m/s); how much air two of them keep between them (m); from what height on a step up is a leap (m) */
+const MOST = 2, BACK = 2.2, EASE = 10, PACE = 3.4, GAP = 0.06, LEAP = 0.6;
+/** in the air: how far off one may be shown (m), how gently it gets there (1/s, m/s); how much air it leaves over what it flies over, how far ahead it looks, how far up it goes for that (m); how thick it is, for the one above it */
+const SKY = 3.6, GLIDE = 3, WING = 2.6, AIR = 1, AHEAD = [0, 1.7, 3.4], RISE = 8, THICK = 1.05;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const _n = [0, 0, 0], _c = { x: 0, z: 0, d: 0 }, NONE = [];
 
@@ -22,15 +22,22 @@ export class ElbowRoom {
   settle(list, dt) {
     const W = this.walk, F = this.wing, P = this.pairs; W.length = F.length = P.length = 0; if (!(dt > 0)) return; const back = Math.exp(-BACK * dt);
     for (const a of list) {
-      const q = a.elbow || (a.elbow = { x: 0, y: 0, z: 0, ux: 0, uz: 1, h: 0, r: 0, far: 0, m: 1, by: [], low: [], posts: [], wide: [] }); if (a.airborne || (a.dead && a.fly) || a.sunk !== undefined) { a.shift.y = damp(a.shift.y, 0, 6, dt); continue; }   // (one that is thrown about, or goes under, is shown there)
-      q.m = a.dead ? a.mass * 0.12 : a.mass;   // (who has fallen is nudged aside by who comes after)
+      const q = a.elbow || (a.elbow = { x: 0, y: 0, z: 0, ux: 0, uz: 1, h: 0, r: 0, far: 0, m: 1, at: a.pos.y, by: [], low: [], posts: [], wide: [] }), falls = a.airborne || a.sunk !== undefined || (a.fly && (a.dead || a.aloft === 0)), rise = a.pos.y - q.at;
+      q.at = a.pos.y; if (rise > LEAP || (a.fly && !falls)) a.shift.y -= rise;   // (where its place leaps up a cliff, or the ground drops away under one that flies, it is shown going there — not there at once)
+      if (falls) { this.fall(a, q, -rise, dt); continue; }
+      q.m = a.dead ? a.mass * 0.12 : a.mass;   // (who has fallen is nudged aside by who comes after, and does not creep back)
       const [l, w] = a.girth, s = Math.sin(a.yaw), c = Math.cos(a.yaw), long = l >= w; q.h = Math.abs(l - w); q.r = Math.min(l, w); q.far = Math.max(l, w); q.ux = long ? s : c; q.uz = long ? c : -s;   // the outline: a line with rounded ends, along the body or across its shoulders
-      q.x *= back; q.y *= back; q.z *= back; if (a.fly) F.push(a); else { W.push(a); this.find(a, q); }
+      if (!a.dead) { q.x *= back; q.y *= back; q.z *= back; } if (a.fly) F.push(a); else { W.push(a); this.find(a, q); }
     }
     for (let i = 0; i < W.length; i++) { const a = W[i], q = a.elbow; for (let j = i + 1; j < W.length; j++) { const b = W[j], o = b.elbow, dx = a.pos.x + q.x - b.pos.x - o.x, dz = a.pos.z + q.z - b.pos.z - o.z, R = q.far + o.far + 0.4; if (dx * dx + dz * dz < R * R && a.pos.y < b.pos.y + b.height * 0.7 && b.pos.y < a.pos.y + a.height * 0.7) P.push(a, b); } }
     for (let it = 0; it < 4; it++) { for (let i = 0; i < P.length; i += 2) part(P[i], P[i + 1]); for (const a of W) this.fit(a, a.elbow, it & 1); }
     for (const a of W) this.land(a, a.elbow, dt);
     this.fly(F, dt);
+  }
+  /** who is thrown about, or goes under, is shown there. And who falls out of the sky comes down where it is, not beside it: by as much of its height as it loses it is shown that much nearer to there, all the way down in one straight line */
+  fall(a, q, drop, dt) {
+    const P = a.pos, S = a.shift; S.y = damp(S.y, 0, 6, dt); if (!a.fly || !(drop > 0)) return;
+    const h = P.y - this.stage.yAt(P.x, P.z), k = clamp(h / (h + drop), 0, 1); S.x *= k; S.z *= k; q.x *= k; q.z *= k;
   }
   /** the solid things within its reach — and those so low that it steps over them, or on them */
   find(a, q) {
@@ -55,18 +62,29 @@ export class ElbowRoom {
     if (L && L.enabled !== false) { const f = a.linkFrom, t = a.linkTo, l = Math.hypot(t.x - f.x, t.z - f.z) || 1, u = Math.min(1, a.linkT) + (S.x * (t.x - f.x) + S.z * (t.z - f.z)) / (l * l), ya = f.surf.heightAt(f.x, f.z), yb = t.surf.heightAt(t.x, t.z), v = clamp(u, 0, 1); y = S.y = (L.user && L.user.yAt ? L.user.yAt(v, ya, yb) : ya + (yb - ya) * v) - P.y; }   // (who falls on a deck lies on it, whatever the ground far below it is)
     else if (a.surf) { const h0 = G.heightOf(a.surf, P.x, P.z); for (let k = 0; ; k++) { y = G.heightOf(a.surf, P.x + q.x, P.z + q.z) - h0; if (y > -0.9 && y < 0.7) break; q.x *= 0.5; q.z *= 0.5; if (k > 1) { q.x = q.z = 0; y = 0; break; } } y = G.heightOf(a.surf, P.x + S.x, P.z + S.z) - h0; if (!(y > -1.2 && y < 1.2)) y = 0;
       for (const b of q.low) { const t = b.topY() - P.y; if (t > y && this.stage.physics.pointDist(b, P.x + S.x, P.y + t - 0.05, P.z + S.z, _n) < 0.12) y = t; } }   // (a timber on the ground: it treads on it, not through it)
-    const dx = (q.x - S.x) * (1 - Math.exp(-EASE * dt)), dz = (q.z - S.z) * (1 - Math.exp(-EASE * dt)), k = Math.min(1, (PACE * dt) / (Math.hypot(dx, dz) || 1)); S.x += dx * k; S.z += dz * k; S.y = damp(S.y, y, 16, dt);
+    slide(S, q, EASE, PACE, dt); S.y = damp(S.y, y, 16, dt);
   }
-  /** those in the air: over whatever stands in the way, and no two at one height in one place */
+  /** those in the air: over whatever stands in the way, and beside one another — the sky is wide, so they may be shown further off than anyone on foot; whom there is still no room for flies above the next. (aloft: how much of its height one has just now, 0..1 — what is about to strike something has to be seen striking it) */
   fly(F, dt) {
-    for (const a of F) { const q = a.elbow, P = a.pos, s = Math.sin(a.yaw), c = Math.cos(a.yaw), r = q.r; let top = -1e9; for (const d of AHEAD) top = Math.max(top, this.over(P.x + s * d, P.z + c * d, r, a)); q.need = Math.min(6, Math.max(0, top + AIR - P.y)); if (q.y < q.need) q.y = q.need; }
-    for (let it = 0; it < 3; it++) for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) { const a = F[i], b = F[j], A = a.elbow, B = b.elbow, dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, R = (A.far + B.far) * 0.8; if (dx * dx + dz * dz > R * R) continue; const dy = a.pos.y + A.y - b.pos.y - B.y, g = THICK - Math.abs(dy); if (g <= 0) continue; const m = (dy >= 0 ? g : -g) * 0.5; A.y = Math.max(A.need - 0.2, A.y + m); B.y = Math.max(B.need - 0.2, B.y - m); }
-    for (const a of F) { const q = a.elbow, S = a.shift; S.x = damp(S.x, 0, 4, dt); S.z = damp(S.z, 0, 4, dt); S.y = damp(S.y, clamp(q.y, -1, 6), q.y > S.y ? 3.2 : 1.8, dt); }
+    const P = this.pairs; P.length = 0; for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) { const a = F[i], b = F[j], A = a.elbow, B = b.elbow, dx = a.pos.x + A.x - b.pos.x - B.x, dz = a.pos.z + A.z - b.pos.z - B.z, R = A.far + B.far + 1; if (dx * dx + dz * dz < R * R) P.push(a, b); }
+    for (let it = 0; it < 5; it++) { for (let i = 0; i < P.length; i += 2) part(P[i], P[i + 1]); for (const a of F) { const q = a.elbow, most = SKY * (a.aloft ?? 1), d = Math.hypot(q.x, q.z); if (d > most) { q.x *= most / d; q.z *= most / d; } } }
+    for (const a of F) { const q = a.elbow; q.need = clamp(this.below(a, q) + AIR - a.pos.y, 0, RISE); if (q.y < q.need) q.y = q.need; }
+    for (let it = 0; it < 3; it++) for (let i = 0; i < P.length; i += 2) { const a = P[i], b = P[i + 1], A = a.elbow, B = b.elbow, S = a.shift, T = b.shift, g = between(a, S.x, S.z, b, T.x, T.z); if (g <= 0) continue; const dy = a.pos.y + A.y - b.pos.y - B.y, m = THICK * Math.min(1, g / Math.min(A.r, B.r)) - Math.abs(dy); if (m <= 0) continue; const up = (dy >= 0 ? m : -m) * 0.5; A.y = Math.max(A.need - 0.2, A.y + up); B.y = Math.max(B.need - 0.2, B.y - up); }   // (as they are shown, not as they will be: until they are apart they pass over each other)
+    for (const a of F) { const q = a.elbow, S = a.shift, y = clamp(q.y, -1, RISE); slide(S, q, GLIDE, WING, dt); S.y = damp(S.y, y, y > S.y ? 3.2 : 1.8 + 6 * (1 - (a.aloft ?? 1)), dt); }
+  }
+  /** the top of what a flyer would run into if it stayed as low as it is: the ground and what stands on it, under it and a little ahead; the ground under the tips of its wings and behind it, too */
+  below(a, q) {
+    const st = this.stage, x = a.pos.x + a.shift.x, z = a.pos.z + a.shift.z, s = Math.sin(a.yaw), c = Math.cos(a.yaw), w = a.girth[1]; let top = Math.max(st.yAt(x - s * a.girth[0], z - c * a.girth[0]), st.yAt(x + c * w, z - s * w), st.yAt(x - c * w, z + s * w));
+    for (const d of AHEAD) top = Math.max(top, st.yAt(x + s * d, z + c * d), this.over(x + s * d, z + c * d, q.r, a)); return top;
   }
 }
-/** two bodies on the ground, as far apart as their outlines need */
+/** how far the outlines of two bodies reach into each other if they stand that far off their places (≤ 0: not at all); the way from b to a → _c */
+function between(a, ax, az, b, bx, bz) { nearest(a.pos.x + ax - b.pos.x - bx, a.pos.z + az - b.pos.z - bz, a.elbow, b.elbow, a.id < b.id ? 1 : -1); return a.elbow.r + b.elbow.r + GAP - _c.d; }
+/** where it is shown moves toward where there is room: `ease` of the way a second, never faster than `pace` */
+function slide(S, q, ease, pace, dt) { const k = 1 - Math.exp(-ease * dt), dx = (q.x - S.x) * k, dz = (q.z - S.z) * k, f = Math.min(1, (pace * dt) / (Math.hypot(dx, dz) || 1)); S.x += dx * f; S.z += dz * f; }
+/** two bodies, as far apart as their outlines need */
 function part(a, b) {
-  const A = a.elbow, B = b.elbow; nearest(a.pos.x + A.x - b.pos.x - B.x, a.pos.z + A.z - b.pos.z - B.z, A, B, a.id < b.id ? 1 : -1); const g = A.r + B.r + GAP - _c.d; if (g <= 0) return;
+  const A = a.elbow, B = b.elbow, g = between(a, A.x, A.z, b, B.x, B.z); if (g <= 0) return;
   const k = B.m / (A.m + B.m), m = g * 0.7; A.x += _c.x * m * k; A.z += _c.z * m * k; B.x -= _c.x * m * (1 - k); B.z -= _c.z * m * (1 - k);
 }
 /** the shortest way from body B's middle line to A's, A standing at (rx, rz) from B: its direction and length → _c. (Lines that cross, or lie in one another: off to the side of the longer one) */
