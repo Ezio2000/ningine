@@ -20,6 +20,7 @@ import { meeting, pickTarget, Ballistic, shove, material, Vessel, carries, Excha
 | `projectiles` | 投射物怎么飞：`Ballistic`（带提前量的抛物线）、`Homing`（追踪）、`Zone`（原地存在一段时间、按间隔生效） |
 | `control/force` | **唯一的一种推力**。`shove(t, vx, vy, vz)`：给单位重量的东西多少速度，t 就按自己的重量得到多少（`yields(mass)`）。刚体和会走的活物是同一句：阵风、爆炸、旋风、踏地、一拳、上升气流，差别只在推谁、往哪推、推几次。没有豁免——很重的只是动得很少。（两样东西撞在一起是碰撞，归物理管，不是推力）`loose(walkers, bodies, x, y, z, r, fn)`：一点周围所有松动的东西，会走的和刚体一视同仁；`blast(each, out, up, o)`：从一点往外掀（`out` 为负是往里卷），圈里远近一样 |
 | `control/motor` | 会走的单位怎么动，不问它是什么：`separation`（人群互相挤开）、`walkStep`（贴着不可走区域滑行）、`stride`（在表面上走一步：抓地力由地面说，坡会拖着打滑的东西走，被推的那部分不受可走区域约束——所以会被推下水、推下崖）、`fall`（离地后的一步：落地 / 掉出世界）、`cross`（沿一条链接过桥，被推得够狠就掉下去）、`contacts`（撞上刚体：被挤开，或者把它挤开；冲过来的松动刚体算一次打击）。落地、挨撞对这个单位意味着什么，回到调用方 |
+| `control/elbow` | `ElbowRoom`：单位**画在哪儿**。`motor` 眼里一个单位是一个点加一个半径，人群可以挤；可身子比半径长，也比半径宽，画在一处就互相插进去。所以每一个都画在离它真正位置最近、又放得下它身子的地方：让开别的身子（轻的让重的）、让开撞上的实体和照外形那么宽的东西、不进崖壁、不出桥面、踩在低矮的东西上面而不是里面；飞的从挡路的东西上方过去，不在同一高度叠两只。**只管画**：它只写 `shift`，战局一概不读（`tools/test/clip.cjs` 用指纹守着） |
 | `evolve` | 元素演化：`Material`（材质——元素能否附着、能否渗透、存多少、递出多少、到阈值变成什么、它本身由什么构成、是不是来源）、`Vessel`（容器：量变 → 反应 → 渗透 → 质变，它导不导电）、`carrier` / `carries`（带着容器的东西在交换里的那一半：递出、取走、退回、导电，所有宿主同一份）、`Exchange`（元素交换：来源、溢出、贴近传递、顺风与传导；`sourceOf(材质)` 是一种材质本身所是的那个来源）与 `Source`（来源：唯一能凭空产出元素的东西）、`Fixture`（世界里摆下的一样东西：一个材质、一个容器、交换里的一个节点；它的状态只是它装着什么，元素对它做什么一概不由它说）。见下文 |
 | `replay` | `Deeds`（玩家指令表：可记录、可重放）、`Recorder` / `Playback`（记每帧时长与指令，再原样重打一遍）、`StateHash`（按浮点位做状态指纹） |
 
@@ -120,7 +121,7 @@ ex.made                                        // 账本：到现在为止所有
 
 - **目标**（`pickTarget` / `areaDamage`）：`{dead, spawnT, pos, radius, height, damage(amount, el, opts)}`，可选 `innate`、`shield`、`shieldEl`。`areaDamage` 把 `gauge`、`src`、`source`、`silent` 原样交给每个目标：这一击带不带元素、元素从哪来，是目标和游戏按「只有来源能产出」去判断的。
 - **推得动的东西**（`control/force`）：`{pos, vel, mass}`。有 `applyImpulse` / `invMass` 的是刚体；有 `airborne` / `link` 的会走——被抬得够高就离地，正在过的桥也就脱了手。
-- **单位**（`control/motor`）：`{pos, vel, mass, radius, airborne, link}`。
+- **单位**（`control/motor`）：`{pos, vel, mass, radius, airborne, link}`。要让 `ElbowRoom` 安排它画在哪儿，另加 `girth: [半长, 半宽]` 和 `shift`（一个 `Vector3`）；追踪它的投射物用 `Homing.seen()` 画，会朝它画出来的位置收过去。
 - **状态**直接写在目标的字段上（`stunT/stunBy`、`dsK/dsT/hinderBy`、`vulnEl/vulnT`），由目标自己的 update 倒计时。
 - **`Vessel` 的宿主**（能被元素改变的任何东西，死的活的都一样）：`onReact` / `onTurn` / `canTurn` / `onSpent` / `onStep`，全部可选；宿主自己的 update 调 `vessel.update(dt)`。`onReact` 收到的可能是一次相遇，也可能是慢磨的一拍（`beat: true`）——两者应当走同一条路。`onReact` 里收到的 `product`（带不动的元素、`seed`、`blast`、`scatter`、`crystal`）由宿主放回世界——用 `exchange.spill`，放回去的就是那么多。一次相遇对宿主「意味着什么」（烧伤、冻住、这一击更疼）是宿主自己的解读，不是另一套元素规则。而它对**周围**做什么（一次爆炸、一圈荆棘）不该随宿主而变：游戏应当让所有宿主的 `onReact` 交到同一处、查同一张表（《霁野》的 `reactions.js`），否则同一个反应在地上、在构件上、在活物身上就会变成三种东西。
 - **`Exchange` 的节点**：`{pos, reach, take}`，可选 `offers` / `lift` / `back` / `gives` / `gave` / `conducts` / `distTo` / `everywhere`（有 `vessel` 的用 `carries` / `carrier` 拿到其中四个），以及 `wells()`：它的材质会涌，此刻涌不涌（潮水退了的喷口、烧着的蘑菇可以说不）。`gives(node)` 只回答「它碰不碰得到这一个」（谁压着谁是世界的事），不是给谁开后门。

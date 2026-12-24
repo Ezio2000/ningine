@@ -67,7 +67,7 @@ const WORLD = {
   // lightning into something quickened: the charge in it answers — a second bolt forks off to the nearest, and takes some of that charge with it
   aggravate(g, at, d) {
     const T = R.aggravate; let best = null, bd = T.r; around(g, at, T.r, (o, dx, dz, dd) => { if (dd < bd) { bd = dd; best = o; } }); if (!best) return;
-    const lent = { el: 'volt', units: d.vessel.lift('volt', T.units) }; best.center(_v);
+    const lent = { el: 'volt', units: d.vessel.lift('volt', T.units) }; best.seen(_v);
     g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.24, color: 0xd8ff9a, life: 0.2, jag: 0.5, forks: 1 }); g.fx.hit('volt', _v.x, _v.y, _v.z, 0.8);
     best.damage(g.reactBase * T.dmg, 'volt', { gauge: 0, lent });
   },
@@ -79,7 +79,7 @@ const WORLD = {
   // a charge in something wet — a drenched creature, a live puddle, a soaked seat, the heart of a 雷核 the river got into: each beat of their wearing
   // (d.beat), it jumps to the wet round it. (No further where there is standing water: there the charge itself runs on, by conduction, and whoever it reaches beats too)
   charged(g, at) {
-    const T = R.charged; let n = 0; around(g, at, T.r, (o) => { if (n >= T.most || !o.wet) return; n++; o.center(_v); g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(g.reactBase * T.dmg, 'volt', { gauge: 0 }); });
+    const T = R.charged; let n = 0; around(g, at, T.r, (o) => { if (n >= T.most || !o.wet) return; n++; o.seen(_v); g.ribbons.bolt([at.x, at.mid, at.z], [_v.x, _v.y, _v.z], { width: 0.16, color: 0xc8b0ff, life: 0.18, jag: 0.4, forks: 0 }); o.damage(g.reactBase * T.dmg, 'volt', { gauge: 0 }); });
   },
   // fire eating what is green — on a hide, in turf, in a beam, in a ward of leaves: each beat, the fire it has just made of the green (d.amount) flies
   // off it as sparks, and whatever they land on catches

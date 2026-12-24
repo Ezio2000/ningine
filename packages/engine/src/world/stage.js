@@ -3,29 +3,31 @@
 // A definition is plain data and functions: {size, seed, theme, height(x,z,ctx), splat(…), islands?, water?, decorate?(stage, ctx), …}.
 // The stage knows nothing about what is planted or which game runs on it: looks come in through `opts` and through whoever extends it.
 import * as THREE from 'three';
-import { Noise, RNG, sat, TAU } from '../core/math.js';
+import { Noise, RNG, damp, lerp, sat, TAU } from '../core/math.js';
 import { toon, hullNormals } from '../render/toon.js';
 import { buildSky, buildCloudSea } from '../render/sky.js';
 import { Surface, Ground, GroundMap, terrainMaterial, gridAxis, buildTerrainMesh, buildIslandMesh } from './terrain.js';
 import { buildWater } from './water.js';
-import { buildGrass, cullGrass, cullInstances, instanced, scatter } from './vegetation.js';
+import { buildGrass, cullGrass, cullInstances, instanced, layGrass, scatter, setInstance, showInstance } from './vegetation.js';
+import { Cover } from './cover.js';
 import { NavField } from '../navigation/nav.js';
 import { Body, PhysicsWorld } from '../physics/physics.js';
 import { surfAt } from './span.js';
-import { lerp } from '../core/math.js';
 
-const _pv = new THREE.Matrix4();
+const _pv = new THREE.Matrix4(), _sixteen = new Float32Array(16);
 /** what a level's height, splat and mask functions are given */
 export const levelCtx = (def, noise) => { const [W, D] = def.size; return { noise, W, D, def, border: (x, z) => Math.hypot(Math.max(Math.abs(x) - W / 2, 0), Math.max(Math.abs(z) - D / 2, 0)) }; };
 export class Stage {
   /**
    * host: whoever owns the stage, at least {eng, atm}. opts.groundTexture(kind, palette, seed) → texture, for the four terrain layers of `def.theme.tex`.
+   * opts.keep: [[x, z, r], …] places that are spoken for before anything is scattered (see `keep`)
    */
   constructor(host, def, opts = {}) {
     this.host = host; this.def = def; this.opts = opts; this.eng = host.eng; this.atm = host.atm; this.root = new THREE.Group(); this.root.name = 'stage';
     this.noise = new Noise(def.seed || 1); this.rng = new RNG((def.seed || 1) * 7919);
     this.W = def.size[0]; this.D = def.size[1]; this.blockers = []; this.staticBodies = []; this.updaters = []; this.grassBenders = [];
     this.turf = [];   // where grass was sown (see grassAt)
+    this.taken = [...(opts.keep || [])]; this.posts = []; this.brush = []; this.laid = new Map(); this.cover = null;   // what stands where (keep, room), what one walks round, as wide as it is drawn ({x, z, y, wide: profile(), gone?}), the bushes (press), what has been set down on the turf since (lay), what stands there from the start (_settle)
     this.build();
   }
   build() {
@@ -143,7 +145,7 @@ export class Stage {
   /** after the camera has moved: skip what it cannot see (grass cells, instanced copies) → the frustum, for whoever has more to cull */
   cull(camera) {
     const fr = (this._fr = this._fr || new THREE.Frustum()), pm = (this._pm = this._pm || new THREE.Matrix4());
-    if (this.sown) this._settle(); camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (this._fr0 && _pv.equals(pm)) return fr; this._fr0 = true; pm.copy(_pv); fr.setFromProjectionMatrix(pm);   // (a camera that has not moved sees what it saw)
+    if (this.sown) this._settle(); camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (this._fr0 && !this._stir && _pv.equals(pm)) return fr; this._fr0 = true; this._stir = false; pm.copy(_pv); fr.setFromProjectionMatrix(pm);   // (a camera that has not moved sees what it saw — unless something small has come, gone or bent since)
     cullGrass(this.grassMeshes, fr, camera.position);
     cullInstances(this._inst, fr); return fr;
   }
@@ -163,8 +165,37 @@ export class Stage {
     const items = pts.map((p) => { const t = sat(this.noise.n2(p.x * 0.055 + 9, p.z * 0.055) * 0.9 + 0.5 + rng.range(-0.18, 0.18)) * (cols.length - 1), i0 = Math.min(cols.length - 2, Math.floor(t)); tmp.copy(cols[i0]).lerp(cols[i0 + 1], t - i0); const v = 0.92 + rng.next() * 0.14; return { x: p.x, y: p.y - 0.03, z: p.z, s: rng.range(0.75, 1.3) * (o.size ?? 1) * (typeof p.extra === 'number' ? p.extra : 1), rot: rng.next() * TAU, color: [tmp.r * v, tmp.g * v, tmp.b * v] }; });
     this.sown.push({ items, o });
   }
+  // Two things do not stand in one place. What is set down by hand comes first (opts.keep, addProp); what is scattered after it takes the room that is left
+  /** (x, z) is taken, r wide: whatever is scattered from here on keeps clear of it */
+  keep(x, z, r) { this.taken.push([x, z, r]); }
+  /** how much of something r wide there is room for at (x, z), beside all that stands there already: 1 all of it … 0 none */
+  room(x, z, r) { let k = 1; for (const [a, b, q] of this.taken) { const d = Math.hypot(x - a, z - b) - q; if (d < r * k) k = Math.max(0, d / r); } return k; }
   /** nothing small is drawn growing within r of (x, z): a floor or a pit lies there. (Only drawn: `grassAt` still says what the ground is) */
   clearing(x, z, r) { this.bare.push([x, z, r]); }
+  /** something lies on the turf at (x, z) — `key` names it — hx by hz to either side of its middle, turned by yaw: no blade comes up through it, as long as it is there (lay(key) alone: it is gone) */
+  lay(key, x, z, hx, hz = hx, yaw = 0) {
+    const was = this.laid.get(key); if (was) { this.laid.delete(key); this._relay(was); } if (x === undefined) return;
+    const c = Math.cos(yaw), s = Math.sin(yaw), ex = Math.abs(c) * hx + Math.abs(s) * hz, ez = Math.abs(s) * hx + Math.abs(c) * hz, it = { x, z, hx, hz, c, s, box: [x - ex, z - ez, x + ex, z + ez] }; this.laid.set(key, it); this._relay(it);
+  }
+  /** is there a floor, or a pit, at (x, z)? */
+  floored(x, z) { for (const [a, b, r] of this.bare) if ((x - a) * (x - a) + (z - b) * (z - b) < r * r) return true; return !!this.cover && this.cover.has(x, z); }
+  /** … or anything that has been laid there since */
+  buried(x, z) { if (this.floored(x, z)) return true; for (const q of this.laid.values()) { const dx = x - q.x, dz = z - q.z; if (Math.abs(dx * q.c - dz * q.s) < q.hx && Math.abs(dx * q.s + dz * q.c) < q.hz) return true; } return false; }
+  _relay({ box }) {
+    if (!this.grassMeshes) return; this._stir = true; const hid = this._hid || (this._hid = (x, z) => this.buried(x, z)); layGrass(this.grassMeshes, hid, box);
+    for (const m of this._inst) if (m.userData.soft) { const c = m.userData.inst.ctr; for (let i = 0; i < c.length; i += 4) if (c[i] > box[0] && c[i] < box[2] && c[i + 2] > box[1] && c[i + 2] < box[3]) showInstance(m, i / 4, !hid(c[i], c[i + 2])); }
+  }
+  /**
+   * Something r wide is on its way through (x, z): the bushes there are pressed flat, and come up again behind it. If it `stays`, there is no bush as long as it is there.
+   * Said anew every frame by whoever moves things about → the bush that has this moment begun to give way, if one has
+   */
+  press(x, z, r, stays = false) { let hit = null; for (const b of this.brush) { const dx = b.x - x, dz = b.z - z, q = b.r + r; if (dx * dx + dz * dz > q * q) continue; if (!(b.held > 0) && b.down < 0.2) hit = b; b.held = 0.9; if (stays) b.shut = 0.9; } return hit; }
+  _brush(dt) {
+    for (const b of this.brush) {
+      if (b.held > 0) b.held -= dt; else if (b.down < 0.004) continue; if (b.shut > 0) b.shut -= dt; const d = damp(b.down, b.held > 0 ? 1 : 0, b.held > 0 ? 13 : 2.6, dt), c = damp(b.gone, b.shut > 0 ? 1 : 0, b.shut > 0 ? 9 : 2.6, dt); if (b.held > 0 && d > 0.004 && Math.abs(d - b.down) < 0.002 && Math.abs(c - b.gone) < 0.002) continue; b.down = d < 0.004 ? 0 : d; b.gone = c < 0.004 ? 0 : c;
+      this._stir = true; const y = (1 - 0.8 * b.down) * (1 - b.gone), w = (1 + 0.16 * b.down) * (1 - b.gone); for (const a of b.at) { if (!a.own) a.own = a.mesh.userData.inst.mats.slice(a.i * 16, a.i * 16 + 16); const o = a.own, M = _sixteen; for (let k = 0; k < 16; k++) M[k] = o[k]; for (let k = 0; k < 3; k++) { M[k] *= w; M[8 + k] *= w; M[4 + k] *= y; } setInstance(a.mesh, a.i, M); }
+    }
+  }
   /** a floor is laid at height y over the ground within r of (x, z): what is drawn of the ground there is kept under it. (What the ground *is* stays as it was: a floor follows it closely enough) */
   sink(x, z, r, y) { for (const m of [this.terrain, ...this.islands.map((s) => s.mesh)]) { if (!m) continue; const p = m.geometry.attributes.position; let any = false; for (let i = 0; i < p.count; i++) { const dx = p.getX(i) - x, dz = p.getZ(i) - z; if (dx * dx + dz * dz < r * r && p.getY(i) > y && p.getY(i) < y + 3) { p.setY(i, y); any = true; } } if (any) p.needsUpdate = true; } }
   /**
@@ -172,22 +203,38 @@ export class Stage {
    * drifts, taller here and shorter there; nothing comes up through a floor
    */
   _settle() {
-    const u = this.atm.uniforms, mean = this.texs[0].userData.mean, open = (x, z) => { for (const [a, b, r] of this.bare) if ((x - a) * (x - a) + (z - b) * (z - b) < r * r) return false; return true; }; this.grassMeshes = [];
+    const mean = this.texs[0].userData.mean, open = (x, z) => !this.floored(x, z), grown = []; this._inst = []; this.root.traverse((q) => { if (q.userData.inst) this._inst.push(q); }); this._survey();
     for (const { items, o } of this.sown) {
       const up = items.filter((it) => open(it.x, it.z)); for (const it of up) { it.s *= 0.82 + 0.34 * sat(this.noise.n2(it.x * 0.17 + 31, it.z * 0.17) * 0.9 + 0.5); if (this.map) it.light = this.map.lightAt(it.x, it.z); }
-      const m = buildGrass(this.atm, up, { tipColor: o.tip ?? 0xdaf58c, root: mean, height: o.height ?? 0.5 }); this.root.add(m); this.grassMeshes.push(...m.children);
+      const m = buildGrass(this.atm, up, { tipColor: o.tip ?? 0xdaf58c, root: mean, height: o.height ?? 0.5 }); this.root.add(m); grown.push(...m.children);
     }
-    this._inst = []; this.root.traverse((q) => { if (q.userData.inst) this._inst.push(q); }); for (const m of this._inst) if (m.userData.soft) { const c = m.userData.inst.ctr; for (let i = 0; i < c.length; i += 4) if (!open(c[i], c[i + 2])) c[i + 3] = -1e6; }
-    this.sown = null; if (this._q !== undefined) this.setQuality(this._q);
+    this.grassMeshes = grown; for (const m of this._inst) if (m.userData.soft) { const c = m.userData.inst.ctr; for (let i = 0; i < c.length; i += 4) if (!open(c[i], c[i + 2])) showInstance(m, i / 4, false); }
+    for (const it of this.laid.values()) this._relay(it); this.sown = null; if (this._q !== undefined) this.setQuality(this._q);
   }
+  /** what stands on the ground by now, looked at from above (Cover) — but for whatever `loose` was said of (it is not from here, and may be gone tomorrow: see lay) */
+  _survey() {
+    const pad = 8, C = (this.cover = new Cover({ x0: -this.W / 2 - pad, z0: -this.D / 2 - pad, w: this.W + pad * 2, d: this.D + pad * 2, groundAt: (x, z) => this.markAt(x, z) })), not = new Set([this.terrain, this.sky, ...this.islands.map((s) => s.mesh), ...this.waters.map((w) => w.mesh)]);
+    const solid = (o) => o.isMesh && o.geometry && o.geometry.attributes.position && !o.material.transparent && o.material.side !== THREE.BackSide && o.name !== 'outline' && !(o.material.defines && o.material.defines.ALPHA_CUT);
+    for (const c of this.root.children) { if (not.has(c) || c.userData.loose || c.userData.soft) continue; c.updateMatrixWorld(true); const I = c.userData.inst; if (I) { if (solid(c)) for (let i = 0; i < I.n; i++) C.add(c, I.mats.subarray(i * 16, i * 16 + 16)); continue; } c.traverseVisible((o) => { if (solid(o) && !o.isInstancedMesh) C.add(o, o.matrixWorld.elements); }); }
+  }
+  /** the height of the tallest thing that stands from the start within r of (x, z), as high as it is drawn (−1e9: there is none, or nothing has been looked at yet) */
+  overhead(x, z, r) { return this.cover ? this.cover.over(x, z, r) : -1e9; }
   /** something stands at (x, z), about r wide at its foot: the ground round it is a little darker */
   foot(x, z, r, k = 0.45) { if (this.map) this.map.shadeAt(x, z, r, k); }
-  /** add an arbitrary static mesh with optional box collider + nav blocker */
-  addProp(mesh, { x, z, y, rot = 0, collider = null, block = 0, surf = null } = {}) {
-    const yy = y ?? this.yAt(x, z); mesh.position.set(x, yy, z); mesh.rotation.y = rot; mesh.updateMatrixWorld(true); this.root.add(mesh);
+  /** the lowest ground under feet [[x, z, r], …] — but no more than `most` below where any of them stands: something set down that low has no side of a foot in the air */
+  footing(feet, most = 0.8) { let lo = 1e9, hi = -1e9; for (const [x, z, r] of feet) { const c = this.yAt(x, z); hi = Math.max(hi, c); lo = Math.min(lo, c); for (let k = 0; k < 8; k++) lo = Math.min(lo, this.yAt(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r)); } return Math.max(lo, hi - most); }
+  /** set a thing whose foot is r wide down at (x, z) as it would stand on uneven ground: it leans with the slope (`lean` of it), and is in the ground as far as it takes for no side of it to hang in the air */
+  settleOn(mesh, x, z, r, lean = 0.5) {
+    const c = this.yAt(x, z), H = []; let gx = 0, gz = 0; for (let k = 0; k < 8; k++) { const a = k * 0.785398, h = Math.max(c - 1.5, Math.min(c + 1.5, this.yAt(x + Math.cos(a) * r, z + Math.sin(a) * r))); H.push(h); gx += (h * Math.cos(a)) / (4 * r); gz += (h * Math.sin(a)) / (4 * r); }
+    gx *= lean; gz *= lean; let y = c; for (let k = 0; k < 8; k++) y = Math.min(y, H[k] - r * (gx * Math.cos(k * 0.785398) + gz * Math.sin(k * 0.785398)));
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-gx, 1, -gz).normalize()); mesh.position.set(x, Math.max(y, c - 0.6), z); mesh.quaternion.premultiply(q); return mesh;
+  }
+  /** add an arbitrary static mesh with optional box collider + nav blocker. feet: [[x, z, r], …] what it stands on, in its own frame, and how wide that is (else: its middle) */
+  addProp(mesh, { x, z, y, rot = 0, collider = null, block = 0, surf = null, feet = null } = {}) {
+    const on = feet && feet.map(([a, b, r]) => [x + a * Math.cos(rot) + b * Math.sin(rot), z - a * Math.sin(rot) + b * Math.cos(rot), r]), yy = y ?? (on ? this.footing(on) : this.yAt(x, z)); if (on) for (const [a, b, r] of on) this.keep(a, b, r); mesh.position.set(x, yy, z); mesh.rotation.y = rot; mesh.updateMatrixWorld(true); this.root.add(mesh);
     mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     if (collider) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot); const one = !Array.isArray(collider[0]), stand = one && mesh.userData.stand ? mesh.userData.stand : 0; for (const c0 of one ? [collider] : collider) { const c = stand ? [c0[0], stand / 2, c0[2]] : c0, off = new THREE.Vector3(c[3] || 0, c[4] ?? c[1], c[5] || 0).applyQuaternion(q); this.staticBodies.push(new Body({ shape: 'box', half: [c[0], c[1], c[2]], mass: 0, pos: [x + off.x, yy + off.y, z + off.z], quat: q, user: { kind: 'prop', stand: stand ? yy + stand : 0 } })); } }
-    if (block) { this.blockers.push({ x, z, r: block, s: surf }); this.foot(x, z, block * 1.15); }
+    if (block) { this.blockers.push({ x, z, r: block, s: surf }); this.foot(x, z, block * 1.15); this.keep(x, z, block * 1.15); }
     return mesh;
   }
   /** many copies of one crafted mesh (keeps its outline) with optional colliders / nav blockers */
@@ -198,7 +245,7 @@ export class Stage {
   }
   /** scale instance-heavy dressing with the engine's adaptive quality (0.5..1) */
   setQuality(q) { this._q = q; const k = sat(0.35 + 0.65 * (q - 0.5) / 0.5); for (const m of this.grassMeshes || []) m.geometry.instanceCount = Math.floor(m.userData.count * k); }
-  update(dt) { for (const u of this.updaters) u(dt); }
+  update(dt) { for (const u of this.updaters) u(dt); this._brush(dt); }
   dispose() {
     if (this.map) this.map.dispose(); this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { o.material.dispose(); if (o.material.outlineMaterial) o.material.outlineMaterial.dispose(); } });
     this.root.removeFromParent();

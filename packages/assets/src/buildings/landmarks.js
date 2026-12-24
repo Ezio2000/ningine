@@ -34,27 +34,28 @@ export function shrineMesh(ctx) {
   const ring = new THREE.Mesh(orbitGeo(1.0, 5, 0.12), glowMat(ctx, 0xfff0b0, 'lampring')); ring.position.y = 2.85; group.add(ring);
   return { group, flame, ring };
 }
+const RIFT = [];
 /**
  * spawn rift: the ground torn open — a dark mouth with murk turning in it, a rim of broken rock, and prisms of dark crystal driven up round it, tallest on the far side
- * (it faces +z). returns a Group; userData.spin is what turns (about its own z)
+ * (it faces +z, and there the rim is open: whoever comes out of it has somewhere to walk). returns a Group; userData.spin is what turns (about its own z), userData.prisms where the prisms stand and how wide: [x, z, r]
  */
 export function riftMesh(ctx) {
   const rim = G('rift', () => {
-    const geos = [], rng = new N.RNG(4), cA = new THREE.Color(0x1c1236), cB = new THREE.Color(0x9a74f0), cR = new THREE.Color(0x4a4068), c = new THREE.Color();
+    const geos = [], rng = new N.RNG(4), cA = new THREE.Color(0x1c1236), cB = new THREE.Color(0x9a74f0), cR = new THREE.Color(0x4a4068), c = new THREE.Color(), way = (a) => Math.sin(a) > 0.74;
     for (let i = 0; i < 17; i++) {
-      const a = (i / 17) * TAU + rng.range(-0.12, 0.12), far = 0.5 - 0.5 * Math.sin(a), r = 1.62 + rng.range(-0.05, 0.32), h = (0.55 + 1.75 * Math.pow(far, 1.6)) * rng.range(0.72, 1.18), rad = h * rng.range(0.1, 0.145) + 0.07, tilt = rng.range(0.3, 0.62) - far * 0.14;
+      const a = (i / 17) * TAU + rng.range(-0.12, 0.12), far = 0.5 - 0.5 * Math.sin(a), r = 1.62 + rng.range(-0.05, 0.32), h = (0.55 + 1.75 * Math.pow(far, 1.6)) * rng.range(0.72, 1.18), rad = h * rng.range(0.1, 0.145) + 0.07, tilt = rng.range(0.3, 0.62) - far * 0.14, turn = rng.next() * 3; if (way(a)) continue; RIFT.push([Math.cos(a) * (r + 0.15), Math.sin(a) * (r + 0.15), rad + 0.12]);
       let g = N.lathe([[0, -0.5], [rad, -0.5], [rad * 0.94, h * 0.5], [rad * 0.84, h * 0.8], [rad * 0.3, h * 0.96], [0, h]], 6); g.scale(1, 1, 0.82); g = N.facet(g);
-      N.xform(g, { r: [0, rng.next() * 3, 0] }); N.xform(g, { r: [tilt, 0, 0] }); N.xform(g, { r: [0, Math.PI / 2 - a, 0] }); N.xform(g, { t: [Math.cos(a) * r, -0.04, Math.sin(a) * r] });
+      N.xform(g, { r: [0, turn, 0] }); N.xform(g, { r: [tilt, 0, 0] }); N.xform(g, { r: [0, Math.PI / 2 - a, 0] }); N.xform(g, { t: [Math.cos(a) * r, -0.04, Math.sin(a) * r] });
       N.paint(g, (x, y, z, nx, ny) => c.copy(cA).lerp(cB, N.sat(0.08 + (y / 2.2) * 0.75 + ny * 0.16 + nx * 0.1))); N.glow(g, (x, y) => 0.05 + N.sat(y / 2.4) * 0.34); geos.push(g);
     }
-    for (let i = 0; i < 15; i++) { const a = (i / 15) * TAU + 0.2, r = 1.92 + rng.range(-0.12, 0.22), s = rng.range(0.26, 0.5), g = N.facet(N.blob(s, 1, noise, 0.36, 1.6, [1.2, 0.62, 0.95], i * 3.7)); N.xform(g, { r: [rng.range(-0.3, 0.3), rng.next() * 6, rng.range(-0.3, 0.3)] }); N.xform(g, { t: [Math.cos(a) * r, -0.02, Math.sin(a) * r] }); N.paint(g, (x, y, z, nx, ny) => c.copy(cA).lerp(cR, N.sat(ny * 0.55 + 0.5))); N.glow(g, 0); geos.push(g); }
+    for (let i = 0; i < 15; i++) { const a = (i / 15) * TAU + 0.2; if (way(a)) continue; const r = 1.92 + rng.range(-0.12, 0.22), s = rng.range(0.26, 0.5), g = N.facet(N.blob(s, 1, noise, 0.36, 1.6, [1.2, 0.62, 0.95], i * 3.7)); N.xform(g, { r: [rng.range(-0.3, 0.3), rng.next() * 6, rng.range(-0.3, 0.3)] }); N.xform(g, { t: [Math.cos(a) * r, -0.02, Math.sin(a) * r] }); N.paint(g, (x, y, z, nx, ny) => c.copy(cA).lerp(cR, N.sat(ny * 0.55 + 0.5))); N.glow(g, 0); geos.push(g); }
     return N.merge(geos);
   }, 0.75);
   const arch = withOutline(new THREE.Mesh(rim, mat(ctx, 'rift', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x8a5cff, rim: 0.42, rimColor: 0xd0b0ff, outline: 0.02, outlineColor: 0x120a24, spec: 0.5 })))); arch.castShadow = true;
   const mouth = G('riftMouth', () => { const prof = []; for (let i = 14; i >= 0; i--) { const u = i / 14; prof.push([u * 1.78, 0.15 - 0.1 * u * u - (u > 0.93 ? (u - 0.93) * 4 : 0)]); } const d = N.lathe(prof, 60), c = new THREE.Color(), arm = (x, z) => { const r = Math.hypot(x, z) / 1.78, a = Math.atan2(z, x); return [r, Math.pow(Math.sin(a * 2 - r * 8.5) * 0.5 + 0.5, 2.2) * 0.75 + Math.pow(Math.sin(a * 5 - r * 13 + 1) * 0.5 + 0.5, 4) * 0.4]; };
     N.paint(d, (x, y, z) => { const [r, k] = arm(x, z); return c.setRGB(0.028, 0.012, 0.075).lerp(new THREE.Color(0x7e58e0), N.sat(k * N.smoothstep(0.1, 0.62, r) * 0.95)).lerp(new THREE.Color(0xd4b8ff), N.smoothstep(0.84, 0.95, r) * 0.75); }); N.glow(d, (x, y, z) => { const [r, k] = arm(x, z); return 0.42 * k * N.smoothstep(0.12, 0.7, r) + 0.35 * N.smoothstep(0.84, 0.95, r); }); d.rotateX(Math.PI / 2); return d; }, 0);
   const disc = new THREE.Mesh(mouth, mat(ctx, 'riftdisc', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x9a6cff, rim: 0, side: THREE.DoubleSide }))), lay = new THREE.Group(); lay.rotation.x = -Math.PI / 2; lay.add(disc);
-  const g = new THREE.Group(); g.add(arch, lay); g.userData.spin = disc; return g;
+  const g = new THREE.Group(); g.add(arch, lay); g.userData.spin = disc; g.userData.prisms = RIFT; return g;
 }
 /** hilltop windmill; returns {group, rotor} — spin rotor.rotation.z */
 export function windmill(ctx, h = 7) {

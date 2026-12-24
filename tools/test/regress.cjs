@@ -6,7 +6,7 @@
 // A refactor leaves all of it bit for bit the same; a change to rules or numbers shows up as a difference, level by level.
 //   node tools/test/regress.cjs                 compare dist/ with golden.json (exit 1 on any difference, or a plan that does not win)
 //   node tools/test/regress.cjs --update        play and rewrite golden.json (after a deliberate change)
-//   --levels 1,4,7    only these        --secs 900    how long a battle may last        --dist path    another build
+//   --levels 1,4,7    only these        --secs 1200   how long a battle may last (the last level's own answer takes ten to fifteen minutes)        --dist path    another build
 // Fingerprints hang on exact floating-point bits, so golden.json belongs to one browser build (its `browser` field): on another, --update first.
 const { chromium } = require('playwright');
 const { createServer } = require('node:http');
@@ -14,7 +14,7 @@ const { readFileSync, writeFileSync, existsSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 
 const here = __dirname, args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
-const root = resolve(opt('dist', join(here, '../../dist'))), GOLDEN = join(here, 'golden.json'), update = args.includes('--update'), secs = +opt('secs', 900);
+const root = resolve(opt('dist', join(here, '../../dist'))), GOLDEN = join(here, 'golden.json'), update = args.includes('--update'), secs = +opt('secs', 1200);
 if (!existsSync(join(root, 'game.js'))) { console.error(`no build at ${root}: run node tools/build/build.mjs first`); process.exit(2); }
 const golden = existsSync(GOLDEN) ? JSON.parse(readFileSync(GOLDEN, 'utf8')) : { levels: {} };
 

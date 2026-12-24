@@ -170,6 +170,17 @@
 - **世界内的界面是墨线**：范围、选中、落点都是地上的点线，不发光。核心水晶、灯坛、地脉花周围转的是几枚晶屑。
 - 会发光的只有火芯、火星和电弧，而且只有那样东西那么大。二十个反应叠在一起，战场依然看得清。
 
+## 没有穿模
+
+两样东西不画在一处，靠的是几条对谁都一样的规矩，不是逐个去修：
+
+- **布景**：手摆的先占地方，灯坛、裂隙、地脉花（连同将来坐在上面的核心）、关卡要摆的大件（关卡的 `keep`）也先占好；树、石、水晶撒下来只拿剩下的。什么都站实在地上，桥从岸沿上翻过去。有东西压着的地方不长草——桥头、台阶、柱脚从一开始就是，你放下的核心和木梁也是，拿走了再长。灌木被踩着就伏下，被构件压着就没有。
+- **敌人**：规则只认位置和半径，队伍该挤还是挤；画出来时每一只按自己的身长身宽让出地方（框架的 `ElbowRoom`）。脚下的影子、头顶的图标、追它的弹丸都跟着画出来的那一只，战局一点不变。飞的会抬高，从拱门、树冠、核心上方过去。
+- **构件**：放下时按画出来的宽度和旁边的东西隔开，不插进核心、树冠、火药桶里（`game.settle`）。
+- 门要容得下走过它的人：石灵张开手臂有四米多宽，第 1、2 关的石拱门就有六米。
+
+`node tools/test/clip.cjs` 守着这些：它把舞台切成一根根竖柱，数每样东西在哪一段是实心的。
+
 ## 战报与回放（仅本局）
 
 结算页可以看这一局的战报和回放。两者都只在内存里，重开、进下一关或回到地图后就没有了。
@@ -231,7 +242,7 @@
 src/main.js      应用外壳：标题 → 关卡 → 结算
 src/game.js      一局游戏：波次、经济、元素交换（来源登记与账本、投珠、晶石、质变）、自由建造、弹射、镜头
 src/reactions.js 反应的世界效果：唯一的一张表（每个反应一行，不问发生在谁身上）、留不下的东西怎么回到世界（溢出、抛远、晶石、草种）
-src/enemies.js   敌人：流场转向、受击流程（怎么走、怎么摔、怎么过桥、怎么撞上刚体来自框架的 `motor`）；元素上它只是又一个容器，这里写的只是相遇对活物自己意味着什么（`onReact` 里的增幅与冻结、`feel` 里它自己挨的那一下；状态、推力来自框架）
+src/enemies.js   敌人：流场转向、受击流程（怎么走、怎么摔、怎么过桥、怎么撞上刚体来自框架的 `motor`，画在哪儿来自 `ElbowRoom`）；元素上它只是又一个容器，这里写的只是相遇对活物自己意味着什么（`onReact` 里的增幅与冻结、`feel` 里它自己挨的那一下；状态、推力来自框架）
 src/balance.js   **数值表**：这个游戏里所有可调的数字，只在这里（见「数值：一张表」）；`?tune=` 与 `tune()` 从外面覆盖
 src/kinds.js     由数值表拼出每一种构件：五种元构件和晶石，以及每种元素把灵座 / 石垒 / 灵芽变成什么
 src/evolution.js 元素演化的内容：每样东西是什么材质做的（构件、地面、河与熔岩、肉身、护盾、关卡摆下的东西、旋风、草种）、谁是来源、元素珠与地脉花的量（规则来自框架）
@@ -250,6 +261,6 @@ src/thumbs.js    把真实模型渲染成卡面 / 图鉴 / 来袭预览用的小
 
 | 来自 | 用到的 |
 | --- | --- |
-| 玩法框架 | `meeting` / `pairReaction`、`heightReach/heightDamage`、`areaDamage`、`pickTarget`、`stun/hinder/expose`、`shove` / `loose` / `blast`、`separation` / `fall` / `cross` / `stride` / `contacts`、`Waves`、`Ballistic/Homing/Zone`、`material` / `Vessel` / `Exchange` / `Source` / `Fixture`、`Credit`、`Moments`、`Deeds`、`Recorder/Playback`、`StateHash` |
+| 玩法框架 | `meeting` / `pairReaction`、`heightReach/heightDamage`、`areaDamage`、`pickTarget`、`stun/hinder/expose`、`shove` / `loose` / `blast`、`separation` / `fall` / `cross` / `stride` / `contacts`、`ElbowRoom`、`Waves`、`Ballistic/Homing/Zone`、`material` / `Vessel` / `Exchange` / `Source` / `Fixture`、`Credit`、`Moments`、`Deeds`、`Recorder/Playback`、`StateHash` |
 | 素材库 | 生物与动画、构件 / 核心 / 地标 / 关卡机关模型、树石花、材质与贴图、`FX`、音效与音乐、图标、元素配色、主题 |
 | 引擎 | 主循环、渲染、粒子、物理、寻路、`Stage`、地形塑形（`bump` / `mesa` / `channel` / `isle` …）、`Span`（桥）、`Gizmos`（世界内标记）、`Snapshots`（卡面小图）、相机取景与拾取、输入、音频合成 |

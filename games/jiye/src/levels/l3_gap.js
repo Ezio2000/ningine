@@ -32,6 +32,9 @@ export default {
   water: [{ level: WL, style: T.water, rect: [2, 0, 22, 18] }],
   decorate(S, c) {
     const n = c.noise, g = S.game, lane = (x, z) => gap(x, z) > 0.02 || (Math.abs(x + 4) < 5 && z < -12) || (x > -2 && x < 6.5 && z > -6) || Math.hypot(x, z - 23) < 7;
+    for (const [x, z, s] of [[-13, -22, 1], [14, -21, 0.9]]) { const w = M.windmill(g, 7 * s), a = x * 0.3; S.addProp(w.group, { x, z, rot: a, collider: [0.9, 3, 0.9], block: 1.2, feet: [[0, 0, 1.6]] }); for (const t of [-3, 0, 3]) S.keep(x + Math.cos(a) * t + Math.sin(a) * 1.4, z - Math.sin(a) * t + Math.cos(a) * 1.4, 1.8);   // (its sails need room to turn)
+      S.updaters.push((dt) => { w.rotor.rotation.z += dt * (0.9 + (g.gust ? g.gust.k * 4 : 0)); }); }
+    for (const [x, z, r] of [[-3.4, 20.2, 0.3], [3.4, 20.4, -0.3]]) S.addProp(M.lantern(g, 0xc8fff0), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
     S.addGrass(10000, { colors: T.grass.colors, tip: T.grass.tip, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && y > 1.2 && gap(x, z) < 0.5 });
     S.addFlowers(420, { where: (x, z, y, sl, lq) => sl < 0.4 && !lq && y > 2 && n.n2(x * 0.09, z * 0.09 + 7) > 0.05 });
     S.addTrees('pine', 8, { rect: inPlay(S, 1), minDist: 5.5, scale: [0.8, 1.15], where: (x, z, y, sl, lq) => sl < 0.4 && !lq && y > 2 && !lane(x, z) && shelf(x, z) < 0.02 && tarn(x, z) < 0.01 });
@@ -39,8 +42,6 @@ export default {
     S.addTrees('bush', 20, { minDist: 2.6, where: (x, z, y, sl, lq) => sl < 0.5 && !lq && y > 2 && !lane(x, z) && tarn(x, z) < 0.01 });
     S.addRocks(22, { where: (x, z, y, sl, lq) => !lq && y > 2 && sl < 1.2 && !lane(x, z), scale: [0.4, 1.2] });
     S.addRocks(40, { rect: [-110, -130, 220, 250], where: (x, z) => !S.inPlay(x, z, -6), scale: [1.5, 4.5], minDist: 9 });
-    for (const [x, z, s] of [[-13, -22, 1], [14, -21, 0.9]]) { const w = M.windmill(g, 7 * s); S.addProp(w.group, { x, z, rot: x * 0.3, collider: [0.9, 3, 0.9], block: 1.2 }); S.updaters.push((dt) => { w.rotor.rotation.z += dt * (0.9 + (g.gust ? g.gust.k * 4 : 0)); }); }
-    for (const [x, z, r] of [[-3.4, 20.2, 0.3], [3.4, 20.4, -0.3]]) S.addProp(M.lantern(g, 0xc8fff0), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
   },
   init(g) {
     gusts(g, { dirs: [[1, 0.1], [-1, 0.1]], strength: 6 });

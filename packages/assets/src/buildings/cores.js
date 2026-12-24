@@ -56,9 +56,9 @@ function devHeadGeo(dev) {
   return G('dev' + dev, () => {
     const parts = [], col = (g, c, gl = 0) => { parts.push(part(g, c, gl * 0.45)); return g; };
     if (dev === 'fountain') { // two-tier basin with arcing jets
-      col(N.lathe(N.smoothPts([[0, 1.16], [0.3, 1.18], [0.78, 1.3], [0.9, 1.46], [0.8, 1.44], [0.4, 1.34], [0, 1.32]], 3), 16), shadeY(0x2a68c0, 0xa8dcff, 1.15, 1.5));
+      col(N.lathe(N.smoothPts([[0, 1.16], [0.3, 1.18], [0.66, 1.3], [0.77, 1.46], [0.68, 1.44], [0.38, 1.34], [0, 1.32]], 3), 16), shadeY(0x2a68c0, 0xa8dcff, 1.15, 1.5));
       col(N.lathe(N.smoothPts([[0, 1.3], [0.14, 1.32], [0.12, 1.62], [0.42, 1.72], [0.5, 1.84], [0.4, 1.82], [0, 1.74]], 3), 12), shadeY(0x3a88e0, 0xd8f4ff, 1.3, 1.85));
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, cx = Math.cos(a), cz = Math.sin(a); col(N.tube(N.smoothPts([[cx * 0.3, 1.8, cz * 0.3], [cx * 0.52, 2.02, cz * 0.52], [cx * 0.72, 1.86, cz * 0.72], [cx * 0.8, 1.5, cz * 0.8]], 4), (t) => 0.05 * (1 - t * 0.5), 5), shadeY(0x58b4ff, 0xeafaff, 1.5, 2.05), 0.7); }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, cx = Math.cos(a), cz = Math.sin(a); col(N.tube(N.smoothPts([[cx * 0.3, 1.8, cz * 0.3], [cx * 0.5, 2.02, cz * 0.5], [cx * 0.64, 1.86, cz * 0.64], [cx * 0.69, 1.5, cz * 0.69]], 4), (t) => 0.05 * (1 - t * 0.5), 5), shadeY(0x58b4ff, 0xeafaff, 1.5, 2.05), 0.7); }
     } else if (dev === 'jet') { // furnace with a horn nozzle pointing +z
       col(N.lathe(N.smoothPts([[0, 1.16], [0.34, 1.18], [0.56, 1.4], [0.5, 1.7], [0.3, 1.86], [0, 1.9]], 3), 12), shadeY(0x6a2818, 0xff9a40, 1.15, 1.9));
       const horn = N.lathe(N.smoothPts([[0.14, 0], [0.18, 0.3], [0.3, 0.62], [0.36, 0.7], [0.26, 0.7], [0.2, 0.5], [0.1, 0.1]], 3), 10); N.xform(horn, { r: [Math.PI / 2, 0, 0] }); N.xform(horn, { t: [0, 1.52, 0.3] }); col(horn, (x, y, z) => new THREE.Color(0x8a3a20).lerp(new THREE.Color(0xffd070), N.sat((z - 0.3) / 0.7)), 0.4);
