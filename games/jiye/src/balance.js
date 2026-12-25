@@ -47,7 +47,7 @@ export const BALANCE = {
   seed: { max: 14, life: 6, bloom: 1.2, bloomR: 2.2, popR: 3.6 },                        // bloom seeds. max about at once; seconds before one opens by itself; that puff, in B, and its reach; how far one set off throws what it holds
   // ── what each element makes of a seat: a core ──
   cores: {
-    fire: { hp: 260, range: 9, cd: 1.7, dmg: 30 },
+    fire: { hp: 260, range: 9, cd: 1.7, dmg: 20 },
     water: { hp: 260, range: 8.5, cd: 0.55, dmg: 8 },
     volt: { hp: 260, range: 8, cd: 1.25, dmg: 18 },
     ice: { hp: 260, range: 5.2, cd: 1.6, dmg: 10 },
@@ -89,7 +89,7 @@ export const BALANCE = {
   },
   // ── what the cores throw ──
   shots: {
-    fire: { radius: 2.3, speed: 13, ground: 2, out: 1.6 },                       // a firebomb: its reach; how much fire it leaves on the ground; how hard it throws what is loose
+    fire: { radius: 2.3, speed: 13, ground: 2, out: 0.8 },                       // a firebomb: its reach; how much fire it leaves on the ground; how hard it throws what is loose
     flora: { radius: 2.1, speed: 12 },
     water: { speed: 20, splash: 1.5, puddle: 2, puddleR: 2.4, puddleEvery: 2.8 },   // a bolt wets those beside its target, and every so often leaves a puddle
     volt: { jumps: 2, falloff: 0.82, reach: 3.8, wetReach: 6.5, spark: 1.8 },      // chain lightning: jumps (+1 a level), what each keeps of the last, how far it jumps dry and through the wet
