@@ -47,7 +47,7 @@ export const BALANCE = {
   seed: { max: 14, life: 6, bloom: 1.2, bloomR: 2.2, popR: 3.6 },                        // bloom seeds. max about at once; seconds before one opens by itself; that puff, in B, and its reach; how far one set off throws what it holds
   // ── what each element makes of a seat: a core ──
   cores: {
-    fire: { hp: 260, range: 9, cd: 1.7, dmg: 30 },
+    fire: { hp: 260, range: 9, cd: 1.7, dmg: 20 },
     water: { hp: 260, range: 8.5, cd: 0.55, dmg: 8 },
     volt: { hp: 260, range: 8, cd: 1.25, dmg: 18 },
     ice: { hp: 260, range: 5.2, cd: 1.6, dmg: 10 },
