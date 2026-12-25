@@ -31,7 +31,7 @@ const atm = new N.Atmosphere(); atm.attach(eng);          // 大气带着它的�
 | | `render/gizmos` | `Gizmos`：世界内的界面，用墨线画——地上的点线圈（`hoop`）、贴着地形的圈（`ring`）、随高差鼓出 / 收窄的射程圈（`reach`）、一排血量点（`pips`）、进度小表盘（`dial`）。全是一帧即抛的精灵，是标记不是光，镜头拉远时保持屏上大小 |
 | | `render/snapshot` | `Snapshots`：把任意物体单独放在中性影棚光下渲染成一张小画布（卡面、列表、图鉴），拍完把场景自己的光照还回去。当场画完，给一个 Promise，不停下来等显卡 |
 | | `render/sky` `render/post` | 天穹与流动的云；脚下的云海 `buildCloudSea`（一张不透明的面：云团堆在云层上，云团给云层投影，浮岛给两者投影；云的形状和受光一次烘进贴图）；五趟小尺寸泛光、对比曲线、冷暖分离、暗角、去色带、MSAA |
-| **Mesh** | `mesh/geom` `mesh/sdf` | 放样管、车削体（轮廓从哪头画都朝外）、噪声软盒、团块；`occlude` 把凹处的遮蔽烘进顶点色；`profile` 从模型本身量出它每半米高处有多宽（谁也不用另外说一样东西多宽），`widest` 取其中一段；`SDFModel` 用圆锥胶囊与椭球做有机建模，surface nets 网格化并自动蒙皮，`steps()` 可以分成小步做（见 `core/jobs`） |
+| **Mesh** | `mesh/geom` `mesh/sdf` | 放样管、车削体（轮廓从哪头画都朝外）、噪声软盒、团块；`occlude` 把凹处的遮蔽烘进顶点色；`profile` 从模型本身量出它每半米高处有多宽（谁也不用另外说一样东西多宽），`widest` 取其中一段；`SDFModel` 用圆锥胶囊（`limb`）与椭球（`ball`）做长出来的东西，用去了棱的方块（`block`）做凿出来、裂开的东西，surface nets 网格化并自动蒙皮，`steps()` 可以分成小步做（见 `core/jobs`） |
 | **Animation** | `animation/animator` | 程序骨骼动画：加权基础片段的缓入缓出混合、步幅同步、一次性叠加层、弹簧骨、受击冲量 |
 | **Physics** | `physics/physics` | 自研刚体：盒/球、多层高度场接触、SAT + 面裁剪流形、带热启动的顺序冲量、休眠、流体浮力与水流、射线。地面抓不抓得住由地面说（`Ground.gripOf`），它不认识冰 |
 | **Navigation** | `navigation/nav` | 自由寻路：每层一张代价栅格、跨层链接、Dijkstra 距离场、双线性任意角度流向；建筑只是「更贵」而非不可通行；可设多个目标，各带起步代价（`d0`），用来做“宁可绕路也要先去”的诱饵 |

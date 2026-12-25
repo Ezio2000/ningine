@@ -29,6 +29,12 @@ export class SDFModel {
     if (o.rot) { p.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.rot)); p.qi = p.q.clone().invert(); }
     p.bs = boundOf(p); return this._add(p, o);
   }
+  /** hewn block at c with half sizes h, its edges taken off by `round`, optional euler rotation: what is cut or broken, where the other two are what has grown */
+  block(c, h, o = {}) {
+    const p = { t: 2, c, r: h, round: Math.min(o.round ?? 0.03, ...h), q: null, qi: null };
+    if (o.rot) { p.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.rot)); p.qi = p.q.clone().invert(); }
+    p.bs = boundOf(p); return this._add(p, o);
+  }
   /** the primitives as the field reads them */
   get flat() { return this._flat || (this._flat = this.prims.map((p) => new Prim(p, this.bones))); }
   /** signed distance at a point. P: the primitives (of `flat`) that can matter there */
@@ -145,7 +151,7 @@ export class SDFModel {
 function swapLR(n) { return n.endsWith('L') ? n.slice(0, -1) + 'R' : n.endsWith('R') ? n.slice(0, -1) + 'L' : n; }
 function boundOf(p) {
   if (p.t === 0) { const cx = (p.a[0] + p.b[0]) / 2, cy = (p.a[1] + p.b[1]) / 2, cz = (p.a[2] + p.b[2]) / 2; return [cx, cy, cz, Math.hypot(p.a[0] - p.b[0], p.a[1] - p.b[1], p.a[2] - p.b[2]) / 2 + Math.max(p.ra, p.rb)]; }
-  return [p.c[0], p.c[1], p.c[2], Math.max(p.r[0], p.r[1], p.r[2])];
+  return [p.c[0], p.c[1], p.c[2], p.t === 2 ? Math.hypot(p.r[0], p.r[1], p.r[2]) : Math.max(p.r[0], p.r[1], p.r[2])];
 }
 /** a primitive with everything a distance to it needs worked out beforehand, and every field always there and in the same order: the field is asked hundreds of thousands of times */
 class Prim {
@@ -154,6 +160,7 @@ class Prim {
     const cone = p.t === 0, a = cone ? p.a : p.c, x = cone ? p.b[0] - a[0] : 0, y = cone ? p.b[1] - a[1] : 0, z = cone ? p.b[2] - a[2] : 0, l2 = x * x + y * y + z * z, rr = cone ? p.ra - p.rb : 0;
     this.ax = a[0]; this.ay = a[1]; this.az = a[2]; this.bx = x; this.by = y; this.bz = z; this.r1 = cone ? p.ra : 0; this.r2 = cone ? p.rb : 0; this.l2 = l2; this.il2 = 1 / (l2 || 1); this.rr = rr; this.a2 = l2 - rr * rr; this.cc = (rr < 0 ? -1 : rr > 0 ? 1 : 0) * rr * rr;
     this.ix = cone ? 0 : 1 / p.r[0]; this.iy = cone ? 0 : 1 / p.r[1]; this.iz = cone ? 0 : 1 / p.r[2]; this.rm = cone ? 0 : Math.min(p.r[0], p.r[1], p.r[2]); this.turned = !!p.qi;
+    const cut = p.t === 2, e = cut ? p.round : 0; this.hx = cut ? p.r[0] - e : 0; this.hy = cut ? p.r[1] - e : 0; this.hz = cut ? p.r[2] - e : 0; this.e = e;
     const m = p.qi ? new THREE.Matrix4().makeRotationFromQuaternion(p.qi).elements : ONE; this.m0 = m[0]; this.m1 = m[1]; this.m2 = m[2]; this.m4 = m[4]; this.m5 = m[5]; this.m6 = m[6]; this.m8 = m[8]; this.m9 = m[9]; this.m10 = m[10];
     this.r = p.color.r; this.g = p.color.g; this.b = p.color.b; this.glow = p.glow; this.ck = p.ck; this.cw = p.cw; this.b1 = p.bone ? bones.get(p.bone).index : -1; this.b2 = p.bone2 && cone ? bones.get(p.bone2).index : -1;
   }
@@ -169,6 +176,10 @@ function primDist(p, x, y, z) {
     return (Math.sqrt(x2 * p.a2 * p.il2) + yy * p.rr) * p.il2 - p.r1;
   }
   if (p.turned) { const u = px, v = py, w = pz; px = p.m0 * u + p.m4 * v + p.m8 * w; py = p.m1 * u + p.m5 * v + p.m9 * w; pz = p.m2 * u + p.m6 * v + p.m10 * w; }
+  if (p.t === 2) { // block with its edges off (iq)
+    px = (px < 0 ? -px : px) - p.hx; py = (py < 0 ? -py : py) - p.hy; pz = (pz < 0 ? -pz : pz) - p.hz; const m = Math.max(px, py, pz); if (m <= 0) return m - p.e;
+    if (px < 0) px = 0; if (py < 0) py = 0; if (pz < 0) pz = 0; return Math.sqrt(px * px + py * py + pz * pz) - p.e;
+  }
   px *= p.ix; py *= p.iy; pz *= p.iz; const k0 = Math.sqrt(px * px + py * py + pz * pz); px *= p.ix; py *= p.iy; pz *= p.iz; const k1 = Math.sqrt(px * px + py * py + pz * pz);
   return k1 < 1e-9 ? -p.rm : (k0 * (k0 - 1)) / k1;
 }

@@ -43,6 +43,11 @@ test('a creature made in small steps is the creature made at once', () => {
   const make = () => { const m = new SDFModel(); m.bone('root', null, [0, 0.6, 0]); m.bone('head', 'root', [0, 1.3, 0]); m.ball([0, 0.6, 0], [0.5, 0.6, 0.4], { bone: 'root', color: 0x8060c0 }).ball([0, 1.4, 0.1], 0.36, { bone: 'head', color: 0xc0a0ff }).limb([0.3, 0.8, 0], [0.8, 0.4, 0.1], 0.14, 0.08, { bone: 'root', mirror: true }); return m; };
   const at = { cell: 0.09 }, whole = make().build(at), it = make().steps(at); let r = it.next(), k = 0; while (!r.done) { k++; r = it.next(); } assert.ok(k > 3, `${k} steps`); for (const name in whole.attributes) assert.deepEqual([...r.value.attributes[name].array], [...whole.attributes[name].array]); assert.deepEqual([...r.value.index.array], [...whole.index.array]);
 });
+test('a hewn block is as far away as it looks, turned or not, and so is the one across the mirror', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`), m = new SDFModel().block([0, 0, 0], [0.5, 0.3, 0.2], { round: 0.05 }); near(m.dist(1.5, 0, 0), 1); near(m.dist(0, 0.8, 0), 0.5); near(m.dist(0, 0, 0), -0.2); assert.ok(m.dist(0.5, 0.3, 0.2) > 0.03);   // (its corner is gone)
+  const t = new SDFModel().block([0, 0, 0], [0.5, 0.3, 0.2], { rot: [0, 0, Math.PI / 2] }); near(t.dist(0, 1, 0), 0.5); near(t.dist(1, 0, 0), 0.7);
+  const p = new SDFModel().block([1, 0, 0], [0.4, 0.1, 0.2], { rot: [0.3, 0.5, 0.4], mirror: true }); for (let i = 0; i < 200; i++) { const x = Math.sin(i) * 2, y = Math.sin(i * 7.1), z = Math.cos(i * 3.3); near(p.dist(x, y, z), p.dist(-x, y, z)); }
+});
 
 // ── work that can wait ──
 test('jobs are done in turn, those somebody waits for first, and any of them at once when it is needed', () => {

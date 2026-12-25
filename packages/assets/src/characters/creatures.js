@@ -8,12 +8,12 @@ import { bipedClips, bipedSprings, quadClips, quadSprings, rayClips, raySprings 
 const PAL = {
   nib: [0x5a4a9a, 0xb9a8ee, 0x2f2758, 0x7ef6ff],
   dash: [0x3f5f8f, 0xcfe4f2, 0x1f2f55, 0xffe27a],
-  brute: [0x6a5a72, 0xa89aa8, 0x3a3044, 0xff8a4a],
+  brute: [0x6c6a74, 0xa09ea2, 0x3c3840, 0xff8a4a],
   ray: [0x3a6a9a, 0xe8f4ff, 0x1c2f5a, 0x9affd8],
   shell: [0x4f7a6a, 0xd8e8b8, 0x2a4038, 0xffd86a],
   hex: [0x6a3a7a, 0xe8c8f0, 0x2a1838, 0xff7ad8],
   fox: [0xd9def2, 0xf2f4ff, 0x8ab8e8, 0x8af0ff],
-  warden: [0x4a4468, 0x9a90c0, 0x2a2440, 0xffc24a],
+  warden: [0x4a4c78, 0xd9d2e4, 0x2a2848, 0xffc24a],
 };
 
 // ───────────────────────── models ─────────────────────────
@@ -30,14 +30,11 @@ function bipedModel(p) {
   // torso
   m.limb([0, hipY, 0], [0, shY - 0.02, 0.01], p.bodyR, p.chestR, { bone: 'root', bone2: 'spine', color: body, k: 0.1 });
   m.ball([0, hipY + p.torso * 0.42, p.bodyR * 0.55], [p.bodyR * 0.7, p.torso * 0.5, p.bodyR * 0.5], { bone: 'spine', color: belly, k: 0.12, ck: 0.03, cw: 2.5 });
-  if (p.plates) for (let i = 0; i < 3; i++) m.ball([0, hipY + p.torso * (0.25 + i * 0.36), -p.chestR * (0.75 + i * 0.08)], [p.chestR * (0.55 - i * 0.08), p.chestR * 0.3, p.chestR * 0.4], { bone: 'spine', color: 0x8a8296, k: 0.03, ck: 0.02, cw: 3, rot: [0.5, 0, 0] });
-  if (p.core) m.ball([0, hipY + p.torso * 0.62, p.chestR * 0.86], p.chestR * 0.3, { bone: 'spine', color: glowC, glow: 1, k: 0.03, ck: 0.02, cw: 4 });
   // head
   m.ball([0, headY, 0.02], [p.headR, p.headR * 0.92, p.headR * 0.95], { bone: 'head', color: body, k: 0.06 });
   m.ball([0, headY - p.headR * 0.28, p.headR * 0.62], [p.headR * 0.62, p.headR * 0.42, p.headR * 0.5], { bone: 'head', color: belly, k: 0.1, ck: 0.03, cw: 2 });
   m.ball([p.headR * 0.4, headY + p.headR * 0.08, p.headR * 0.8], [p.headR * 0.2, p.headR * 0.27, p.headR * 0.12], { bone: 'head', color: glowC, glow: 1, k: 0.015, ck: 0.012, cw: 6, mirror: true, rot: [0, 0.35, -0.25] });
   if (p.horn === 'ear') m.limb([p.headR * 0.55, headY + p.headR * 0.55, 0], [p.headR * 1.25, headY + p.headR * 1.75, -0.08], p.headR * 0.3, p.headR * 0.06, { bone: 'earL', color: accent, k: 0.06, mirror: true });
-  else if (p.horn === 'horn') { m.limb([p.headR * 0.6, headY + p.headR * 0.5, 0.05], [p.headR * 1.35, headY + p.headR * 1.0, 0.1], p.headR * 0.26, p.headR * 0.16, { bone: 'earL', color: 0xe8dcc8, k: 0.04, mirror: true }); m.limb([p.headR * 1.35, headY + p.headR * 1.0, 0.1], [p.headR * 1.2, headY + p.headR * 1.9, 0.3], p.headR * 0.16, p.headR * 0.03, { bone: 'earL', color: 0xfff4e0, k: 0.03, mirror: true }); }
   else if (p.horn === 'hat') { m.limb([0, headY + p.headR * 0.6, 0], [0, headY + p.headR * 2.3, -p.headR * 0.5], p.headR * 0.75, p.headR * 0.05, { bone: 'head', color: accent, k: 0.05 }); m.ball([0, headY + p.headR * 0.55, 0], [p.headR * 1.5, p.headR * 0.14, p.headR * 1.5], { bone: 'head', color: accent, k: 0.05 }); m.ball([0, headY + p.headR * 2.3, -p.headR * 0.5], p.headR * 0.2, { bone: 'head', color: glowC, glow: 1, k: 0.02 }); }
   const wx = sx + p.arm * 0.62, wy = shY - p.arm * 0.95;
   // ── character detail ──
@@ -47,16 +44,6 @@ function bipedModel(p) {
   }
   if (p.gem) { m.ball([0, hipY + p.torso * 0.5, p.bodyR * 1.02], [p.bodyR * 0.22, p.bodyR * 0.28, p.bodyR * 0.1], { bone: 'spine', color: glowC, glow: 0.8, k: 0.02, ck: 0.012, cw: 5 }); }
   if (p.cheeks) m.ball([p.headR * 0.78, headY - p.headR * 0.2, p.headR * 0.42], [p.headR * 0.3, p.headR * 0.22, p.headR * 0.3], { bone: 'head', color: belly, k: 0.06, mirror: true });
-  if (p.brow) m.limb([p.headR * 0.12, headY + p.headR * 0.42, p.headR * 0.86], [p.headR * 0.72, headY + p.headR * 0.5, p.headR * 0.6], p.headR * 0.13, p.headR * 0.09, { bone: 'head', color: accent, k: 0.03, mirror: true });
-  if (p.tusks) m.limb([p.headR * 0.42, headY - p.headR * 0.5, p.headR * 0.82], [p.headR * 0.5, headY - p.headR * 0.05, p.headR * 1.12], p.headR * 0.15, p.headR * 0.05, { bone: 'head', color: 0xfff4e0, k: 0.02, mirror: true });
-  if (p.pauldron) { // boulders fused to the shoulders, a spine of shards down the back, glowing fissures
-    m.ball([sx + p.armR * 0.2, shY + p.armR * 0.55, -0.02], [p.armR * 1.75, p.armR * 1.2, p.armR * 1.6], { bone: 'armL', color: 0x8c8498, k: 0.04, ck: 0.03, cw: 3, mirror: true, rot: [0, 0, -0.4] });
-    m.limb([sx + p.armR * 0.5, shY + p.armR * 1.2, 0], [sx + p.armR * 1.2, shY + p.armR * 2.7, -0.04], p.armR * 0.5, p.armR * 0.12, { bone: 'armL', color: 0xb0a8bc, k: 0.03, mirror: true });
-    for (let i = 0; i < 4; i++) { const t = i / 3, y0 = hipY + p.torso * (0.18 + t * 0.72), z0 = -p.chestR * (0.7 + t * 0.2); m.limb([0, y0, z0], [0, y0 + p.chestR * 0.5, z0 - p.chestR * (0.75 - t * 0.2)], p.chestR * 0.26, p.chestR * 0.06, { bone: 'spine', color: 0xb0a8bc, k: 0.03 }); }
-    for (const [fx, fy, fr] of [[0.55, 0.3, 0.1], [-0.5, 0.42, 0.09], [0.3, 0.85, 0.08], [-0.62, 0.78, 0.07]]) m.ball([fx * p.chestR, hipY + p.torso * fy, p.chestR * (0.78 - Math.abs(fx) * 0.25)], [p.chestR * fr * 2.2, p.chestR * fr, p.chestR * 0.12], { bone: 'spine', color: glowC, glow: 0.9, k: 0.015, ck: 0.01, cw: 6, rot: [0, 0, fx * 1.4] });
-    m.ball([wx, wy - p.handR * 0.2, 0.08 + p.handR * 0.7], [p.handR * 0.6, p.handR * 0.5, p.handR * 0.5], { bone: 'handL', color: 0xb0a8bc, k: 0.03, mirror: true });
-  }
-  if (p.crown) for (let i = 0; i < 5; i++) { const a = (i / 4 - 0.5) * 2.2; m.limb([sin(a) * p.headR * 0.7, headY + p.headR * 0.6, -cos(a) * p.headR * 0.1 + 0.02], [sin(a) * p.headR * 1.25, headY + p.headR * (1.9 - Math.abs(a) * 0.35), -0.06], p.headR * 0.2, p.headR * 0.05, { bone: 'head', color: i % 2 ? glowC : 0xf2cc6a, glow: i % 2 ? 0.9 : 0, k: 0.03 }); }
   if (p.staff) { // a crooked staff carrying a wisp
     const hx2 = -(sx + p.arm * 0.62), hy2 = shY - p.arm * 0.95;
     m.limb([hx2 - 0.02, hy2 - p.arm * 0.55, 0.14], [hx2 - 0.04, hy2 + p.arm * 1.15, 0.1], 0.035, 0.03, { bone: 'handR', color: 0x5a4034, k: 0.02 });
@@ -79,6 +66,82 @@ function bipedModel(p) {
   }
   // tail
   if (p.tail > 0) { const tz = -p.bodyR * 0.8; m.limb([0, hipY + 0.02, tz + 0.1], [0, hipY + 0.12, tz - p.tail * 0.5], p.bodyR * 0.3, p.bodyR * 0.16, { bone: 'tail1', color: body, k: 0.06 }); m.limb([0, hipY + 0.12, tz - p.tail * 0.5], [0, hipY + 0.42, tz - p.tail], p.bodyR * 0.16, p.bodyR * 0.1, { bone: 'tail2', color: accent, k: 0.04 }); m.ball([0, hipY + 0.46, tz - p.tail - 0.03], p.bodyR * 0.26, { bone: 'tail2', color: glowC, glow: 1, k: 0.03, ck: 0.02, cw: 3 }); }
+  return m;
+}
+
+/** the biped's bones where these two giants have their joints: hip, shoulder and neck as given; elbow and knee half way */
+function giantBones(m, { hipY, hx, shY, sx, ex, ey, neck }) {
+  m.bone('root', null, [0, hipY, 0]).bone('spine', 'root', [0, hipY + (shY - hipY) * 0.35, 0]).bone('head', 'spine', neck);
+  m.bone('armL', 'spine', [sx, shY, 0]).bone('handL', 'armL', [ex, ey, 0.03]).bone('armR', 'spine', [-sx, shY, 0]).bone('handR', 'armR', [-ex, ey, 0.03]);
+  return m.bone('legL', 'root', [hx, hipY, 0]).bone('footL', 'legL', [hx, hipY * 0.5, 0.02]).bone('legR', 'root', [-hx, hipY, 0]).bone('footR', 'legR', [-hx, hipY * 0.5, 0.02]);
+}
+
+/** 岩躯 — an outcrop that got up: wider than it is tall, the head sunk before the chest, slabs piled on its back, knuckles on the ground, one fist a boulder. Nothing on it is even */
+function bruteModel([body, pale, dark, glowC]) {
+  const m = giantBones(new N.SDFModel(), { hipY: 0.36, hx: 0.2, shY: 0.9, sx: 0.5, ex: 0.72, ey: 0.56, neck: [0, 0.82, 0.24] }), hew = { k: 0.025, ck: 0.02, cw: 3 };
+  m.block([0, 0.42, -0.02], [0.25, 0.14, 0.19], { bone: 'root', color: dark, k: 0.06, round: 0.06 });
+  m.block([0, 0.76, 0], [0.43, 0.25, 0.27], { bone: 'spine', color: body, k: 0.06, round: 0.09, rot: [0.28, 0, 0] });
+  // the pile on its back
+  m.block([0.06, 1.07, -0.13], [0.36, 0.13, 0.28], { ...hew, bone: 'spine', color: pale, rot: [0.2, 0.25, 0.1] });
+  m.block([-0.17, 1.25, -0.2], [0.2, 0.12, 0.18], { ...hew, bone: 'spine', color: body, rot: [0.1, -0.45, -0.22] });
+  m.block([0.2, 1.25, -0.24], [0.1, 0.17, 0.1], { ...hew, bone: 'spine', color: pale, rot: [-0.35, 0.3, -0.3] });
+  m.block([0, 0.8, -0.3], [0.24, 0.2, 0.12], { ...hew, bone: 'spine', color: dark, rot: [0.25, 0, 0.12] });
+  // where it is cracked it is still hot inside
+  for (const [x, y, w, a] of [[-0.12, 0.66, 0.13, 0.5], [0.05, 0.59, 0.1, -0.6], [0.2, 0.64, 0.1, 0.45]]) m.block([x, y, 0.25], [w, 0.026, 0.05], { bone: 'spine', color: glowC, glow: 1, k: 0.01, ck: 0.01, cw: 6, round: 0.015, rot: [0.28, 0, a] });
+  for (const [x, y, z, w, a] of [[0.1, 1.205, 0.02, 0.13, 0.7], [0.27, 1.2, -0.02, 0.1, -0.5]]) m.block([x, y, z], [w, 0.03, 0.022], { bone: 'spine', color: glowC, glow: 1, k: 0.01, ck: 0.01, cw: 6, round: 0.015, rot: [0.2, a, 0.1] });   // (and from above: that is where the game looks from)
+  // head: a brow over two coals, a jaw that juts
+  m.block([0, 0.86, 0.38], [0.16, 0.13, 0.15], { bone: 'head', color: body, k: 0.03, round: 0.04 });
+  m.block([0, 0.965, 0.42], [0.2, 0.045, 0.16], { ...hew, bone: 'head', color: dark, rot: [0.16, 0, 0.05] });
+  m.block([0, 0.76, 0.45], [0.17, 0.06, 0.13], { ...hew, bone: 'head', color: pale });
+  m.ball([0.075, 0.875, 0.53], [0.045, 0.032, 0.03], { bone: 'head', color: glowC, glow: 1, k: 0.01, ck: 0.01, cw: 8, mirror: true });
+  // arms: thin where the stones meet, all the weight in the fists
+  m.limb([0.46, 0.9, 0], [0.72, 0.56, 0.03], 0.15, 0.12, { bone: 'armL', color: dark, k: 0.05, mirror: true });
+  m.limb([0.72, 0.56, 0.03], [0.77, 0.3, 0.1], 0.12, 0.13, { bone: 'handL', color: dark, k: 0.05, mirror: true });
+  m.block([0.58, 1.0, 0], [0.24, 0.15, 0.24], { ...hew, bone: 'armL', color: body, rot: [0.1, 0.2, -0.35] });
+  m.block([-0.58, 0.98, 0], [0.19, 0.13, 0.2], { ...hew, bone: 'armR', color: pale, rot: [-0.1, -0.3, 0.45] });
+  m.block([0.8, 0.26, 0.12], [0.25, 0.25, 0.26], { ...hew, bone: 'handL', color: pale, round: 0.05, rot: [0.1, 0.35, 0.12] });
+  m.block([-0.78, 0.23, 0.12], [0.18, 0.2, 0.2], { ...hew, bone: 'handR', color: body, round: 0.05, rot: [-0.1, -0.2, -0.1] });
+  m.block([-0.76, 0.5, 0.06], [0.15, 0.1, 0.15], { ...hew, bone: 'handR', color: pale, rot: [0, 0.4, -0.15] });
+  // stumps
+  m.block([0.2, 0.26, 0], [0.12, 0.13, 0.13], { bone: 'legL', color: body, k: 0.04, round: 0.05, mirror: true });
+  m.block([0.21, 0.09, 0.04], [0.15, 0.09, 0.19], { ...hew, bone: 'footL', color: dark, round: 0.04, mirror: true });
+  return m;
+}
+
+/** 守卫 — a carved colossus: upright and even, narrow at the waist, broad at the shoulders, hung with stone tablets, a pale mask, and over it the branches of the tree it keeps */
+function wardenModel([body, pale, dark, glowC]) {
+  const m = giantBones(new N.SDFModel(), { hipY: 0.58, hx: 0.14, shY: 1.12, sx: 0.36, ex: 0.52, ey: 0.8, neck: [0, 1.22, 0] }), gold = 0xe0b050, wood = 0x8a6a48, hew = { k: 0.02, ck: 0.015, cw: 4 };
+  // body: a wedge standing on its point
+  m.limb([0, 0.56, 0], [0, 0.82, 0], 0.15, 0.15, { bone: 'root', bone2: 'spine', color: dark, k: 0.05 });
+  m.block([0, 0.62, 0], [0.22, 0.045, 0.18], { ...hew, bone: 'root', color: gold });
+  m.block([0, 0.86, 0], [0.2, 0.08, 0.15], { bone: 'spine', color: body, k: 0.04 });
+  m.block([0, 1.03, 0], [0.32, 0.13, 0.2], { bone: 'spine', color: body, k: 0.04, round: 0.04 });
+  m.block([0, 1.0, 0.2], [0.075, 0.075, 0.05], { ...hew, bone: 'spine', color: glowC, glow: 1, cw: 8, round: 0.01, rot: [0, 0, Math.PI / 4] });
+  // tablets hung from the belt: one before, one behind, one on each thigh
+  m.block([0, 0.38, 0.2], [0.11, 0.25, 0.03], { ...hew, bone: 'root', color: pale, rot: [-0.06, 0, 0] }).block([0, 0.36, 0.232], [0.03, 0.12, 0.02], { ...hew, bone: 'root', color: gold, cw: 8, round: 0.01, rot: [-0.06, 0, 0] });
+  m.block([0, 0.37, -0.2], [0.17, 0.27, 0.035], { ...hew, bone: 'root', color: body, rot: [0.1, 0, 0] });
+  m.block([0.25, 0.42, 0], [0.035, 0.19, 0.14], { ...hew, bone: 'legL', color: body, rot: [0, 0, 0.16], mirror: true });
+  // legs
+  m.limb([0.14, 0.56, 0], [0.14, 0.29, 0.02], 0.1, 0.085, { bone: 'legL', color: dark, k: 0.04, mirror: true }).limb([0.14, 0.29, 0.02], [0.14, 0.1, 0], 0.085, 0.08, { bone: 'footL', color: dark, k: 0.04, mirror: true });
+  m.block([0.145, 0.08, 0.05], [0.1, 0.08, 0.17], { ...hew, bone: 'footL', color: body, mirror: true });
+  // shoulders: two eaves, the upper one wider, both turned up at the ends
+  m.block([0.44, 1.1, 0], [0.16, 0.05, 0.18], { ...hew, bone: 'armL', color: body, rot: [0, 0, 0.12], mirror: true });
+  m.block([0.5, 1.21, 0], [0.24, 0.045, 0.24], { ...hew, bone: 'armL', color: pale, rot: [0, 0, 0.24], mirror: true });
+  m.block([0.725, 1.275, 0], [0.03, 0.055, 0.25], { ...hew, bone: 'armL', color: gold, cw: 6, round: 0.015, rot: [0, 0, 0.24], mirror: true });
+  // arms: long, sleeved in slabs from the elbow
+  m.limb([0.4, 1.08, 0], [0.52, 0.8, 0.03], 0.085, 0.07, { bone: 'armL', color: dark, k: 0.04, mirror: true });
+  m.block([0.55, 0.61, 0.06], [0.085, 0.2, 0.11], { ...hew, bone: 'handL', color: body, rot: [-0.12, 0, 0.1], mirror: true });
+  m.block([0.565, 0.46, 0.08], [0.1, 0.03, 0.125], { ...hew, bone: 'handL', color: gold, rot: [-0.12, 0, 0.1], mirror: true });
+  m.block([0.575, 0.35, 0.1], [0.075, 0.1, 0.085], { bone: 'handL', color: dark, k: 0.03, mirror: true });
+  // head: a mask
+  m.limb([0, 1.12, 0], [0, 1.3, 0.02], 0.08, 0.08, { bone: 'head', color: dark, k: 0.03 });
+  m.block([0, 1.38, 0.02], [0.12, 0.14, 0.11], { bone: 'head', color: body, k: 0.02, round: 0.04 });
+  m.block([0, 1.36, 0.125], [0.095, 0.16, 0.03], { ...hew, bone: 'head', color: pale, cw: 5 });
+  m.block([0.045, 1.39, 0.155], [0.036, 0.014, 0.02], { ...hew, k: 0.008, bone: 'head', color: glowC, glow: 1, ck: 0.008, cw: 10, round: 0.01, rot: [0, 0, 0.3], mirror: true });
+  // branches: a stem to each side, three tines off it, a bud at the tips
+  const stem = [[0.07, 1.48, 0], [0.24, 1.6, -0.04], [0.42, 1.66, -0.05], [0.54, 1.84, 0]]; for (let i = 0; i < 3; i++) m.limb(stem[i], stem[i + 1], 0.05 - i * 0.008, 0.042 - i * 0.008, { bone: 'head', color: wood, k: 0.02, mirror: true });
+  for (const [a, b] of [[stem[1], [0.2, 1.84, 0]], [stem[2], [0.36, 1.92, -0.12]], [stem[2], [0.62, 1.64, 0.1]]]) { m.limb(a, b, 0.036, 0.022, { bone: 'head', color: wood, k: 0.02, mirror: true }); }
+  for (const c of [stem[3], [0.2, 1.84, 0], [0.36, 1.92, -0.12], [0.62, 1.64, 0.1]]) m.ball(c, [0.036, 0.05, 0.036], { bone: 'head', color: glowC, glow: 0.8, k: 0.015, ck: 0.015, cw: 5, mirror: true });
   return m;
 }
 
@@ -148,12 +211,12 @@ function rayModel(p) {
 // ───────────────────────── registry ─────────────────────────
 const SPEC = {
   nib: { model: () => bipedModel({ pal: PAL.nib, leg: 0.34, torso: 0.36, neck: 0.04, headR: 0.3, bodyR: 0.2, chestR: 0.19, shoulder: 0.2, hip: 0.1, arm: 0.42, armR: 0.06, handR: 0.09, legR: 0.075, tail: 0.42, horn: 'ear', scarf: 0xe86a5a, gem: true, cheeks: true }), clips: bipedClips(1), springs: bipedSprings, cell: 0.034, stride: 1.1, hip: 0.34, outline: 0.016 },
-  brute: { model: () => bipedModel({ pal: PAL.brute, leg: 0.42, torso: 0.62, neck: -0.06, headR: 0.24, bodyR: 0.3, chestR: 0.42, shoulder: 0.46, hip: 0.18, arm: 0.86, armR: 0.15, handR: 0.24, legR: 0.13, tail: 0, horn: 'horn', plates: true, core: true, pauldron: true, tusks: true, brow: true }), clips: bipedClips(0.8), springs: bipedSprings.slice(0, 4), cell: 0.044, stride: 1.5, hip: 0.42, outline: 0.02 },
+  brute: { model: () => bruteModel(PAL.brute), clips: bipedClips(0.8), springs: bipedSprings.slice(0, 2), cell: 0.04, stride: 1.5, hip: 0.36, outline: 0.02 },
   hex: { model: () => bipedModel({ pal: PAL.hex, leg: 0.5, torso: 0.34, neck: 0.03, headR: 0.25, bodyR: 0.22, chestR: 0.17, shoulder: 0.19, hip: 0.1, arm: 0.44, armR: 0.05, handR: 0.08, legR: 0.07, tail: 0, horn: 'hat', robe: true, staff: true }), clips: bipedClips(1), springs: bipedSprings, cell: 0.036, stride: 1, hip: 0.5, outline: 0.016, baseClip: 'float' },
   dash: { model: () => quadModel({ pal: PAL.dash, leg: 0.36, bodyR: 0.19, len: 0.78, wid: 0.13, neckUp: 0.22, headR: 0.2, snout: 0.25, ear: 0.5, legR: 0.055, tail: 0.5, fluff: 1.5, mane: true }), clips: quadClips(true), springs: quadSprings, cell: 0.034, stride: 1.9, hip: 0.4, outline: 0.015 },
   shell: { model: () => quadModel({ pal: PAL.shell, leg: 0.26, bodyR: 0.32, len: 0.95, wid: 0.3, neckUp: 0.1, headR: 0.2, snout: 0.1, ear: 0, legR: 0.1, tail: 0.3, fluff: 0.8, shell: 0x6a8a9a }), clips: quadClips(false), springs: quadSprings, cell: 0.045, stride: 1.2, hip: 0.3, outline: 0.02 },
   fox: { model: () => quadModel({ pal: PAL.fox, leg: 0.3, bodyR: 0.17, len: 0.7, wid: 0.11, neckUp: 0.24, headR: 0.2, snout: 0.3, ear: 0.7, legR: 0.045, tail: 0.6, fluff: 2.0 }), clips: quadClips(true), springs: quadSprings, cell: 0.032, stride: 1.6, hip: 0.34, outline: 0.014, baseClip: 'sit' },
-  warden: { model: () => bipedModel({ pal: [0x4a4468, 0x9a90c0, 0x2a2440, 0xffc24a], leg: 0.42, torso: 0.66, neck: -0.05, headR: 0.25, bodyR: 0.31, chestR: 0.45, shoulder: 0.5, hip: 0.19, arm: 0.9, armR: 0.16, handR: 0.26, legR: 0.14, tail: 0, horn: 'horn', plates: true, core: true, pauldron: true, tusks: true, brow: true, crown: true }), clips: bipedClips(0.8), springs: bipedSprings.slice(0, 4), cell: 0.044, stride: 1.5, hip: 0.42, outline: 0.02 },
+  warden: { model: () => wardenModel(PAL.warden), clips: bipedClips(0.8), springs: bipedSprings.slice(0, 2), cell: 0.036, stride: 1.5, hip: 0.58, outline: 0.02 },
   ray: { model: rayModel.bind(null, { pal: PAL.ray }), clips: rayClips, springs: raySprings, cell: 0.036, stride: 1, hip: 0, outline: 0.016 },
 };
 for (const k in SPEC) SPEC[k].clips.rest = { base: true, fn() {} };   // neutral base so a death pose is not fighting a walk / flail cycle
