@@ -7,8 +7,8 @@ import { damp, widest } from 'ningine';
 
 /** how far from where it is a body may be shown at most (m); how soon it goes back when nothing keeps it (1/s); how soon it is where there is room (1/s), but never faster than a quick step aside (m/s); how much air two of them keep between them (m); from what height on a step up is a leap (m) */
 const MOST = 2, BACK = 2.2, EASE = 10, PACE = 3.4, GAP = 0.06, LEAP = 0.6;
-/** in the air: how far off one may be shown (m), how gently it gets there (1/s, m/s); how much air it leaves over what it flies over, how far ahead it looks, how far up it goes for that (m); how thick it is, for the one above it */
-const SKY = 3.6, GLIDE = 3, WING = 2.6, AIR = 1, AHEAD = [0, 1.7, 3.4], RISE = 8, THICK = 1.05;
+/** in the air: how far off one may be shown (m), how gently it gets there (1/s, m/s); how much air it leaves over what it flies over, how far ahead it looks, how far up it goes for that (m); how thick it is, for the one above it; how far off the ground one lies that has come down (m) */
+const SKY = 3.6, GLIDE = 3, WING = 2.6, AIR = 1, AHEAD = [1.7, 3.4], RISE = 8, THICK = 1.05, LIE = 0.1;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const _n = [0, 0, 0], _c = { x: 0, z: 0, d: 0 }, NONE = [];
 
@@ -34,9 +34,10 @@ export class ElbowRoom {
     for (const a of W) this.land(a, a.elbow, dt);
     this.fly(F, dt);
   }
-  /** who is thrown about, or goes under, is shown there. And who falls out of the sky comes down where it is, not beside it: by as much of its height as it loses it is shown that much nearer to there, all the way down in one straight line */
+  /** who is thrown about, or goes under, is shown there. And who falls out of the sky comes down where it is, not beside it: by as much of its height as it loses it is shown that much nearer to there, all the way down in one straight line —
+   onto what is there: the slope under its wings, the crown of a tree. It lies on that, and does not go down through it */
   fall(a, q, drop, dt) {
-    const P = a.pos, S = a.shift; S.y = damp(S.y, 0, 6, dt); if (!a.fly || !(drop > 0)) return;
+    const P = a.pos, S = a.shift, low = a.fly ? Math.max(0, this.under(a, P.x + S.x, P.z + S.z, q.r) + LIE - P.y) : 0; S.y = damp(S.y, low, S.y < low ? 14 : 6, dt); if (!a.fly || !(drop > 0)) return;
     const h = P.y - this.stage.yAt(P.x, P.z), k = clamp(h / (h + drop), 0, 1); S.x *= k; S.z *= k; q.x *= k; q.z *= k;
   }
   /** the solid things within its reach — and those so low that it steps over them, or on them */
@@ -74,9 +75,11 @@ export class ElbowRoom {
   }
   /** the top of what a flyer would run into if it stayed as low as it is: the ground and what stands on it, under it and a little ahead; the ground under the tips of its wings and behind it, too */
   below(a, q) {
-    const st = this.stage, x = a.pos.x + a.shift.x, z = a.pos.z + a.shift.z, s = Math.sin(a.yaw), c = Math.cos(a.yaw), w = a.girth[1]; let top = Math.max(st.yAt(x - s * a.girth[0], z - c * a.girth[0]), st.yAt(x + c * w, z - s * w), st.yAt(x - c * w, z + s * w));
+    const st = this.stage, x = a.pos.x + a.shift.x, z = a.pos.z + a.shift.z, s = Math.sin(a.yaw), c = Math.cos(a.yaw); let top = this.under(a, x, z, q.r);
     for (const d of AHEAD) top = Math.max(top, st.yAt(x + s * d, z + c * d), this.over(x + s * d, z + c * d, q.r, a)); return top;
   }
+  /** the top of what is right under one that flies, shown at x, z: from nose to tail, from wing tip to wing tip */
+  under(a, x, z, r) { const st = this.stage, s = Math.sin(a.yaw), c = Math.cos(a.yaw), [l, w] = a.girth; return Math.max(st.yAt(x, z), st.yAt(x + s * l, z + c * l), st.yAt(x - s * l, z - c * l), st.yAt(x + c * w, z - s * w), st.yAt(x - c * w, z + s * w), this.over(x, z, r, a)); }
 }
 /** how far the outlines of two bodies reach into each other if they stand that far off their places (≤ 0: not at all); the way from b to a → _c */
 function between(a, ax, az, b, bx, bz) { nearest(a.pos.x + ax - b.pos.x - bx, a.pos.z + az - b.pos.z - bz, a.elbow, b.elbow, a.id < b.id ? 1 : -1); return a.elbow.r + b.elbow.r + GAP - _c.d; }

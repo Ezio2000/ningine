@@ -49,6 +49,12 @@ test('who falls out of the sky, dead or struck or thrown, comes down where it is
     while (a.pos.y > 0.25) { v -= 20 / 60; a.pos.y = Math.max(0.25, a.pos.y + v / 60); room.settle(L, 1 / 60); const d = Math.hypot(a.shift.x, a.shift.z); assert.ok(Math.abs(d - (off * a.pos.y) / 3.4) < 0.02 && (d < 0.02 || Math.abs(Math.atan2(a.shift.x, a.shift.z) - dir) < 0.02)); }
     const x = at(a); run(room, L, 1); const y = at(a); assert.ok(Math.hypot(x[0] - y[0], x[2] - y[2]) < 0.01); }
 });
+test('who falls out of the sky lies on what is there — the crown of a tree, a cliff its wing reaches over — and not in it', () => {
+  for (const how of [{ dead: true }, { aloft: 0 }, { airborne: true }]) for (const [x, top, over] of [[0, 2, () => 2], [3.4, 3, undefined]]) {
+    const a = ray(x, 0, { yaw: 0 }), room = new ElbowRoom(world(), over && { over }); run(room, [a], 3); Object.assign(a, how); let v = 0; const y0 = heightAt(x);
+    while (a.pos.y > y0 + 0.25) { v -= 20 / 60; a.pos.y = Math.max(y0 + 0.25, a.pos.y + v / 60); room.settle([a], 1 / 60); } run(room, [a], 1); assert.ok(Math.abs(at(a)[1] - top - 0.1) < 0.15, `it lies at ${at(a)[1].toFixed(2)}, on what is ${top} high`);
+  }
+});
 test('a flyer goes over the edge of a cliff and over a ravine with all of its body, though its place runs along the ground', () => {
   const a = ray(-12, 0, { yaw: Math.PI / 2, y: -1.6 }), room = new ElbowRoom(world()); let was = null;
   for (let i = 0; i < 60 * 9; i++) { a.pos.x += 2.5 / 60; a.pos.y += (heightAt(a.pos.x) + 3.4 - a.pos.y) * (1 - Math.exp(-3 / 60)); room.settle([a], 1 / 60); const [x, y] = at(a); for (const d of [-1.3, -0.6, 0, 0.6, 1.3]) assert.ok(y > heightAt(x + d) + 0.2, `at x ${x.toFixed(1)} it is drawn at ${y.toFixed(2)}, over ground at ${heightAt(x + d)}`); if (was !== null) assert.ok(Math.abs(y - was) * 60 < 14); was = y; }
