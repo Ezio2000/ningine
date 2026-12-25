@@ -89,7 +89,7 @@ export const BALANCE = {
   },
   // ── what the cores throw ──
   shots: {
-    fire: { radius: 2.3, speed: 13, ground: 2, out: 1.6 },                       // a firebomb: its reach; how much fire it leaves on the ground; how hard it throws what is loose
+    fire: { radius: 2.3, speed: 13, ground: 2, out: 0.8 },                       // a firebomb: its reach; how much fire it leaves on the ground; how hard it throws what is loose
     flora: { radius: 2.1, speed: 12 },
     water: { speed: 20, splash: 1.5, puddle: 2, puddleR: 2.4, puddleEvery: 2.8 },   // a bolt wets those beside its target, and every so often leaves a puddle
     volt: { jumps: 2, falloff: 0.82, reach: 3.8, wetReach: 6.5, spark: 1.8 },      // chain lightning: jumps (+1 a level), what each keeps of the last, how far it jumps dry and through the wet
