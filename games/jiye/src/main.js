@@ -83,7 +83,7 @@ class App {
         hud: (gm) => this.onHud(gm), select: (p) => this.ui.select(p), end: (res) => this.onEnd(res),
         reaction: (t) => this.onReaction(t), turned: (p, from, how) => this.onTurned(p, from, how), deny: (why, kind) => this.onDeny(why, kind), spawned: (k) => { if (!this.seen['e_' + k]) { this.seen['e_' + k] = 1; store.set('seen', this.seen); } },
       });
-      this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; prepareCreatures(new Set(def.waves.flat().map((w) => ETYPES[w.t].rig)), this.eng.jobs);   // (who will come is made ready between frames, so that nobody's first appearance holds the game up)
+      this.rig.goalYaw = this.rig.yaw = g.camHome.yaw; prepareCreatures(new Set(def.waves.flat().flatMap((w) => { const T = ETYPES[w.t]; return T.bears ? [T.rig, ETYPES[T.bears[0]].rig] : [T.rig]; })), this.eng.jobs);   // (who will come is made ready between frames, so that nobody's first appearance holds the game up)
       if (attract) { const c = g.camHome; this.rig.goal.set(c.x, 0, c.z + 4); this.rig.goal.y = this.rig.heightFn(c.x, c.z + 4); this.rig.goalDist = c.dist * 0.8; this.rig.goalPitch = (36 * Math.PI) / 180; this.rig.snap(); this.ui.showTitle(LEVELS, this.progress); }
       else { g.recorder = record(g); this.ui.hideTitle(); this.ui.bind(g); if (this.opt.speed) g.speed = 2; g.intro(this.q.has('fast')); if (!this.q.has('fast')) this.ui.arrive(def.id); }
     });

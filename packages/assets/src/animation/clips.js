@@ -64,3 +64,15 @@ export const rayClips = {
   die: { dur: 0.7, fn(P, u) { const g = E.cubicOut(N.sat(u * 1.6)), f = sin(PI * N.sat(u * 1.6)); P.set('wingL1', 0, 0, -0.18 * g + 0.5 * f); P.set('wingL2', 0, 0, -0.3 * g + 0.4 * f); P.set('wingR1', 0, 0, 0.18 * g - 0.5 * f); P.set('wingR2', 0, 0, 0.3 * g - 0.4 * f); P.set('root', 0.1 * g, 0, 0.12 * g); P.set('tail1', -0.15 * g, 0.4 * g); P.set('tail2', -0.1 * g, 0.5 * g); P.set('head', 0.2 * g); P.squash(-0.12 * g); } },
 };
 export const raySprings = [{ bone: 'tail1', freq: 1.8, damp: 0.3, gain: [0.03, 0.04, 0.3] }, { bone: 'tail2', freq: 1.5, damp: 0.2, gain: [0.05, 0.06, 0.5] }, { bone: 'head', freq: 3, damp: 0.4, gain: [0.01, 0.01, 0.05] }];
+
+/** a bell that swims: it draws itself together and lets go, and what hangs off it follows a moment later */
+const strings = (P, a, spread, sway) => { for (let i = 0; i < 6; i++) { const at = (i / 6) * TAU + TAU / 12, w = spread + sin(a - 0.8) * sway, v = spread * 0.6 + sin(a - 1.9) * sway * 1.4; P.set('arm' + i, -cos(at) * w, 0, sin(at) * w); P.set('tip' + i, -cos(at) * v, 0, sin(at) * v); } };
+export const bellClips = {
+  walk: { base: true, fn(P, t) { const a = t * 3, s = sin(a); P.root(0, s * 0.07, 0); P.squash(s * 0.07); P.set('root', 0.1, 0, sin(t * 0.9) * 0.07); strings(P, a, 0.08, 0.16); } },
+  idle: { base: true, fn(P, t) { bellClips.walk.fn(P, t * 0.7); } },
+  flail: { base: true, fn(P, t) { const a = t * 13; P.set('root', sin(a * 0.4) * 0.6, a * 0.2, cos(a * 0.3) * 0.6); strings(P, a, 0.5, 0.4); } },
+  attack: { dur: 0.6, fn(P, u) { P.set('root', 0.5 * sin(PI * u)); P.squash(-0.15 * sin(PI * u)); } },
+  cast: { dur: 0.7, fn(P, u) { const w = sin(PI * N.sat(u)); P.squash(-0.2 * w); P.root(0, 0.1 * w, 0); strings(P, 0, 0.35 * w, 0); } },
+  hit: { dur: 0.4, fn(P, u, c) { const w = sin(PI * Math.pow(u, 0.6)); P.set('root', -0.4 * w, 0, (c.hx ?? 0.5) * 0.6 * w); P.squash(-0.16 * w); } },
+  die: { dur: 0.7, fn(P, u) { const g = E.cubicOut(N.sat(u * 1.4)); P.squash(-0.45 * g); P.root(0, -0.36 * g, 0); P.set('root', 0.15 * g, 0, 0.2 * g); strings(P, 0, 1.1 * g, 0); } },
+};

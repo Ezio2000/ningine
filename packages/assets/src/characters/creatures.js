@@ -1,8 +1,8 @@
 // Original creature designs — modelled as blended implicit surfaces, auto-skinned, animated procedurally.
 import * as N from 'ningine';
 const { THREE } = N;
-import { nibModel, hexModel, dashModel, foxModel, shellModel, rayModel, bruteModel, wardenModel } from './bodies.js';
-import { bipedClips, bipedSprings, quadClips, quadSprings, rayClips, raySprings } from '../animation/clips.js';
+import { nibModel, hexModel, dashModel, foxModel, shellModel, rayModel, bruteModel, wardenModel, strawModel, burrModel, sopModel, blowModel, bellModel, hopModel, coatModel, lodeModel } from './bodies.js';
+import { bipedClips, bipedSprings, quadClips, quadSprings, rayClips, raySprings, bellClips } from '../animation/clips.js';
 
 // palettes, as each body takes them (bodies.js): [body, pale, dark, glow] — of the 影仔 the second is its face, of the fox the third is blue
 const PAL = {
@@ -14,6 +14,14 @@ const PAL = {
   hex: [0x6a3a7a, 0xe8c8f0, 0x2a1838, 0xff7ad8],
   fox: [0xd9def2, 0xf2f4ff, 0x8ab8e8, 0x8af0ff],
   warden: [0x4a4c78, 0xd9d2e4, 0x2a2848, 0xffc24a],
+  straw: [0xd9b04e, 0xb89a72, 0x5a4230],
+  burr: [0x7a4426, 0xc89868, 0x43261a, 0xffa030],
+  sop: [0xd8b45c, 0xeed68e, 0x6e5a34, 0x5ad8ff],
+  blow: [0x5a9a86, 0xe6dcc0, 0x2f5a54, 0x8affd8],
+  bell: [0x4a94d8, 0xeaf6ff, 0x2f62a8, 0xa8f0ff],
+  hop: [0x5a9a3e, 0xeef0b8, 0x2e5630, 0xffc83a],
+  coat: [0x5f4ea6, 0x140f26, 0x2f2758, 0x7ef6ff],
+  lode: [0x59606e, 0xc0c6d0, 0x343843, 0xffd24a],
 };
 
 // ───────────────────────── registry ─────────────────────────
@@ -25,6 +33,14 @@ const SPEC = {
   shell: { model: () => shellModel(PAL.shell), clips: quadClips(false), springs: quadSprings, cell: 0.038, stride: 1.2, hip: 0.36, outline: 0.02 },
   fox: { model: () => foxModel(PAL.fox), clips: quadClips(true), springs: quadSprings, cell: 0.028, stride: 1.6, hip: 0.4, outline: 0.014, baseClip: 'sit' },
   warden: { model: () => wardenModel(PAL.warden), clips: bipedClips(0.8), springs: bipedSprings.slice(0, 2), cell: 0.036, stride: 1.5, hip: 0.58, outline: 0.02 },
+  straw: { model: () => strawModel(PAL.straw), clips: bipedClips(1), springs: bipedSprings.slice(0, 2), cell: 0.034, stride: 1.1, hip: 0.42, outline: 0.015 },
+  burr: { model: () => burrModel(PAL.burr), clips: bipedClips(1.2), springs: bipedSprings.slice(0, 2), cell: 0.034, stride: 0.9, hip: 0.3, outline: 0.016 },
+  sop: { model: () => sopModel(PAL.sop), clips: quadClips(false), springs: quadSprings, cell: 0.036, stride: 1, hip: 0.4, outline: 0.018 },
+  blow: { model: () => blowModel(PAL.blow), clips: bipedClips(0.9), springs: bipedSprings, cell: 0.036, stride: 1, hip: 0.3, outline: 0.017 },
+  bell: { model: () => bellModel(PAL.bell), clips: bellClips, springs: [], cell: 0.036, stride: 1, hip: 0, outline: 0.016 },
+  hop: { model: () => hopModel(PAL.hop), clips: quadClips(false), springs: quadSprings, cell: 0.032, stride: 1, hip: 0.32, outline: 0.016 },
+  coat: { model: () => coatModel(PAL.coat), clips: bipedClips(0.8), springs: bipedSprings, cell: 0.036, stride: 1, hip: 0.3, outline: 0.016 },
+  lode: { model: () => lodeModel(PAL.lode), clips: quadClips(false), springs: quadSprings.slice(0, 1), cell: 0.036, stride: 1, hip: 0.4, outline: 0.018 },
   ray: { model: () => rayModel(PAL.ray), clips: rayClips, springs: raySprings, cell: 0.036, stride: 1, hip: 0, outline: 0.016 },
 };
 for (const k in SPEC) SPEC[k].clips.rest = { base: true, fn() {} };   // neutral base so a death pose is not fighting a walk / flail cycle

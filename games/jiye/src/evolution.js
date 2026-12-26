@@ -119,13 +119,12 @@ export const TERRAIN = {
 };
 
 // ── what the living are made of ──
+// (Some are made of something else, and that is all there is to them: FLESHES, below)
 // Flesh has no inside: elements only cling to it, a couple of units at most, and wear off in ten seconds or so. Wind, stone and steam do not stay on it at all:
 // they do what they do as they arrive. A freeze is not rubbed off on anyone, and goes the fastest (how stiff it holds something alive, and for how long, is the creature's
 // own: enemies.js). A creature that is an element by nature wears a coat of it, and is a source of it: what it hands on or loses of that wells up again
 const FLESH = material('flesh', { hold: { ...PASS, steam: 0, _: 2 }, fade: { fire: 0.12, volt: 0.15, frozen: 0.5, _: 0.1 }, pass: { frozen: 0, _: 0.5 } }), ELEMENTAL = {};
 for (const el of ELS) ELEMENTAL[el] = material('flesh:' + el, { ...FLESH.def, own: el, source: true, wells: 0.4, made: { [el]: 1 }, hold: { ...FLESH.def.hold, [el]: 1 }, fade: { ...FLESH.def.fade, [el]: 0 } });
-/** what a creature is made of (el: the element it is by nature, if any) */
-export const fleshOf = (el) => (el ? ELEMENTAL[el] : FLESH);
 
 // ── what a ward is made of ──
 // A ward is no rule of its own: it is a thick coat of one element worn outside the flesh — matter, like everything else — and while any of it is left,
@@ -169,6 +168,19 @@ export const SCENERY = {
   // standing stones: they carry what clings to them, as any rock does
   rock: MATS.rock,
 };
+/**
+ * What walks and is not made of flesh. Nothing else is said about these anywhere: what they do is what their matter does.
+ *   straw    green lies open all over it, and there is no more where that came from: fire on it burns as it does in grass or timber, and flies off as sparks; water on it sprouts seeds, lightning quickens it — and it sheds on what it brushes past
+ *   powder   what is in a keg: a little more fire inside and it goes off, water puts it out from within
+ *   sponge   takes up whatever it is given, keeps it, and hands all of it to the next thing it touches
+ */
+export const FLESHES = {
+  straw: material('straw', { ...FLESH.def, made: { flora: B.matter.straw }, hold: { ...FLESH.def.hold, flora: B.matter.straw }, fade: { ...FLESH.def.fade, flora: 0, fire: BURNS.fade.fire }, pass: { ...FLESH.def.pass, flora: 0.2 } }),
+  powder: material('powder:flesh', { ...SCENERY.powder.def }),
+  sponge: material('sponge', { ...FLESH.def, hold: { ...PASS, steam: 0, _: 6 }, fade: { frozen: 0.5, _: 0 }, pass: { frozen: 0, _: 1 } }),
+};
+/** what a creature is made of (el: the element it is by nature, if any; flesh: what it is made of instead of flesh, if it is) */
+export const fleshOf = (el, flesh) => (el ? ELEMENTAL[el] : flesh ? FLESHES[flesh] : FLESH);
 
 // ── what a ley blossom gives ──
 /** a ley blossom is a source of one element: while a wave is on and it stands, it gives `units` of it every `every` seconds to whatever touches it — what stands within `reach` of it, and whoever is trampling it */
