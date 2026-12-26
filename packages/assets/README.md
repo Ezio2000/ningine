@@ -12,7 +12,7 @@ const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat
 
 | 目录 | 内容 |
 | --- | --- |
-| `characters/` | SDF 生物（两足 / 四足 / 飞鳐），自动蒙皮，三档细节：`makeCreature`、`creatureLod`；`prepareCreatures(kinds, eng.jobs)` 让要来的生物在帧间先做好（等不及的当场做完）。`girth` 是身子有多长多宽，从网格上量的 |
+| `characters/` | SDF 生物。`bodies` 是每一种的身子，各有各的轮廓，先凭形状（俯视、远看）认得出，再看颜色：影仔是兜帽与红围巾，疾兽是一支箭，岩躯是歪斜的石堆，飞鳐是一弯新月，甲龟是一座石板拱顶，巫灵是一顶大帽子，灵狐是一条大尾巴，守卫是顶着树枝的石像，草偶是一捆草，爆栗是一颗刺球，汲兽是一块海绵，风囊是一只大口袋，雨母是一朵云，跃蛙是两条大腿，叠影是一件长大衣，磁蟹是两块马蹄磁铁；`creatures` 登记它们的配色、动作和细节：自动蒙皮，三档细节：`makeCreature`、`creatureLod`；`prepareCreatures(kinds, eng.jobs)` 让要来的生物在帧间先做好（等不及的当场做完）。`girth` 是身子有多长多宽，从网格上量的 |
 | `animation/` | 生物骨架的程序动画片段与弹簧骨：`bipedClips`、`quadClips`、`rayClips` |
 | `buildings/` | `structures`（石垒、木梁、岩嶂、闸门、桥面、残柱）、`cores`（空灵座、七种元素核心与六种装置）、`landmarks`（灯龛、残坛、风车、石灯、拱门）、`fixtures`（关卡摆下的机关：火药桶、雷樱、火盆、燃素喷口、镇雷石、棱镜、共鸣水晶、弹伞菇——只有模型，它们做什么归游戏） |
 | `nature/` | `trees`（六种树、巨根）、`rocks`（岩石、水晶、滚石、石笋、浮空岩）、`plants`（花、睡莲、种子、地脉花、蘑菇、灵芽与五种植物）、`dressing`（把它们种到舞台上） |

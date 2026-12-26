@@ -45,7 +45,7 @@ const tree = (kind) => model('nature', 'tree-' + kind, (ctx) => {
 
 export const CATALOG = [
   // ── characters ──
-  ...['nib', 'dash', 'brute', 'ray', 'shell', 'hex', 'fox', 'warden'].map(creature),
+  ...['nib', 'dash', 'brute', 'ray', 'shell', 'hex', 'fox', 'warden', 'straw', 'burr', 'sop', 'blow', 'bell', 'hop', 'coat', 'lode'].map(creature),
   // ── buildings ──
   model('buildings', 'block', (c) => blockMesh(c)), model('buildings', 'plank', (c) => plankMesh(c)), model('buildings', 'bastion', (c) => bastionMesh(c)),
   model('buildings', 'seat', (c) => seatMesh(c)),
