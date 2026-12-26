@@ -18,6 +18,7 @@ export function drownedMat(ctx) { return mat(ctx, 'drowned', () => N.toon(ctx.at
 export function lobeMaterial(atm, { sway = 0.05, rimColor = 0xf6ffd0 } = {}) { return N.toon(atm, { vertexColors: true, rim: 0.16, rimColor, sway: { amp: sway, freq: 1.5, start: 1.2 } }); }
 
 /** foliage material (alpha-cut leaf cards, wind sway, soft sphere normals) */
-export function foliageMaterial(atm, leafTex, { sway = 0.045, rim = 0.14, rimColor = 0xf6ffd0 } = {}) {
-  return N.toon(atm, { map: leafTex, alphaCut: true, vertexColors: true, side: THREE.DoubleSide, soft: true, sway: { amp: sway, freq: 1.7, start: 1.0 }, rim, rimColor });
+export function foliageMaterial(atm, leafTex, { sway = 0.05, rim = 0.11, rimColor = 0xf6ffd0 } = {}) {
+  // A spray and the solid crown it grows from must bend together, even after several minutes in the wind.
+  return N.toon(atm, { map: leafTex, alphaCut: true, vertexColors: true, side: THREE.DoubleSide, soft: true, sway: { amp: sway, freq: 1.5, start: 1.2 }, rim, rimColor });
 }

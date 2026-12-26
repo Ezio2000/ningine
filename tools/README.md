@@ -17,6 +17,7 @@
 | | `audio.cjs` | **音频测试**。用 Chromium 从子目录加载构建，检查每段录音的解码和范围、手势解锁、切曲、静音、并发上限与无声降级 |
 | | `assets.cjs` | **素材测试**：在素材预览里把目录中的每个素材展示一遍，任何一个生成或绘制时报错就失败；可按分类存截图 |
 | | `shots.cjs` `shot.cjs` | **脚本化试玩与截图**：无头 Chromium 以手机竖屏尺寸（390×844）驱动游戏——真实触控（拖卡建造、弹射、双指手势）、连续截帧 |
+| | `gallery.cjs` | **八关画面对照**。在同一个 WebGL 上下文中逐关运行到第一波的固定时刻。隐藏操作界面，保留战场标记。逐关输出 PNG、时间、战局指纹、绘制调用数和三角面数，浏览器报错时退出 |
 | `debug/` | `sim.js` | **调试助手**（注入页面或贴进控制台）：`ff(sec)` 无渲染快进、`put()` 放构件、`orb()` 往地上投元素珠、`vessel()` 看一件构件里外各有多少元素、`ground()` 看地上每一块带着什么、`books()` 对账（世界里现有多少元素、每个来源各产了多少）、`info()` 看状态、`cam()` 摆镜头、`autoplay()` 自己花钱布防并打完整关的朴素 bot、`solve()` 按关卡的 `plan` 布防并打完整关（开战后不碰任何东西）、`probe()` 可建造位置审计。数值表在 `__g.balance`，`tune(路径, 值)` 临时覆盖 |
 | | `clip.js` | **穿模勘查**（同样可以贴进控制台）：`clips()` 谁站在谁身体里、哪里的草穿出来了；`jostle()` 此刻的敌人互相插了多深 |
 | `perf/` | `probes.js` | **性能分析**：`perf()` 各子系统每帧毫秒数、`gpu()` 同步等待光栅化的整帧耗时、`census()` / `heavy()` 按三角面排序的网格清单、`ablate()` 逐项关闭功能测耗时 |
@@ -49,6 +50,7 @@ node tools/test/clip.cjs --levels 3 --all  # 第 3 关里每一处重叠
 node tools/test/assets.cjs [截图目录]       # 需要先 --preview 构建
 
 node tools/test/shots.cjs steps.json 1 "?level=4&fast"
+node tools/test/gallery.cjs .shots/gallery 1.5   # 540×960 视口，输出 810×1440。可用 DIST 指定其它构建目录
 
 node tools/perf/compare.cjs <旧 dist> dist --levels 1,4,7   # 两个构建交错对比
 ```

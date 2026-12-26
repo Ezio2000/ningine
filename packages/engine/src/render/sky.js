@@ -73,20 +73,30 @@ ${GLSL_SUN}
 uniform sampler2D uTile; uniform vec3 uCol, uShade; uniform vec4 uSea, uSet; varying vec3 vW;
 // t: height, sun, open sky. Crowns the sun strikes, the bodies under them, and the folds between, where the sky's own blue lies
 vec3 billow(vec3 t, float sun){
-  float lit = smoothstep(0.14, 0.46, t.g * sun) * 0.6 + smoothstep(0.56, 0.86, t.g * sun) * 0.4, body = smoothstep(0.26, 0.60, t.b);
-  return mix(uShade * mix(vec3(0.80, 0.86, 0.97), vec3(1.08), body), uCol * mix(vec3(1.0), uSunColor, 0.55), lit * (0.84 + 0.16 * body));
+  float openness = smoothstep(0.22, 0.79, t.b);
+  float lit = (0.68 * t.g * sun + 0.32 * openness) * (0.70 + 0.30 * t.r);
+  float body = smoothstep(0.15, 0.80, lit);
+  vec3 shadow = mix(uShade * vec3(0.77, 0.85, 0.98), mix(uShade, uCol, 0.49), openness * 0.60 + t.r * 0.4);
+  vec3 crown = uCol * mix(vec3(1.0), uSunColor, 0.30);
+  return mix(shadow, crown, body) + vec3(0.084, 0.057, 0.04) * smoothstep(0.72, 0.92, lit);
 }
 void main(){
   vec3 ray = vW - cameraPosition; vec2 wind = uWind.xy * uTime; float far = length(ray.xz);
   vec3 deck = cameraPosition + ray * ((cameraPosition.y - vW.y + uSet.x) / max(cameraPosition.y - vW.y, 0.01));
   vec2 dx = dFdx(vW.xz), dy = dFdy(vW.xz); float lod = 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) + 9.0;
   float herd = (textureLod(uCloudTex, vW.xz * 0.0034 + wind * 0.0006, 0.0).r - 0.5) * 1.5;   // heaps gather and part over distances no tile could hold
-  vec2 at = vW.xz * uSea.x + wind * uSea.x * uSea.z; vec4 t = textureLod(uTile, at, lod + log2(uSea.x)); float a = smoothstep(uSet.y, uSet.y + 0.035, t.r + herd);
+  // Fray the silhouettes with the smaller drifting lobes; keep the deck at a different depth for parallax.
+  vec2 at = (vW.xz + wind * uSea.z) * uSea.x;
+  vec3 curl = textureLod(uCloudTex, at * 3.7, 1.0).rgb - 0.5;
+  vec2 edge = curl.rg * 0.041 + curl.b * 0.013;
+  vec4 t = textureLod(uTile, at + edge, lod + log2(uSea.x));
+  t.g = clamp(t.g + dot(curl.gb, vec2(0.34, 0.44)), 0.0, 1.0);
+  float a = smoothstep(uSet.y - 0.08, uSet.y + 0.045, t.r + herd + curl.b * 0.11);
   vec3 col = vec3(0.0);
   if (a < 1.0) {
     float shade = smoothstep(uSet.y - 0.10, uSet.y + 0.12, textureLod(uTile, (deck.xz + uSunDir.xz * (uSet.x / uSunDir.y)) * uSea.x + wind * uSea.x * uSea.z, 2.5).r + herd);
-    vec4 d = textureLod(uTile, deck.xz * uSea.y + wind * uSea.y * uSea.w + 0.37, lod + log2(uSea.y)); deck.y += d.r * 5.0;
-    col = mix(uShade * 0.96, billow(d.rgb, 1.0 - 0.8 * max(shade, 1.0 - ninSunFast(ninSunPos(deck, vec3(0.0))))), 0.62); col = ninFog(col, deck, cameraPosition);   // (the deck lies in the haze of all the air above it)
+    vec4 d = textureLod(uTile, deck.xz * uSea.y + wind * uSea.y * uSea.w + 0.37 - edge, lod + log2(uSea.y)); deck.y += d.r * 5.0;
+    col = mix(uShade * vec3(0.65, 0.82, 1.0), billow(d.rgb, 1.0 - 0.8 * max(shade, 1.0 - ninSunFast(ninSunPos(deck, vec3(0.0))))), 0.74); col = ninFog(col, deck, cameraPosition);   // (the deck lies in the haze of all the air above it)
   }
   if (a > 0.0) col = mix(col, ninFog(billow(t.rgb, 1.0 - 0.8 * (1.0 - ninSunFast(ninSunPos(vW + vec3(0.0, t.r * 5.0, 0.0), vec3(0.0))))), vW, cameraPosition), a);
   gl_FragColor = vec4(mix(col, uFogColor, smoothstep(uSet.z, uSet.w, far)), 1.0);

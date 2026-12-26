@@ -30,6 +30,10 @@ const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat
 - 材质和几何体按键共享、从不 clone（材质共用大气的 uniform 引用）。手工模型用 `craft.G(键, 做法, 遮蔽)`：做一次，顺手把凹处的遮蔽烘进顶点色；撒在野外的树石花按「种类 + 种子 + 参数」只做一次。
 - `dressing` 是给引擎 `Stage` 用的一组方法（`addTrees` / `addRocks` / `addCrystals` / `addFlowers`），混入 Stage 的原型后关卡的 `decorate` 就能直接调用。它们会告诉 Stage 哪里立着东西（`foot`），脚下的地就暗一点。撒下去的东西只占剩下的地方（`stage.room`）：地方小就长小一点，没地方就不长——签已经抽过了，少一棵不会挪动别的。所以关卡里先 `addProp` 再撒。
 
+## 崖边藤蔓
+
+`hangIvy(stage, { density, green, flowers })` 从地形与浮岛的边缘向下铺藤蔓。三个可选参数分别控制选中陡边的概率、叶色和花色。《霁野》通过 `theme.ivy` 启用。全关藤蔓合在一个网格里，使用独立的随机数序列，不占用地面位置，也不参与碰撞。
+
 ## 声音素材
 
 原始音乐、环境声和音效由 OpenAI Sound 为《霁野》生成，经过剪辑、响度调整和编码。配乐和环境声在片段内部做了循环接缝，使用整段循环即可。单声道音效合在 `clips/effects.mp3` 中，各段之间留了短暂静音。替换片段时同步维护 `sfx.js` 中的 `start` 和 `duration`（毫秒），以及 `gap`（秒）、`volume` 和 `priority`。

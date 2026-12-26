@@ -17,7 +17,7 @@ export class Atmosphere {
       uFogParams: { value: new THREE.Vector4(60, 260, -6, 0.04) }, // near, far, heightBase, heightFalloff
       uWind: { value: new THREE.Vector4(1, 0, 0.6, 1) },           // dir.xz, strength, gust
       uCloudTex: { value: null },
-      uCloudParams: { value: new THREE.Vector4(0.012, 0.35, 0.02, 0.0) }, // scale, strength, speed, _
+      uCloudParams: { value: new THREE.Vector4(0.012, 0.35, 0.02, 0.0) }, // scale, strength, speed, dapple
       uActorN: { value: 0 },
       uActors: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, // xyz + radius: grass benders
       uSunMap: { value: null }, uStillMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uSunP: { value: new THREE.Vector4(1 / 1024, 0.06, 0.0005, 1) }, // the shadow maps (render/shadow): all of it, and only what stands still; world → map; texel, offset along the normal, bias, strength
@@ -55,9 +55,18 @@ uniform sampler2D uCloudTex;
 float ninHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float ninNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(ninHash(i), ninHash(i+vec2(1,0)), f.x), mix(ninHash(i+vec2(0,1)), ninHash(i+vec2(1,1)), f.x), f.y); }
-float ninCloudShadow(vec3 wp){   // (one read: its coarse and its finer octaves drift together)
-  vec4 c = texture2D(uCloudTex, wp.xz * uCloudParams.x + uWind.xy * (uTime * uCloudParams.z));
-  return 1.0 - uCloudParams.y * smoothstep(0.5, 0.72, c.r * 0.65 + c.g * 0.35);
+// Project light in world space, so a shadow follows the same slope on the ground, on a roof and on a blade of grass.
+// Stretched openings run towards the sun; the finer lobes move with the wind, not the camera.
+float ninCloudShadow(vec3 wp){
+  vec2 axis = normalize(uSunDir.xz + 0.0001);
+  vec2 p = wp.xz - wp.y * uSunDir.xz / max(uSunDir.y, 0.25);
+  vec4 c = texture2D(uCloudTex, p * uCloudParams.x + uWind.xy * (uTime * uCloudParams.z));
+  float cloud = uCloudParams.y * smoothstep(0.44, 0.69, c.r * 0.65 + c.g * 0.35);
+  if (uCloudParams.w <= 0.0) return 1.0 - cloud;
+  vec2 q = vec2(dot(p, axis), dot(p, vec2(-axis.y, axis.x))) * vec2(0.012, 0.044);
+  vec3 leaf = texture2D(uCloudTex, q + c.b * 0.032 + vec2(0.16, 0.27) + sin(uTime * 0.85) * 0.0018).rgb;
+  float mask = dot(leaf, vec3(0.49, 0.32, 0.19)) + (c.b - 0.5) * 0.32;
+  return (1.0 - cloud) * (1.0 - uCloudParams.w * smoothstep(0.48, 0.61, mask));
 }
 // the air between the eye and a point: its colour, and how much of it there is. It changes slowly, so a mesh works it out at its corners and a pixel only mixes it in
 vec4 ninAir(vec3 wp, vec3 camPos){
@@ -67,7 +76,7 @@ vec4 ninAir(vec3 wp, vec3 camPos){
 }
 vec3 ninFog(vec3 col, vec3 wp, vec3 camPos){ vec4 a = ninAir(wp, camPos); return mix(col, a.rgb, a.a); }
 /* broad patches of warmer and of cooler ground, by the world's own noise (n: uCloudTex.r at xz * 0.045): turf and the blades that stand in it take the same */
-vec3 ninDrift(float n){ return mix(vec3(0.86, 0.92, 1.00), vec3(1.14, 1.09, 0.96), smoothstep(0.26, 0.74, n)); }
+vec3 ninDrift(float n){ return mix(vec3(0.77, 0.87, 1.02), vec3(1.21, 1.11, 0.91), smoothstep(0.28, 0.72, n)); }
 // two-band cel ramp with soft terminator
 float ninRamp(float ndl, float shadow){
   float l = min(ndl * 0.5 + 0.5, 1.0);
@@ -80,8 +89,8 @@ vec3 ninShade(vec3 base, vec3 N, float ramp){
   vec3 hemi = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5);
   vec3 shadowCol = base * uShadowColor * (0.75 + 0.5 * hemi);
   vec3 litCol = base * uSunColor * (0.82 + 0.3 * hemi);
-  float warm = smoothstep(0.34, 0.6, ramp) * smoothstep(1.0, 0.72, ramp);
-  return mix(shadowCol, litCol, ramp) + base * base * vec3(0.30, 0.12, 0.03) * warm;
+  float warm = smoothstep(0.38, 0.69, ramp) * (1.0 - smoothstep(0.72, 1.0, ramp));
+  return mix(shadowCol, litCol, ramp) + base * base * vec3(0.21, 0.08, 0.02) * warm + vec3(0.041, 0.044, 0.092) * (1.0 - ramp) * hemi;
 }
 `;
 

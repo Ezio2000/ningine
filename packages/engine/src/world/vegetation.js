@@ -26,12 +26,15 @@ void main(){
   // bend away from actors
   vec2 push = vec2(0.0);
   for (int i = 0; i < 8; i++) { if (i >= uActorN) break; vec3 d = aOffset.xyz - uActors[i].xyz; float r = uActors[i].w; float l = length(d.xz); float k = (1.0 - smoothstep(r * 0.4, r, l)) * step(abs(d.y), 1.6) * step(0.001, r); push += (d.xz / max(l, 0.05)) * k * 0.55; }
-  wp.xz += (sway + push) * h * h * aOffset.w; wp.y -= (dot(push, push) * 0.5 + dot(sway, sway) * 0.6) * h * aOffset.w;
+  wp.xz += (sway + push + uWind.xy * (0.18 * uWind.z)) * h * h * aOffset.w; wp.y -= (dot(push, push) * 0.5 + dot(sway, sway) * 0.6) * h * aOffset.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-  float drift = textureLod(uCloudTex, aOffset.xz * 0.045, 0.0).r;
+  vec3 drift = textureLod(uCloudTex, aOffset.xz * 0.045, 0.0).rgb;
   float shadow = ninCloudShadow(wp) * ninSun(ninSunPos(aOffset.xyz + vec3(0.0, 0.12, 0.0), vec3(0.0, 1.0, 0.0)));
-  vec3 body = mix(aColorRot.rgb, uTipColor, h * h * (0.26 + 0.34 * gust)) * (0.88 + 0.24 * aShade);
-  vec3 base = mix(uRoot * (0.80 + 0.34 * h), body, smoothstep(0.05, 0.75, h)) * ninDrift(drift) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), light);
+  // Large swathes follow the turf. The finer octaves pick out groups of pale seed tips among the cooler, darker blades.
+  float flush = smoothstep(0.36, 0.66, drift.g * 0.65 + drift.b * 0.35);
+  float gleam = (0.12 + 0.34 * flush + 0.35 * gust) * (0.55 + 0.85 * aShade) * (0.50 + 0.50 * shadow);
+  vec3 body = mix(aColorRot.rgb, uTipColor, min(1.0, h * h * gleam)) * (0.72 + 0.46 * aShade + 0.16 * flush);
+  vec3 base = mix(uRoot * (0.76 + 0.34 * h), body, smoothstep(0.05, 0.75, h)) * ninDrift(drift.r) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), light);
   vCol = ninFog(ninShade(base, vec3(0.0, 1.0, 0.0), shadow * (0.82 + 0.18 * h)), wp, cameraPosition);
 }`;
 const G_FRAG = /* glsl */ `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`;
@@ -42,7 +45,7 @@ const G_FRAG = /* glsl */ `varying vec3 vCol; void main(){ gl_FragColor = vec4(v
  */
 function tuft(height, width) {
   const pos = [], shade = [], idx = [], lods = [], G = 2.39996;
-  for (const [n, rows, wide, spread, long] of [[9, [0, 0.55], 1, 0.30, 1], [5, [0], 1.75, 0.24, 1.08]]) {
+  for (const [n, rows, wide, spread, long] of [[9, [0, 0.55], 1.12, 0.26, 1], [5, [0], 2.06, 0.20, 1.08]]) {
     const start = idx.length;
     for (let b = 0; b < n; b++) {
       const a = b * G + 0.4, rr = spread * Math.sqrt((b + 0.35) / n), dir = a + Math.sin(b * 5.1) * 0.8, hh = long * (0.62 + 0.38 * (((b * 7) % 5) / 4)), lean = (0.26 + 0.3 * (((b * 5) % 7) / 6)) * hh, w = (width * wide * (0.8 + 0.4 * (((b * 3) % 4) / 3))) / height, base = pos.length / 3, tone = ((b * 11) % 9) / 8;

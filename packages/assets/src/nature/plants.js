@@ -9,12 +9,14 @@ export function flowerGeometry(petal = 0xffffff, core = 0xffd24a, stem = 0x4f9a4
   const pos = [], col = [], idx = [], cP = new THREE.Color(petal), cC = new THREE.Color(core), cS = new THREE.Color(stem), cT = cP.clone().lerp(new THREE.Color(0xffffff), 0.35);
   const tri = (a, b, c2, cols) => { const base = pos.length / 3; pos.push(...a, ...b, ...c2); for (const cc of cols) col.push(cc.r, cc.g, cc.b); idx.push(base, base + 1, base + 2); };
   tri([-0.022, 0, 0], [0.022, 0, 0], [0, h, 0], [cS, cS, cS]); tri([0, 0, -0.022], [0, 0, 0.022], [0, h, 0], [cS, cS, cS]);
-  tri([-0.1, 0.02, 0.03], [0.02, 0.02, -0.02], [-0.02, 0.12, 0.1], [cS, cS, cS]);
-  for (let i = 0; i < petals; i++) { // each petal: a kite, cupped upward, wound to face the sky
-    const a = (i / petals) * TAU, w = (TAU / petals) * 0.46, c = [0, h, 0], l = [Math.cos(a - w) * r * 0.62, h + 0.035, Math.sin(a - w) * r * 0.62], t = [Math.cos(a) * r, h + 0.06, Math.sin(a) * r], rgt = [Math.cos(a + w) * r * 0.62, h + 0.035, Math.sin(a + w) * r * 0.62];
-    tri(c, rgt, l, [cP, cP, cP]); tri(l, rgt, t, [cP, cP, cT]);
+  const tip = cS.clone().lerp(new THREE.Color(0xc8ec62), 0.64), throat = cP.clone().lerp(cC, 0.48).multiplyScalar(0.78);
+  for (const side of [-1, 1]) tri([0, 0.04, -0.052], [0, 0.04, 0.052], [side * r * 1.32, h * 0.62, side * 0.07], [cS, cS, tip]);
+  for (let i = 0; i < petals; i++) {
+    const a = (i / petals) * TAU, w = (TAU / petals) * 0.42, c = [0, h, 0], point = (angle, d, dy) => [Math.cos(angle) * r * d, h + dy, Math.sin(angle) * r * d];
+    const l = point(a - w, 0.63, 0.037), rgt = point(a + w, 0.63, 0.037), tl = point(a - w * 0.45, 1, 0.068), tr = point(a + w * 0.45, 1, 0.06);
+    tri(c, rgt, l, [throat, cP, cP]); tri(l, rgt, tl, [cP, cP, cT]); tri(tl, rgt, tr, [cT, cP, cT]);
   }
-  for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, a2 = a + TAU / 5, rc = r * 0.26; tri([0, h + 0.05, 0], [Math.cos(a2) * rc, h + 0.03, Math.sin(a2) * rc], [Math.cos(a) * rc, h + 0.03, Math.sin(a) * rc], [cC, cC, cC]); }
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, a2 = a + TAU / 5, rc = r * 0.34; tri([0, h + 0.06, 0], [Math.cos(a2) * rc, h + 0.03, Math.sin(a2) * rc], [Math.cos(a) * rc, h + 0.03, Math.sin(a) * rc], [cC, cC, cC]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const nrm = new Float32Array(pos.length); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); return g;
 }

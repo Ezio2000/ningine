@@ -156,18 +156,33 @@ const T_VERT = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
 attribute vec4 aSplat; attribute vec2 aLight;
-varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec3 vLight; varying vec3 vSun; varying vec4 vAir;
+#ifdef TERRAIN_LIGHTS
+  uniform vec4 uLamp[TERRAIN_LIGHTS]; uniform vec3 uLampColor[TERRAIN_LIGHTS];
+  varying vec3 vBounce;
+#endif
+varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec2 vLight; varying vec3 vSun; varying vec4 vAir;
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorldPos = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vSplat = aSplat; vLight = vec3(aLight, ninCloudShadow(wp.xyz)); vSun = ninSunPos(wp.xyz, vN); vAir = ninAir(wp.xyz, cameraPosition);
+  vWorldPos = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vSplat = aSplat; vLight = aLight; vSun = ninSunPos(wp.xyz, vN); vAir = ninAir(wp.xyz, cameraPosition);
+  #ifdef TERRAIN_LIGHTS
+    vBounce = vec3(0.0);
+    for (int i = 0; i < TERRAIN_LIGHTS; i++) {
+      vec3 delta = (uLamp[i].xyz - wp.xyz) * uLamp[i].w;
+      float reach = max(0.0, 1.0 - dot(delta, delta));
+      vBounce += uLampColor[i] * reach * reach;
+    }
+  #endif
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const T_FRAG = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
+#ifdef TERRAIN_LIGHTS
+  varying vec3 vBounce;
+#endif
 uniform sampler2D uTex0, uTex1, uTex2, uTex3, uShape, uSplat;
 uniform vec4 uTexScale, uLod, uBake, uGlow, uShore; uniform vec3 uStrata, uTint, uShoreCol; uniform vec2 uLum[4], uSeam;   // uGlow: rgb glow of layer 3, a = strength; uShore: level of the liquid beside it, how far up it is felt, 1 water / 2 lava; uLum: each texture's mean brightness and how to stretch it into relief
-varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec3 vLight; varying vec3 vSun; varying vec4 vAir;
+varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec2 vLight; varying vec3 vSun; varying vec4 vAir;
 vec4 relief(vec3 c, vec2 l){ return vec4(c, clamp((dot(c, vec3(0.3, 0.6, 0.1)) - l.x) * l.y, -0.5, 0.5)); }   // what is painted lighter stands higher
 void main(){
   vec3 N = vN; vec4 w = vSplat; float ao = vLight.y, tone = vLight.x; vec2 uv = vWorldPos.xz, b = (uv - uBake.xy) * uBake.zw, eb = min(b, 1.0 - b) * uSeam; float in_ = min(min(eb.x, eb.y), 1.0);
@@ -180,11 +195,17 @@ void main(){
   if (w.x > 0.01) c0 = relief(textureLod(uTex0, uv * s.x, lod.x).rgb, uLum[0]);
   if (w.y > 0.01) {
     float kx = smoothstep(0.38, 0.62, an.x / (an.x + an.z + 1e-4)); vec3 c = vec3(0.0);
+    vec3 cliff = vWorldPos;
+    #ifdef CLIFF_FOLD
+      // The grain runs along the ridge. Warp it in world space so neighbouring walls do not repeat the same cut.
+      cliff.y += nz.r * 2.4 + nz.g * 0.46 + nz.b * 0.16 + vWorldPos.z * 0.29;
+      cliff.xz += vWorldPos.zx * 0.41;
+    #endif
     if (side < 1.0) c += (1.0 - side) * textureLod(uTex1, uv * s.y, lod.y).rgb;
-    if (side > 0.0 && kx < 1.0) c += side * (1.0 - kx) * textureLod(uTex1, vWorldPos.xy * s.y, lod.y).rgb;
-    if (side > 0.0 && kx > 0.0) c += side * kx * textureLod(uTex1, vWorldPos.zy * s.y, lod.y).rgb;
-    float bed = vWorldPos.y * uStrata.x * 0.36 + nz.r * 1.7 + nz.b * 0.35, f = fract(bed), ledge = smoothstep(0.0, 0.10, f) * (1.0 - 0.55 * f);   // beds of rock: each is lit along its upper edge, and dark where the next one overhangs it
-    c *= mix(1.0, 0.70 + 0.46 * ledge, uStrata.y * side); c1 = relief(c, uLum[1]);
+    if (side > 0.0 && kx < 1.0) c += side * (1.0 - kx) * textureLod(uTex1, cliff.xy * s.y, lod.y).rgb;
+    if (side > 0.0 && kx > 0.0) c += side * kx * textureLod(uTex1, cliff.zy * s.y, lod.y).rgb;
+    float bed = vWorldPos.y * uStrata.x * 0.26 + nz.r * 1.35 + nz.b * 0.21, f = fract(bed), ledge = smoothstep(0.0, 0.10, f) * (1.0 - 0.55 * f);   // beds of rock: each is lit along its upper edge, and dark where the next one overhangs it
+    c *= mix(1.0, 0.48 + 0.84 * ledge, uStrata.y * side); c1 = relief(c, uLum[1]);
   }
   if (w.z > 0.01) c2 = relief(textureLod(uTex2, uv * s.z, lod.z).rgb, uLum[2]);
   if (w.w > 0.01) c3 = relief(textureLod(uTex3, uv * s.w, lod.w).rgb, uLum[3]);
@@ -193,13 +214,39 @@ void main(){
   vec4 k = max(h - mx + 0.20, 0.0) * step(0.01, w); k /= max(k.x + k.y + k.z + k.w, 1e-4);
   vec3 base = c0.rgb * k.x + c1.rgb * k.y + c2.rgb * k.z + c3.rgb * k.w; float rise = c0.a * k.x + c1.a * k.y + c2.a * k.z + c3.a * k.w;
   base *= 1.0 - 0.34 * (1.0 - k.x) * smoothstep(0.42, 0.0, mx - h.x) * step(0.03, w.x);   // turf has a thickness: what lies against it is in its shade
-  base *= uTint * tone * ninDrift(nz.r) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), ao);
+  base *= uTint * tone * mix(ninDrift(nz.r), vec3(1.0), 0.85 * smoothstep(0.62, 0.81, uLum[0].x)) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), ao);
   if (uShore.z > 0.5 && uShore.z < 1.5) { float wet = smoothstep(uShore.x + uShore.y, uShore.x + 0.1 * uShore.y, vWorldPos.y + (nz.g - 0.5) * 0.45 * uShore.y); base *= 1.0 - wet * vec3(0.36, 0.30, 0.22); }   // the wet margin of a pool
   float l = min((dot(N, uSunDir) + rise * 0.34 * side) * 0.55 + 0.5, 1.0), ramp = smoothstep(0.42, 0.62, l);
-  if (ramp > 0.0) ramp *= vLight.z * ninSun(vSun); ramp = max(ramp, smoothstep(0.1, 0.3, l) * 0.3);
+  float sky = ninCloudShadow(vWorldPos);
+  if (ramp > 0.0) ramp *= sky * ninSun(vSun);
+  ramp = max(ramp, smoothstep(0.1, 0.42, l) * (0.09 + 0.22 * sky));
+  // The lip catches light, then a cool recess beneath. Keep the upper plane quiet at playing distance.
+  float face = side * k.y, lip = smoothstep(0.96, 1.16, tone) * smoothstep(0.20, 0.88, N.y);
+  base *= 1.0 + rise * (0.10 + face * 0.36);
+  base *= mix(vec3(1.0), vec3(0.79, 0.83, 0.95), face * (1.0 - ao));
   vec3 col = ninShade(base, N, ramp);
+  // Sky bounce on receding walls prevents a deep cleft from collapsing into black.
+  col += (uSkyColor * 0.075 + base * vec3(0.22, 0.15, 0.12)) * face * (1.0 - ramp);
+  col += vec3(0.21, 0.16, 0.092) * lip * sky * (0.68 + 0.6 * rise);
+  if (uShore.w > 0.0 && (k.z + k.w) > 0.01) {
+    // Wind furrows catch strips of the sky in wet mud, even between the pools.
+    float trail = textureLod(uCloudTex, uv * vec2(0.085, 0.34) + nz.b * 0.036, 1.7).b;
+    col += uSkyColor * (k.z + k.w) * uShore.w * (0.033 + 0.13 * smoothstep(0.58, 0.79, trail + (nz.r - 0.5) * 0.65)) * ao;
+  }
+  #ifdef CLIFF_FOLD
+    float depth = smoothstep(uStrata.z - 6.5, uStrata.z, vWorldPos.y);
+    col = mix(col, mix(vec3(0.105, 0.045, 0.124) + col * 0.20, col * vec3(0.93, 1.08, 1.05), depth), k.y);
+  #endif
   if (uGlow.a > 0.0 && k.w > 0.01) col += uGlow.rgb * (uGlow.a * k.w * (0.6 + 0.4 * sin(uTime * 1.3 + nz.g * 12.0)) * smoothstep(0.35, 0.8, c3.r));
-  if (uShore.z > 1.5) { float hot = smoothstep(uShore.x + uShore.y, uShore.x, vWorldPos.y + (nz.g - 0.5) * 0.7); col += (base + 0.03) * uShoreCol * (hot * hot * hot * (1.5 + 0.35 * sin(uTime * 1.1 + nz.r * 9.0)) * (0.55 + 0.9 * rise)); }   // stone beside melt is lit by it
+  if (uShore.z > 1.5) {
+    // The liquid level changes with the tide. A narrow reflected line sits inside a broader wash up the rock face.
+    float h = max(0.0, vWorldPos.y - uShore.x) / uShore.y;
+    float fire = (0.84 + 0.16 * sin(uTime * 1.6 + nz.r * 16.0)) * (0.86 + rise * 0.46);
+    col += fire * (uShoreCol * exp(-h * 1.22) * (0.18 + 0.67 * side) + vec3(1.0, 0.5, 0.09) * exp(-h * 6.0));
+  }
+  #ifdef TERRAIN_LIGHTS
+    col += vBounce * (base + 0.18) * (0.87 + rise * 0.25);
+  #endif
   gl_FragColor = vec4(mix(col, vAir.rgb, vAir.a), 1.0);
 }`;
 
@@ -207,10 +254,11 @@ void main(){
 export function terrainMaterial(atm, { textures, scales = [0.2, 0.14, 0.22, 0.2], strata = [1.6, 0.6], glow = [0, 0, 0, 0], tint = [1.02, 1, 0.97], map = null }) {
   const lum = textures.map((t) => { const u = t.userData || {}; return new THREE.Vector2(u.lum ?? 0.5, u.gain ?? 2); });
   return new THREE.ShaderMaterial({
+    defines: strata[2] == null ? {} : { CLIFF_FOLD: 1 },
     uniforms: Object.assign({}, atm.uniforms, {
       uTex0: { value: textures[0] }, uTex1: { value: textures[1] }, uTex2: { value: textures[2] }, uTex3: { value: textures[3] }, uLum: { value: lum },
       uShape: { value: map ? map.shapeTex : null }, uSplat: { value: map ? map.splatTex : null }, uBake: { value: map ? map.rect : new THREE.Vector4(0, 0, 0, 0) }, uSeam: { value: map ? new THREE.Vector2(map.w / SEAM, map.d / SEAM) : new THREE.Vector2(0, 0) },
-      uTexScale: { value: new THREE.Vector4(...scales) }, uLod: { value: new THREE.Vector4(...textures.map((t, i) => Math.log2(((t.image && t.image.width) || 256) * scales[i]) - 0.4)) }, uStrata: { value: new THREE.Vector3(strata[0], strata[1], 0) }, uGlow: { value: new THREE.Vector4(...glow) }, uTint: { value: new THREE.Color(...tint) },
+      uTexScale: { value: new THREE.Vector4(...scales) }, uLod: { value: new THREE.Vector4(...textures.map((t, i) => Math.log2(((t.image && t.image.width) || 256) * scales[i]) - 0.4)) }, uStrata: { value: new THREE.Vector3(strata[0], strata[1], strata[2] ?? 0) }, uGlow: { value: new THREE.Vector4(...glow) }, uTint: { value: new THREE.Color(...tint) },
       uShore: { value: new THREE.Vector4(0, 0.4, 0, 0) }, uShoreCol: { value: new THREE.Color(1, 0.4, 0.1) },
     }),
     vertexShader: T_VERT, fragmentShader: T_FRAG,

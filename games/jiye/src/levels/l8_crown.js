@@ -15,6 +15,23 @@ const BOUGHS = [{ x: -1, z: -7.5 }, { x: 1.5, z: 6.6 }];
 /** a stack beside each bridge: out of reach of whatever walks, and far enough from the road that a stamp does not clear it */
 const STACKS = [[-15, -7.2], [15, 6.6], [-13.6, 20.2]];
 
+// Exposed roots follow the steep part of each bank, before it rises into the escape ledge.
+// Sink both ends into the wall and keep the upper edge below the deck. Draw all three clefts together.
+function rootBanks(S) {
+  const roots = [], rng = new N.RNG(S.def.seed + 103);
+  for (const { z, bx, dir } of RAV) {
+    const root = (size, path) => roots.push(M.rootGeo(path.map(([x, drop, bulge]) =>
+      [x * dir, TOP - drop, z - HW - 0.45 + bulge]), size, 0.085, [0x654356, 0xffd686]));
+    const a = bx * dir, dip = rng.range(1.5, 2.9), fork = rng.range(-1.6, 1.4);
+    root(0.72, [[-21, 1, -1], [-15, 0.65, 0], [a - 3, dip, 0.31], [a + 1, 4.2, 0.5], [a + 3, 6.6, -0.4]]);
+    root(0.39, [[a - 6, 2, -0.53], [a - 3, dip, 0.34], [a - 1, 1.35, 0.4], [a + 2, 1.7, -0.6]]);
+    root(0.76, [[6, 1.2, -1.2], [3, 0.74, 0.18], [fork, dip, 0.25], [a + 3, 1.0, 0.25], [a, 2.8, -0.25]]);
+    root(0.41, [[4, 1.2, -0.34], [fork + 1, dip, 0.4], [fork, 3.8, 0.5], [fork - 3, 5, -0.32]]);
+    root(0.54, [[17, 1, -1], [13, 0.6, 0.08], [10, 1.2, 0.15], [6, 3.2, -0.55]]);
+  }
+  S.root.add(new N.THREE.Mesh(N.merge(roots), N.toon(S.atm, { vertexColors: true, map: S.texs[1], triplanar: 0.18, rim: 0.14 })));
+}
+
 export default {
   id: 8, key: 'crown', glyph: 'lamp', medal: ['#d8ffe8', '#2a8a6a'], seed: 89, size: [36, 66], theme: T, killY: -40, ...level('crown'),
   keep: BOUGHS.map((b) => [b.x, b.z, 1.8]),
@@ -33,6 +50,7 @@ export default {
     o[0] = (1 - rock) * (1 - moss * 0.5); o[1] = rock * 1.5; o[2] = ss(6, 0, y) * 0.8; o[3] = moss * (1 - rock) * 0.6;
   },
   decorate(S, c) {
+    rootBanks(S);
     const n = c.noise, g = S.game, brink = (z) => RAV.some((r) => Math.abs(z - r.z) < HW + 2.2), near = (x, z) => RAV.some((r) => Math.hypot(x - r.bx, z - r.z) < 9) || STACKS.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 5), road = (x, z) => Math.abs(x) < 10 && !brink(z);
     for (const [x, z, r] of [[-3.4, 22.6, 0.3], [3.4, 22.8, -0.3]]) S.addProp(M.lantern(g, 0xc8ffe8), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
     for (const [x, z, h, b, rot] of [[3.6, -25, 3, 0.5, 0.4], [-7.4, -28.4, 2.4, 0.8, 2.6]]) S.addProp(M.pillarMesh(g, h, b), { x, z, rot, collider: [[0.5, h / 2, 0.5, 0, h / 2, 0]], block: 0.7, feet: [[0, 0, 0.7]] });   // what is left of a gate, well apart: what comes last through here is as wide as a house
