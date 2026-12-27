@@ -13,7 +13,7 @@ import { blockMesh, plankMesh, bastionMesh, gateMesh, bridgeMesh, pillarMesh } f
 import { coreMesh, seatMesh } from './buildings/cores.js';
 import { shrineMesh, deadCourtMesh, windmill, lantern, arch } from './buildings/landmarks.js';
 import { kegMesh, boughMesh, brazierMesh, ventMesh, wardStoneMesh, prismMesh, resonatorMesh, capMesh } from './buildings/fixtures.js';
-import { makeTree, rootGeo } from './nature/trees.js';
+import { makeTree, leafStyle, rootGeo } from './nature/trees.js';
 import { rockGeometry, crystalGeometry, boulderMesh, spikeGeo, skyRockGeo } from './nature/rocks.js';
 import { flowerGeometry, seedMesh, leyBlossom, mushroomGeo, plantMesh, lilyGeo } from './nature/plants.js';
 import { plainMat, glowMat, rockMat, lobeMaterial, foliageMaterial } from './materials/materials.js';
@@ -39,7 +39,7 @@ const tree = (kind) => model('nature', 'tree-' + kind, (ctx) => {
   const t = makeTree(kind, 100), g = new THREE.Group();
   if (t.trunk) g.add(solid(ctx, t.trunk, plainMat(ctx, 'catalog-trunk', { rim: 0.2 })));
   if (t.lobes) { const m = new THREE.Mesh(t.lobes, lobeMaterial(ctx.atm)); m.castShadow = true; g.add(m); }
-  if (t.leaves) g.add(new THREE.Mesh(t.leaves, foliageMaterial(ctx.atm, leafTex(kind === 'pine' ? 'pine' : kind === 'palm' ? 'frond' : 'round'))));
+  if (t.leaves) g.add(new THREE.Mesh(t.leaves, foliageMaterial(ctx.atm, leafTex(leafStyle(kind)))));
   return g;
 });
 

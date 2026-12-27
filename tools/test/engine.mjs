@@ -7,6 +7,7 @@ import { mesa, channel, vista } from '../../packages/engine/src/world/shape.js';
 import { GroundMap, Surface } from '../../packages/engine/src/world/terrain.js';
 import { blob, lathe, occlude } from '../../packages/engine/src/mesh/geom.js';
 import { SDFModel } from '../../packages/engine/src/mesh/sdf.js';
+import { noiseTexture } from '../../packages/engine/src/render/textures.js';
 
 let n = 0; const test = (name, fn) => { fn(); n++; console.log('ok    ' + name); };
 const rng = new RNG(4), noise = new Noise(43), W = 34, D = 64, c = { noise, W, D, border: (x, z) => Math.hypot(Math.max(Math.abs(x) - W / 2, 0), Math.max(Math.abs(z) - D / 2, 0)) };
@@ -31,6 +32,18 @@ test('a ground map takes over the heights that are already known, and no others'
   const h = (x, z) => 2 * mesa(c, x, z, 2, 3, 5) + noise.fbm2(x * 0.1, z * 0.1), grid = new Surface({ x0: -W / 2 - 6, z0: -D / 2 - 6, w: W + 12, d: D + 12, res: 0.6, heightFn: h }), o = { x0: -W / 2 - 10.2, z0: -D / 2 - 10.2, w: W + 20.4, d: D + 20.4, res: 0.3, splatFn: () => {} }; let asked = 0;
   const alone = new GroundMap({ ...o, heightFn: h }), with_ = new GroundMap({ ...o, heightFn: (x, z) => { asked++; return h(x, z); }, grid }); assert.ok(asked < alone.h.length * 0.85, `${asked} of ${alone.h.length} were worked out again`);
   for (let i = 0; i < alone.h.length; i++) assert.ok(Math.abs(alone.h[i] - with_.h[i]) < 1e-4); anywhere(4000, (x, z) => { if (alone.has(x, z)) assert.ok(Math.abs(alone.heightAt(x, z) - h(x, z)) < 0.9); });
+});
+
+test('tileable noise keeps all three smooth fields where the white-noise channel is zero', () => {
+  const texture = noiseTexture(64, 3), data = texture.image.data;
+  assert.deepEqual(data, noiseTexture(64, 3).image.data);
+  let checked = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] === 0) {
+    assert.ok(data[i] && data[i + 1] && data[i + 2]); checked++;
+  }
+  assert.ok(checked > 0);
+  assert.equal(texture.premultiplyAlpha, false);
+  assert.equal(texture.generateMipmaps, true);
 });
 
 // ── models ──

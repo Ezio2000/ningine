@@ -15,10 +15,10 @@ export function kegMesh(ctx) {
     const c = new THREE.Color(), at = [[0, 0.40], [0.05, 0.425], [0.2, 0.488], [0.38, 0.522], [0.47, 0.53], [0.65, 0.53], [0.74, 0.522], [0.92, 0.488], [1.07, 0.425], [1.12, 0.405]], R = (y) => { for (let i = 1; i < at.length; i++) if (y <= at[i][0]) return N.lerp(at[i - 1][1], at[i][1], (y - at[i - 1][0]) / (at[i][0] - at[i - 1][0])); return 0.4; };
     const wall = N.lathe([[0.0, 0], ...at.map(([y, r]) => [r, y]), [0.35, 1.12], [0.345, 1.06], [0, 1.06]], 28), p = wall.attributes.position, seam = (x, z) => Math.abs(Math.sin(Math.atan2(z, x) * 7)) < 0.32;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = p.getY(i); if (Math.hypot(x, z) > 0.37 && seam(x, z)) { p.setX(i, x * 0.965); p.setZ(i, z * 0.965); } } wall.computeVertexNormals();
-    N.paint(wall, (x, y, z) => { const r = Math.hypot(x, z), band = y > 0.46 && y < 0.66 && r > 0.4, st = Math.floor((Math.atan2(z, x) / TAU + 0.5) * 14), lid = y > 1.05 && r < 0.36; return c.set(band ? 0xc23c28 : lid ? 0x8a5f3c : seam(x, z) ? 0x5c3c26 : [0x9c6a42, 0xa87549, 0x8f603a][(st * 5) % 3]); }); N.glow(wall, (x, y, z) => (y > 0.46 && y < 0.66 && Math.hypot(x, z) > 0.4 ? 0.12 : 0));
-    const parts = [wall]; for (const y of [0.25, 0.87]) { const r = R(y); parts.push(part(N.lathe([[r - 0.02, y - 0.062], [r + 0.026, y - 0.055], [r + 0.026, y + 0.055], [r - 0.02, y + 0.062]], 28), 0x4b4760)); for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + y, k = N.blob(0.03, 1); N.xform(k, { t: [Math.cos(a) * (r + 0.026), y, Math.sin(a) * (r + 0.026)] }); parts.push(part(k, 0x7b7694)); } }
+    N.paint(wall, (x, y, z) => { const r = Math.hypot(x, z), band = y > 0.46 && y < 0.66 && r > 0.4, st = Math.floor((Math.atan2(z, x) / TAU + 0.5) * 14), lid = y > 1.05 && r < 0.36; return c.set(band ? 0xe4361e : lid ? 0xaf693a : seam(x, z) ? 0x593019 : [0xb7753c, 0xc38242, 0xa26034][(st * 5) % 3]); }); N.glow(wall, (x, y, z) => (y > 0.46 && y < 0.66 && Math.hypot(x, z) > 0.4 ? 0.24 : 0));
+    const parts = [wall]; for (const y of [0.25, 0.87]) { const r = R(y); parts.push(part(N.lathe([[r - 0.02, y - 0.062], [r + 0.026, y - 0.055], [r + 0.026, y + 0.055], [r - 0.02, y + 0.062]], 28), shade(0x362833, 0x766070, y - 0.05, y + 0.06))); for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + y, k = N.blob(0.03, 1); N.xform(k, { t: [Math.cos(a) * (r + 0.026), y, Math.sin(a) * (r + 0.026)] }); parts.push(part(k, 0xe2ad65)); } }
     for (const k of [-1, 0, 1]) { const b = N.softBox(0.012, 0.02, k ? 0.52 : 0.66, { bevel: 0.004, seg: 1 }); N.xform(b, { t: [k * 0.17, 1.063, 0] }); parts.push(part(b, 0x54361f)); }
-    parts.push(part(N.lathe([[0.0, 1.05], [0.15, 1.055], [0.165, 1.085], [0.14, 1.105], [0, 1.11]], 14), 0xb03424, 0.12)); parts.push(part(N.tube(N.smoothPts([[0, 1.08, 0], [0.02, 1.2, 0.02], [0.1, 1.29, 0.04], [0.2, 1.27, -0.02], [0.24, 1.33, -0.06]], 4), 0.022, 5), 0xd8c49a)); { const tip = N.blob(0.04, 1); N.xform(tip, { t: [0.24, 1.34, -0.06] }); parts.push(part(tip, 0xffb050, 1)); }
+    parts.push(part(N.lathe([[0.0, 1.05], [0.15, 1.055], [0.165, 1.085], [0.14, 1.105], [0, 1.11]], 14), 0xb03424, 0.12)); parts.push(part(N.tube(N.smoothPts([[0, 1.08, 0], [0.02, 1.2, 0.02], [0.1, 1.29, 0.04], [0.2, 1.27, -0.02], [0.24, 1.33, -0.06]], 4), 0.034, 5), 0xffdb94)); { const tip = N.blob(0.04, 1); N.xform(tip, { t: [0.24, 1.34, -0.06] }); parts.push(part(tip, 0xffb050, 1)); }
     return N.merge(parts);
   });
   return mesh(g, mat(ctx, 'fx-keg', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0xff6a30, rim: 0.2, spec: 0.12, outline: 0.02, outlineColor: 0x2a1c18 })));
@@ -26,18 +26,32 @@ export function kegMesh(ctx) {
 /** 雷樱: a leaning violet trunk that forks, clouds of blossom on every fork, strands of it hanging */
 export function boughMesh(ctx, seed = 1) {
   const g = G('bough' + seed, () => {
-    const rng = new N.RNG(Math.abs(Math.round(seed * 97)) + 5), parts = [], lean = rng.range(-0.45, 0.45), bark = shade(0x2c1a3a, 0x765688, 0, 3.2), c = new THREE.Color(), lo = new THREE.Color(0x5e2ca8), mid = new THREE.Color(0xa85ad0), hi = new THREE.Color(0xf0a4e4);
+    const rng = new N.RNG(Math.abs(Math.round(seed * 97)) + 5), parts = [], lean = rng.range(-0.45, 0.45), bark = shade(0x2c1a3a, 0x765688, 0, 3.2), c = new THREE.Color(), lo = new THREE.Color(0x662ca8), mid = new THREE.Color(0xc262ce), hi = new THREE.Color(0xffb9ed);
     parts.push(part(N.tube(N.smoothPts([[0, -0.25, 0], [lean * 0.2 + 0.06, 0.5, 0.05], [lean * 0.75, 1.35, -0.08], [lean, 2.1, 0]], 4), (t) => 0.25 * (1 + Math.pow(1 - t, 5) * 0.9) * (1 - t * 0.42), 8), bark));
     for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + rng.next(); parts.push(part(N.tube(N.smoothPts([[Math.cos(a) * 0.12, 0.34, Math.sin(a) * 0.12], [Math.cos(a) * 0.4, 0.05, Math.sin(a) * 0.4], [Math.cos(a) * 0.72, -0.14, Math.sin(a) * 0.72]], 3), (u) => 0.1 * (1 - u * 0.7), 5), bark)); }
-    const puff = (x, y, z, r) => { const b = N.blob(r, 2, noise, 0.2, 2.4 / r * 0.4, [1, 0.72, 1], x * 7 + z * 3); N.xform(b, { t: [x, y, z] }); N.paint(b, (px, py, pz, nx, ny) => { const t = N.sat(0.42 + ny * 0.5 + (py - y) * 0.3 + noise.n3(px * 3, py * 3, pz * 3) * 0.22); return t < 0.5 ? c.copy(lo).lerp(mid, t * 2) : c.copy(mid).lerp(hi, t * 2 - 1); }); N.glow(b, (px, py) => 0.02 + 0.07 * N.sat((py - y) * 2)); parts.push(b); };
+    // The same envelope and vertex count as a round flower head. Five folds catch the light all the way around it.
+    const puff = (x, y, z, r) => {
+      const b = N.blob(r, 2, noise, 0.2, 0.96 / r, [1, 0.72, 1], x * 7 + z * 3), p = b.attributes.position;
+      const fold = (px, pz) => 0.5 + 0.5 * Math.cos(5 * Math.atan2(px, pz) + x * 6 + z);
+      for (let i = 0; i < p.count; i++) {
+        const px = p.getX(i), py = p.getY(i), pz = p.getZ(i), f = fold(px, pz), center = N.sat(1 - Math.hypot(px, pz) * 2.8 / r);
+        p.setXYZ(i, px * (1 - f * 0.16), py * (1 - f * 0.13 - center * 0.35), pz * (1 - f * 0.16));
+      }
+      b.computeVertexNormals();
+      N.paint(b, (px, py, pz, nx, ny) => {
+        const t = N.sat(0.45 + ny * 0.33 + py * 0.53 - 0.14 * fold(px, pz) + noise.n3(px * 3 + x, py * 3, pz * 3 + z) * 0.14);
+        return t < 0.5 ? c.copy(lo).lerp(mid, t * 2) : c.copy(mid).lerp(hi, t * 2 - 1);
+      });
+      N.glow(b, (px, py, pz) => 0.04 + 0.17 * N.sat(py * 3) * (1 - fold(px, pz) * 0.6)); parts.push(b.translate(x, y, z));
+    };
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * TAU + rng.range(-0.3, 0.3), l = rng.range(0.75, 1.15), ex = lean + Math.cos(a) * l, ez = Math.sin(a) * l, ey = 2.55 + rng.range(0, 0.6); parts.push(part(N.tube(N.smoothPts([[lean, 2.0, 0], [lean + Math.cos(a) * l * 0.4, 2.3, Math.sin(a) * l * 0.4], [ex, ey, ez]], 3), (u) => 0.11 * (1 - u * 0.6), 6), bark));
       puff(ex, ey + 0.14, ez, rng.range(0.44, 0.58)); puff(ex + rng.range(-0.4, 0.4), ey + rng.range(0.1, 0.4), ez + rng.range(-0.4, 0.4), rng.range(0.28, 0.4));
-      for (let k = 0; k < 3; k++) { const h = rng.range(0.3, 0.62), x = ex + rng.range(-0.34, 0.34), z = ez + rng.range(-0.34, 0.34); for (let q = 0; q < 3; q++) { const b = N.blob(0.075 - q * 0.017, 1); N.xform(b, { t: [x, ey - 0.16 - (h * (q + 0.6)) / 3, z] }); parts.push(part(b, q === 2 ? 0xf4b8ec : 0xc070d8, 0.08)); } }
+      for (let k = 0; k < 3; k++) { const h = rng.range(0.3, 0.62), x = ex + rng.range(-0.34, 0.34), z = ez + rng.range(-0.34, 0.34); for (let q = 0; q < 3; q++) { const r = 0.075 - q * 0.017, b = N.lathe([[0, -r], [r, 0], [0, r]], 5); N.xform(b, { t: [x, ey - 0.16 - (h * (q + 0.6)) / 3, z] }); parts.push(part(b, q === 2 ? 0xf4b8ec : 0xc070d8, 0.08)); } }
     }
     puff(lean, 3.35, 0, 0.62); puff(lean + 0.3, 3.0, 0.34, 0.44); puff(lean - 0.34, 3.02, -0.26, 0.44); return N.merge(parts);
   }, 0.85);
-  return mesh(g, mat(ctx, 'fx-bough', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0xb070ff, rim: 0.24, rimColor: 0xffd0ff, outline: 0.02, outlineColor: 0x24123a })));
+  return mesh(g, mat(ctx, 'fx-bough', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0xffa0f6, rim: 0.26, rimColor: 0xffd0ff, outline: 0.015, outlineColor: 0x54205b })));
 }
 /** 火盆: a faceted stone bowl on a stem, a bed of coals in it */
 export function brazierMesh(ctx) {

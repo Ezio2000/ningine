@@ -94,6 +94,15 @@ export class Stage {
     if (fl) this.physics.fluid = { levelFn: (x, z) => { const g = this.heightFn(x, z), lv = fl.levelFn(x, z); return lv > g ? lv : -1e9; }, flowFn: fl.def.flow ? (x, z, o) => { fl.def.flow(x, z, o, ctx); o[0] *= fl.def.flowSpeed ?? 2.5; o[1] *= fl.def.flowSpeed ?? 2.5; } : null, drag: fl.kind === 'lava' ? 5 : 2.2 };
     for (const b of this.staticBodies) this.physics.add(b);
   }
+  /** A few stationary light sources shining onto the ground. Register during construction, before warmup.
+   * The light is evaluated at terrain vertices and compiled out on unlit stages. The returned colour controls its intensity. */
+  groundLight(x, y, z, radius, color) {
+    const m = this.terrainMat, u = m.uniforms, light = new THREE.Color(color);
+    if (!u.uLamp) { u.uLamp = { value: [] }; u.uLampColor = { value: [] }; }
+    u.uLamp.value.push(new THREE.Vector4(x, y, z, 1 / Math.max(0.01, radius)));
+    m.defines.TERRAIN_LIGHTS = u.uLampColor.value.push(light);
+    return light;
+  }
   /** the liquid over a point of the ground surface, if there is any: {depth, kind, level, frozen}. (y: measured from there, rather than from the bed) */
   liquidAt(x, z, y) {
     for (const w of this.waters) { const lv = w.levelFn(x, z); if (lv < -1e8) continue; const d = lv - (y ?? this.heightFn(x, z)); if (d > 0) return { depth: d, kind: w.kind, level: lv, frozen: w.frozen }; }
@@ -141,7 +150,7 @@ export class Stage {
   /** raise or lower a liquid (`i`: which of def.water) by `off` from where it was defined: what is drawn and what is asked of it follow at once (the nav field is the caller's to rebuild) */
   setLiquidOffset(i, off) { const wo = this.waters[i]; wo.offset = off; wo.mesh.material.uniforms.uLevelOffset.value = off + wo.film; if (i === 0) this._shore(); }
   /** the ground beside a liquid knows how high it stands: a wet margin round a pool, stone lit by the melt (`wet` in its definition: how far up that is felt, in metres) */
-  _shore() { const w = this.waters[0]; if (!w || typeof w.def.level === 'function') return; const lava = w.kind === 'lava'; this.terrainMat.uniforms.uShore.value.set(w.def.level + w.offset + w.film, w.def.wet ?? (lava ? 1.1 : 0.42), lava ? 2 : w.frozen ? 0 : 1, 0); if (lava && w.def.style) this.terrainMat.uniforms.uShoreCol.value.set(w.def.style.deep); }
+  _shore() { const w = this.waters[0]; if (!w || typeof w.def.level === 'function') return; const lava = w.kind === 'lava'; this.terrainMat.uniforms.uShore.value.set(w.def.level + w.offset + w.film, w.def.wet ?? (lava ? 1.1 : 0.42), lava ? 2 : w.frozen ? 0 : 1, w.def.style?.rain ? 1 : 0); if (lava && w.def.style) this.terrainMat.uniforms.uShoreCol.value.set(w.def.style.deep); }
   /** after the camera has moved: skip what it cannot see (grass cells, instanced copies) → the frustum, for whoever has more to cull */
   cull(camera) {
     const fr = (this._fr = this._fr || new THREE.Frustum()), pm = (this._pm = this._pm || new THREE.Matrix4());

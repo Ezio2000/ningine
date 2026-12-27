@@ -1,7 +1,7 @@
 // Structures — what gets built and what stands in the way: stone block, timber, basalt bastion, portcullis, bridge deck, ruined pillar.
 import * as N from 'ningine';
 const { THREE } = N;
-import { noise, G, shadeY } from '../craft.js';
+import { noise, G, part, shadeY } from '../craft.js';
 import { STONE, mat, plainMat, stoneMat, withOutline, woodMat } from '../materials/materials.js';
 import { groundTex } from '../textures/textures.js';
 export function blockMesh(ctx) {
@@ -38,12 +38,38 @@ export function bridgeMesh(ctx, len, width = 2.2, kind = 'wood', rise = null, le
   const parts = [], n = Math.max(3, Math.round(len / 0.75)), up = rise || (() => 0), sn = Math.sin(lean), cs = Math.cos(lean);
   const bent = (g, t, y) => { const h = up(t), d = 0.4 / len, a = Math.atan2((up(Math.min(1, t + d)) - up(Math.max(0, t - d))) * cs, (Math.min(1, t + d) - Math.max(0, t - d)) * len); if (a) N.xform(g, { r: [0, 0, a] }); N.xform(g, { t: [(t - 0.5) * len + h * sn, y + h * cs, 0] }); };
   if (kind === 'wood') {
-    for (let i = 0; i < n; i++) { const g = N.softBox(0.62, 0.16, width, { bevel: 0.04, seg: 3, noise, amp: 0.02 }); const t = (i + 0.5) / n, sag = -Math.sin(t * Math.PI) * len * 0.035; N.xform(g, { r: [0, (noise.n2(i, 3) * 0.08), 0] }); bent(g, t, sag); N.paint(g, () => new THREE.Color(0xffffff).multiplyScalar(0.85 + noise.n2(i * 3, 1) * 0.15)); parts.push(g); }
-    for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 20; i++) { const t = i / 20, h = up(t); pts.push([(t - 0.5) * len + h * sn, -Math.sin(t * Math.PI) * len * 0.035 + 0.02 + h * cs, s * (width / 2 - 0.12)]); } const rope = N.tube(pts, 0.06, 5); N.paint(rope, () => 0x6a4a30); parts.push(rope);
-      for (const e of [-1, 1]) { const post = N.tube([[e * (len / 2 + 0.1), -0.3, s * width / 2], [e * (len / 2 + 0.1), 0.9, s * width / 2]], (t) => 0.1 * (1 - t * 0.3), 6); N.paint(post, () => 0x8a623c); parts.push(post); } }
-    const m = withOutline(new THREE.Mesh(N.occlude(N.merge(parts), { ground: false, cells: 60, reach: 0.12 }), woodMat(ctx))); m.castShadow = true; m.receiveShadow = true; return m;
+    // Deck coordinates before bending: the grain follows the long axis of each board, even on a sloping span.
+    const half = width / 2, step = len / n, sag = (t) => -Math.sin(t * Math.PI) * len * 0.035, c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, board = N.softBox(step * 0.94, 0.16, width + noise.n2(i, 1.5) * 0.12, { bevel: 0.045, seg: 3, noise, amp: 0.014 });
+      const p = board.attributes.position, uv = new Float32Array(2 * p.count), warm = 1 + noise.n2(i * 3.1, 1) * 0.19;
+      for (let k = 0; k < p.count; k++) { uv[2 * k] = p.getZ(k) / width + 0.31 * i; uv[2 * k + 1] = p.getX(k) * 0.33 + i * 0.23; }
+      board.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      N.paint(board, (x, y, z) => c.set(y < 0.03 ? 0x81432a : x < -step * 0.36 ? 0xfed496 : 0xdda469).multiplyScalar(warm * (Math.abs(z) > half - 0.24 ? 0.84 : 1)));
+      const pieces = [board];
+      for (const s of [-1, 1]) { const z = s * (half - 0.24); pieces.push(part(N.tube([[0, 0.04, z], [0, 0.105, z]], 0.056, 4, { capStart: false }), 0x73432f)); }
+      const plank = N.merge(pieces); N.xform(plank, { r: [0, noise.n2(i, 3) * 0.025, 0] }); bent(plank, t, sag(t)); parts.push(plank);
+    }
+    for (const s of [-1, 1]) {
+      const z = s * (half - 0.055), edge = (t, h) => [(t - 0.5) * len + up(t) * sn, sag(t) + up(t) * cs + h, z];
+      // A low line follows each edge. The darker load-bearing rope is tucked below the planks.
+      for (const top of [false, true]) {
+        const pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(edge(t, top ? 0.74 - 0.49 * Math.sin(t * Math.PI) : -0.075)); }
+        parts.push(part(N.tube(pts, top ? 0.051 : 0.09, 4, { capStart: false, capEnd: false }), top ? 0xffcc7a : 0x714229));
+      }
+      for (const t of [0, 1]) {
+        const post = N.lathe([[0.15, -0.34], [0.14, 0.14], [0.19, 0.19], [0.19, 0.28], [0.14, 0.32], [0.14, 0.56], [0.19, 0.61], [0.19, 0.79], [0.14, 0.83], [0.14, 0.93], [0, 0.93]], 6);
+        part(post, (x, y, zz) => Math.hypot(x, zz) > 0.16 || y > 0.91 ? 0xffcf7b : 0xac6137); parts.push(post.translate(...edge(t, 0)));
+      }
+    }
+    const wood = plainMat(ctx, 'deck', { map: groundTex('wood', ['#925330', '#f2ddbf', '#fff8e5', '#fffbda'], 22), rim: 0.16, outline: 0.013, outlineColor: 0x542d1b });
+    const m = withOutline(new THREE.Mesh(N.occlude(N.merge(parts), { ground: false, cells: 60, reach: 0.12 }), wood)); m.castShadow = true; m.receiveShadow = true; return m;
   }
-  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, arch = Math.sin(t * Math.PI) * len * 0.05; const g = N.softBox(len / n + 0.04, 0.5, width, { bevel: 0.08, seg: 3, noise, amp: 0.03 }); bent(g, t, arch - 0.25); N.paint(g, () => new THREE.Color(0xffffff).multiplyScalar(0.84 + noise.n2(i * 3, 7) * 0.16)); parts.push(g); }
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, arch = Math.sin(t * Math.PI) * len * 0.05, g = N.softBox(len / n + 0.03, 0.5, width, { bevel: 0.08, seg: 3, noise, amp: 0.03 });
+    const c = new THREE.Color(); N.paint(g, (x, y, z) => c.set(y < 0.15 ? 0xb0aebe : Math.abs(z) > width / 2 - 0.2 ? 0xffe1ac : 0xfffaff).multiplyScalar(1 + noise.n2(i * 3, 7) * 0.15));
+    bent(g, t, arch - 0.25); parts.push(g);
+  }
   const m = withOutline(new THREE.Mesh(N.occlude(N.merge(parts), { ground: false, cells: 50, reach: 0.12 }), stoneMat(ctx))); m.castShadow = true; m.receiveShadow = true; return m;
 }
 /** ruined pillar / arch pieces for scenery */

@@ -91,7 +91,8 @@ export function paintTexture(size, seed, base, layers) {
 
 /** tileable fbm noise texture (RGBA: 3 octaves-sets + white) used for clouds, water, dissolve */
 export function noiseTexture(size = 256, seed = 3) {
-  const c = makeCanvas(size), ctx = c.getContext('2d'), img = ctx.createImageData(size, size), d = img.data;
+  // These are four independent fields. Premultiplying by the white-noise channel in a canvas would punch pinholes into the smooth ones.
+  const d = new Uint8Array(size * size * 4);
   const layer = (per, sd) => { // periodic value noise lattice
     const r = new RNG(sd), g = new Float32Array(per * per); for (let i = 0; i < g.length; i++) g[i] = r.next();
     return (u, v) => { const x = u * per, y = v * per, xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
@@ -101,10 +102,10 @@ export function noiseTexture(size = 256, seed = 3) {
   const fbm = (base, sd) => { const ls = [layer(base, sd), layer(base * 2, sd + 1), layer(base * 4, sd + 2), layer(base * 8, sd + 3)]; return (u, v) => (ls[0](u, v) * 0.5 + ls[1](u, v) * 0.27 + ls[2](u, v) * 0.15 + ls[3](u, v) * 0.08); };
   const R = fbm(4, seed), G = fbm(8, seed + 10), B = fbm(16, seed + 20), rw = new RNG(seed + 99);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = x / size, v = y / size, i = (y * size + x) * 4;
+    const u = x / size, v = y / size, i = ((size - 1 - y) * size + x) * 4;
     d[i] = R(u, v) * 255; d[i + 1] = G(u, v) * 255; d[i + 2] = B(u, v) * 255; d[i + 3] = 255 * rw.next();
   }
-  ctx.putImageData(img, 0, 0); return canvasTexture(c, { aniso: 1 }); // smooth noise, read by every lit pixel
+  const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 
 /** tileable ripples: R how far a point is from where two round waves meet (0: a web of fine lines runs there), G the waves themselves (1 at their crowns), B a finer web */

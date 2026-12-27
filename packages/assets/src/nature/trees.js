@@ -5,6 +5,7 @@ import { TAU } from '../craft.js';
 import { blob, tube, merge, paint, xform, smoothPts, lathe, lerp, RNG } from 'ningine';
 const pnoise = new N.Noise(303);
 const vnoise = new N.Noise(41);
+export const leafStyle = (kind) => kind === 'pine' ? 'pine' : kind === 'palm' ? 'frond' : kind === 'blossom' ? 'petal' : 'round';
 
 // ───────────────────────── trees ─────────────────────────
 /** solid, softly lumpy canopy masses painted in three cel tones (deep underside → body → sun-struck crown) */
@@ -19,17 +20,46 @@ export function lobeGeometry(blobs, rng, colors = [0x2e7d4a, 0x58b356, 0xa6dd6a]
   const g = merge(geos); g.deleteAttribute('uv'); return g;
 }
 /** conifer: stacked skirts of boughs, each a star of long and short ones that droop at their tips, dark underneath and light where they reach out */
-function pineTiers(rng, h, colors, detail = 2) {
-  const geos = [], cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), cC = new THREE.Color(colors[2]), c = new THREE.Color(), n = detail > 1 ? 7 : 5, m = detail > 1 ? 16 : 12;
+function pineTiers(rng, h, colors, detail = 2, snow = false) {
+  const geos = [], cA = new THREE.Color(colors[0]), cB = new THREE.Color(colors[1]), cC = new THREE.Color(colors[2]), c = new THREE.Color(), n = detail > 1 ? 7 : 5;
+  const needles = new THREE.Color(0x265564), ice = new THREE.Color(0xfff8ec), boughs = [], m = detail > 1 ? 32 : 12;
+  const rows = [[0.36, 0.30], [0.76, 0.68]];
+  if (snow) rows.push([0.91, 0.80, true], [0.91, 0.88, true]);   // lip of the snowcap, then its underside
+  rows.push([1, 1]);
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1), top = h * (0.44 + 0.70 * t), r = (1.62 - 1.24 * Math.pow(t, 0.9)) * rng.range(0.94, 1.06), hh = 1.55 - 0.62 * t, ph = rng.next() * 6, pos = [0, top, 0], idx = [];
-    for (const [u, dy] of [[0.36, 0.30], [0.76, 0.68], [1, 1]]) for (let k = 0; k < m; k++) { const a = (k / m) * TAU + ph, long = k % 2 ? 1 : 0.74, f = u < 0.5 ? 1 : 1 + (long - 1) * (u < 0.9 ? 0.55 : 1) + vnoise.n2(k * 3.3, i * 7.1) * 0.12 * u, tip = u > 0.9 ? (k % 2 ? 0.17 : -0.04) : 0; pos.push(Math.cos(a) * r * u * f, top - hh * (dy + tip), Math.sin(a) * r * u * f); }
-    pos.push(0, top - hh * 0.52, 0); const under = 1 + m * 3;
-    for (let k = 0; k < m; k++) { const q = (k + 1) % m; idx.push(0, 1 + q, 1 + k); for (let w = 0; w < 2; w++) { const a = 1 + w * m + k, b = 1 + w * m + q, d = a + m, e = b + m; idx.push(a, b, d, b, e, d); } idx.push(under, 1 + 2 * m + k, 1 + 2 * m + q); }
+    // Only the rigid boughs determine clearance. Neither the soft split tips nor a layer of snow can shift a placement.
+    boughs.push(...pos);
+    for (const [u, dy, cap] of rows) for (let k = 0; k < m; k++) {
+      const j = detail > 1 ? k * 0.5 : k, split = j % 1 !== 0, a = (k / m) * TAU + ph, jitter = vnoise.n2(j * 3.3, i * 7.1);
+      const long = split ? 0.90 + jitter * 0.15 : j % 2 ? 1 : 0.74, f = u < 0.5 ? 1 : 1 + (long - 1) * (u < 0.9 ? 0.55 : 1) + jitter * 0.12 * u;
+      const droop = u < 0.9 ? 0 : split ? 0.04 + jitter * 0.19 : j % 2 ? 0.17 : -0.04;
+      // Snow settles in uneven clumps, occasionally leaving a longer spray of needles exposed.
+      const drift = cap ? vnoise.n2(Math.cos(a) * 2.8, Math.sin(a) * 2.8 + i * 7) : 0;
+      const d = dy + droop + (cap ? jitter * 0.16 + drift * 0.18 - 0.05 : 0), reach = r * u * f * (1 + drift * 0.23);
+      const x = Math.cos(a) * reach, y = top - hh * d, z = Math.sin(a) * reach;
+      pos.push(x, y, z); if (!split && !cap) boughs.push(x, y, z);
+    }
+    const under = pos.length / 3, edge = under - m; pos.push(0, top - hh * 0.52, 0); boughs.push(0, top - hh * 0.52, 0);
+    for (let k = 0; k < m; k++) {
+      const q = (k + 1) % m; idx.push(0, 1 + q, 1 + k);
+      for (let w = 0; w < rows.length - 1; w++) { const a = 1 + w * m + k, b = 1 + w * m + q, d = a + m, e = b + m; idx.push(a, b, d, b, e, d); }
+      idx.push(under, edge + k, edge + q);
+    }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    paint(g, (x, y, z, nx, ny, nz, k) => { if (k === under) return c.copy(cA).multiplyScalar(0.55); const rr = Math.hypot(x, z) / r, v = rr * 0.72 + ny * 0.22 + vnoise.n3(x * 2, y * 2, z * 2) * 0.16 + t * 0.12; return v < 0.5 ? c.copy(cA).lerp(cB, v * 2) : c.copy(cB).lerp(cC, Math.min(1, (v - 0.5) * 1.5)); }); geos.push(g);
+    paint(g, (x, y, z, nx, ny, nz, k) => {
+      if (k === under) return c.copy(snow ? needles : cA).multiplyScalar(0.55);
+      const rr = Math.hypot(x, z) / r, fleck = vnoise.n3(x * 2, y * 2, z * 2), row = Math.floor((k - 1) / m);
+      if (snow) {
+        if (row >= 3) return c.copy(needles).lerp(cB, N.sat((row === 3 ? 0.08 : 0.38) + fleck * 0.42));
+        const frost = N.sat(0.02 + rr * 0.68 + fleck * 0.47 + t * 0.38 + ny * 0.18);
+        return c.copy(cB).lerp(cC, frost).lerp(ice, 0.36 * frost);
+      }
+      const v = N.sat(rr * 0.72 + ny * 0.18 + fleck * 0.28 + t * 0.22);
+      return v < 0.5 ? c.copy(cA).lerp(cB, v * 2) : c.copy(cB).lerp(cC, (v - 0.5) * 2);
+    }); geos.push(g);
   }
-  return merge(geos);
+  return { lobes: merge(geos), branches: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(boughs, 3)) };
 }
 
 /** fluffy canopy geometry: leaf cards scattered over blobs with spherical normals. blobs: [[x,y,z,r],...] */
@@ -38,17 +68,18 @@ export function canopyGeometry(blobs, rng, { cards = 46, cardSize = 0.62, colors
   let minY = Infinity, maxY = -Infinity; for (const b of blobs) { minY = Math.min(minY, b[1] - b[3]); maxY = Math.max(maxY, b[1] + b[3]); }
   const up = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), d = new THREE.Vector3();
   for (const [bx, by, bz, br] of blobs) {
-    const n = Math.round(cards * br * br);
+    const n = Math.round(cards * br * br), phase = rng.next();
     for (let i = 0; i < n; i++) {
-      // fibonacci-ish random direction, biased away from bottom
-      const u = rng.next(), v = rng.next(), th = u * TAU, cy = lerp(-0.55, 1, v), sr = Math.sqrt(1 - cy * cy);
+      // A jittered spiral keeps the top of each crown covered, even on low-detail trees.
+      const th = (phase + rng.range(-0.025, 0.025)) * TAU + i * 2.39996, cy = lerp(-0.47, 1, (i + rng.next()) / n), sr = Math.sqrt(1 - cy * cy);
       d.set(Math.cos(th) * sr, cy * (1 - flat), Math.sin(th) * sr).normalize();
-      const rr = br * rng.range(0.78, 1.02), px = bx + d.x * rr, py = by + d.y * rr * (1 - flat * 0.5), pz = bz + d.z * rr, s = cardSize * br * rng.range(0.8, 1.25);
+      const rr = br * rng.range(0.93, 1.05), px = bx + d.x * rr, py = by + d.y * rr * (0.92 - flat * 0.5), pz = bz + d.z * rr, s = cardSize * br * rng.range(0.78, 1.25);
       // card roughly tangent to the sphere, tilted randomly; normal = sphere direction (soft shading)
       up.set(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)).normalize(); t1.crossVectors(d, up).normalize(); t2.crossVectors(d, t1).normalize();
       t1.addScaledVector(d, rng.range(-0.3, 0.3)).normalize(); t2.addScaledVector(d, rng.range(-0.3, 0.3)).normalize();   // (nearly along the crown: a card that stands out of it is seen edge on)
-      const base = pos.length / 3, hgt = (py - minY) / (maxY - minY), shade = hgt * 0.7 + rng.range(0, 0.3) + (d.y > 0.2 ? 0.1 : -0.1);
-      c.copy(cA).lerp(cB, Math.min(1, shade * 1.6)); if (shade > 0.62) c.lerp(cC, (shade - 0.62) * 2.2);
+      const base = pos.length / 3, hgt = (py - minY) / (maxY - minY), shade = N.sat(hgt * 0.60 + d.y * 0.36 + rng.range(-0.19, 0.20));
+      c.copy(cA).lerp(cB, Math.min(1, shade * 2)); if (shade > 0.50) c.lerp(cC, (shade - 0.50) * 2);
+      c.multiplyScalar(0.97 + 0.19 * shade);
       for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         pos.push(px + (t1.x * su + t2.x * sv) * s, py + (t1.y * su + t2.y * sv) * s, pz + (t1.z * su + t2.z * sv) * s);
         nor.push(d.x, d.y + 0.25, d.z); uv.push(su * 0.5 + 0.5, sv * 0.5 + 0.5); col.push(c.r, c.g, c.b);
@@ -79,7 +110,7 @@ export function trunkGeometry(rng, { h = 3, r = 0.28, bend = 0.5, branches = 2, 
 }
 
 /**
- * Tree archetype → {trunk, leaves} geometries (leaves may be null). kinds: broadleaf | pine | blossom | dead | palm | bush
+ * Tree archetype → {trunk, lobes, leaves} for drawing, with optional branch positions for clearance. kinds: broadleaf | pine | blossom | dead | palm | bush
  */
 export function makeTree(kind, seed, opt = {}) {
   const rng = new RNG(seed); let trunk, blobs = [], canopyOpt = {};
@@ -90,7 +121,7 @@ export function makeTree(kind, seed, opt = {}) {
     canopyOpt = { cards: 30, cardSize: 0.5, flat: 0.45, colors: opt.leaf || [0x174a40, 0x2b7a54, 0x74bc7a] };
   } else if (kind === 'bush') {
     trunk = null; const n = 2 + ((rng.next() * 2) | 0); for (let i = 0; i < n; i++) blobs.push([rng.range(-0.5, 0.5), rng.range(0.35, 0.6), rng.range(-0.5, 0.5), rng.range(0.5, 0.8)]);
-    canopyOpt = { cards: 40, cardSize: 0.6, colors: opt.leaf || [0x2e7d4a, 0x52a850, 0xa0d25e] };
+    canopyOpt = { cards: 32, cardSize: 0.92, colors: opt.leaf || [0x16534a, 0x489551, 0xd2e952] };
   } else if (kind === 'dead') {
     trunk = trunkGeometry(rng, { h: opt.h ?? rng.range(2.5, 4), r: 0.24, bend: 0.9, branches: 4, colors: opt.bark || [0x2e2428, 0x5a4648] });
   } else if (kind === 'palm') {
@@ -102,17 +133,19 @@ export function makeTree(kind, seed, opt = {}) {
     for (const t of trunk.userData.tips) blobs.push([t[0], t[1] + 0.5, t[2], rng.range(1.25, 1.75) * (opt.canopy ?? 1)]);
     const n = 2 + ((rng.next() * 3) | 0), tp = trunk.userData.tips[0];
     for (let i = 0; i < n; i++) { const a = rng.next() * TAU, d = rng.range(0.9, 1.6); blobs.push([tp[0] + Math.cos(a) * d, tp[1] + rng.range(0.1, 1.2), tp[2] + Math.sin(a) * d, rng.range(0.9, 1.3) * (opt.canopy ?? 1)]); }
-    canopyOpt = { cards: 30, cardSize: 0.58, colors: opt.leaf || (kind === 'blossom' ? [0xb8568a, 0xe88cb2, 0xf8c4d8] : [0x2a7a48, 0x4fa84e, 0x9ed058]) };
+    canopyOpt = { cards: 24, cardSize: 0.74, colors: opt.leaf || (kind === 'blossom' ? [0x9f3869, 0xff679d, 0xffb7d0] : [0x114e43, 0x488f47, 0xc7e850]) };
   }
-  let lobes = null, leaves = null;
+  let lobes = null, leaves = null, branches = null;
   const far = opt.lobeDetail === 1;
-  if (kind === 'pine') lobes = N.occlude(pineTiers(rng, opt.h ?? 5.5, canopyOpt.colors, opt.lobeDetail ?? 2), { strength: 0.7, reach: 0.16, ground: false });
-  else if (blobs.length) {
+  if (kind === 'pine') {
+    ({ lobes, branches } = pineTiers(rng, opt.h ?? 5.5, canopyOpt.colors, opt.lobeDetail ?? 2, opt.snow));
+    N.occlude(lobes, { strength: 0.7, reach: 0.16, ground: false });
+  } else if (blobs.length) {
     lobes = lobeGeometry(blobs, rng, canopyOpt.colors, canopyOpt.flat ?? 0, opt.lobeDetail ?? 2); leaves = canopyGeometry(blobs.map((b) => [b[0], b[1], b[2], b[3] * 0.98]), rng, { ...canopyOpt, cards: (canopyOpt.cards ?? 30) * (far ? 0.28 : 1.55), cardSize: (canopyOpt.cardSize ?? 0.58) * (far ? 0.8 : 0.56) });
     N.occlude(leaves, { strength: 0.75, reach: 0.22, ground: false, by: lobes }); N.occlude(lobes, { strength: 0.85, reach: 0.22, ground: false });   // where two masses of leaves meet it is dark
   }
   if (trunk) N.occlude(trunk, { strength: 0.6 });
-  return { trunk, leaves, lobes, blobs };
+  return { trunk, leaves, lobes, blobs, branches };
 }
 
 /** colossal root / branch along a path; r0→r1 radius */

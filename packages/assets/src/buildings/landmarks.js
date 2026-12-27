@@ -8,21 +8,37 @@ const pnoise = new N.Noise(303);
 const shadeP = (lo, hi, y0, y1) => { const a = new THREE.Color(lo), b = new THREE.Color(hi), c = new THREE.Color(); return (x, y) => c.copy(a).lerp(b, N.sat((y - y0) / (y1 - y0))); };
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); N.addOutline(o); o.castShadow = true; o.receiveShadow = true; return o; };
 // ── the lamp shrine (goal) ──
-const GOLD = shadeY(0xa87424, 0xf2cc70, 1.6, 2.1);
+const GOLD = shadeY(0x9a511d, 0xffda7b, 1.6, 2.1);
 /** the metal of a lamp: a bowl, and four arms with a leaf at the root of each, that reach up and hold the flame. left: how much is left of every arm (1: all of it) */
 function lampGold(left, bowl, arm, leaf) {
   const parts = [part(N.lathe(N.smoothPts([[0, 1.62], [0.3, 1.64], [0.56, 1.74], [0.74, 1.93], [0.8, 2.06], [0.755, 2.09], [0.6, 1.98], [0.3, 1.9], [0, 1.88]], 3), 24), bowl)];
-  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4, c = Math.cos(a), z = Math.sin(a), P = N.smoothPts([[c * 0.6, 1.92, z * 0.6], [c * 1.02, 2.4, z * 1.02], [c * 1.0, 3.05, z * 1.0], [c * 0.62, 3.55, z * 0.62], [c * 0.34, 3.72, z * 0.34]], 4), n = Math.max(3, Math.round((P.length - 1) * left[i]) + 1), k = (n - 1) / (P.length - 1); parts.push(part(N.tube(P.slice(0, n), (u) => 0.105 * (1 - u * k * 0.72), 7), arm));
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4, c = Math.cos(a), z = Math.sin(a), P = N.smoothPts([[c * 0.6, 1.92, z * 0.6], [c * 1.02, 2.4, z * 1.02], [c * 1.0, 3.05, z * 1.0], [c * 0.62, 3.55, z * 0.62], [c * 0.34, 3.72, z * 0.34]], 4), n = Math.max(3, Math.round((P.length - 1) * left[i]) + 1), k = (n - 1) / (P.length - 1); parts.push(part(N.tube(P.slice(0, n), (u) => 0.112 * (1 - u * k * 0.63), 7), arm));
     const lf = N.blob(0.17, 1, null, 0, 1, [0.55, 1.25, 0.3]); N.xform(lf, { r: [0.5, 0, 0] }); N.xform(lf, { t: [0, 2.12, 0.86] }); N.xform(lf, { r: [0, Math.PI / 2 - a, 0] }); parts.push(part(lf, leaf)); }
   return N.merge(parts);
 }
 /** three courses of dressed stone, a gold inlay and a line of light in the top one, a carved stem, a golden bowl whose four arms hold the flame */
 export function shrineMesh(ctx) {
-  const group = new THREE.Group(), pale = [0x8e89a4, 0x9b96b0, 0xa39eb8], light = [0xa9a3bc, 0xb4aec6, 0xbcb6cc];
-  const court = G('shrineCourt', () => N.merge([
-    courseGeo(16, 1.98, 2.62, -1.3, 0.035, (i) => pale[(i * 7) % 3]), courseGeo(11, 1.28, 1.96, -0.9, 0.125, (i) => light[(i * 5) % 3], { a0: 0.2 }), part(N.lathe([[1.255, -0.6], [1.255, 0.17], [1.2, 0.205], [0.6, 0.206], [0, 0.207]], 40), 0xb6b0c6),   // (a lathe's profile runs from the foot outward and up, then in over the top: the other way round it is inside out)
-    part(N.lathe([[1.1, 0.2], [1.09, 0.226], [1.0, 0.226], [0.99, 0.2]], 40), 0xd09c40, 0.03), part(N.lathe([[0.92, 0.2], [0.91, 0.22], [0.87, 0.22], [0.86, 0.2]], 40), 0x8fdcf4, 0.55),
-  ]), 0.8);
+  const group = new THREE.Group();
+  const court = G('shrineCourt', () => {
+    const pale = [0xb3a49f, 0xc3b4af, 0xbfaeaa], light = [0xd9cabc, 0xe4d5bc, 0xcebdac], c = new THREE.Color();
+    const stone = (palette, top) => (i) => (x, y, z, nx, ny) => {
+      const v = pnoise.n2(x * 4.5, z * 4.5);
+      return c.set(palette[i % palette.length]).multiplyScalar((y > top - 0.09 ? (ny > 0.88 ? 1.0 : 1.1) : 0.76) + v * 0.12);
+    };
+    const parts = [
+      courseGeo(16, 1.98, 2.62, -1.3, 0.035, stone(pale, 0.035), { gap: 0.04, bevel: 0.05, seg: 3 }),
+      courseGeo(11, 1.28, 1.96, -0.9, 0.125, stone(light, 0.125), { a0: 0.2, gap: 0.04, bevel: 0.05, seg: 3 }),
+      part(N.lathe([[1.255, -0.6], [1.255, 0.17], [1.2, 0.205], [0.6, 0.206], [0, 0.207]], 40), 0x938584),
+      part(N.lathe([[1.19, 0.2], [1.17, 0.255], [1.04, 0.255], [1.0, 0.2]], 40), shadeY(0xb27b32, 0xffcb6c, 0.2, 0.255)),
+      part(N.lathe([[0.96, 0.2], [0.95, 0.235], [0.84, 0.235], [0.81, 0.2]], 40), 0x8fdcf4, 0.48),
+    ];
+    // Small inset brass lozenges follow the joints of the outer course.
+    for (let i = 0; i < 16; i += 2) {
+      const diamond = N.lathe([[0.15, 0], [0.135, 0.04], [0, 0.045]], 4).scale(1, 1, 1.45);
+      parts.push(part(diamond.translate(2.3, 0.015, 0).rotateY(i * TAU / 16), shadeY(0x8e693c, 0xfadd9e, 0.02, 0.055)));
+    }
+    return N.merge(parts);
+  }, 0.7);
   const cm = withOutline(new THREE.Mesh(court, mat(ctx, 'court', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x70d8ff, rim: 0.12, spec: 0.12, outline: 0.02, outlineColor: 0x35304e })))); cm.castShadow = true; cm.receiveShadow = true; group.add(cm);
   const stem = G('shrineStem', () => {
     const drum = N.lathe(N.smoothPts([[0.62, 0.2], [0.55, 0.32], [0.36, 0.5], [0.285, 0.85], [0.29, 1.2], [0.36, 1.5], [0.5, 1.68]], 3), 24), p = drum.attributes.position;
@@ -30,9 +46,13 @@ export function shrineMesh(ctx) {
     return N.merge([part(drum, shadeY(0x9690ac, 0xc0bad0, 0.2, 1.7)), part(N.lathe([[0.4, 0.2], [0.7, 0.2], [0.73, 0.235], [0.7, 0.3], [0.56, 0.32], [0.4, 0.32]], 24), 0xb8b2ca), part(N.lathe([[0.26, 0.58], [0.4, 0.585], [0.42, 0.62], [0.4, 0.655], [0.26, 0.66]], 24), 0xd8a648)]);
   }, 0.8);
   const b = withOutline(new THREE.Mesh(stem, plainMat(ctx, 'marble', { rim: 0.3, rimColor: 0xcfe8ff, spec: 0.2, outline: 0.02, outlineColor: 0x35304e }))); b.castShadow = true; b.receiveShadow = true; group.add(b);
-  const gold = G('shrineGold', () => lampGold([1, 1, 1, 1], GOLD, shadeY(0xa87424, 0xf6d888, 1.9, 3.7), shadeY(0xb88030, 0xf6d888, 1.9, 2.3)));
-  const am = withOutline(new THREE.Mesh(gold, plainMat(ctx, 'gold', { spec: 0.6, rim: 0.4, rimColor: 0xfff0c0, outline: 0.016, outlineColor: 0x4a2c14 }))); am.castShadow = true; group.add(am);
-  const fl = G('shrineFlame', () => { let g = new THREE.OctahedronGeometry(0.55, 1); g.deleteAttribute('uv'); g.scale(0.76, 1.28, 0.76); g = N.facet(g); return part(g, shadeY(0x1c84e0, 0x8fe2ff, -0.65, 0.65), (x, y) => 0.08 + 0.26 * N.sat(y + 0.4)); }, 0);
+  const gold = G('shrineGold', () => lampGold([1, 1, 1, 1], GOLD, shadeY(0xb4651c, 0xffe28c, 1.9, 3.7), shadeY(0xb88030, 0xf6d888, 1.9, 2.3)));
+  const am = withOutline(new THREE.Mesh(gold, plainMat(ctx, 'gold', { emissive: 0xffb94e, glowAll: 0.17, spec: 0.46, rim: 0.4, rimColor: 0xfff0c0, outline: 0.016, outlineColor: 0x4a2c14 }))); am.castShadow = true; group.add(am);
+  const fl = G('shrineFlame', () => {
+    const g = N.facet(N.lathe([[0, -0.69], [0.45, -0.2], [0.38, 0.22], [0, 0.79]], 6));
+    const c = new THREE.Color(), ice = new THREE.Color(0xc2ffff);
+    return part(g, (x, y, z, nx, ny, nz) => c.set(0x187ecc).lerp(ice, N.sat(0.53 + y * 0.65 + nx * 0.19 + nz * 0.15)), (x, y) => 0.24 + 0.24 * N.sat(y + 0.45));
+  }, 0);
   const flame = new THREE.Mesh(fl, mat(ctx, 'lampflame', () => N.toon(ctx.atm, { vertexColors: true, emissive: 0x58c8ff, rim: 0.6, rimColor: 0xe8fbff, spec: 0.7 }))); flame.position.y = 2.85; group.add(flame);
   const ring = new THREE.Mesh(orbitGeo(1.0, 5, 0.12), glowMat(ctx, 0xfff0b0, 'lampring')); ring.position.y = 2.85; group.add(ring);
   return { group, flame, ring };
@@ -68,18 +88,53 @@ export function deadCourtMesh(ctx, grown = 0x86b65a) {
 /** hilltop windmill; returns {group, rotor} — spin rotor.rotation.z */
 export function windmill(ctx, h = 7) {
   const group = new THREE.Group();
-  const tower = G('millTower' + h, () => { const tower = N.lathe(N.smoothPts([[0, 0], [1.7, 0], [1.75, 0.3], [1.45, 0.6], [1.15, h * 0.55], [1.0, h - 0.3], [1.2, h - 0.1], [1.2, h], [0, h]], 3), 14);
-  N.paint(tower, (x, y, z) => new THREE.Color(0xf2e8d8).multiplyScalar(0.84 + 0.16 * N.sat(y / h) + pnoise.n3(x * 2, y * 0.8, z * 2) * 0.05)); return tower; });
-  group.add(mesh(tower, plainMat(ctx, 'plaster', { rim: 0.2, outline: 0.02, outlineColor: 0x5a4a44 })));
-  const roof = G('millRoof' + h, () => { const roof = N.lathe(N.smoothPts([[0, h + 2.3], [0.5, h + 1.6], [1.2, h + 0.5], [1.65, h - 0.05], [1.5, h - 0.15], [0, h - 0.1]], 3), 14); N.paint(roof, shadeP(0xa84a3a, 0xe8785a, h, h + 2.3)); return roof; }, 0);
+  const tower = G('millTower' + h, () => {
+    const radius = (u) => 1.5 - 0.52 * u, c = new THREE.Color();
+    const wall = N.lathe([[0, 0], [1.68, 0], [1.72, 0.27], [1.61, 0.41], [1.48, 0.46], [radius(0.55), h * 0.55], [radius(0.94), h * 0.94], [1.18, h - 0.16], [1.18, h], [0, h]], 20);
+    const parts = [part(wall, (x, y, z) => c.set(y < 0.42 ? 0xb29982 : y > h - 0.3 ? 0x834831 : 0xfff3da).multiplyScalar(0.94 + pnoise.n3(x * 2, y * 0.8, z * 2) * 0.065))];
+    // Recessed slits alternate on the two storeys. Repeat the trim all round, as the mills face away from one another.
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8, u = i % 2 ? 0.82 : 0.54, r = radius(u);
+      const insert = (w, height, depth, y, z, color) => { const g = new THREE.BoxGeometry(w, height, depth); g.translate(0, y, z).rotateX(-Math.atan(0.52 / h)).translate(0, u * h, r).rotateY(a); parts.push(part(g, color)); };
+      insert(0.39, 0.79, 0.09, 0, 0, 0xc18853); insert(0.275, 0.66, 0.08, 0, 0.03, 0x382939); insert(0.45, 0.09, 0.18, -0.39, 0.05, 0xffdfaa);
+    }
+    // A raised ochre wind scroll across the plaster below the windows.
+    for (let i = 0; i < 4; i++) {
+      const pts = N.smoothPts([[-0.82, -0.13], [-0.42, 0.08], [-0.12, 0.36], [0.2, 0.16], [0.06, -0.18], [-0.16, -0.08], [-0.09, 0.085], [0, 0.06]], 2);
+      const curl = pts.map(([a, dy]) => { const u = 0.27 + dy / h, r = radius(u) + 0.026, b = a + i * TAU / 4; return [r * Math.sin(b), u * h, r * Math.cos(b)]; });
+      parts.push(part(N.tube(curl, (u) => 0.03 + 0.053 * Math.sin(u * Math.PI), 4), 0xe0a54c));
+    }
+    return N.merge(parts);
+  });
+  group.add(mesh(tower, plainMat(ctx, 'plaster', { rim: 0.2, outline: 0.012, outlineColor: 0x5a4a44 })));
+  const roof = G('millRoof' + h, () => {
+    // Each course flares over the one below. Stagger the joints by half a tile.
+    const parts = [], c = new THREE.Color();
+    for (const [i, bottom, top, r, next] of [[0, -0.12, 0.62, 1.7, 1.01], [1, 0.55, 1.35, 1.19, 0.56], [2, 1.28, 2.24, 0.72, 0.06]]) {
+      const tiles = N.lathe([[0, bottom], [r, bottom], [r, bottom + 0.1], [next, top], [0, top]], 36), p = tiles.attributes.position;
+      const joint = (x, z) => Math.cos(12 * Math.atan2(x, z)) > 0.5;
+      for (let k = 0; k < p.count; k++) { if (joint(p.getX(k), p.getZ(k))) { p.setX(k, p.getX(k) * 0.967); p.setZ(k, p.getZ(k) * 0.967); } }
+      tiles.computeVertexNormals();
+      part(tiles, (x, y, z) => c.set(y < bottom + 0.05 ? 0x77302a : joint(x, z) ? 0xa33f2b : 0xef7748).multiplyScalar(0.96 + pnoise.n2(x * 2, z * 2) * 0.1));
+      parts.push(tiles.rotateY(i * TAU / 24).translate(0, h, 0));
+    }
+    parts.push(part(N.blob(0.13, 0).translate(0, h + 2.27, 0), 0xffcd76)); return N.merge(parts);
+  }, 0);
   group.add(mesh(roof, plainMat(ctx, 'roof', { rim: 0.24, outline: 0.02, outlineColor: 0x4a2420 })));
-  const rotor = new THREE.Group(), sails = G('millSails', () => { const parts = []; for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU, spar = N.tube([[0, 0, 0], [0, 4.6, 0]], (t) => 0.09 * (1 - t * 0.4), 5); N.paint(spar, () => 0x7a5a40);
-    const sail = N.softBox(1.15, 3.3, 0.06, { bevel: 0.03, seg: 3, pnoise, amp: 0.03 }); N.xform(sail, { t: [0.66, 2.75, 0.04] }); N.paint(sail, (x, y) => new THREE.Color(0xfff6e4).multiplyScalar(0.86 + 0.14 * N.sat(Math.sin(y * 4.5) * 2)));
-    const g = N.merge([spar, sail]); N.xform(g, { r: [0, 0, a] }); parts.push(g);
-  }
-  const hub = N.blob(0.32, 1, pnoise, 0.05, 2, [1, 1, 1.4], 3); N.paint(hub, () => 0x6a4a34); parts.push(hub); return N.merge(parts); }, 0);
-  rotor.add(mesh(sails, plainMat(ctx, 'sail', { rim: 0.3, outline: 0.016, outlineColor: 0x4a3a30, side: THREE.DoubleSide }))); rotor.position.set(0, h - 0.6, 1.45); group.add(rotor);
+  const rotor = new THREE.Group(), sails = G('millSails', () => {
+    const parts = [];
+    for (let i = 0; i < 4; i++) {
+      const frame = [], spar = (x0, y0, x1, y1, r) => frame.push(part(N.tube([[x0, y0, 0], [x1, y1, 0]], r, 4), shadeP(0x704024, 0xc18049, 0, 4.6)));
+      frame.push(part(new THREE.BoxGeometry(1.14, 3.3, 0.028).translate(0.57, 2.75, 0), shadeP(0xe8c398, 0xfff8e5, 1, 4.4), (x, y, z) => z < 0 ? 0.32 : 0.05));
+      spar(0, 0, 0, 4.6, 0.09); spar(1.14, 1.06, 1.14, 4.46, 0.071); spar(0.57, 1.1, 0.57, 4.4, 0.042);
+      for (let k = 0; k <= 5; k++) { const y = 1.1 + k * 0.66; spar(0, y, 1.14, y, k === 0 || k === 5 ? 0.075 : 0.045); }
+      parts.push(N.merge(frame).rotateZ(i * TAU / 4));
+    }
+    parts.push(part(N.blob(0.32, 1, pnoise, 0.05, 2, [1, 1, 1.4], 3), 0x6a4a34));
+    for (const s of [-1, 1]) parts.push(part(N.blob(0.16, 0).translate(0, 0, s * 0.39), 0xffce65));
+    return N.merge(parts);
+  }, 0);
+  rotor.add(mesh(sails, plainMat(ctx, 'sail', { emissive: 0xffe5ad, rim: 0.18, outline: 0.016, outlineColor: 0x4a3a30, side: THREE.DoubleSide }))); rotor.position.set(0, h - 0.6, 1.8); group.add(rotor);
   return { group, rotor };
 }
 /** six-sided stone lantern: stepped foot, post, a lit chamber under an upswept roof */

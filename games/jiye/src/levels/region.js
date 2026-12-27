@@ -138,6 +138,7 @@ class Brazier extends Fixture {
   flare() { const g = this.game, { x, y, z } = this; g.fx.explosion(x, y + 1.5, z, 1.2, 0xff8038, 0xfff0b0); g.fx.puff(x, y + 0.3, z, 8, 1.6, 0xffffff, 0.3, 0.5); g.soundAt(this.pos, 'ignite'); }
   tick(dt) {
     const g = this.game, t = g.time, { x, y, z } = this, k = this.lit, on = k > 0.05, K = N.clamp(g.rig.dist / 34, 1, 2.6), R = g.fx.rng;
+    this.light.setRGB(0.48, 0.16, 0.022).multiplyScalar(k * (0.94 + 0.06 * Math.sin(t * 9 + x)));
     if (on && this.out) this.flare(); this.out = !on;
     if (!on) { const yy = y + 2.5 + Math.sin(t * 3) * 0.1; g.particles.sprite('alpha', x, yy, z, 0.62 * K, S.flame, [0.75, 0.88, 1], 0.85); g.particles.sprite('alpha', x, yy, z, 0.95 * K, S.frost, ICE_HI, 0.6); return; }
     if (R.chance(dt * 26)) g.fx.flame({ pos: [x, y + 1.45, z], count: 1, life: [0.4, 0.8], speed: [0.8, 2.4 * (0.5 + k * 0.5)], dir: [0, 1, 0], spread: 0.25, radius: 0.3, size: [0.3 + k * 0.2, 0.6 + k * 0.4], grow: 0.3, color: 0xffd060, colorEnd: 0xd02800, gravity: -3 });
@@ -151,7 +152,8 @@ export function sheerCold(game, { braziers = [] } = {}) {
   for (const b of braziers) {
     const y = stg.yAt(b.x, b.z), mesh = M.brazierMesh(game); mesh.position.set(b.x, y, b.z); mesh.scale.setScalar(1.25); stg.root.add(mesh);
     stg.blockers.push({ x: b.x, z: b.z, r: 0.7, s: null }); stg.physics.add(new N.Body({ shape: 'box', half: [0.5, 0.7, 0.5], mass: 0, pos: [b.x, y + 0.7, b.z], user: { kind: 'prop' } }));
-    new Brazier(game, { env: 'brazier', mat: SCENERY.coals, x: b.x, z: b.z, y, h: 0.9, reach: 1.6, mark: 1.4, touch: 48, mesh });
+    const brazier = new Brazier(game, { env: 'brazier', mat: SCENERY.coals, x: b.x, z: b.z, y, h: 0.9, reach: 1.6, mark: 1.4, touch: 48, mesh });
+    brazier.light = stg.groundLight(b.x, y + 1.35, b.z, 3.6, 0x000000);
   }
   stg.nav.rebuildBase();
   const hot = (n) => !!n.vessel && n.vessel.on('fire') + n.vessel.inside('fire') > 0.3, warm = (n) => hot(n) || ex.nodes.some((q) => q !== n && !q._out && hot(q) && ex.gap(q, n) < WARMTH);

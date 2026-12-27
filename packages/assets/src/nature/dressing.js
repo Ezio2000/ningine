@@ -6,7 +6,7 @@ import * as N from 'ningine';
 const { THREE } = N;
 import { leafTex as leafCard } from '../textures/textures.js';
 import { foliageMaterial, lobeMaterial } from '../materials/materials.js';
-import { makeTree } from './trees.js';
+import { makeTree, leafStyle } from './trees.js';
 import { rockGeometry, crystalGeometry } from './rocks.js';
 import { flowerGeometry } from './plants.js';
 /** what is scattered is modelled once: the same tree or rock, asked for again by another stage, is there already */
@@ -16,14 +16,14 @@ const CROWN = { pine: 1.7, broadleaf: 2.2, blossom: 2.2, bush: 1.1, dead: 1.1 },
 
 export const dressing = {
   addTrees(kind, count, o = {}) {
-    const variants = o.variants ?? 3, rng = this.rng, leafTex = leafCard(o.leafStyle || (kind === 'pine' ? 'pine' : kind === 'palm' ? 'frond' : 'round'));
+    const variants = o.variants ?? 3, rng = this.rng, leafTex = leafCard(o.leafStyle || leafStyle(kind));
     const fmat = (this._fmat = this._fmat || new Map()).get(leafTex) || foliageMaterial(this.atm, leafTex, { rimColor: o.rimColor ?? 0xf6ffd0 }); this._fmat.set(leafTex, fmat);
     const pts = this._scatter(count, o.minDist ?? 4.5, o.where, o.rect);
     for (let v = 0; v < variants; v++) {
-      const seed = (o.seed ?? 100) + v * 17, opt = { ...(o.opt || {}), lobeDetail: o.rect && count >= 30 ? 1 : 2 }, t = once('tree', [kind, seed, opt], () => makeTree(kind, seed, opt)), items = [], bushes = [];
+      const seed = (o.seed ?? 100) + v * 17, opt = { ...this.def.theme.foliage?.[kind], ...o.opt, lobeDetail: o.rect && count >= 30 ? 1 : 2 }, t = once('tree', [kind, seed, opt], () => makeTree(kind, seed, opt)), items = [], bushes = [];
       pts.forEach((p, i) => { if (i % variants !== v) return; let s = rng.range(...(o.scale || [0.9, 1.35])); const it = { x: p.x, y: p.y - 0.15, z: p.z, s, rot: rng.next() * N.TAU, color: o.tints ? rng.pick(o.tints) : 0xffffff };
         const k = this.room(p.x, p.z, (CROWN[kind] ?? 1.6) * s); if (k < LEAST) return; it.s = s *= k; this.keep(p.x, p.z, (FOOT[kind] ?? 0.9) * s); items.push(it); this.foot(p.x, p.z, kind === 'bush' ? 1.1 * s : kind === 'dead' ? 0.7 * s : 1.5 * s, kind === 'dead' ? 0.3 : 0.42);
-        if (kind !== 'bush' && this.inPlay(p.x, p.z)) this.posts.push({ x: p.x, z: p.z, y: p.y - 0.15, wide: N.profile([t.trunk, t.lobes], s) }); if (kind === 'bush' && this.inPlay(p.x, p.z)) bushes.push({ x: p.x, z: p.z, r: 0.75 * s, down: 0, gone: 0, held: 0, shut: 0, at: [], i: items.length - 1 });
+        if (kind !== 'bush' && this.inPlay(p.x, p.z)) this.posts.push({ x: p.x, z: p.z, y: p.y - 0.15, wide: N.profile([t.trunk, t.branches ?? t.lobes], s) }); if (kind === 'bush' && this.inPlay(p.x, p.z)) bushes.push({ x: p.x, z: p.z, r: 0.75 * s, down: 0, gone: 0, held: 0, shut: 0, at: [], i: items.length - 1 });
         if (this.inPlay(p.x, p.z) && kind !== 'bush') { this.blockers.push({ x: p.x, z: p.z, r: 0.75 * s, s: p.surf }); this.staticBodies.push(new N.Body({ shape: 'box', half: [0.3 * s, 2, 0.3 * s], mass: 0, pos: [p.x, p.y + 1.6, p.z], user: { kind: 'tree' } })); } });
       if (!items.length) continue;
       const far = !!(o.rect && count >= 30), plant = (m) => { this.root.add(m); for (const b of bushes) b.at.push({ mesh: m, i: b.i }); }; this.brush.push(...bushes);
@@ -60,6 +60,19 @@ export const dressing = {
     const rng = this.rng, pts = this._scatter(count, 0.3, o.where ?? ((x, z, y, sl, lq) => sl < 0.45 && !lq), o.rect || [-this.W / 2 - 6, -this.D / 2 - 6, this.W + 12, this.D + 12]);
     const pal = o.colors || [0xffffff, 0xffe27a, 0xff9ec4, 0xa8c8ff];
     const mat = (this._flMat = this._flMat || N.toon(this.atm, { vertexColors: true, side: THREE.DoubleSide, rim: 0, sway: { amp: 0.25, freq: 2.2, start: 0.05 }, glowAll: o.glow ?? 0.05, emissive: 0xffffff }));
-    pal.forEach((c, v) => { const items = []; pts.forEach((p, i) => { if (i % pal.length === v) items.push({ x: p.x, y: p.y, z: p.z, s: rng.range(0.9, 1.5) * 0.74 * (o.size ?? 1), rot: rng.next() * 6.28 }); }); if (items.length) { const look = [c, o.core ?? 0xffd24a, o.stem ?? 0x4f9a4a], m = N.instanced(once('flower', look, () => flowerGeometry(...look)), mat, items, { cast: false }); m.userData.soft = true; this.root.add(m); } });
+    pal.forEach((c, v) => {
+      const items = [];
+      pts.forEach((p, i) => {
+        if (i % pal.length !== v) return;
+        const patch = this.noise.n2(p.x * 0.32, p.z * 0.32), s = rng.range(0.8, 1.42) * (1 + patch * 0.5) * (o.size ?? 1), rot = rng.next() * N.TAU;
+        items.push({ x: p.x, y: p.y, z: p.z, s, rot });
+        // Smaller blooms share a thicket and a draw call, but still stand and yield to buildings on their own. No further rolls on the stage RNG.
+        if (patch > 0.14) for (const a of [rot, rot + 2.1]) {
+          const x = p.x + Math.cos(a) * 0.44 * s, z = p.z + Math.sin(a) * 0.44 * s, y = this.markAt(x, z);
+          if (Math.abs(y - p.y) < 0.13 && this.grassAt(x, z)) items.push({ x, y, z, s: s * 0.68, rot: a + 0.4 });
+        }
+      });
+      if (items.length) { const look = [c, o.core ?? 0xffbf35, o.stem ?? 0x4f9a4a], m = N.instanced(once('flower', look, () => flowerGeometry(...look)), mat, items, { cast: false }); m.userData.soft = true; this.root.add(m); }
+    });
   },
 };
