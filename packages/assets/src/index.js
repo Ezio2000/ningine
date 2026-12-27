@@ -12,7 +12,6 @@ export * from './nature/trees.js';
 export * from './nature/rocks.js';
 export * from './nature/plants.js';
 export * from './nature/dressing.js';
-export * from './nature/ivy.js';
 // Materials, textures
 export * from './materials/materials.js';
 export * from './textures/textures.js';
