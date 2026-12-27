@@ -32,7 +32,7 @@ const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat
 
 ## 崖边藤蔓
 
-`hangIvy(stage, { density, green, flowers })` 从地形与浮岛的边缘向下铺藤蔓。三个可选参数分别控制选中陡边的概率、叶色和花色。《霁野》通过 `theme.ivy` 启用。全关藤蔓合在一个网格里，使用独立的随机数序列，不占用地面位置，也不参与碰撞。
+`hangIvy(stage, { density, green, flowers })` 从地形与浮岛的边缘向下铺藤蔓。三个可选参数分别控制选中陡边的概率、叶色和花色。《霁野》通过 `theme.ivy` 启用。全关藤蔓合在一个网格里，使用独立的随机数序列，不占用地面位置，也不参与碰撞。藤蔓最后才长，只长在还有空处的地方（`stage.room`）：先到的树根、岩石、门柱用 `stage.keep` 占了位置，藤蔓就让开。
 
 ## 声音素材
 

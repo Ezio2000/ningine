@@ -1,6 +1,10 @@
 // Vines drape over the lip of a cliff. Use the actual edges of the rendered mesh, including the overhanging skirts of islands.
+// They come last, and hang only where there is room (stage.room): a vine does not grow through a root, a rock or a gate that was there before it.
 // All leaves on a stage share one batch. No block, footprint, shadow map pass or draw from the stage RNG.
 import { THREE, RNG, toon } from 'ningine';
+
+/** half the width of a patch of vines, leaves and all */
+const WIDE = 0.9;
 
 export function hangIvy(stage, { density = 0.1, flowers = 0xffe1b0, green = 0x78ac35 } = {}) {
   const rng = new RNG(stage.def.seed + 137), positions = [], normals = [], colors = [], indices = [], col = new THREE.Color();
@@ -39,6 +43,7 @@ export function hangIvy(stage, { density = 0.1, flowers = 0xffe1b0, green = 0x78
       const x = p.getX(j), z = p.getZ(j), dx = p.getX(k) - x, dz = p.getZ(k) - z, reach = Math.hypot(dx, dz);
       if (Math.abs(x) > stage.W / 2 + 1 || Math.abs(z) > stage.D / 2 + 1 || reach < 0.02 || reach > 1.2) continue;
       if (stage.yAt(x - dx, z - dz) > y + 0.9 || anchors.some(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < 3.24)) continue;
+      if (stage.room(x + dx / 2, z + dz / 2, WIDE) < 1) continue;
       anchors.push([x, z]); patch(x, y, z, dx / reach, dz / reach, fall, reach);
     }
   };

@@ -20,8 +20,10 @@ const STACKS = [[-15, -7.2], [15, 6.6], [-13.6, 20.2]];
 function rootBanks(S) {
   const roots = [], rng = new N.RNG(S.def.seed + 103);
   for (const { z, bx, dir } of RAV) {
-    const root = (size, path) => roots.push(M.rootGeo(path.map(([x, drop, bulge]) =>
-      [x * dir, TOP - drop, z - HW - 0.45 + bulge]), size, 0.085, [0x654356, 0xffd686]));
+    const root = (size, path) => {
+      const pts = path.map(([x, drop, bulge]) => [x * dir, TOP - drop, z - HW - 0.45 + bulge]); roots.push(M.rootGeo(pts, size, 0.085, [0x654356, 0xffd686]));
+      const line = N.smoothPts(pts, 5); line.forEach((p, i) => S.keep(p[0] ?? p.x, p[2] ?? p.z, N.lerp(size, 0.085, i / (line.length - 1)) + 0.11));   // (as thick as it is there, knots and all: what hangs from the lip later leaves it room)
+    };
     const a = bx * dir, dip = rng.range(1.5, 2.9), fork = rng.range(-1.6, 1.4);
     root(0.72, [[-21, 1, -1], [-15, 0.65, 0], [a - 3, dip, 0.31], [a + 1, 4.2, 0.5], [a + 3, 6.6, -0.4]]);
     root(0.39, [[a - 6, 2, -0.53], [a - 3, dip, 0.34], [a - 1, 1.35, 0.4], [a + 2, 1.7, -0.6]]);
@@ -50,7 +52,6 @@ export default {
     o[0] = (1 - rock) * (1 - moss * 0.5); o[1] = rock * 1.5; o[2] = ss(6, 0, y) * 0.8; o[3] = moss * (1 - rock) * 0.6;
   },
   decorate(S, c) {
-    rootBanks(S);
     const n = c.noise, g = S.game, brink = (z) => RAV.some((r) => Math.abs(z - r.z) < HW + 2.2), near = (x, z) => RAV.some((r) => Math.hypot(x - r.bx, z - r.z) < 9) || STACKS.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 5), road = (x, z) => Math.abs(x) < 10 && !brink(z);
     for (const [x, z, r] of [[-3.4, 22.6, 0.3], [3.4, 22.8, -0.3]]) S.addProp(M.lantern(g, 0xc8ffe8), { x, z, rot: r, collider: [0.3, 0.9, 0.3], block: 0.6 });
     for (const [x, z, h, b, rot] of [[3.6, -25, 3, 0.5, 0.4], [-7.4, -28.4, 2.4, 0.8, 2.6]]) S.addProp(M.pillarMesh(g, h, b), { x, z, rot, collider: [[0.5, h / 2, 0.5, 0, h / 2, 0]], block: 0.7, feet: [[0, 0, 0.7]] });   // what is left of a gate, well apart: what comes last through here is as wide as a house
@@ -62,6 +63,7 @@ export default {
     S.addRocks(20, { where: (x, z, y, sl) => y > 7 && y < 9.5 && sl < 1 && !brink(z) && !near(x, z) && !road(x, z) && Math.hypot(x, z - 25.5) > 6, scale: [0.4, 1.2] });
     S.addRocks(26, { where: (x, z, y, sl) => y < 0 && sl < 0.6 && RAV.every((r) => Math.abs(x - r.bx) > 4), scale: [0.5, 1.4], minDist: 4 });
     S.addRocks(40, { rect: [-110, -130, 220, 250], where: (x, z) => !S.inPlay(x, z, -6), scale: [1.5, 4.5], minDist: 9 });
+    rootBanks(S);   // after what is scattered (it has always lain where it lies), before the vines (they take the room that is left)
   },
   init(g) {
     for (const r of RAV) spanBridge(g, [r.bx, r.z - 6.5], [r.bx, r.z + 6.5], { kind: 'wood', width: 3.2 });
