@@ -95,7 +95,7 @@ def _tier(n, seed):
     B += [((rng.uniform(-1.05, 1.05), rng.uniform(-.20, .02), rng.uniform(-.22, .06)), (rng.uniform(.18, .34), rng.uniform(.12, .22), .20)) for _ in range(8)]
     a, b, c, d = rgb(0x74482c), rgb(0xb87e48), rgb(0xd8b27c), rgb(0xecd2a4)
     def paint(P, N): s = noise(P * [1, .10, 1], 11, seed) * .6 + noise(P * [1, .12, 1], 27, seed + 1) * .4; t = np.clip(P[:, 1] * .95 + .02 + (s - .5) * .55 + np.clip(N[:, 1], 0, 1) * .25, 0, 1)[:, None]; return np.where(t < .4, a + (b - a) * t / .4, np.where(t < .8, b + (c - b) * (t - .4) / .4, c + (d - c) * (t - .8) / .2))
-    m.put(clump(B, .052, 4, .02), f=paint, gloss=.18, name='lip'); foot(m, seed, 3, 0x8a6a50, 0xe6c79a, (.08, .18)); return m
+    m.put(clump(B, .052, 4, .02, keep=.24), f=paint, gloss=.18, name='lip'); foot(m, seed, 3, 0x8a6a50, 0xe6c79a, (.08, .18)); return m
 def make_tier_a(): return _tier('a', 51)
 def make_tier_b(): return _tier('b', 52)
 def make_tier_c(): return _tier('c', 53)
@@ -126,7 +126,7 @@ def make_earthbank_a(): return _earth('earthbank_a', 65, (0x35707a, 0x5c9e9e, 0x
 def make_earthbank_b(): return _earth('earthbank_b', 66, (0x35707a, 0x5c9e9e, 0x8cbeb6), 0x4a3648, 0x8d6c76, 8)
 def _earth(name, seed, turf, c, to, roots, thick=.040, mossy=False, stones=5):
     """a bank of earth that is held together by what grows on it"""
-    m = _new(name, 1024, .8, (1300, 360)); rng = np.random.RandomState(seed); m.put(clump([((x, .42 + rng.uniform(-.06, .06), -.44 + rng.uniform(-.05, .06)), (.34, .60, .32)) for x in np.linspace(-1.0, 1.0, 6)] + [((x, -.12, -.24 + rng.uniform(-.06, .08)), (.32, .28, .34)) for x in np.linspace(-1.0, 1.0, 6)], .05, 3, .09), c=c, to=to, along=((0, -.3, 0), (0, 1, 0)), fuzz=.15, name='earth')
+    m = _new(name, 1024, .8, (1300, 360)); rng = np.random.RandomState(seed); m.put(clump([((x, .42 + rng.uniform(-.06, .06), -.44 + rng.uniform(-.05, .06)), (.34, .60, .32)) for x in np.linspace(-1.0, 1.0, 6)] + [((x, -.12, -.24 + rng.uniform(-.06, .08)), (.32, .28, .34)) for x in np.linspace(-1.0, 1.0, 6)], .05, 3, .09, keep=.22), c=c, to=to, along=((0, -.3, 0), (0, 1, 0)), fuzz=.15, name='earth')
     for i in range(stones): s = rng.uniform(.10, .22); rock_of(m, (rng.uniform(-1, 1), rng.uniform(.0, .62), -.13 + rng.uniform(-.05, .04)), (s, s * .75, s * .7), seed * 11 + i, (rng.uniform(-.3, .3), rng.uniform(0, 3), rng.uniform(-.3, .3)), 0x5e5668, 0xa69cae, .4, .14)
     for i in range(roots):
         x = lerp(-1.0, 1.0, (i + .5) / roots) + rng.uniform(-.12, .12); r = thick * rng.uniform(.7, 1.5); w = rng.uniform(-.35, .35); wood(m, [(x - w * .3, .97, -.5), (x, .95, -.10), (x + w * .3, .70, .02), (x + w * .7, .36, -.02 + rng.uniform(-.03, .06)), (x + w, -.02, .10 + rng.uniform(-.03, .16)), (x + w * 1.4, -.22, .26)], r, r * .45, 7, 0x4a3a34, 0x8a6e58, 3, k=([0, .3, 1], [r * .7, r, r * .45]))
@@ -194,19 +194,19 @@ def icicles(m, seed, n, y=.86, z=.06, x=1.02, l=(.12, .46)):
     for i in range(n): p = np.array([rng.uniform(-x, x), y + rng.uniform(-.03, .03), z + rng.uniform(-.04, .05)]); h = rng.uniform(*l); m.put(move(lathe([(.045 * (h + .25) * 1.6, 0), (.034 * (h + .25) * 1.6, h * .35), (.016 * (h + .25), h * .75), (0, h)], 7), p, (rng.uniform(-.04, .04), -1, .03)), c=0xeaf8ff, to=0x74b8ee, along=(p, p - [0, h, 0]), gloss=.85, gel=.45, far=1)
 def _snowledge(n, seed, rows):
     m = _new('snowledge_' + n, 1024, .9, (1000, 280)); rng = np.random.RandomState(seed); fill(m, 0x2c3552); courses(m, seed, rows, SLATE, SLATEL, low=0x2e3856); B = [((x, .93 + rng.uniform(-.02, .03), -.02 + .08 * sin(x * 2.4 + seed)), (.30, .13 + rng.uniform(0, .04), .22)) for x in np.linspace(-1.05, 1.05, 8)] + [((x, .92, z), (.34, .12, .34)) for x in np.linspace(-1.0, 1.0, 6) for z in (-.42, -.86)] + [((rng.uniform(-1, 1), -.02, .16 + rng.uniform(0, .12)), (rng.uniform(.25, .42), .13, .22)) for _ in range(4)]
-    m.put(clump(B, .042, 5), c=SNOW[0], to=SNOW[2], along=((0, .74, 0), (0, 1.0, 0)), fuzz=.5, name='snow'); icicles(m, seed, 11); m.brush = lambda t: (strata(t, 2.0, 0x232b46, k=.35), snow(t, ('rock',), .70)); return m
+    m.put(clump(B, .042, 5, keep=.20), c=SNOW[0], to=SNOW[2], along=((0, .74, 0), (0, 1.0, 0)), fuzz=.5, name='snow'); icicles(m, seed, 11); m.brush = lambda t: (strata(t, 2.0, 0x232b46, k=.35), snow(t, ('rock',), .70)); return m
 def make_snowledge_a(): return _snowledge('a', 81, [(-.35, .20, -.02, (.7, 1.2)), (.18, .56, .05, (.6, 1.1)), (.54, .90, .02, (.7, 1.3))])
 def make_snowledge_b(): return _snowledge('b', 82, [(-.35, .34, -.04, (.8, 1.4)), (.32, .90, .05, (.6, 1.1))])
 def make_snowledge_c(): return _snowledge('c', 83, [(-.35, .10, .0, (.6, 1.1)), (.08, .46, .08, (.7, 1.2)), (.44, .90, .0, (.5, 1.0))])
 def make_snowrock():
     m = _new('snowrock', 512, .9, (520, 170)); rng = np.random.RandomState(84)
     for p, s, sd, t in (((0, .34, 0), (.82, .58, .66), 85, (.1, .3, .05)), ((.92, .16, .34), (.42, .32, .38), 86, (.2, 1, .1)), ((-.76, .10, .46), (.32, .22, .30), 87, (0, .6, .2))): rock_of(m, p, s, sd, t, SLATE, SLATEL, .36, .15)
-    m.put(clump([((-.10, .84, -.05), (.60, .16, .46)), ((.25, .76, .12), (.44, .15, .36)), ((.92, .44, .32), (.32, .10, .28)), ((-.76, .29, .46), (.24, .07, .22)), ((-.45, .70, .1), (.34, .14, .32))], .042, 5), c=SNOW[0], to=SNOW[2], along=((0, .3, 0), (0, .9, 0)), fuzz=.5); m.brush = lambda t: (strata(t, 1.8, 0x232b46, k=.3), snow(t, ('rock',), .66)); return m
+    m.put(clump([((-.10, .84, -.05), (.60, .16, .46)), ((.25, .76, .12), (.44, .15, .36)), ((.92, .44, .32), (.32, .10, .28)), ((-.76, .29, .46), (.24, .07, .22)), ((-.45, .70, .1), (.34, .14, .32))], .042, 5, keep=.25), c=SNOW[0], to=SNOW[2], along=((0, .3, 0), (0, .9, 0)), fuzz=.5); m.brush = lambda t: (strata(t, 1.8, 0x232b46, k=.3), snow(t, ('rock',), .66)); return m
 def make_pressure():
     """where two sheets of ice have met, and neither gave way"""
     m = _new('pressure', 1024, .7, (900, 260)); rng = np.random.RandomState(88)
     for i in range(17): x = lerp(-1.6, 1.6, i / 16) + rng.uniform(-.1, .1); s = 1 - abs(x) / 2.4; w, l = rng.uniform(.26, .50), rng.uniform(.30, .62) * (.5 + s * .6); a = (rng.uniform(-.9, -.35) if i % 2 else rng.uniform(.35, .9)); m.put(move(plate(w, l, .11, 880 + i, 5, .14, .96, .20, .0), (x, .10 + s * .14, rng.uniform(-.12, .12)), turn=(a, rng.uniform(-.5, .5), rng.uniform(-.35, .35))), c=0x5aa4ea, to=0xf0fbff, along=((0, -.1, 0), (0, .55, 0)), gloss=.8, gel=.4, edge=.8, sharp=.4, name='ice')
-    m.put(clump([((x, -.04, .10 * sin(x * 3)), (.40, .12, .34)) for x in np.linspace(-1.6, 1.6, 8)], .05, 5), c=SNOW[0], to=SNOW[2], along=((0, -.1, 0), (0, .1, 0)), fuzz=.5); return m
+    m.put(clump([((x, -.04, .10 * sin(x * 3)), (.40, .12, .34)) for x in np.linspace(-1.6, 1.6, 8)], .05, 5, keep=.25), c=SNOW[0], to=SNOW[2], along=((0, -.1, 0), (0, .1, 0)), fuzz=.5); return m
 def make_icefall():
     """a fall that was caught in the act. (five metres high; its top is at y = 5, it hangs in the plane z = 0)"""
     m = _new('icefall', 1024, 1.4, (1600, 420)); rng = np.random.RandomState(89); B = []
@@ -214,7 +214,7 @@ def make_icefall():
     B += [((x, 4.95, -.15), (.55, .22, .42)) for x in np.linspace(-2.1, 2.1, 7)] + [((rng.uniform(-2.3, 2.3), rng.uniform(-.1, .35), rng.uniform(.0, .7)), (rng.uniform(.35, .6), rng.uniform(.2, .5), .4)) for _ in range(10)]
     a, b, c = rgb(0x3f86d8), rgb(0x9ad8fa), rgb(0xf6fdff)
     def paint(P, N): s = noise(P * [1, .09, 1], 7, 3) * .6 + noise(P * [1, .1, 1], 19, 5) * .4; t = np.clip(.15 + s * .85 + np.clip(N[:, 1], 0, 1) * .4 - (P[:, 2] < .1) * .15, 0, 1)[:, None]; return np.where(t < .5, a + (b - a) * t * 2, b + (c - b) * (t * 2 - 1))
-    m.put(clump(B, .085, 4), f=paint, gloss=.8, gel=.4, name='ice'); return m
+    m.put(clump(B, .085, 4, keep=.25), f=paint, gloss=.8, gel=.4, name='ice'); return m
 
 # ── 熔心崖: what cooled, and cracked as it did ──
 COAL, COALL, COALLOW = 0x2e2229, 0x76585e, 0x170f14

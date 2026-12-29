@@ -147,13 +147,13 @@ def ridge(poly, thick, plane='zy', bevel=0.02):
     """a flat outline (points in the plane, going round) with a ridge along its middle: thick through there, sharp at its rim. plane: 'zy' (seen from the side) or 'xy' (from the front)"""
     P = np.asarray(poly, float); n = len(P); c = P.mean(0); lift = lambda p, x: (x, p[1], p[0]) if plane == 'zy' else (p[0], p[1], x); import mathutils; tri = mathutils.geometry.tessellate_polygon([[Vector((p[0], p[1], 0)) for p in P]]); o = obj('ridge', [lift(p, 0) for p in P], [tuple(t) for t in tri])
     bake(o, ('SOLIDIFY', dict(thickness=thick * .5, offset=0, use_rim=True)), ('BEVEL', dict(width=thick * .22, segments=2, limit_method='ANGLE', angle_limit=0.9, material=1))); return outward(o)
-def clump(balls, voxel=0.03, smooth_=6, noise_=0.0):
+def clump(balls, voxel=0.03, smooth_=6, noise_=0.0, keep=0.5):
     """a heap of balls grown into one: a cloud, a tuft of wool, the crown of a small tree. balls: [(place, radius or [rx, ry, rz]), …]"""
     parts = [ball_mesh('b', c, r, seg=18) for c, r in balls]; bpy.ops.object.select_all(action='DESELECT'); [p.select_set(True) for p in parts]; bpy.context.view_layer.objects.active = parts[0]; len(parts) > 1 and bpy.ops.object.join(); o = bpy.context.object
     if noise_:
         P = np.array([v.co for v in o.data.vertices]); d = fbm(P, 7, 4, 2) - .5
         for v, k in zip(o.data.vertices, d): v.co += v.normal * k * noise_
-    return bake(o, ('REMESH', dict(mode='VOXEL', voxel_size=voxel)), ('SMOOTH', dict(iterations=smooth_, factor=0.4)), ('DECIMATE', dict(ratio=0.5)))
+    return bake(o, ('REMESH', dict(mode='VOXEL', voxel_size=voxel)), ('SMOOTH', dict(iterations=smooth_, factor=0.4)), ('DECIMATE', dict(ratio=keep)))
 def crystal(h, r, sides=6, tip=0.34, waist=0.8, skew=0.25, flat=1.0, edge=0.012, mid=None):
     """a crystal standing on the origin: its edges taken off by a hair, so that each catches the light. mid: how high up it is widest (of h); flat: how much thinner it is than wide (a blade)"""
     vs = []; ys = [(-0.03 * h, waist), (h * (mid or (1 - tip) * 0.6), 1.0), (h * (1 - tip), 0.94 if mid is None else 0.80)]
