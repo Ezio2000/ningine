@@ -19,6 +19,7 @@ export * from './nature/dressing.js';
 // Materials, textures
 export * from './materials/materials.js';
 export * from './textures/textures.js';
+export * from './textures/skies.js';
 // Effects — the particle / ribbon effect vocabulary
 export * from './fx/fx.js';
 // Sound effects, voices, music

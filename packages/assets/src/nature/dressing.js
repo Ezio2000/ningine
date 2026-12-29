@@ -56,10 +56,12 @@ export const dressing = {
     }
     return pts;
   },
+  /** flowers, in drifts: each kind grows where it grows, by a map of its own, and is not sprinkled evenly over everything (loose: how much of that map it may leave) */
   addFlowers(count, o = {}) {
-    const rng = this.rng, pts = this._scatter(count, 0.3, o.where ?? ((x, z, y, sl, lq) => sl < 0.45 && !lq), o.rect || [-this.W / 2 - 6, -this.D / 2 - 6, this.W + 12, this.D + 12]);
-    const pal = o.colors || [0xffffff, 0xffe27a, 0xff9ec4, 0xa8c8ff];
-    const mat = (this._flMat = this._flMat || N.toon(this.atm, { vertexColors: true, side: THREE.DoubleSide, rim: 0, sway: { amp: 0.25, freq: 2.2, start: 0.05 }, glowAll: o.glow ?? 0.05, emissive: 0xffffff }));
-    pal.forEach((c, v) => { const items = []; pts.forEach((p, i) => { if (i % pal.length === v) items.push({ x: p.x, y: p.y, z: p.z, s: rng.range(0.9, 1.5) * 0.74 * (o.size ?? 1), rot: rng.next() * 6.28 }); }); if (items.length) { const look = [c, o.core ?? 0xffd24a, o.stem ?? 0x4f9a4a], m = N.instanced(once('flower', look, () => flowerGeometry(...look)), mat, items, { cast: false }); m.userData.soft = true; this.root.add(m); } });
+    const rng = this.rng, pts = this._scatter(count * 3, 0.16, o.where ?? ((x, z, y, sl, lq) => sl < 0.45 && !lq), o.rect || [-this.W / 2 - 6, -this.D / 2 - 6, this.W + 12, this.D + 12]);
+    const pal = o.colors || [0xffffff, 0xffe27a, 0xff9ec4, 0xa8c8ff], sown = pal.map(() => []), f = o.drift ?? 0.17;
+    for (const p of pts) { let v = 0, best = -9; for (let i = 0; i < pal.length; i++) { const k = this.noise.n2(p.x * f + i * 17.3, p.z * f - i * 9.1); if (k > best) { best = k; v = i; } } if (best * 1.6 + (o.loose ?? 0.12) > rng.next()) sown[v].push({ x: p.x, y: p.y, z: p.z, s: rng.range(0.8, 1.4) * 0.56 * (o.size ?? 1), rot: rng.next() * 6.28 }); }
+    const mat = (this._flMat = this._flMat || N.toon(this.atm, { vertexColors: true, side: THREE.DoubleSide, rim: 0, rooted: true, sway: { amp: 0.25, freq: 2.2, start: 0.05 }, glowAll: o.glow ?? 0.05, emissive: 0xffffff }));
+    pal.forEach((c, v) => { const items = sown[v].slice(0, count); if (items.length) { const look = [c, o.core ?? 0xffd24a, o.stem ?? 0x4f9a4a], m = N.instanced(once('flower', look, () => flowerGeometry(...look)), mat, items, { cast: false }); m.userData.soft = true; this.root.add(m); } });
   },
 };

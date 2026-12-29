@@ -2,7 +2,7 @@
 // hears what happens in it (`tell`), and changes nothing there. Its own dice are the effects' (fx.rng): a battle that is watched and one that is not unfold alike.
 import * as N from 'ningine';
 import { ElbowRoom } from '@ningine/gameplay';
-import { Creature, Growths, FX, EL, groundTex, dressing, makeProp, creatureLod, loadProps } from '@ningine/assets';
+import { Creature, Growths, FX, EL, groundTex, cloudBank, loadSkies, dressing, makeProp, creatureLod, loadProps } from '@ningine/assets';
 import { BALANCE, THINGS } from '../balance.js';
 import { BEASTS } from '../bestiary.js';
 import { Battle } from '../battle.js';
@@ -12,7 +12,7 @@ Object.assign(N.Stage.prototype, dressing);
 
 /** what is shown of things, besides what a land has: loaded once, before anything is shown */
 export const THING_PROPS = ['seed', 'gem', 'bamboo', 'pillar', 'snowball', 'quill', 'firebloom', 'spring', 'frostbloom', 'voltbloom', 'windseed', 'boulder', 'bouncer', 'berrybush'];
-export const loadThings = () => Promise.all([loadProps(THING_PROPS), Growths.load()]);
+export const loadThings = () => Promise.all([loadProps(THING_PROPS), Growths.load(), loadSkies()]);
 const GOLD = [1.0, 0.86, 0.52], CORAL = [1.0, 0.52, 0.46], SIDE = [GOLD, CORAL];   // (the only thing that is drawn differently for one side and the other: the line over a head)
 const JOLT = { overload: 0.55, burgeon: 0.5, shatter: 0.25, burst: 0.2, aggravate: 0.25, hyperbloom: 0.3 };
 const SOUND = { vaporize: 'hiss', melt: 'plip', overload: 'boom', charged: 'zap', superconduct: 'shatter', frozen: 'freeze', shatter: 'shatter', swirl: 'gust', crystal: 'star', burning: 'ignite', bloom: 'puff', burst: 'puff', burgeon: 'boom', hyperbloom: 'zap', quicken: 'zap', aggravate: 'thunder', spread: 'puff', condense: 'plip' };
@@ -20,7 +20,7 @@ const SOUND = { vaporize: 'hiss', melt: 'plip', overload: 'boom', charged: 'zap'
 /** somebody, as they are seen: a creature, and where it stands */
 class Figure {
   constructor(view, unit, side) {
-    const B = BEASTS[unit.kind], T = BALANCE.tiers[(unit.tier || 1) - 1]; this.view = view; this.unit = unit; this.side = side; this.size = (B.size || 1.12) * T.size; const el = unit.nature !== undefined ? unit.nature : B.el; this.c = new Creature(view.atm, unit.kind, { scale: this.size, element: el }); view.root.add(this.c.group);
+    const B = BEASTS[unit.kind], T = BALANCE.tiers[(unit.tier || 1) - 1]; this.view = view; this.unit = unit; this.side = side; this.size = (B.size || BALANCE.size) * T.size; const el = unit.nature !== undefined ? unit.nature : B.el; this.c = new Creature(view.atm, unit.kind, { scale: this.size, element: el }); view.root.add(this.c.group);
     this.grown = el ? 1 : 0; this.el = el; this.last = el; this.pos = new THREE.Vector3(unit.x || 0, 0, unit.z || 0); this.prev = this.pos.clone(); this.yaw = side ? -Math.PI / 2 : Math.PI / 2; this.hop = 0; this.fade = 0; this.wet = this.char = this.rime = 0; this.flash = 0; this.shift = new THREE.Vector3(); this.held = false; this.age = Math.random() * 9; this.fly = B.fly || 0;
   }
   /** it has turned: what it had grown falls away, and the other comes */
@@ -32,7 +32,7 @@ export class View {
   /** app: {eng, atm, post, particles, ribbons, icons, rig, audio, opt}; def: a land (lands.js: makeLand) */
   constructor(app, def) {
     Object.assign(this, { app, def, eng: app.eng, atm: app.atm, rig: app.rig, audio: app.audio, fx: app.fx }); const th = def.theme, p = th.post || {}; app.post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, p.vignette ?? 0.3); app.post.mBright.uniforms.th.value = p.threshold ?? 0.84;
-    this.stage = new N.Stage(app, def, { groundTexture: groundTex }); this.root = this.stage.root; this.eng.scene.add(this.root); this.stage.setQuality(this.eng.quality); this.fx.wetAt = (x, z, y) => !!this.stage.liquidAt(x, z, y); this.atm.bend([]);
+    this.stage = new N.Stage(app, def, { groundTexture: groundTex, cloudBank }); this.root = this.stage.root; this.eng.scene.add(this.root); this.stage.setQuality(this.eng.quality); this.fx.wetAt = (x, z, y) => !!this.stage.liquidAt(x, z, y); this.atm.bend([]);
     this.growths = new Growths(this.atm, this.root, { level: () => (this.eng.quality < 0.8 ? 2 : 1) }); this.bars = new Bars(this.root); this.elbow = new ElbowRoom(this.stage, { solid: (a, b) => !b.sensor }); this.figures = new Map(); this.objects = new Map(); this.flying = new Map(); this.battle = null; this.running = false; this.painted = new Set(); this.scar = null; this.focus = null; this.cry = 0; this.t = 0; this.shakes = 0; this.decor = [];
     for (const f of def.fixtures || []) { const { mesh } = makeProp(this.atm, f.look); this.stage.addProp(mesh, { x: f.x, z: f.z }); this.decor.push(mesh); }
     this.paint = new N.GroundPaint(this.atm, { x0: -F.w / 2 - 1.2, z0: -F.d / 2 - 1.2, nx: Math.ceil((F.w + 2.4) / F.cell), nz: Math.ceil((F.d + 2.4) / F.cell), cell: F.cell }); this.rig.heightFn = (x, z) => (def.open ? 0 : Math.max(-0.2, this.stage.yAt(x, z) > -1e8 ? 0 : 0)); this.last = { gush: 0 };

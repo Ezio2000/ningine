@@ -5,16 +5,16 @@ import { modelURL, TONES } from './characters/creatures.js';
 const { THREE } = N;
 
 const leafy = (amp = 0.012, start = 1.5) => ({ sway: { amp, freq: 1.1, start } });
-/** name → how it is drawn, where that is not plain: line: it has an outline (what takes part in play has one, what only stands there has none), el: its element's parts wear these tones, sway */
+/** name → how it is drawn, where that is not plain: line: it has an outline (what takes part in play has one, what only stands there has none), el: its element's parts wear these tones, sway, rooted: what comes over the ground comes over it (render/toon) */
 export const PROPS = {
   growth_fire: { line: 0.008, sway: { amp: 0.22, freq: 5, start: 0.05 } }, growth_water: { line: 0.008, sway: { amp: 0.10, freq: 2.4, start: 0.1 } }, growth_volt: { line: 0.009 }, growth_ice: { line: 0.008 }, growth_wind: { line: 0.008, sway: { amp: 0.14, freq: 2, start: 0.1 } }, growth_stone: { line: 0.009 }, growth_flora: { line: 0.008, sway: { amp: 0.06, freq: 1.8, start: 0.1 } },
   seed: { line: 0.011 }, gem: { line: 0.012 }, bamboo: { line: 0.010, ...leafy(0.02, 0.6) }, pillar: { line: 0.014 }, snowball: { line: 0.010 }, quill: { line: 0.008 }, firebloom: { line: 0.011 }, spring: { line: 0.012 }, frostbloom: { line: 0.012 }, voltbloom: { line: 0.012 }, windseed: { line: 0.010, sway: { amp: 0.04, freq: 1.6, start: 0.2 } }, boulder: { line: 0.013 }, bouncer: { line: 0.013 }, berrybush: leafy(0.02, 0.2),
-  oak: leafy(0.008, 3), birch: leafy(0.014), windmill: {}, windmill_sails: {}, arch: leafy(0.004, 2), rock: {}, cliff: {}, dandelion: leafy(0.09, 0.1),
-  ginkgo: leafy(0.010, 2), maplebush: leafy(0.03, 0.3), karst: leafy(0.001, 9), pavilion: {}, amber: {},
+  oak: leafy(0.008, 3), birch: leafy(0.014), windmill: {}, windmill_sails: {}, arch: leafy(0.004, 2), rock: {}, cliff: {}, dandelion: { ...leafy(0.09, 0.1), rooted: true },
+  ginkgo: leafy(0.010, 2), maplebush: { ...leafy(0.03, 0.3), rooted: true }, karst: leafy(0.001, 9), pavilion: {}, amber: {},
   sakura: leafy(0.011, 2), reef: {}, jetty: {}, stack: {},
-  shroom_teal: leafy(0.003, 2), shroom_ember: leafy(0.004, 1.5), shroom_small: {}, rootarch: leafy(0.003, 2), fern: leafy(0.05, 0.15), lotus: {}, shrine: leafy(0.003, 2),
-  snowpine: leafy(0.004, 2), brazier: {}, icespire: {}, winterberry: leafy(0.02, 0.4), snowdrift: {},
-  basalt: {}, ruby: {}, bones: {}, fireplant: { sway: { amp: 0.10, freq: 2.6, start: 0.2 } },
+  shroom_teal: leafy(0.003, 2), shroom_ember: leafy(0.004, 1.5), shroom_small: { rooted: true }, rootarch: leafy(0.003, 2), fern: { ...leafy(0.05, 0.15), rooted: true }, lotus: {}, shrine: leafy(0.003, 2),
+  snowpine: leafy(0.004, 2), brazier: {}, icespire: {}, winterberry: { ...leafy(0.02, 0.4), rooted: true }, snowdrift: {},
+  basalt: {}, ruby: {}, bones: {}, fireplant: { rooted: true, sway: { amp: 0.10, freq: 2.6, start: 0.2 } },
   skyarch: leafy(0.002, 3), skycolumn: {}, islet: {},
 };
 export const loadProps = (names) => Promise.all([...new Set(names)].map((n) => N.loadModel(modelURL(n))));
@@ -25,7 +25,7 @@ const mats = new WeakMap();
 export function propMaterial(atm, name, opts = {}) {
   let m = mats.get(atm); if (!m) mats.set(atm, (m = new Map())); const key = name + '|' + (opts.el || ''); if (!opts.own && m.has(key)) return m.get(key);
   const p = PROPS[name] || {}, q = propModel(name); if (!q) throw new Error(`prop ${name}: not loaded`); const both = !!q.extras.leafy;
-  const mat = N.toon(atm, { map: q.map, mask: q.mask, surface: true, tones: TONES[opts.el || 'none'], outline: p.line || 0, ink: 0.85, outlineColor: 0x2a1c30, sway: p.sway, rim: 0.3, rimColor: 0xfff0dc, dissolve: !!(opts.own || p.line), ...(both ? { side: THREE.DoubleSide, soft: true } : {}) });
+  const mat = N.toon(atm, { map: q.map, mask: q.mask, surface: true, tones: TONES[opts.el || 'none'], outline: p.line || 0, ink: 0.85, outlineColor: 0x2a1c30, sway: p.sway, rooted: p.rooted, rim: 0.3, rimColor: 0xfff0dc, dissolve: !!(opts.own || p.line), ...(both ? { side: THREE.DoubleSide, soft: true } : {}) });
   if (!opts.own) m.set(key, mat); return mat;
 }
 /** one of them, by itself: {mesh, mat, model}. opts: scale, el, own (propMaterial), lod: () → which density (mesh/geom: useLod) */

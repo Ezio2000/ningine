@@ -1,7 +1,7 @@
 // ningine/render/toon — cel-shaded surface material (skinning / instancing / shadows / outline / dissolve / frost), and for whatever is modelled with care (resources/model): what each part of it
 // is like (gloss, metal, jelly, wool), which of it wears the colours of an element, and eyes (render/eyes)
 import * as THREE from 'three';
-import { GLSL_ENV, GLSL_SUN } from './env.js';
+import { GLSL_ENV, GLSL_SUN, GLSL_PAINT } from './env.js';
 
 /** what goes from the corners to the pixels (as little as each kind of surface can do with) */
 const VARY = /* glsl */ `varying vec4 vAir; varying vec3 vObjPos;
@@ -24,6 +24,9 @@ const VERT = /* glsl */ `
 #include <skinning_pars_vertex>
 ${GLSL_ENV}
 ${GLSL_SUN}
+#ifdef ROOTED
+${GLSL_PAINT}
+#endif
 attribute float aGlow;
 #if defined(SURFACED) || defined(OUTLINE) && defined(MASKED)
   attribute vec4 aSurf;   // gloss, metal, jelly, wool
@@ -50,6 +53,14 @@ void main(){
     vUv2 = uv;
   #endif
   #include <skinning_vertex>
+  #ifdef ROOTED   // what grows on the ground goes with what comes over it there (world/paint): burnt off, or bent under rime
+    #ifdef USE_INSTANCING
+      vec4 root = modelMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+    #else
+      vec4 root = modelMatrix[3];
+    #endif
+    vec4 cov = ninPaint(root.xz, 0.5); transformed *= vec3(1.0, 1.0 - 0.35 * cov.y, 1.0) * (1.0 - 0.97 * smoothstep(0.15, 0.6, cov.z));
+  #endif
   vec4 wp = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     wp = instanceMatrix * wp;
@@ -215,7 +226,7 @@ const TONES = [0x9a6a20, 0xe8b64c, 0xfff0b8];
 /**
  * Create a toon material.
  * opts: color, map (uv), triplanar (number scale, uses map), vertexColors, rim, rimColor, spec, emissive,
- *       outline (number → creates .outlineMaterial), ink (0…1: how much of the outline's colour comes from what it goes round), sway {amp,freq,start}, dissolve (bool), transparent, side, alphaCut,
+ *       outline (number → creates .outlineMaterial), ink (0…1: how much of the outline's colour comes from what it goes round), sway {amp,freq,start}, rooted (a plant: it goes with what comes over the ground it grows on), dissolve (bool), transparent, side, alphaCut,
  *       soft (its normals are those of the mass it belongs to, whichever face of a leaf is seen),
  *       surface (its geometry says what each part of it is like: aSurf), mask (texture: how much of it is an element's, which tone, how bright), tones ([deep, middle, light]: that element's),
  *       eyes (render/eyes: compileEyes). For all of these see resources/model
@@ -226,6 +237,7 @@ export function createToonMaterial(atm, opts = {}) {
   if (opts.alphaCut) defines.ALPHA_CUT = 1;
   if (opts.dissolve) defines.DISSOLVE = 1;
   if (opts.sway) defines.SWAY = 1;
+  if (opts.rooted) defines.ROOTED = 1;
   if (opts.soft) defines.SOFT = 1;
   if (opts.surface) defines.SURFACED = 1;
   if (opts.mask) defines.MASKED = 1;
@@ -246,7 +258,7 @@ export function createToonMaterial(atm, opts = {}) {
     vertexColors: !!opts.vertexColors, side: opts.side ?? THREE.FrontSide, transparent: !!opts.transparent, depthWrite: opts.depthWrite ?? true,
   });
   if (opts.outline) {   // (its ink knows nothing of textures, unless it is to be mixed from them: every outline that moves alike is one shader)
-    const ink = { OUTLINE: 1 }; for (const k of ['DISSOLVE', 'SWAY', ...(opts.ink ? ['USE_UVMAP', 'MASKED'] : [])]) if (defines[k]) ink[k] = 1;
+    const ink = { OUTLINE: 1 }; for (const k of ['DISSOLVE', 'SWAY', 'ROOTED', ...(opts.ink ? ['USE_UVMAP', 'MASKED'] : [])]) if (defines[k]) ink[k] = 1;
     mat.outlineMaterial = new THREE.ShaderMaterial({ uniforms, defines: ink, vertexShader: VERT, fragmentShader: FRAG(''), side: THREE.BackSide });
   }
   return mat;

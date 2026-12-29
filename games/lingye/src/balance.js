@@ -1,6 +1,7 @@
 // Every number of the game that may be turned. Nothing else in it writes one of its own; what a creature is made of is numbers too, and stands in matter.js.
 export const BALANCE = {
-  field: { w: 28, d: 18, cell: 0.8, edge: 1.2 },                                   // metres; edge: how near the rim one may be set down
+  field: { w: 22.4, d: 14.4, cell: 0.8, edge: 1.1 },                                // metres; edge: how near the rim one may be set down
+  size: 1.4,                                                                          // how large a small creature stands (its model is about a metre)
   run: {
     stops: 8, giants: [3, 7], leaves: 3, fruit: [7, 6, 7, 7, 8, 8, 9, 9], room: [3, 4, 5, 5, 6, 7, 7, 8], bench: 8,   // (stops are counted from 0)
     guests: 5, price: 2, again: 1, back: 1, choices: 3, gifts: 3, foes: [2, 3, 4, 2, 5, 6, 7, 3], bigger: [0, 0.05, 0.2, 0.2, 0.4, 0.55, 0.75, 0.6], might: [0.8, 0.9, 1.0, 1.0, 1.1, 1.2, 1.3, 1.3],

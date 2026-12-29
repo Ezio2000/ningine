@@ -16,8 +16,8 @@ const watch = flag('watch'), dev = flag('dev');
 
 const bad = checkLayers(); if (bad.length) { console.error('layer check failed:\n  ' + bad.join('\n  ')); process.exit(1); }
 
-// Keep the recordings and the models out of both JS bundles. A relative URL works even when dist is served under a prefix.
-cpSync('packages/assets/src/audio/clips', 'dist/audio', { recursive: true }); cpSync('packages/assets/src/models', 'dist/models', { recursive: true });
+// Keep the recordings, the models and the painted sheets out of both JS bundles. A relative URL works even when dist is served under a prefix.
+cpSync('packages/assets/src/audio/clips', 'dist/audio', { recursive: true }); cpSync('packages/assets/src/models', 'dist/models', { recursive: true }); cpSync('packages/assets/src/textures/painted', 'dist/textures', { recursive: true });
 
 const common = { bundle: true, format: 'iife', minify: !dev, sourcemap: dev ? 'inline' : false, target: ['es2020'], logLevel: 'info', legalComments: 'none', logOverride: { 'import-is-undefined': 'error' } };
 const targets = game ? [{ entry: `games/${game}/src/main.js`, html: `games/${game}/index.html`, out: 'dist', js: 'game.js', css: `games/${game}/style.css` }] : [];

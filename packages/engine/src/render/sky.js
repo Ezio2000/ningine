@@ -4,32 +4,38 @@ import { RNG } from '../core/math.js';
 import { GLSL_ENV, GLSL_SUN } from './env.js';
 import { resources } from '../resources/resources.js';
 
-export function buildSky(atm, { zenith = 0x3d7fd8, horizon = 0xbfe3ff, cloud = 0xffffff, cloudShade = 0xb9c8ee, cover = 0.5, radius = 800 } = {}) {
+/**
+ * The sky in a direction (after GLSL_ENV): for the dome, and for whatever mirrors it. blur: how far down its pictures' levels it reads (a ripple has no use for crisp clouds).
+ * Along the horizon stands a bank of cloud, painted once in greys (a sheet: how light it is above, where there is any below) and tinted here, near and once more further off; overhead only thin veils.
+ */
+export const GLSL_SKY = /* glsl */ `
+uniform vec3 uZenith, uHorizon, uCloud, uCloudShade; uniform vec4 uSkyP; uniform sampler2D uBank;
+vec2 ninBank(float turn, float v, float blur){ if (v <= 0.0 || v >= 1.0) return vec2(0.0); float y = v * 0.5; return vec2(textureLod(uBank, vec2(turn, clamp(y + 0.5, 0.502, 0.998)), blur).r, textureLod(uBank, vec2(turn, clamp(y, 0.002, 0.498)), blur).r); }
+vec3 ninSky(vec3 d, float blur){
+  float up = max(d.y, 0.0), flat_ = length(d.xz), sd = max(dot(d, uSunDir), 0.0), turn = atan(d.x, d.z) * 0.1591549, rise = atan(d.y, max(flat_, 0.001)); vec3 glow = uSunColor * (pow(sd, 6.0) * 0.16 + pow(sd, 60.0) * 0.30);
+  vec3 col = mix(uHorizon, uZenith, 1.0 - exp(-up * 2.6)); col = mix(col, uFogColor, smoothstep(0.10, -0.08, d.y)) + glow;
+  if (d.y > 0.01) {   // veils overhead, drawn out along the wind
+    vec2 uv = d.xz / (d.y + 0.30) * vec2(0.055, 0.10) + uWind.xy * uTime * 0.0009; vec4 a = texture2D(uCloudTex, uv, blur), b = texture2D(uCloudTex, uv * 3.1 + 0.3, blur); float n = a.r * 0.66 + b.g * 0.26 + b.b * 0.08, th = 0.80 - uSkyP.x * 0.42;
+    col = mix(col, mix(uCloudShade, uCloud, 0.75 + 0.25 * b.g), smoothstep(th, th + 0.26, n) * smoothstep(0.12, 0.5, d.y) * 0.62);
+  }
+  if (uSkyP.y > 0.0) {
+    vec2 far_ = ninBank(turn * (uSkyP.z * 2.0) + 0.31 + uTime * 0.00012, (rise + 0.01) / (uSkyP.w * 0.42), blur), near_ = ninBank(turn * uSkyP.z + uTime * 0.0003, (rise + 0.02) / uSkyP.w, blur);
+    col = mix(col, mix(mix(uCloudShade, uCloud, far_.x), uHorizon, 0.45), far_.y * 0.8 * uSkyP.y);
+    float haze = smoothstep(0.16, 0.0, rise / uSkyP.w); vec3 c = mix(uCloudShade, uCloud, smoothstep(0.05, 0.92, near_.x)); c = mix(c + glow * near_.x * 0.7, mix(uHorizon, uFogColor, 0.4), haze * 0.75); col = mix(col, c, near_.y * uSkyP.y);
+  }
+  return col;
+}
+`;
+/** o: {zenith, horizon, cloud, cloudShade: its paints, cover: how much of it is veiled, bank: a painted cloud sheet (see GLSL_SKY; none: a clear horizon), turns, high: how often that goes round, how high it stands (radians)} */
+export function buildSky(atm, { zenith = 0x3d7fd8, horizon = 0xbfe3ff, cloud = 0xffffff, cloudShade = 0xb9c8ee, cover = 0.5, bank = null, turns = 5, high = 0.6, radius = 800 } = {}) {
+  const U = atm.uniforms; U.uZenith.value.set(zenith); U.uHorizon.value.set(horizon); U.uCloud.value.set(cloud); U.uCloudShade.value.set(cloudShade); U.uBank.value = bank; U.uSkyP.value.set(cover, bank ? 1 : 0, turns, high);
   const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, atm.uniforms, { uZenith: { value: new THREE.Color(zenith) }, uHorizon: { value: new THREE.Color(horizon) }, uCloud: { value: new THREE.Color(cloud) }, uCloudShade: { value: new THREE.Color(cloudShade) }, uCover: { value: cover } }),
-    vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); gl_Position = p.xyww; }`,
+    uniforms: atm.uniforms, vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: /* glsl */ `
 ${GLSL_ENV}
-uniform vec3 uZenith, uHorizon, uCloud, uCloudShade; uniform float uCover; varying vec3 vDir;
-void main(){
-  vec3 d = normalize(vDir); float up = max(d.y, 0.0);
-  vec3 col = mix(uHorizon, uZenith, pow(up, 0.55));
-  col = mix(col, uFogColor, smoothstep(0.08, -0.12, d.y));
-  float sd = max(dot(d, uSunDir), 0.0);
-  col += uSunColor * (pow(sd, 6.0) * 0.18 + pow(sd, 90.0) * 0.5 + smoothstep(0.9993, 0.9996, sd) * 1.2);
-  if (d.y > 0.01) {
-    vec2 uv = d.xz / (d.y + 0.22) * 0.11 + uWind.xy * uTime * 0.0018;
-    float n = texture2D(uCloudTex, uv).r * 0.62 + texture2D(uCloudTex, uv * 2.6 + 0.3).g * 0.28 + texture2D(uCloudTex, uv * 6.1).b * 0.1;
-    vec2 uvs = uv + normalize(uSunDir.xz + 0.0001) * 0.012;
-    float ns = texture2D(uCloudTex, uvs).r * 0.62 + texture2D(uCloudTex, uvs * 2.6 + 0.3).g * 0.28;
-    float th = 1.0 - uCover * 0.62;
-    float c = smoothstep(th, th + 0.05, n) * smoothstep(0.01, 0.2, d.y);
-    float lit = smoothstep(-0.02, 0.05, n - ns);
-    vec3 cc = mix(uCloudShade, uCloud, lit * 0.8 + 0.2 * smoothstep(th + 0.05, th + 0.2, n));
-    col = mix(col, cc, c * 0.95);
-  }
-  gl_FragColor = vec4(col, 1.0);
-}`,
+${GLSL_SKY}
+varying vec3 vDir;
+void main(){ vec3 d = normalize(vDir); float sd = max(dot(d, uSunDir), 0.0); gl_FragColor = vec4(ninSky(d, 0.0) + uSunColor * smoothstep(0.9993, 0.9996, sd), 1.0); }`,
     side: THREE.BackSide, depthWrite: false, depthTest: true,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 14), mat); m.frustumCulled = false; m.renderOrder = 100; m.matrixAutoUpdate = false; return m; // drawn after everything solid, so only the pixels nothing covers are shaded

@@ -20,6 +20,7 @@ export const levelCtx = (def, noise) => { const [W, D] = def.size; return { nois
 export class Stage {
   /**
    * host: whoever owns the stage, at least {eng, atm}. opts.groundTexture(kind, palette, seed) → texture, for the four terrain layers of `def.theme.tex`.
+   * opts.cloudBank(name) → the painted cloud sheet `def.theme.sky.bank` names (render/sky).
    * opts.keep: [[x, z, r], …] places that are spoken for before anything is scattered (see `keep`)
    */
   constructor(host, def, opts = {}) {
@@ -79,7 +80,7 @@ export class Stage {
     }
     this._shore();
     // ── sky & clouds ──
-    this.sky = buildSky(atm, th.sky); this.root.add(this.sky);
+    this.sky = buildSky(atm, { ...th.sky, bank: th.sky.bank && this.opts.cloudBank ? this.opts.cloudBank(th.sky.bank) : null }); this.root.add(this.sky);
     if (th.cloudSea) this.root.add(buildCloudSea(atm, th.cloudSea));
     // ── decoration ──
     this.tmat = toon(atm, { vertexColors: true, rim: 0.2 });
