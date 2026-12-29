@@ -9,5 +9,5 @@ export function word(e) {
     default: return RX_NAME[e.what] ? { text: RX_NAME[e.what], ink: RX_INK[e.what] || '#ffffff' } : null;
   }
 }
-/** a whole story → [{text, ink, n: how many times over, t, x, y, z}], the same thing twice running told once */
-export function tell(path) { const out = []; for (const e of path) { const w = word(e); if (!w) continue; const l = out[out.length - 1]; if (l && l.text === w.text) { l.n++; continue; } out.push({ ...w, n: 1, t: e.t, x: e.x, y: e.y, z: e.z }); } return out; }
+/** a whole story → [{text, ink, n: how many times over, who: whose doing it is (a unit's id, if it is anybody's), t, x, y, z}], the same thing twice running told once */
+export function tell(path) { const out = []; for (const e of path) { const w = word(e); if (!w) continue; const l = out[out.length - 1]; if (l && l.text === w.text) { l.n++; continue; } out.push({ ...w, n: 1, who: e.who?.unit?.id, t: e.t, x: e.x, y: e.y, z: e.z }); } return out; }

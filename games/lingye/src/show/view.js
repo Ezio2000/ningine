@@ -36,7 +36,7 @@ export class View {
   /** app: {eng, atm, post, particles, ribbons, icons, rig, audio, opt}; def: a land (lands.js: makeLand) */
   constructor(app, def) {
     Object.assign(this, { app, def, eng: app.eng, atm: app.atm, rig: app.rig, audio: app.audio, fx: app.fx }); const th = def.theme, p = th.post || {}; app.post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, p.vignette ?? 0.3); app.post.mBright.uniforms.th.value = p.threshold ?? 0.84;
-    this.stage = new N.Stage(app, def, { groundTexture: groundTex, cloudBank }); this.root = this.stage.root; this.eng.scene.add(this.root); this.stage.setQuality(this.eng.quality); this.fx.wetAt = (x, z, y) => !!this.stage.liquidAt(x, z, y); this.atm.bend([]);
+    this.stage = new N.Stage(app, def, { groundTexture: groundTex, cloudBank }); this.root = this.stage.root; this.eng.scene.add(this.root); this.stage.setQuality(this.eng.quality); this.fx.wetAt = (x, z, y) => this.stage.liquidAt(x, z, y - 0.1)?.kind; this.atm.bend([]);
     this.growths = new Growths(this.atm, this.root, { level: () => (this.eng.quality < 0.8 ? 2 : 1) }); this.bars = new Bars(this.root, this.atm); this.elbow = new ElbowRoom(this.stage, { solid: (a, b) => !b.sensor }); this.figures = new Map(); this.objects = new Map(); this.flying = new Map(); this.battle = null; this.running = false; this.painted = new Set(); this.scar = null; this.cry = 0; this.t = 0; this.decor = []; this.leaving = new Set(); this.hand = null;
     for (const f of def.fixtures || []) { const { mesh } = makeProp(this.atm, f.look); this.stage.addProp(mesh, { x: f.x, z: f.z }); this.decor.push(mesh); }
     this.paint = new N.GroundPaint(this.atm, { x0: -F.w / 2 - F.margin, z0: -F.d / 2 - F.margin, nx: Math.ceil((F.w + 2 * F.margin) / F.cell), nz: Math.ceil((F.d + 2 * F.margin) / F.cell), cell: F.cell }); this.last = {};
@@ -122,7 +122,7 @@ export class View {
       case 'tie': this.say('link', d.t.a.pos, 1.3, 0.7); break; case 'grab': if (d.b.fig) d.b.fig.c.play('held', 0.15); break;
       case 'magnet': fx.gather(d.a.pos.x, d.a.pos.y, d.a.pos.z, d.r * 0.8, 22, S.chunk, 0x8a86a8, { lift: 0.9, life: 0.4, size: [0.1, 0.22] }); this.say('gust', d.a.pos, 0.6); break;
       case 'sip': { const el = Object.keys(d.M).sort((a, b) => d.M[b] - d.M[a])[0]; if (el) fx.gather(d.a.pos.x, d.a.pos.y, d.a.pos.z, d.r * 0.8, 3, fx.bit(el), EL[el] ? EL[el].color : 0xffffff, { lift: d.a.height * 0.5, life: 0.3, size: [0.14, 0.26] }); break; }
-      case 'froze': if (r.next() < 0.2) this.say('freeze', d, 1.3, 0.3); break; case 'broke': fx.splash(d.x, d.y, d.z, 0.9); break;
+      case 'froze': if (r.next() < 0.2) this.say('freeze', d, 1.3, 0.3); break; case 'broke': if (r.next() < 0.3) fx.splash(d.x, d.y, d.z, 0.9); break;   // (a whole sheet of it breaks up at once)
       case 'end': this.app.onEnd(d); break;
     }
   }

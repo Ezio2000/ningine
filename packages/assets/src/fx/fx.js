@@ -12,9 +12,11 @@ const S = N.SPR, TAU = Math.PI * 2;
 const BIT = { fire: S.flame, water: S.drop, volt: S.fork, ice: S.flake, wind: S.gust, stone: S.chunk, flora: S.leaf, steam: S.puff };
 /** which of those burn (drawn additively) */
 const LIT = { fire: 1, volt: 1 };
+/** what comes up when something falls into a liquid: the crown it throws up, its drops, the rings that run out over it */
+const SPLASH = { water: [0xdff2ff, 0xe8f8ff, 0xffffff], lava: [0xffa038, 0xffc458, 0xffd070] };
 
 export class FX {
-  /** ctx: {particles, iconSprites, ribbons, shake(a)}. Set `wetAt(x, z, y) → bool` to tell it where there is open water: nothing leaves a mark there */
+  /** ctx: {particles, iconSprites, ribbons, shake(a)}. Set `wetAt(x, z, y) → 'water' | 'lava' | null` to tell it where something liquid lies, and what: nothing leaves a mark there, and what splashes up is that */
   constructor(ctx) { this.ctx = ctx; this.p = ctx.particles; this.icons = ctx.iconSprites; this.rib = ctx.ribbons; this.rng = new N.RNG(9); this.ambT = {}; this.wetAt = null; }
   col(el) { return EL[el] || EL.phys; }
   bit(el) { return BIT[el] ?? S.dot; }
@@ -45,7 +47,7 @@ export class FX {
   decal(frame, x, y, z, size, color, life = 1.6, o = {}) { this.p.emit({ pos: [x, y + (o.lift ?? 0.1), z], count: 1, frame, blend: 'alpha', size: [size, size], grow: o.grow ?? 1, life: [life, life], color, alpha: o.alpha ?? 0.8, flat: true, rot: o.rot ?? this.rng.next() * 6, spin: o.spin ?? 0, fadeIn: o.fadeIn ?? 0.06, fadeOut: o.fadeOut ?? 0.6, sEase: 1, delay: o.delay ? [o.delay, o.delay] : undefined }); }
   /** what an element leaves where it struck: the same ground, changed */
   stain(el, x, y, z, k = 1, life = 2.6) {
-    if (this.wetAt && this.wetAt(x, z, y)) { this.decal(S.ripple, x, y, z, 0.5 * k, 0xffffff, 0.6, { grow: 2.4, alpha: 0.4 }); return; }   // open water keeps no mark: it only stirs
+    const lq = this.wetAt && this.wetAt(x, z, y); if (lq) { this.decal(S.ripple, x, y, z, 0.5 * k, SPLASH[lq][2], 0.6, { grow: 2.4, alpha: 0.4 }); return; }   // what is liquid keeps no mark: it only stirs
     if (el === 'fire') this.decal(S.scorch, x, y, z, 1.6 * k, 0x1a1210, life, { alpha: 0.55 });
     else if (el === 'water') this.decal(S.splat, x, y, z, 1.5 * k, 0x1c3f66, life * 0.8, { alpha: 0.42, grow: 1.15 });
     else if (el === 'ice') { this.decal(S.frost, x, y, z, 1.9 * k, 0xeaf8ff, life, { alpha: 0.8, grow: 1.25 }); this.decal(S.splat, x, y, z, 1.3 * k, 0xbfe6f4, life, { alpha: 0.35 }); }
@@ -215,7 +217,8 @@ export class FX {
     this.m({ pos: [x, y + 0.1, z], count: 2, frame: S.crown, radius: 0.2 * r, flatSpawn: true, life: [0.4, 0.55], size: [0.75 * r, 1.05 * r], grow: 2.1, color: INK.color, alpha: 0.95, sEase: 1, fadeOut: 0.5 }); this.drops(x, y + 0.15, z, Math.round(6 + 8 * r), 0.8 + 0.35 * r, INK.color);
     for (let i = 0; i < 2; i++) this.decal(S.ripple, x, y, z, 0.7 * r, INK.hi, 0.9, { grow: 2.3, alpha: 0.6, delay: i * 0.22 });
   }
-  splash(x, y, z, k = 1) { this.m({ pos: [x, y + 0.05, z], count: 1, frame: S.crown, life: [0.3, 0.3], size: [0.4 * k, 0.4 * k], grow: 3, color: 0xdff2ff, alpha: 0.9, sEase: 1, fadeOut: 0.6 }); this.drops(x, y + 0.1, z, 10 * k, k, 0xe8f8ff); this.decal(S.ripple, x, y - 0.05, z, 0.6 * k, 0xffffff, 0.6, { grow: 2.6, alpha: 0.5 }); }
+  /** something falls in, or breaks through: what is thrown up is what lies there (nothing liquid: it was water that came down) */
+  splash(x, y, z, k = 1) { const [crown, drop, ring] = SPLASH[(this.wetAt && this.wetAt(x, z, y)) || 'water']; this.m({ pos: [x, y + 0.05, z], count: 1, frame: S.crown, life: [0.3, 0.3], size: [0.4 * k, 0.4 * k], grow: 3, color: crown, alpha: 0.9, sEase: 1, fadeOut: 0.6 }); this.drops(x, y + 0.1, z, 10 * k, k, drop); this.decal(S.ripple, x, y - 0.05, z, 0.6 * k, ring, 0.6, { grow: 2.6, alpha: 0.5 }); }
   /** what is in the air around where the camera looks: so much of it for `dt` seconds (several kinds may be about at once) */
   ambient(kind, dt, f) {
     if (!kind) return; const T = this.ambT; T[kind] = (T[kind] || 0) + dt; const r = this.rng, p = this.p; const rate = { pollen: 0.07, petals: 0.06, snow: 0.02, embers: 0.035, rain: 0.008, fireflies: 0.09, motes: 0.07, leaves: 0.09 }[kind] || 0.1;
