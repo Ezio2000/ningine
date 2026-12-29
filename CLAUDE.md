@@ -1,6 +1,6 @@
 # ningine
 
-自研 3D 引擎 + 玩法框架 + 素材库 + 游戏《霁野》（元素演化 × 刚体物理塔防）。四层单向依赖，详见 [`README.md`](README.md)；各层自己的说明在各自目录的 `README.md`。
+自研 3D 引擎 + 玩法框架 + 素材库 + 游戏（目前 `games/` 为空）。四层单向依赖，详见 [`README.md`](README.md)；各层自己的说明在各自目录的 `README.md`。
 
 ## 设计原则
 
@@ -8,7 +8,7 @@
 
 这是整个项目做玩法的第一原则，其余几条都是它的具体形态。
 
-- **规则要少**：一件事只有一种说法，只写一处。两种元素相遇做什么，只有框架的 `meeting` 一张表；一次反应对周围做什么，只有 `games/jiye/src/reactions.js` 的 `WORLD` 一张表；元素到达任何东西，只有 `Exchange` 一条路。加规则之前先找能删的规则。
+- **规则要少**：一件事只有一种说法，只写一处。两种元素相遇做什么，只有框架的 `meeting` 一张表；一次反应对周围做什么，每个游戏也只有一张表；元素到达任何东西，只有 `Exchange` 一条路。加规则之前先找能删的规则。
 - **交互要深**：规则对所有东西一视同仁，不按「它是什么」分支。代码里不该出现「如果是滚石 / 如果是敌人 / 如果在地上」这样的规则分支——两样东西的差异只能来自数据（材质的数字）和声明过的来源。规则的产物必须留在系统里（相遇留下的还是元素，反应抛出去的还是元素），这样一条规则的输出才会成为另一条的输入。
 - **结果要丰富**：丰富来自少数规则互相咬合，不来自多写情形。不为某个组合、某个单位、某个场合单独写一段。
 
@@ -26,34 +26,26 @@
 - **只有来源有特权**：只有声明过的 `Source` 能凭空产出元素，其余一切只能搬运或转化；每一份都对得上账（`packages/gameplay/README.md`）。
 - **分层**：`games/*` → `packages/gameplay`、`packages/assets` → `packages/engine` → `three`，不反向、不越级；框架与素材库互不相识。`tools/build/layers.mjs` 会检查。只有一个游戏在用、还看不出通用形状的规则，留在游戏里，不硬抽。
 - **表现是物质，不是光**：特效由它涉及的物质组成，没有光圈、光晕、符阵、冲击波环（`tools/test/matter.mjs` 守着）。
-- **两样东西不画在一处**：谁都不插进谁。布景先来后到（`stage.keep` / `room`），东西站实在地上，草不从地板里长出来，敌人按身子的真实大小让开（`ElbowRoom`，只改画在哪儿，战局不知道），构件按外形隔开。不为某一处穿模单独挪一样东西，先看是哪条规矩漏了它（`tools/test/clip.cjs` 守着）。
-- **战局是确定的**：玩家对战局的任何改动走 `game.issue`；战局只用 `game.rng`，表现用 `fx.rng`（`games/jiye/README.md` 的「战报与回放」）。
+- **两样东西不画在一处**：谁都不插进谁。布景先来后到（`stage.keep` / `room`），东西站实在地上，草不从地板里长出来，敌人按身子的真实大小让开（`ElbowRoom`，只改画在哪儿，战局不知道），构件按外形隔开。不为某一处穿模单独挪一样东西，先看是哪条规矩漏了它。
+- **战局是确定的**：玩家对战局的任何改动走框架的 `Deeds.issue`；战局只用自己的随机数发生器，表现另用一个（`fx.rng`）。
 
 ## 常用命令
 
 ```bash
 npm install
-npm run build                      # 分层检查 + 打包《霁野》→ dist/
+npm run build -- <目录名>           # 分层检查 + 打包 games/<目录名> → dist/
+npm run preview                    # 打包素材预览 → dist/preview/
 npm test                           # 全部测试（需要 playwright 的 Chromium）
 node tools/test/engine.mjs         # 引擎里省下的计算与原式逐位等价（纯 node）
 node tools/test/evolve.mjs         # 框架的元素规则（纯 node）
 node tools/test/elbow.mjs          # 单位画在哪儿（纯 node）
 node tools/test/matter.mjs         # 表现守则（纯 node）
-node tools/test/evolve.cjs         # 游戏里的元素演化（需先 build）
-node tools/test/clip.cjs           # 穿模：布景、草、敌人（需先 build）；--all 列出每一处
-node tools/test/regress.cjs        # 每关按「设计布防」（关卡的 plan）和「朴素 bot」各打一遍，对比 tools/test/golden.json；plan 必须赢
-node tools/test/play.cjs --levels 3   # 试打一关（默认按 plan，--mode bot 换朴素 bot），逐波报告；--tune "路径=值;…" 临时改数值
-node tools/test/regress.cjs --update   # 有意改了规则或数值之后，重写 golden.json
-node tools/perf/compare.cjs <旧 dist> dist   # 两个构建交错对比性能（分开跑的两次测量不可比）
 ```
 
 ## 约定
 
-- 改了战局逻辑，`golden.json` 的指纹必然变：确认各关仍能打完、没有报错后 `--update`，并在提交说明里写明是有意的。
-- **数值只有一份**：可调的数字都在 `games/jiye/src/balance.js`（`BALANCE`），别处读它，不另写字面量；关卡的起始灵力、血量系数、波次也在那里（`levels`）。
-- **摆好就放手**：每一关都必须有一份 `plan`（每波出击前摆什么），只在备战时动手就能通关；`regress.cjs` 守着这一条。改了关卡或数值，先用 `play.cjs` 确认 plan 仍然赢。
+- **数值只有一份**：一个游戏里可调的数字都放在一张数值表里，别处读它，不另写字面量。
 - 引擎级别的东西不留在游戏里：不涉及规则的世界 / 画面 / 物理工具进 `packages/engine`，不止一个游戏用得上的机制进 `packages/gameplay`，模型和特效进 `packages/assets`。
-- `tools/test/evolve.cjs` 的元素规则检查跑在试验场（`levels/lab.js`，`?level=0`）上，机关按需用 `__g.mech` 现摆：不要让它依赖玩家关卡的坐标。
-- 新的规则要有测试守着它的「一视同仁」：在 `tools/test/evolve.cjs`（游戏）或 `tools/test/evolve.mjs`（框架）里，用至少两种不同的宿主验证同一个结果。
-- 文档跟着代码走：改了规则，同步改所在层的 `README.md` 和图鉴文本（`games/jiye/src/codex.js`）。文档与图鉴用中文，代码注释用英文。
+- 新的规则要有测试守着它的「一视同仁」：在 `tools/test/evolve.mjs` 里，用至少两种不同的宿主验证同一个结果。
+- 文档跟着代码走：改了规则，同步改所在层的 `README.md`。文档用中文，代码注释用英文。
 - 源码是长行风格（一行一件完整的事，注释解释「为什么」），保持一致，不要格式化成短行。
