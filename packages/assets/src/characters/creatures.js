@@ -47,9 +47,11 @@ export const CREATURES = {
 };
 
 export const loadCreatures = (kinds) => Promise.all([...new Set(kinds)].map((k) => N.loadModel(modelURL(k))));
+/** have their files at hand, for later: fetched, and not opened yet */
+export const fetchCreatures = async (kinds) => { for (const k of kinds) if (!N.modelAt(modelURL(k))) await fetch(modelURL(k)).then((r) => r.blob()).catch(() => null); };
 /** which density creatures draw at; the game sets it from the camera's distance */
 export const creatureLod = { level: 0 };
-const eyes = new Map(), eyesOf = (m) => { let e = eyes.get(m); if (e === undefined) eyes.set(m, (e = m.extras.eyes && m.extras.eyes.length ? N.compileEyes(m.extras.eyes) : null)); return e; };
+const eyes = new WeakMap(), eyesOf = (m) => { let e = eyes.get(m); if (e === undefined) eyes.set(m, (e = m.extras.eyes && m.extras.eyes.length ? N.compileEyes(m.extras.eyes) : null)); return e; };
 
 /** one creature to look at. (Its shape, its sheets and its shader are shared by all of its kind; its colours, its face and its bones are its own) */
 export class Creature {

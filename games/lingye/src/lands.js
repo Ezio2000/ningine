@@ -7,20 +7,15 @@
 import * as N from 'ningine';
 import { THEMES, MUSIC, AMBIENCE, PROPS, makeProp, propMaterial, propModel, loadProps } from '@ningine/assets';
 import { BALANCE } from './balance.js';
-const { THREE, smoothstep: ss, clamp, lerp } = N, F = BALANCE.field, W2 = F.w / 2, D2 = F.d / 2;
+const { smoothstep: ss, clamp, lerp } = N, F = BALANCE.field, W2 = F.w / 2, D2 = F.d / 2;
 
 // ── setting things about ──
-/** one density of a model, as a geometry of its own (its corners are shared): what is drawn in many copies is drawn in one of them */
-const views = new Map(), dense = (name, l) => {
-  const G = propModel(name).geo, key = name + l; let g = views.get(key); if (g && g.src === G) return g; g = Object.assign(new THREE.BufferGeometry(), { src: G }); for (const a in G.attributes) g.setAttribute(a, G.attributes[a]); g.setIndex(G.index);
-  const L = G.userData.lods[Math.min(l, G.userData.lods.length - 1)]; g.setDrawRange(L.start, L.count); g.boundingSphere = G.boundingSphere; g.boundingBox = G.boundingBox; views.set(key, g); return g;
-};
 class Dresser {
   constructor(st, seed) { this.st = st; this.rng = new N.RNG(seed * 31 + 5); }
   /** one of them, here. block: how wide it is in the way (0: not at all); sink: how deep it stands */
   one(name, x, z, { s = 1, rot = 0, block = 0, y, sink = 0, lod = 0, tilt = 0, wide = 0 } = {}) { const { mesh } = makeProp(this.st.atm, name, { scale: s, lod: () => lod }), yy = (y ?? this.st.yAt(x, z)) - sink; this.st.addProp(mesh, { x, z, y: yy, rot, block, collider: block ? [block * 0.75, 1.6, block * 0.75] : null }); mesh.rotation.z = tilt; mesh.receiveShadow = true; if (wide) this.st.keep(x, z, wide); return mesh; }
   /** many: [[x, z, scale?, turn?], …] */
-  many(name, list, { lod = 1, cast = true, sink = 0.05, y } = {}) { if (!list.length) return; const st = this.st; st.root.add(N.instanced(dense(name, lod), propMaterial(st.atm, name), list.map(([x, z, s = 1, rot]) => ({ x, z, y: (y ?? st.yAt(x, z)) - sink * s, s, rot: rot ?? this.rng.next() * 6.283 })), { cast })); }
+  many(name, list, { lod = 1, cast = true, sink = 0.05, y } = {}) { if (!list.length) return; const st = this.st; st.root.add(N.instanced(N.lodView(propModel(name).geo, lod), propMaterial(st.atm, name), list.map(([x, z, s = 1, rot]) => ({ x, z, y: (y ?? st.yAt(x, z)) - sink * s, s, rot: rot ?? this.rng.next() * 6.283 })), { cast })); }
   /** up to n places in a ring round the field, from `near` to `far` metres beyond its rim, `gap` apart; where(x, z, y): does it want to stand there? back: only on the sides one looks to; open: the width of the view down the middle that is kept clear of it; front: also right before the lens (only what is low: that is where the visitors stand) */
   about(n, near, far, gap, where = () => true, { back = false, open = 0, front = false } = {}) { const out = [], st = this.st, r = this.rng; for (let i = 0; i < n * 14 && out.length < n; i++) { const x = r.range(-W2 - far, W2 + far), z = r.range(-D2 - far, D2 + far), b = beyond(x, z); if (b < near || b > far || (!front && ((z > D2 && Math.abs(x) < W2 + 3) || (x < -W2 && Math.abs(z) < D2 + 1))) || (back && z > -D2 - near && x < W2 + near) || (open && z < -D2 && Math.abs(x - 3) < open * (0.4 + b / 60)) || st.room(x, z, gap) < 1) continue; const y = st.yAt(x, z); if (y < -1e8 || !where(x, z, y)) continue; st.keep(x, z, gap * 0.8); out.push([x, z]); } return out; }
   /** the same, in the field itself, clear of where the herds are set down (the middle of either half) */

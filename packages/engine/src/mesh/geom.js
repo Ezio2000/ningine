@@ -31,6 +31,11 @@ export function lodGeometry(geos) {
   for (const p of geos) { lods.push({ start, count: p.index.count }); start += p.index.count; }
   g.userData.lods = lods; g.userData.smooth = geos.every((p) => p.userData.smooth); g.setDrawRange(0, lods[0].count); return g;
 }
+/** one density of a geometry that has several, as a geometry of its own (its corners are shared, and it is made once): what is drawn in many copies is drawn in one of them */
+export function lodView(geo, level) {
+  const V = geo.userData.views || (geo.userData.views = {}), l = Math.min(level, geo.userData.lods.length - 1); if (V[l]) return V[l]; const g = (V[l] = new THREE.BufferGeometry()), L = geo.userData.lods[l];
+  for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); g.setIndex(geo.index); g.setDrawRange(L.start, L.count); g.boundingSphere = geo.boundingSphere; g.boundingBox = geo.boundingBox; return g;
+}
 /** choose the version a mesh draws: level() for the view (and its outline), a fixed coarse one for the shadow pass */
 export function useLod(mesh, level, shadow = null) {
   const L = mesh.geometry.userData.lods; if (!L) return;

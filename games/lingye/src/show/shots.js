@@ -30,7 +30,7 @@ export class Shots {
   aim(dt, now = false) {
     const pts = typeof this.points === 'function' ? this.points() : this.points; if (!pts || !pts.length) return; const q = this.frame(pts, this.kind), R = this.rig, k = now ? 1 : 1 - Math.exp(-SETUPS[this.kind].follow * dt); R.goal.x = lerp(R.goal.x, q.x, k); R.goal.z = lerp(R.goal.z, q.z, k); R.goal.y = lerp(R.goal.y, 0, k); R.goalDist = lerp(R.goalDist, q.dist, k); R.goalPitch = lerp(R.goalPitch, q.pitch, k); R.goalYaw = lerp(R.goalYaw, q.yaw, k);
   }
-  update(dt) { if (this.move || this.free > 0) { this.free -= dt; return; } this.aim(dt); }
+  update(dt) { if (!this.app.view) return; if (this.move || this.free > 0) { this.free -= dt; return; } this.aim(dt); }   // (between two lands there is nothing to look at)
   stop() { if (this.move) { this.app.eng.uiTweens.kill(this.move); this.move = null; } }
   /** one comes over the last rise and sees it: from low down, looking out into the country, up to where the field is looked over from. then(): it is there */
   arrive(then, dur = 3.4) {

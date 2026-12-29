@@ -12,6 +12,8 @@ Object.assign(N.Stage.prototype, dressing);
 
 /** what is shown of things, besides what a land has: loaded once, before anything is shown */
 export const THING_PROPS = ['seed', 'gem', 'bamboo', 'pillar', 'snowball', 'quill', 'firebloom', 'spring', 'frostbloom', 'voltbloom', 'windseed', 'boulder', 'bouncer', 'berrybush'];
+/** the names of all that is always there */
+export const THINGS_THERE = [...THING_PROPS, ...['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora'].map((e) => 'growth_' + e)];
 export const loadThings = () => Promise.all([loadProps(THING_PROPS), Growths.load(), loadSkies()]);
 const GOLD = [1.0, 0.86, 0.52], CORAL = [1.0, 0.52, 0.46], SIDE = [GOLD, CORAL];   // (the only thing that is drawn differently for one side and the other: the line over a head)
 const JOLT = { overload: 0.55, burgeon: 0.5, shatter: 0.25, burst: 0.2, aggravate: 0.25, hyperbloom: 0.3 };

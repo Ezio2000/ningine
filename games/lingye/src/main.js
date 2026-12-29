@@ -1,7 +1,7 @@
 // 《灵野》— the page: an engine, one land on stage at a time, a camera, a ledge, an interface, and somebody who leads through it all (flow.js).
 import * as N from 'ningine';
-import { Creature, loadCreatures, FX, iconAtlas, defineSfx, defineVoices, MUSIC } from '@ningine/assets';
-import { View, loadThings } from './show/view.js';
+import { Creature, loadCreatures, keepModels, FX, iconAtlas, defineSfx, defineVoices, MUSIC } from '@ningine/assets';
+import { View, loadThings, THINGS_THERE } from './show/view.js';
 import { Words } from './show/words.js';
 import { Shots } from './show/shots.js';
 import { Ledge } from './show/ledge.js';
@@ -32,9 +32,9 @@ class App {
     // (lab: what tools take hold of; with ?lab the page stands there with nothing on it)
     window.__g = this; this.lab = { N, View, LANDS, BEASTS, KINDS, Battle, Creature, makeLand, loadLand, loadThings, loadCreatures }; eng.start(); if (!new URLSearchParams(location.search).has('lab')) this.flow.home();
   }
-  /** another land comes on stage */
-  async open(key, seed) {
-    let n = 0; const all = [loadLand(key), loadThings()].map((p) => p.then((r) => { this.ui.load(++n / 3); return r; })); await Promise.all(all); if (this.view) { this.view.dispose(); this.view = null; } this.eng.reset(); this.view = new View(this, makeLand(key, seed)); this.ui.load(1); return this.view;
+  /** another land comes on stage, and what only the last one needed is let go of. kinds: the creatures that come along */
+  async open(key, seed, kinds = []) {
+    if (this.view) { this.view.dispose(); this.view = null; } this.ledge.clear(); keepModels(this.atm, [...LANDS[key].props, ...THINGS_THERE, ...kinds]); let n = 0; const all = [loadLand(key), loadThings(), loadCreatures(kinds)].map((p) => p.then((r) => { this.ui.load(++n / 4); return r; })); await Promise.all(all); this.eng.reset(); this.view = new View(this, makeLand(key, seed)); this.ui.load(1); return this.view;
   }
   // ── what is heard ──
   sfx(name, pitch = 1, vol = 1) { this.audio.play(name, pitch, vol); }

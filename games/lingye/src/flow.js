@@ -1,7 +1,7 @@
 // The course of things: a page to begin on, a land to choose, a camp to pitch, a battle to watch, something found, and on. It knows the run (run.js), what is on stage (show/view.js) and the interface
 // (ui/ui.js), and is the only one that knows all three.
 import * as N from 'ningine';
-import { loadCreatures } from '@ningine/assets';
+import { loadCreatures, fetchCreatures } from '@ningine/assets';
 import { BALANCE } from './balance.js';
 import { KINDS, GIFTS } from './bestiary.js';
 import { LANDS } from './lands.js';
@@ -19,7 +19,7 @@ export class Flow {
 
   // ── the first page ──
   async home() {
-    const { app, ui } = this; this.run = null; ui.mode('none'); ui.veil(true); app.ledge.clear(); await Promise.all([app.open('fengqi', 7), loadCreatures(['liaowei', 'paoni', 'pugui', 'leimian', 'purong', 'hewa'])]); const yaw = app.shots.yaw, u = (kind, a, b) => ({ id: 'h' + kind, kind, tier: 1, x: yaw ? -b * 1.3 : a, z: yaw ? a * 0.5 : b });   // (a: to the right, b: nearer — whichever way one looks)
+    const { app, ui } = this; this.run = null; ui.mode('none'); ui.veil(true); app.ledge.clear(); await app.open('fengqi', 7, ['liaowei', 'paoni', 'pugui', 'leimian', 'purong', 'hewa']); const yaw = app.shots.yaw, u = (kind, a, b) => ({ id: 'h' + kind, kind, tier: 1, x: yaw ? -b * 1.3 : a, z: yaw ? a * 0.5 : b });   // (a: to the right, b: nearer — whichever way one looks)
     this.view.setOut([[u('liaowei', 3.6, 0.4), u('paoni', -2.7, 1.9), u('pugui', 7.4, -3.2), u('leimian', -6.6, -1.4), u('purong', 7.2, 1.7), u('hewa', -3.6, -4.2)], []]); for (const f of this.view.figures.values()) { const d = f.unit; f.look = yaw + { liaowei: 0.4, paoni: 0.9, pugui: -0.7, leimian: 0.5, purong: -0.4, hewa: 0.2 }[d.kind]; f.mood = { leimian: 'sleep', hewa: 'idle' }[d.kind] || 'idle'; f.yaw = f.look; }
     app.shots.show('arrive', app.shots.field, true); app.rig.goal.y = app.rig.target.y = 1.4; app.rig.snap(); app.score('home'); ui.veil(false); ui.mode('home'); const old = KEEP.get(); ui.home([...(old ? [{ text: '接着走', main: true, go: () => this.start(old) }] : []), { text: old ? '重新开始' : '出发', main: !old, go: () => this.start(Run.fresh()) }]);
   }
@@ -30,7 +30,7 @@ export class Flow {
   // ── where to ──
   choose() { const { ui, app } = this; app.ledge.clear(); ui.mode('choose'); ui.state(this.run); app.score('road'); ui.choose(this.S.lands, (i) => { this.run.choose(i); this.keep(); this.arrive(); }); }
   async arrive() {
-    const { app, ui, run } = this, S = this.S, L = LANDS[S.land.key]; ui.veil(true); app.quiet(true); await wait(0.45); await app.open(S.land.key, S.land.seed); ui.mode('none'); run.camp((x, z, r) => this.fits(x, z, r)); this.keep(); await loadCreatures([...S.herd, ...S.foes].map((u) => u.kind).concat(S.guests.filter(Boolean))); this.view.setOut([S.herd, S.foes], S.gifts); app.quiet(false); app.score('land'); ui.state(run);
+    const { app, ui, run } = this, S = this.S, L = LANDS[S.land.key]; ui.veil(true); app.quiet(true); await wait(0.45); await app.open(S.land.key, S.land.seed, S.herd.map((u) => u.kind)); ui.mode('none'); run.camp((x, z, r) => this.fits(x, z, r)); this.keep(); await loadCreatures([...S.herd, ...S.foes].map((u) => u.kind).concat(S.guests.filter(Boolean))); this.view.setOut([S.herd, S.foes], S.gifts); app.quiet(false); app.score('land'); ui.state(run);
     app.shots.show('arrive', app.shots.field, true); app.eng.warm?.(); await wait(0.08); ui.veil(false); this.busy = true; app.shots.arrive(() => { this.busy = false; this.camp(); }); await wait(0.35); ui.land(L.name, L.says); app.sfx('nature', 0.8, 0.6);
   }
   /** can somebody r wide stand there? */
@@ -41,8 +41,8 @@ export class Flow {
   guests(hop = true) { this.app.ledge.fill(this.S.guests.map((k) => k && { kind: k, price: BALANCE.run.price }), hop); }
   async again() { if (this.busy || !this.run.again()) return; this.busy = true; this.app.sfx('refresh'); this.keep(); this.ui.state(this.run); await loadCreatures(this.S.guests); this.guests(); this.busy = false; }
   sync(hide = null) { this.view.setOut([this.S.herd, this.S.foes], this.S.gifts, hide); this.ui.state(this.run); this.keep(); }
-  /** the rest of the creatures are fetched while nobody waits for them */
-  async idle() { if (this.fetching) return; this.fetching = true; for (const k of KINDS) { await loadCreatures([k]).catch(() => {}); await wait(0.15); } }
+  /** the rest of the creatures are fetched while nobody waits for them (their files; they are opened when they come) */
+  idle() { if (!this.fetching) this.fetching = fetchCreatures(KINDS); }
 
   // ── hands ──
   down(p) {
@@ -90,7 +90,7 @@ export class Flow {
 
   // ── something found ──
   found() { const { app, ui } = this; if (!this.view || this.view.def.key !== this.S.land.key) { this.arriveQuiet().then(() => this.found()); return; } this.view.clearBattle(); this.view.setOut([this.S.herd, []], this.S.gifts); app.shots.show('camp'); ui.mode('gift'); ui.state(this.run); app.ledge.fill(this.S.offer.map((k) => ({ kind: k, says: GIFTS[k].says }))); app.score('land'); }
-  async arriveQuiet() { const S = this.S; this.ui.veil(true); await this.app.open(S.land.key, S.land.seed); await loadCreatures(S.herd.map((u) => u.kind)); this.app.shots.show('camp', undefined, true); this.ui.veil(false); }
+  async arriveQuiet() { const S = this.S; this.ui.veil(true); await this.app.open(S.land.key, S.land.seed, S.herd.map((u) => u.kind)); this.app.shots.show('camp', undefined, true); this.ui.veil(false); }
   pickUp(it) { if (this.busy) return; this.busy = true; this.app.sfx('fruit'); this.app.ledge.lift(it, true); setTimeout(() => { this.busy = false; this.run.pick(it.i); this.keep(); this.next(); }, 420); }
 
   // ── the end of it ──

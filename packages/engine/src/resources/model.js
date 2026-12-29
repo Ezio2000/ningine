@@ -36,5 +36,10 @@ export async function parseModel(data) {
 const unpack = (data) => { const b = new Uint8Array(data, 0, 2); return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : data; };
 const loading = resources.scope('model:');
 /** the model at a URL (fetched once; everybody who asks for it gets the same) → a promise of it. What is there already: `modelAt(url)` */
-export const loadModel = (url) => loading.get(url, () => { const p = fetch(url).then((r) => { if (!r.ok) throw new Error(`model ${url}: HTTP ${r.status}`); return r.arrayBuffer(); }).then(unpack).then(parseModel).then((m) => (p.model = m)); p.catch(() => loading.drop(url)); return p; });
+export const loadModel = (url) => loading.get(url, () => { const p = fetch(url).then((r) => { if (!r.ok) throw new Error(`model ${url}: HTTP ${r.status}`); return r.arrayBuffer(); }).then(unpack).then(parseModel).then((m) => { urls.add(url); return (p.model = m); }); p.catch(() => loading.drop(url)); return p; });
 export const modelAt = (url) => (loading.has(url) ? loading.get(url).model || null : null);
+const urls = new Set();
+/** the addresses of the models that are there */
+export const modelsThere = () => [...urls];
+/** nobody needs it for now: what it holds on the graphics card and in memory is let go of. Whoever asks for it again has it fetched again */
+export function dropModel(url) { const m = modelAt(url); urls.delete(url); loading.drop(url); if (!m) return; for (const g of [m.geo, ...Object.values(m.geo.userData.views || {})]) g.dispose(); for (const t of [m.map, m.mask]) if (t) { t.dispose(); if (t.image && t.image.close) t.image.close(); } }

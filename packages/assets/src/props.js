@@ -28,6 +28,11 @@ export function propMaterial(atm, name, opts = {}) {
   const mat = N.toon(atm, { map: q.map, mask: q.mask, surface: true, tones: TONES[opts.el || 'none'], outline: p.line || 0, ink: 0.85, outlineColor: 0x2a1c30, sway: p.sway, rooted: p.rooted, rim: 0.3, rimColor: 0xfff0dc, dissolve: !!(opts.own || p.line), ...(both ? { side: THREE.DoubleSide, soft: true } : {}) });
   if (!opts.own) m.set(key, mat); return mat;
 }
+/** of everything that was modelled — creatures, things, scenery — only these (names) are needed from now on: the rest is let go of. Nothing that is on stage may be among it */
+export function keepModels(atm, names) {
+  const keep = new Set(names), m = mats.get(atm); if (m) for (const [k, mat] of m) if (!keep.has(k.split('|')[0])) { mat.dispose(); if (mat.outlineMaterial) mat.outlineMaterial.dispose(); m.delete(k); }
+  for (const url of N.modelsThere()) if (!keep.has(url.slice(url.lastIndexOf('/') + 1, -4))) N.dropModel(url);
+}
 /** one of them, by itself: {mesh, mat, model}. opts: scale, el, own (propMaterial), lod: () → which density (mesh/geom: useLod) */
 export function makeProp(atm, name, opts = {}) {
   const q = propModel(name), mat = propMaterial(atm, name, opts), mesh = new THREE.Mesh(q.geo, mat); mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = !PROPS[name]?.line; mesh.scale.setScalar(opts.scale ?? 1); N.addOutline(mesh); N.useLod(mesh, opts.lod || (() => 0), 2); return { mesh, mat, model: q };
