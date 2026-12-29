@@ -109,12 +109,12 @@ export const THEMES = {
   }),
   // a valley at the end of a long afternoon: everything in it is some kind of gold
   gilt: T({
-    atm: { sunDir: [-0.60, 0.50, 0.34], sun: 0xffe6b8, sky: 0xf4d4cc, ground: 0xb4946c, shadow: 0x9478b4, fog: 0xe6b49c, fog2: 0xffd6a0, fogParams: [32, 175, -4, 0.009], wind: [0.8, 0.4, 0.8, 1], cloud: [0.011, 0.24, 0.018, 0] },
+    atm: { sunDir: [-0.60, 0.50, 0.34], sun: 0xffeac4, sky: 0xf6dad0, ground: 0xc4a47c, shadow: 0xa48cc0, fog: 0xe6b49c, fog2: 0xffd6a0, fogParams: [32, 175, -4, 0.009], wind: [0.8, 0.4, 0.8, 1], cloud: [0.011, 0.24, 0.018, 0] },
     sky: { zenith: 0x8c7ac4, horizon: 0xffc89c, cloud: 0xffe8cc, cloudShade: 0xcc8ea4, cover: 0.5, bank: 'fair', turns: 5, high: 0.60 },
-    tex: [['grass', ['#b08850', '#cba25a', '#dfbc74', '#f5e2a6']], ['rock', ['#80727a', '#9c8e92', '#bcaea8', '#ecd8c0']], ['sand', ['#ccb08c', '#dcc4a0', '#ead6b6', '#faecd2']], ['dirt', ['#a88460', '#be9c76', '#d2b48e', '#e8d2ae']]],
+    tex: [['grass', ['#c09a5a', '#d6b068', '#e8ca80', '#f9eab4']], ['rock', ['#80727a', '#9c8e92', '#bcaea8', '#ecd8c0']], ['sand', ['#ccb08c', '#dcc4a0', '#ead6b6', '#faecd2']], ['dirt', ['#a88460', '#be9c76', '#d2b48e', '#e8d2ae']]],
     post: { bloom: 0.74, threshold: 0.88, saturation: 1.05, contrast: 1.05, vignette: 0.24 },
     water: { shallow: 0xaadcc0, deep: 0x4a9490, foam: 0xfffbe8, spark: 0xffffff, depthRange: 0.8, foamWidth: 0.12, mirror: 0.30 },
-    grass: { colors: [0xc8a05a, 0xd8b266, 0xe6c67a], tip: 0xfdf0be },
+    grass: { colors: [0xd4b06a, 0xe2be76, 0xeed08a], tip: 0xfff6d2 },
     ambient: 'leaves', music: MUSIC.lanterns, battle: MUSIC.skirmish, ambience: AMBIENCE.brook,
   }),
   // sand the sea has only just left, under a sky that has not made up its mind
