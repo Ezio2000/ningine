@@ -4,7 +4,8 @@
 //   --dev   unminified with inline source maps      --watch   rebuild on change
 // The layer check runs first: a tree that breaks the dependency rule is not bundled.
 import { build, context } from 'esbuild';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, cpSync, readdirSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLayers } from './layers.mjs';
@@ -17,7 +18,8 @@ const watch = flag('watch'), dev = flag('dev');
 const bad = checkLayers(); if (bad.length) { console.error('layer check failed:\n  ' + bad.join('\n  ')); process.exit(1); }
 
 // Keep the recordings, the models and the painted sheets out of both JS bundles. A relative URL works even when dist is served under a prefix.
-cpSync('packages/assets/src/audio/clips', 'dist/audio', { recursive: true }); cpSync('packages/assets/src/models', 'dist/models', { recursive: true }); cpSync('packages/assets/src/textures/painted', 'dist/textures', { recursive: true });
+cpSync('packages/assets/src/audio/clips', 'dist/audio', { recursive: true }); for (const f of readdirSync('packages/assets/src/models')) { const a = 'packages/assets/src/models/' + f, b = 'dist/models/' + f; mkdirSync('dist/models', { recursive: true }); if (!existsSync(b) || statSync(b).mtimeMs < statSync(a).mtimeMs) writeFileSync(b, gzipSync(readFileSync(a), { level: 9 })); }   // (packed: half the way to go; the engine unpacks them — resources/model)
+ cpSync('packages/assets/src/textures/painted', 'dist/textures', { recursive: true });
 
 const common = { bundle: true, format: 'iife', minify: !dev, sourcemap: dev ? 'inline' : false, target: ['es2020'], logLevel: 'info', legalComments: 'none', logOverride: { 'import-is-undefined': 'error' } };
 const targets = game ? [{ entry: `games/${game}/src/main.js`, html: `games/${game}/index.html`, out: 'dist', js: 'game.js', css: `games/${game}/style.css`, still: `games/${game}/static` }] : [];

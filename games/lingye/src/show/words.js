@@ -1,7 +1,7 @@
 // Words over the field: what a reaction is called, where it happens, in the colour of what met. They rise out of the ground and are gone; there is not a number among them.
 import { THREE } from 'ningine';
 import { RX_NAME, EL_NAME, RX_INK, EL_INK } from '../bestiary.js';
-const QUIET = { burning: 1.6, charged: 1.0, swirl: 0.7, condense: 1.2, vaporize: 0.35 }, LOUD = new Set(['overload', 'burgeon', 'hyperbloom', 'aggravate', 'frozen', 'superconduct']);
+const QUIET = { burning: 1.6, charged: 1.0, swirl: 0.7, condense: 1.2, vaporize: 0.35, frozen: 0.45 }, LOUD = new Set(['overload', 'burgeon', 'hyperbloom', 'aggravate', 'frozen', 'superconduct']);
 export class Words {
   constructor(host, rig, eng) { this.rig = rig; this.eng = eng; this.el = document.createElement('div'); this.el.className = 'words'; host.appendChild(this.el); this.pool = []; this.live = []; this.last = {}; this.t = 0; this.off = false; }
   _new() { const e = this.pool.pop() || document.createElement('span'); this.el.appendChild(e); return e; }

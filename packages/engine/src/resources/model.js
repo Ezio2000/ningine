@@ -32,7 +32,9 @@ export async function parseModel(data) {
   return new Model({ name: M.name, geo, bones, map, mask, extras: doc.extras || {} });
 }
 
+/** a file that was packed (gzip) when it was put where it is fetched from is unpacked here, whatever the server knows about it */
+const unpack = (data) => { const b = new Uint8Array(data, 0, 2); return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : data; };
 const loading = resources.scope('model:');
 /** the model at a URL (fetched once; everybody who asks for it gets the same) → a promise of it. What is there already: `modelAt(url)` */
-export const loadModel = (url) => loading.get(url, () => { const p = fetch(url).then((r) => { if (!r.ok) throw new Error(`model ${url}: HTTP ${r.status}`); return r.arrayBuffer(); }).then(parseModel).then((m) => (p.model = m)); p.catch(() => loading.drop(url)); return p; });
+export const loadModel = (url) => loading.get(url, () => { const p = fetch(url).then((r) => { if (!r.ok) throw new Error(`model ${url}: HTTP ${r.status}`); return r.arrayBuffer(); }).then(unpack).then(parseModel).then((m) => (p.model = m)); p.catch(() => loading.drop(url)); return p; });
 export const modelAt = (url) => (loading.has(url) ? loading.get(url).model || null : null);

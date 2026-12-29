@@ -141,7 +141,7 @@ export class FX {
         this.explosion(x, y, z, 2.4, 0xff3050, 0xff9ad8); this.arcs(x, my, z, 3.2, 5, 0xa050ff, 0.16, 0.18); this.forks(x, my, z, 4, 0xc080ff, 1.4, 1.3); this.kick(x, y, z, 3.6, 0xb8a8b8);
         this.smoke(x, y + 0.6, z, 3, 1.5, 0x3a2838); g.shake(0.55); break;
       case 'superconduct': // ice meets lightning: the current runs through the frost and leaves it brittle
-        this.spikes(x, y, z, 1.5, 7, 0xd8d0ff, { h: 1.0, colorEnd: 0x7a58ff }); this.spikes(x, y, z, 2.7, 10, 0xc8ecff, { h: 0.7, delay: 0.1, colorEnd: 0x8a68ff });
+        this.spikes(x, y, z, 1.1, 5, 0xd8d0ff, { h: 0.9, colorEnd: 0x7a58ff }); this.spikes(x, y, z, 2.1, 6, 0xc8ecff, { h: 0.55, delay: 0.1, colorEnd: 0x8a68ff });
         this.crawl(x, y, z, 3, 5, 0x9070ff); this.forks(x, my, z, 3, 0xa880ff, 1.1, 1.2);
         this.m({ pos: [x, y + 0.5, z], count: 10, frame: S.flake, life: [0.6, 1.1], speed: [2, 6], ringOut: 0.3, drag: 2.5, size: [0.18, 0.34], color: 0xe8e0ff, spin: 5 }); this.decal(S.frost, x, y, z, 3.6, 0xdcd4ff, 1.8, { alpha: 0.7, grow: 1.2 }); break;
       case 'charged': // water carries the current: with each beat arcs crawl over the wet thing and jump off it
