@@ -94,6 +94,11 @@ export class Exchange {
   }
   /** everything every source has made so far: {element: units} — all the element there has ever been in this world, besides what things are made of */
   get made() { const out = {}; for (const s of this.sources.values()) for (const e in s.made) out[e] = (out[e] || 0) + s.made[e]; return out; }
+  /**
+   * The books: every element there is in this world just now (`held`: on and in everything that carries any, and `flying`: what is under way between two things and on neither), and what the
+   * sources have made so far (`made`). Together with what things were made of (Vessel.born) that is all there ever was: held never grows by more than made and born do
+   */
+  books(flying = 0) { let held = flying, made = 0; for (const n of this.nodes) if (!n._out) held += (n.vessel ? n.vessel.sum : 0) + (n.ward ? n.ward.sum : 0); for (const s of this.sources.values()) made += s.total; return { held, made }; }
   /** distance from a node's surface to a point */
   dist(n, x, y, z) { if (n.distTo) return n.distTo(x, y, z); const p = n.pos, dx = p.x - x, dy = p.y - y, dz = p.z - z; return Math.sqrt(dx * dx + dy * dy + dz * dz) - (n.reach || 0); }
   /** how far downwind the wind shifts something it carries (a spark off a fire): {x, z} in metres, for `el` */
