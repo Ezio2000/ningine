@@ -13,7 +13,7 @@ export const BALANCE = {
     mend: 7, full: 0.9, brittle: 1.6, freeze: { least: 0.6, wane: 0.72, floor: 0.2, mend: 0.06, grace: 1.4 },
   },
   nature: { at: 5, seep: 0.10, pour: 0.22, store: 8, wells: 0.35 },
-  blow: { land: [7, 5.5], drown: 0.75, bump: [3.5, 2.2], drag: 0.62, shoulder: 7 },              // land: from what speed down a landing hurts, and by how much for each metre a second more; bump: the same for whatever runs into it; shoulder: how quickly two that stand in one place are two places apart
+  blow: { land: [7, 5.5], fall: [5.4, 0.12, 0.35, 1.2], drown: 0.75, bump: [3.5, 2.2], drag: 0.62, shoulder: 7 },              // land: from what speed down a landing hurts, and by how much for each metre a second more; fall: from what speed down it does not land on its feet, how much longer it lies there for each metre a second more, and how long at the least and at the most; bump: the same for whatever runs into it; shoulder: how quickly two that stand in one place are two places apart
   exchange: { period: 0.4, drift: 2.4, carried: { fire: 1, steam: 0.8, flora: 0.5, water: 0.25, ice: 0.3, volt: 0 } },
   least: 0.22,                                                                        // a meeting of less than this is no event
   // what each reaction does to whatever stands round it (rows.js). It strikes, it throws, it leaves things frail — it makes no element: what flies is what the two left

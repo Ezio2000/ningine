@@ -30,7 +30,7 @@ export class Ledge {
     for (const it of this.items) {
       if (!it) { names.push({ x: -99, y: -99, name: '', gone: true }); continue; } it.rise = Math.min(1, it.rise + dt * 2.6); const u = clamp(it.rise, 0, 1), pop = u < 1 ? N.Ease.backOut(u) : 1; let up = it.fly || 0; if (it.fly) up += Math.sin(this.t * 1.7 + it.i) * 0.06;
       const gx = look ? clamp((look.x - it.x) / 260, -1, 1) : 0, gy = look ? clamp((it.y - it.tall * it.k * 0.6 - look.y) / 260, -1, 1) : 0; it.turn = damp(it.turn ?? it.yaw, look && Math.abs(look.y - it.y) < 220 ? gx * 0.7 : it.yaw, 4, dt); it.back = damp(it.back || 0, this.away ? 1 : 0, 10, dt); this.dock.put(it.obj, it.x, it.y + (1 - pop) * 40 + it.back * 26, it.k * Math.max(0.01, pop), it.gift ? it.yaw + this.t * 0.35 : it.turn, 0.16, up);
-      if (it.c && it.obj.visible) { if ((it.next -= dt) < 0) { it.next = this.app.fx.rng.range(4, 10); it.mood = this.app.fx.rng.pick(MOODS); if (it.mood === 'cheer') it.next = 2.2; } it.c.play(look && Math.hypot(look.x - it.x, look.y - (it.y - 40)) < 90 ? 'cheer' : it.mood, 0.25); it.c.update(dt, { speed: 0, still: false }, it.mood === 'sleep' ? null : [gx, gy]); }
+      if (it.c && it.obj.visible) { if ((it.next -= dt) < 0) { it.next = this.app.fx.rng.range(4, 10); it.mood = this.app.fx.rng.pick(MOODS); if (it.mood === 'cheer') it.next = 2.2; } it.c.play(look && Math.hypot(look.x - it.x, look.y - (it.y - 40)) < 90 ? 'cheer' : it.mood, 0.25); it.c.update(dt, { speed: 0, calm: it.mood === 'idle' }, it.mood === 'sleep' || !look ? null : [gx, gy]); }
       names.push({ x: it.x, y: it.y + 8, name: it.name, price: it.price, says: it.says, gone: it.gone || it.rise < 0.4, poor: it.price > fruit });
     }
     this.app.ui.names(names);

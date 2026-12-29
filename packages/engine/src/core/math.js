@@ -101,13 +101,12 @@ export class Noise {
 }
 const G3 = new Float64Array([1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 0, 1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, -1, 0, 1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1]);
 
-/** critically damped spring (scalar) — returns [value, velocity] via object mutation */
-export function springStep(s, target, freq, damping, dt) {
-  // s: {x, v}
-  const w = freq * TAU, f = 1 + 2 * dt * damping * w, ww = w * w, hww = dt * ww, det = 1 / (f + dt * hww);
-  const x = (f * s.x + dt * s.v + dt * hww * target) * det;
-  const v = (s.v + hww * (target - s.x)) * det;
-  s.x = x; s.v = v; return s;
+/**
+ * A spring followed exactly over a step of any length: what is x off its rest and moves at v is a·x + b·v off it after dt, and moves at c·x + d·v. freq: turns a second, damping: below 1 it
+ * overshoots. → out = [a, b, c, d], good for everything that hangs on such a spring this step
+ */
+export function springOf(freq, damping, dt, out = [1, 0, 0, 1]) {
+  const w = freq * TAU, z = Math.min(damping, 0.999), r = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * dt), c = Math.cos(r * dt), s = Math.sin(r * dt); out[0] = e * (c + (z * w * s) / r); out[1] = (e * s) / r; out[2] = (-e * s * w * w) / r; out[3] = e * (c - (z * w * s) / r); return out;
 }
 
 /** is (x, z) certainly further than r from every point of a polyline? (a rough answer, but never a wrong yes) */

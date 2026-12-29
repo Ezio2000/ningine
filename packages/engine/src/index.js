@@ -27,6 +27,7 @@ export * from './mesh/geom.js';
 export * from './mesh/sdf.js';
 // Animation — procedural skeletal animation
 export * from './animation/animator.js';
+export * from './animation/physique.js';
 // Physics — rigid bodies
 export * from './physics/physics.js';
 // Navigation — flow-field pathing

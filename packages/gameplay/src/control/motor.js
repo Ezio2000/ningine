@@ -6,6 +6,8 @@ import { THREE, damp, dampAngle, lerp } from 'ningine';
 
 /** gravity on agents in flight (the same pull the rigid bodies feel) */
 export const GRAVITY = 24;
+/** so much up or down at once is no step any more: what is shoved against it is stopped by it, what goes over it falls */
+export const LEDGE = 0.5;
 
 /** how hard the crowd pushes `self` apart from the others on the ground → out.x, out.z (lighter agents give way to heavier ones) */
 export function separation(self, others, out) {
@@ -54,7 +56,8 @@ export function cross(a, dt, pace, loosen = 3.5) {
 const _n = new THREE.Vector3(), _st = { x: 0, z: 0 };
 /**
  * An agent on its feet, for one step over the surface it stands on: it walks (wx, wz: the heading it wants, `pace`: how fast), and what it was shoved with carries it
- * on — into water, off cliffs, off islands: walking is kept to walkable ground, a shove is not. The ground says how well it holds (Ground.gripOf: ice is slick), a slope
+ * on — into water, off cliffs, off islands: walking is kept to walkable ground, a shove is not. Nobody is at full pace at once, nor stops at once (a.goX, a.goZ: how it is going, kept here): how soon
+ * is for the ground to say, by how well it holds (Ground.gripOf: ice is slick). A slope
  * pulls at whatever is sliding, and `stiff` (frozen: it cannot brace) slides freely. It may end the step in the air (a.airborne), over a drop or thrown upward.
  * ground, nav: the engine's Ground and NavField → out.x, out.z: the pace it walked at
  */
@@ -64,15 +67,14 @@ export function stride(a, ground, nav, dt, wx, wz, pace, stiff, out) {
     const back = px * wx + pz * wz; if (back < 0) { const k = back / (wx * wx + wz * wz); px -= wx * k; pz -= wz * k; }   // a slope carries a walker aside or along, never back against its own steps: on ice that pull can equal a chilled walker's pace and hold it for good
     a.vel.x += px * GRAVITY * 0.8 * sl * dt; a.vel.z += pz * GRAVITY * 0.8 * sl * dt; }
   const dr = Math.exp(-fr * dt); a.vel.x *= dr; a.vel.z *= dr;
-  let mvx = wx * pace, mvz = wz * pace;
-  if (sf < 0.6) { a.slipX = damp(a.slipX ?? mvx, mvx, 1.6, dt); a.slipZ = damp(a.slipZ ?? mvz, mvz, 1.6, dt); mvx = a.slipX; mvz = a.slipZ; } else { a.slipX = mvx; a.slipZ = mvz; }
+  const grip = 1.4 + 9.6 * Math.min(1, sf * sf), mvx = (a.goX = damp(a.goX ?? 0, wx * pace, grip, dt)), mvz = (a.goZ = damp(a.goZ ?? 0, wz * pace, grip, dt));
   // walking is constrained to walkable cells (slide along obstacles); whoever was thrown onto a bad one may step off it
   walkStep(nav, s, P, P.x + mvx * dt, P.z + mvz * dt, _st); let nx = _st.x, nz = _st.z;
   // knockback is not: it can shove them into water, off cliffs, off islands
   nx += a.vel.x * dt; nz += a.vel.z * dt;
   const hNew = ground.heightOf(s, nx, nz);
-  if (hNew < -1e8 || hNew < P.y - 1.4) { P.x = nx; P.z = nz; a.airborne = true; a.vel.y = Math.max(a.vel.y, 0.5); a.vel.x += mvx * 0.3; a.vel.z += mvz * 0.3; }
-  else if (hNew > P.y + 1.1 && Math.hypot(a.vel.x, a.vel.z) > 0.3) { a.vel.x *= -0.3; a.vel.z *= -0.3; } // slammed into a wall
+  if (hNew < -1e8 || hNew < P.y - LEDGE) { P.x = nx; P.z = nz; a.airborne = true; a.vel.y = Math.max(a.vel.y, 0.5); a.vel.x += mvx * 0.3; a.vel.z += mvz * 0.3; }
+  else if (hNew > P.y + LEDGE && Math.hypot(a.vel.x, a.vel.z) > 0.3) { a.vel.x *= -0.3; a.vel.z *= -0.3; } // slammed into a wall
   else { P.x = nx; P.z = nz; P.y = damp(P.y, hNew, 22, dt); if (Math.abs(P.y - hNew) > 0.6) P.y = hNew; }
   if (a.vel.y > 2.5) a.airborne = true; else a.vel.y = 0;
   out.x = mvx; out.z = mvz; return out;

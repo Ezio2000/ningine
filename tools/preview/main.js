@@ -72,4 +72,4 @@ eng.add({
 eng.start();
 const first = CATALOG.find((x) => x.id === decodeURIComponent(location.hash.slice(1))) || CATALOG[0];
 show(first);
-window.__p = { eng, rig, atm, show, CATALOG, holder, audio, disc, shown: () => shown };   // (for tools/test and the console)
+window.__p = { N, eng, rig, atm, show, CATALOG, holder, audio, disc, shown: () => shown };   // (for tools/test and the console)

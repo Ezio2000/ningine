@@ -14,12 +14,15 @@ export class Beast extends Living {
   constructor(W, unit, side) {
     const S = BEASTS[unit.kind], T = B.tiers[(unit.tier || 1) - 1]; super(W, { matter: HIDE[S.hide], nature: unit.nature !== undefined ? unit.nature : S.el, hp: S.hp * T.hp * (unit.might || 1), pain: B.pain, natures: NATURES, kept: unit.kept });
     const size = (S.size || B.size) * T.size; Object.assign(this, { id: NEXT++, unit, kind: unit.kind, side, spec: S, tier: unit.tier || 1, more: T.more, base: size, scale: size, mass: S.mass * T.mass, radius: S.r * (S.giant ? 1 : size), height: (S.giant ? 2.6 : 1.25 * size), fly: S.fly || 0, pace: S.pace, swims: S.hide === 'slime' || S.hide === 'wetskin' });
-    this.reach = this.radius * 1.05; this.pos = new THREE.Vector3(unit.x, 0, unit.z); this.vel = new THREE.Vector3(); this.yaw = side ? -Math.PI / 2 : Math.PI / 2; this.airborne = false; this.link = null; this.surf = null; this.speed = 0; this.act = null; this.drive = null; this.bubble = this.grip = null; this.deed = S.deed; this.stuck = 0; this.dodge = 0; this.cause = this.since = null;   // (since: what made it what it is now, if that was in this battle)
+    this.reach = this.radius * 1.05; this.pos = new THREE.Vector3(unit.x, 0, unit.z); this.vel = new THREE.Vector3(); this.yaw = side ? -Math.PI / 2 : Math.PI / 2; this.airborne = false; this.link = null; this.surf = null; this.speed = 0; this.act = null; this.drive = null; this.bubble = this.grip = null; this.deed = S.deed; this.stuck = 0; this.dodge = 0; this.cause = this.since = this.eyes = null; this.downT = 0;   // (eyes: on whom; downT: how long until it is on its feet again; since: what made it what it is now, if that was in this battle)
    
     this.cool = B.fight.lead + W.rng.range(...B.fight.rest); const st = W.stage; st.yAt(unit.x, unit.z); this.surf = st._surf; const y = st.yAt(unit.x, unit.z), lq = st.liquidAt(unit.x, unit.z); if (y < -1e8) { this.surf = st.walkSurfaces[0]; this.pos.y = this.fly; this.foot = 0; this.airborne = !this.fly; } else { this.pos.y = (lq ? Math.max(y, lq.level) : y) + this.fly; this.foot = y; } W.exchange.add(this);   // (set down over nothing, it falls)
   }
   get dead() { return !this.alive; }
   get mid() { return this.pos.y + this.height * 0.5; }
+  /** it can do nothing just now: it is frozen or jolted (Living), or it is on its back */
+  get held() { return super.held || this.downT > 0; }
+  get stiff() { return super.held; }
   // ── what it is told (framework: Living) ──
   hurting(n, how) { this.world.tell('hurt', { a: this, n, how }); }
   mended(n) { this.world.tell('mend', { a: this, n }); }
@@ -33,8 +36,8 @@ export class Beast extends Living {
   fell(how) { const W = this.world, by = how.by && how.by.isEvent ? how.by : null; W.chain.note('down', this, how, how.el ? this.laid[how.el] : null, by); this.act = this.drive = null; W.aftermath.burst(this); W.exchange.remove(this); W.tell('down', { a: this, how }); }
   /** it is out of the world: over an edge, under the ice */
   lost(how) { if (!this.alive) return; this.gone = how !== 'burnt'; this.end({ how }); this.world.tell('lost', { a: this, how }); }
-  landed(vy) { const [v0, k] = B.blow.land; this.world.tell('landed', { a: this, vy }); if (this.onLand) { const f = this.onLand; this.onLand = null; f(); } else if (vy > v0) { this.strike((vy - v0) * k); for (const q of [this.surf]) if (q) this.world.round(this.pos.x, this.pos.y, this.pos.z, 0.2, (b) => { if (b !== this) b.strike((vy - v0) * k * Math.sqrt(this.mass) * 0.5, { by: this }); }); } }
-  shoved() { if (this.airborne && this.act && !this.act.done) { this.act = null; this.cool = 0.6; } }
+  landed(vy) { const [v0, k] = B.blow.land, [f0, more, least, most] = B.blow.fall, own = this.onLand && !this.tossed; this.tossed = false; this.world.tell('landed', { a: this, vy, own }); if (!own && !this.fly && vy > f0) { this.downT = Math.min(most, least + (vy - f0) * more); this.act = this.drive = null; } if (this.onLand) { const f = this.onLand; this.onLand = null; f(); } else if (vy > v0) { this.strike((vy - v0) * k); for (const q of [this.surf]) if (q) this.world.round(this.pos.x, this.pos.y, this.pos.z, 0.2, (b) => { if (b !== this) b.strike((vy - v0) * k * Math.sqrt(this.mass) * 0.5, { by: this }); }); } }
+  shoved() { if (this.airborne) { this.tossed = true; this.world.tell('thrown', { a: this }); if (this.act && !this.act.done) { this.act = null; this.cool = 0.6; } } }
   // ── will ──
   /** whom it means: what its habit says, or else the nearest of the others */
   choose() { const h = HABITS[this.deed], W = this.world; return h.aim ? h.aim(W, this) : W.nearest(W.foes(this), this.pos.x, this.pos.z); }
@@ -51,10 +54,10 @@ export class Beast extends Living {
     this.wear(dt); if (!this.alive) return; if (this.own === 'ice' && this.spec.hide === 'snow' && !this.nature) this.scale = this.base * (0.55 + 0.45 * Math.min(1.2, this.vessel.inside('ice') / 4));
     if (this.bubble) { this.bubble.carry(this, dt); return; } if (this.grip) { const G = this.grip; if (G.alive && G.act && G.act.got === this) { this.act = this.drive = null; this.pos.set(G.pos.x, G.pos.y + G.height * 0.9, G.pos.z); this.vel.set(0, 0, 0); return; } this.grip = null; this.airborne = true; }   // (somebody has got hold of it)
     if (this.drive && !this.drive(dt)) this.drive = null;
-    this.cool -= dt; const w = _want; w.x = w.z = 0; w.pace = 0; w.stiff = this.held;   // (frozen or jolted, it cannot brace itself, nor keep in the air)
+    this.cool -= dt; const w = _want; w.x = w.z = 0; w.pace = 0; w.stiff = this.stiff; if (this.downT > 0 && !this.airborne && !this.stiff) this.downT -= dt;   // (frozen or jolted, it cannot brace itself, nor keep in the air)
    
     if (!this.held && !this.airborne) {
-      if (this.act) this.doing(dt); else if (this.drive) { /* it is on its way already */ } else { const aim = this.choose(); if (aim) { const d = Math.hypot(aim.pos.x - this.pos.x, aim.pos.z - this.pos.z) - this.radius - (aim.radius || aim.reach || 0), near = DEEDS[this.deed].near; if (this.cool <= 0 && d <= near) this.begin(aim); else this.approach(aim, d, near, w, dt); } }
+      if (this.act) this.doing(dt); else if (this.drive) { /* it is on its way already */ } else { const aim = (this.eyes = this.choose()); if (aim) { const d = Math.hypot(aim.pos.x - this.pos.x, aim.pos.z - this.pos.z) - this.radius - (aim.radius || aim.reach || 0), near = DEEDS[this.deed].near; if (this.cool <= 0 && d <= near) this.begin(aim); else this.approach(aim, d, near, w, dt); } }
       if (this.drive) { w.x = this.run.x; w.z = this.run.z; w.pace = this.run.pace; w.stiff = !!this.run.loose; }
     }
     w.pace *= this.dsK; const x0 = this.pos.x, z0 = this.pos.z; W.nav = W.ways[this.side]; this.speed = move(this, st, W.nav, dt, w, W.moves); if (!this.alive) return;

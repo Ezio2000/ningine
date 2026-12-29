@@ -33,8 +33,9 @@ const model = (category, id, make) => ({ id: category + '/' + id, category, kind
 const solid = (ctx, geo, mat) => { const m = new THREE.Mesh(geo, mat || plainMat(ctx, 'catalog', { rim: 0.3 })); N.addOutline(m); m.castShadow = true; return m; };
 const noise = new N.Noise(5);
 
-const creature = (kind) => ({ ...model('characters', kind, (ctx) => {
-  const c = makeCreature(ctx.atm, kind); let t = 0, deed = 1; return { object: c.group, creature: c, wear: (el) => c.wear(el), update: (dt) => { t += dt; const walks = t % 7 > 3.4; c.play(walks ? 'walk' : 'idle', 0.3); if (!walks && deed !== Math.floor(t / 7)) { deed = Math.floor(t / 7); c.anim.fire('act', { dur: 1.5 }); } c.update(dt, { speed: walks ? 1 : 0, turn: 0, vx: 0, vz: walks ? 1 : 0 }); } };
+const creature = (kind) => ({ ...model('characters', kind, (ctx) => {   // it walks a round, stands about, and does what it does
+  const c = makeCreature(ctx.atm, kind), g = c.group, o = new THREE.Group(); o.add(g); let t = 0, deed = -1, go = 0; g.position.set(0, c.spec.fly * 0.6, -0.6); g.rotation.y = Math.PI / 2;
+  return { object: o, creature: c, wear: (el) => c.wear(el), update: (dt) => { t += dt; const walks = t % 9 > 5, v = c.spec.stride * 1.1; go = N.damp(go, walks ? 1 : 0, 6, dt); const s = go * v * dt; g.rotation.y += (s / 0.9) * -1; g.position.x += Math.sin(g.rotation.y) * s; g.position.z += Math.cos(g.rotation.y) * s; c.play(go > 0.1 ? 'walk' : 'idle', 0.3); if (!walks && t % 9 > 2.6 && deed !== Math.floor(t / 9)) { deed = Math.floor(t / 9); c.fire('act', { dur: 1.4 }); } c.update(dt, { speed: go * v, calm: !walks && t % 9 < 1.6 }); } };
 }), load: () => loadCreatures([kind]) });
 const prop = (name) => ({ ...model(name.startsWith('growth') ? 'characters' : 'nature', name, (ctx) => ({ object: makeProp(ctx.atm, name, { el: name === 'gem' ? 'ice' : undefined }).mesh })), load: () => loadProps([name]) });
 const tree = (kind) => model('nature', 'tree-' + kind, (ctx) => {
