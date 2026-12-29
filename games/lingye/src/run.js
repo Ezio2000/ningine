@@ -33,7 +33,7 @@ export class Run {
   /** one has arrived. fits(x, z, r): can somebody that wide stand there? — asked of the land once it is there */
   camp(fits) {
     const S = this.S, r = this.dice(), L = LANDS[S.land.key]; this.fits = fits; if (S.phase === 'camp') return; S.foes = []; const g = this.giant, n = R.foes[S.stop];
-    for (let i = 0; i < n; i++) { const big = g && i === 0, kind = big ? g : r.next() < 0.72 ? r.pick(L.folk) : r.pick(KINDS), tier = big ? 1 : r.next() < R.bigger[S.stop] ? (S.stop > 4 && r.next() < 0.22 ? 3 : 2) : 1, u = { id: this.id(), kind, tier, might: R.might[S.stop] * (big ? 1 : 1) }; if (!big && !BEASTS[kind].el && ELS.includes(L.native[0]) && r.next() < 0.18 + S.stop * 0.07) u.nature = r.pick(L.native); this.put(u, S.foes, r, big ? [6, 0] : null); if (u.x !== undefined) S.foes.push(u); }
+    for (let i = 0; i < n; i++) { const big = g && i === 0, kind = big ? g : r.next() < 0.72 ? r.pick(L.folk) : r.pick(KINDS), tier = big ? 1 : r.next() < R.bigger[S.stop] ? (S.stop > 4 && r.next() < 0.22 ? 3 : 2) : 1, u = { id: this.id(), kind, tier, might: R.might[S.stop] }; if (!big && !BEASTS[kind].el && ELS.includes(L.native[0]) && r.next() < 0.18 + S.stop * 0.07) u.nature = r.pick(L.native); this.put(u, S.foes, r, big ? [6, 0] : null); if (u.x !== undefined) S.foes.push(u); }
     for (const u of S.herd) if (!u.rest && !this.free(u, u.x, u.z)) { const p = this.near(u, u.x, u.z); if (p) [u.x, u.z] = p; else this.lay(u); } for (const q of S.gifts) if (!this.free(q, q.x, q.z)) { const p = this.near(q, q.x, q.z); if (p) [q.x, q.z] = p; } this.call(); S.phase = 'camp';
   }
   /** somewhere on the far half with nobody in the way */

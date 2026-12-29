@@ -12,14 +12,16 @@ const { THREE } = N, F = BALANCE.field, KEY = 'lingye.run', KEEP = { get() { try
 const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
 export class Flow {
-  constructor(app) { this.app = app; this.ui = app.ui; this.run = null; this.busy = false; this.drag = null; }
+  constructor(app) { this.app = app; this.ui = app.ui; this.reset(); }
+  /** nothing is under way. live: a battle is being fought that counts; telling: one is being told again, and by whom */
+  reset() { this.run = null; this.busy = this.live = this.rewatch = false; this.telling = null; this.shown = 0; this.shownAt = -99; }
   get view() { return this.app.view; }
   get S() { return this.run.S; }
   keep() { if (this.S.phase === 'over') KEEP.drop(); else KEEP.set(this.S); }
 
   // ── the first page ──
   async home() {
-    const { app, ui } = this; this.run = null; ui.mode('none'); ui.veil(true); app.ledge.clear(); await app.open('fengqi', 7, ['liaowei', 'paoni', 'pugui', 'leimian', 'purong', 'hewa']); const yaw = app.shots.yaw, u = (kind, a, b) => ({ id: 'h' + kind, kind, tier: 1, x: yaw ? -b * 1.3 : a, z: yaw ? a * 0.5 : b });   // (a: to the right, b: nearer — whichever way one looks)
+    const { app, ui } = this; this.reset(); app.pace(); ui.mode('none'); ui.veil(true); app.ledge.clear(); await app.open('fengqi', 7, ['liaowei', 'paoni', 'pugui', 'leimian', 'purong', 'hewa']); const yaw = app.shots.yaw, u = (kind, a, b) => ({ id: 'h' + kind, kind, tier: 1, x: yaw ? -b * 1.3 : a, z: yaw ? a * 0.5 : b });   // (a: to the right, b: nearer — whichever way one looks)
     this.view.setOut([[u('liaowei', 3.6, 0.4), u('paoni', -2.7, 1.9), u('pugui', 7.4, -3.2), u('leimian', -6.6, -1.4), u('purong', 7.2, 1.7), u('hewa', -3.6, -4.2)], []]); for (const f of this.view.figures.values()) { const d = f.unit; f.look = yaw + { liaowei: 0.4, paoni: 0.9, pugui: -0.7, leimian: 0.5, purong: -0.4, hewa: 0.2 }[d.kind]; f.mood = { leimian: 'sleep', hewa: 'idle' }[d.kind] || 'idle'; f.yaw = f.look; }
     app.shots.show('arrive', app.shots.field, true); app.rig.goal.y = app.rig.target.y = 1.4; app.rig.snap(); app.score('home'); ui.veil(false); ui.mode('home'); const old = KEEP.get(); ui.home([...(old ? [{ text: '接着走', main: true, go: () => this.start(old) }] : []), { text: old ? '重新开始' : '出发', main: !old, go: () => this.start(Run.fresh()) }]);
   }
@@ -56,7 +58,7 @@ export class Flow {
   /** is that down among the visitors? (whoever is let go there goes its own way) */
   away(p) { return p.y > this.app.ledge.foot - 46; }
   up(p) {
-    const { app, run } = this, D = p.data; p.data = null; if (!D || !D.on) return; app.ui.letGo(null); app.ledge.dim(false); const [x, z] = D.at || [0, 0]; let grown = null;
+    const { app, run } = this, D = p.data; p.data = null; if (!D || !D.on) return; app.ui.letGo(null); app.ledge.dim(false); if (app.ui.root.dataset.mode !== 'camp') return; const [x, z] = D.at || [0, 0]; let grown = null;
     if (D.it) { const r = D.home || x > 0.4 || p.cancelled ? null : run.take(D.it.i, x, z); app.ledge.lift(D.it, false); if (r && r.unit) { grown = r.grown; app.ledge.lift(D.it, true); const f = this.view.figures.get('hand'); if (f) { this.view.figures.delete('hand'); if (!grown || !grown.of.includes(r.unit.id)) { this.view.figures.set(r.unit.id, f); f.unit = r.unit; } else { this.view.figures.set(r.unit.id, f); f.held = false; } } app.sfx('cry_' + D.it.kind, 1.1); } else if (r && r.no) app.sfx('deny'); this.view.hand = null; this.sync(grown ? grown.into.id : null); if (grown) this.view.grow(grown); else if (r && r.unit) this.view.settle(r.unit.id); return; }
     if (D.home && !p.cancelled && this.S.herd.some((u) => u.id === D.id)) { run.part(D.id); app.sfx('drop'); this.view.hand = null; this.sync(); return; } if (!p.cancelled) run.move(D.id, x, z); const f = this.view.figure(D.id); if (f) f.held = false; this.sync(); this.view.settle(D.id);
   }
@@ -67,7 +69,7 @@ export class Flow {
 
   // ── the battle ──
   fight() {
-    if (this.busy) return; const { app, ui, run } = this; if (!run.field.length) return; this.busy = true; app.sfx('start'); ui.facts(null); app.ledge.clear(); const setup = (this.setup = run.setup()); this.keep(); for (const u of this.S.herd) if (u.rest) { const f = this.view.figure(u.id); if (f) f.mood = 'sleep'; } ui.mode('fight'); app.shots.show('fight', () => this.crowd()); app.score('fight');
+    if (this.busy) return; const { app, ui, run } = this; if (!run.field.length) return; this.busy = true; app.sfx('start'); ui.facts(null); app.ledge.clear(); const setup = (this.setup = run.setup()); this.keep(); for (const u of this.S.herd) if (u.rest) { const f = this.view.figure(u.id); if (f) f.mood = 'sleep'; } ui.mode('fight'); app.shots.show('fight', () => this.crowd()); app.score('fight'); this.shown = 0; this.shownAt = -99; this.live = true;
     this.view.begin(setup, this.S.herd.filter((u) => u.rest)); app.pace(); this.busy = false;
   }
   /** what the camera has to have in the picture: whoever still stands, and their heads */
@@ -75,10 +77,10 @@ export class Flow {
   /** the same, when nobody fights */
   stood() { const L = []; for (const f of this.view.figures.values()) L.push(f.pos.clone(), f.pos.clone().setY(f.pos.y + f.c.tall)); return L.length ? L : this.app.shots.field; }
   heard(what, d) {
-    if (this.rewatch || what !== 'event' || d.n < 3 || this.ui.root.dataset.mode !== 'fight') return; const now = this.view.battle ? this.view.battle.time : 0; if (d.n >= (this.shown || 0) || now - (this.shownAt || 0) > 3.2) { this.shown = d.n; this.shownAt = now; this.told = d; this.ui.chain(this.view.battle.chain.path(d)); }
+    if (!this.live || what !== 'event' || d.n < 3) return; const now = this.view.battle ? this.view.battle.time : 0; if (d.n >= this.shown || now - this.shownAt > 3.2) { this.shown = d.n; this.shownAt = now; this.ui.chain(this.view.battle.chain.path(d)); }
   }
   async ended(d) {
-    if (this.rewatch || this.closing) return; this.closing = true; const { app, run } = this, B = this.view.battle; app.score('hush'); app.sfx(d.won ? 'field_won' : 'field_lost'); await wait(1.5); if (this.view.battle !== B) { this.closing = false; return; } const keeps = {}; for (const a of B.beasts) if (!a.side) keeps[a.unit.id] = a.keeps; const path = B.chain.path(), tale = tell(path).map((w) => ({ ...w, last: undefined })); this.tale = { n: B.chain.best ? B.chain.best.n : 0, words: tale }; run.done(d, keeps, { n: this.tale.n, words: tale.map(({ text, ink, n }) => ({ text, ink, n })) }); this.keep(); this.closing = false; this.outcome(d.won);
+    if (!this.live) return; this.live = false; const { app, run } = this, B = this.view.battle; app.score('hush'); app.sfx(d.won ? 'field_won' : 'field_lost'); await wait(1.5); if (!this.view || this.view.battle !== B || this.run !== run) return; const keeps = {}; for (const a of B.beasts) if (!a.side) keeps[a.unit.id] = a.keeps; const tale = tell(B.chain.path()); this.tale = { n: B.chain.best ? B.chain.best.n : 0, words: tale }; run.done(d, keeps, { n: this.tale.n, words: tale.map(({ text, ink, n }) => ({ text, ink, n })) }); this.keep(); this.outcome(d.won);
   }
   outcome(won) { const { ui, app } = this; this.won = won; ui.mode('end'); app.shots.show('end', () => this.crowd()); ui.state(this.run); app.score('land'); ui.end({ word: won ? '赢了' : '输了', sub: won ? '' : `还剩 ${this.S.leaves} 片叶子`, tale: this.tale.n >= 3 ? this.tale.words : null, acts: [...(this.tale.n >= 3 ? [{ icon: ICON.eye, text: '再看一遍', go: () => this.watch() }] : []), { icon: ICON.go, text: '往前走', main: true, go: () => this.leave() }] }); }
   leave() { if (this.busy) return; this.view.clearBattle(); this.next(); }
@@ -91,12 +93,12 @@ export class Flow {
   // ── something found ──
   found() { const { app, ui } = this; if (!this.view || this.view.def.key !== this.S.land.key) { this.arriveQuiet().then(() => this.found()); return; } this.view.clearBattle(); this.view.setOut([this.S.herd, []], this.S.gifts); app.shots.show('camp'); ui.mode('gift'); ui.state(this.run); app.ledge.fill(this.S.offer.map((k) => ({ kind: k, says: GIFTS[k].says }))); app.score('land'); }
   async arriveQuiet() { const S = this.S; this.ui.veil(true); await this.app.open(S.land.key, S.land.seed, S.herd.map((u) => u.kind)); this.app.shots.show('camp', undefined, true); this.ui.veil(false); }
-  pickUp(it) { if (this.busy) return; this.busy = true; this.app.sfx('fruit'); this.app.ledge.lift(it, true); setTimeout(() => { this.busy = false; this.run.pick(it.i); this.keep(); this.next(); }, 420); }
+  pickUp(it) { if (this.busy) return; this.busy = true; this.app.sfx('fruit'); this.app.ledge.lift(it, true); setTimeout(() => { this.busy = false; if (!this.run) return; this.run.pick(it.i); this.keep(); this.next(); }, 420); }
 
   // ── the end of it ──
   over() { const { app, ui } = this, S = this.S, home = !!S.home; KEEP.drop(); app.ledge.clear(); if (this.view) { this.view.clearBattle(); this.view.setOut([S.herd.map((u, i) => ({ ...u, rest: false, ...this.row(i, S.herd.length) })), []]); for (const f of this.view.figures.values()) { f.mood = home ? 'cheer' : 'idle'; f.look = app.shots.yaw; } } app.shots.show('end', () => this.stood()); app.score(home ? 'won' : 'home'); ui.mode('end'); ui.end({ word: home ? '到天上了' : '叶子落完了', sub: `走过 ${S.won.length} 站，赢了 ${S.won.filter(Boolean).length} 场`, tale: S.tale ? S.tale.words : null, acts: [{ icon: ICON.again, text: '再走一趟', main: true, go: () => this.home() }] }); }
   /** where the i-th of n stands when they all stand in rows before whoever looks */
   row(i, n) { const yaw = this.app.shots.yaw, w = yaw ? 3 : 6, k = Math.min(w, n - Math.floor(i / w) * w), a = ((i % w) - (k - 1) / 2) * 2.7, b = 1.5 - Math.floor(i / w) * 2.7; return yaw ? { x: -b, z: a } : { x: a, z: b }; }
-  update(dt) { if (this.telling) this.telling(this.app.eng.paused ? 0 : dt); if (this.shownAt !== undefined && this.view && this.view.battle && !this.rewatch && this.view.battle.time - this.shownAt > 5) { this.ui.chain(null); this.shown = 0; } }
+  update(dt) { if (this.telling) this.telling(this.app.eng.paused ? 0 : dt); if (this.live && this.shown && this.view.battle && this.view.battle.time - this.shownAt > 5) { this.ui.chain(null); this.shown = 0; } }   // (a story that goes no further is let go of)
 }
 const _v = new THREE.Vector3();

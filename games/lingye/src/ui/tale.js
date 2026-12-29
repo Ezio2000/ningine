@@ -10,4 +10,4 @@ export function word(e) {
   }
 }
 /** a whole story → [{text, ink, n: how many times over, t, x, y, z}], the same thing twice running told once */
-export function tell(path) { const out = []; for (const e of path) { const w = word(e); if (!w) continue; const l = out[out.length - 1]; if (l && l.text === w.text) { l.n++; l.last = { t: e.t, x: e.x, y: e.y, z: e.z }; continue; } out.push({ ...w, n: 1, t: e.t, x: e.x, y: e.y, z: e.z }); } return out; }
+export function tell(path) { const out = []; for (const e of path) { const w = word(e); if (!w) continue; const l = out[out.length - 1]; if (l && l.text === w.text) { l.n++; continue; } out.push({ ...w, n: 1, t: e.t, x: e.x, y: e.y, z: e.z }); } return out; }
