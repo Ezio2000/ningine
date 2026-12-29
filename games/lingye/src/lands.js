@@ -21,8 +21,8 @@ class Dresser {
   one(name, x, z, { s = 1, rot = 0, block = 0, y, sink = 0, lod = 0, tilt = 0, wide = 0 } = {}) { const { mesh } = makeProp(this.st.atm, name, { scale: s, lod: () => lod }), yy = (y ?? this.st.yAt(x, z)) - sink; this.st.addProp(mesh, { x, z, y: yy, rot, block, collider: block ? [block * 0.75, 1.6, block * 0.75] : null }); mesh.rotation.z = tilt; mesh.receiveShadow = true; if (wide) this.st.keep(x, z, wide); return mesh; }
   /** many: [[x, z, scale?, turn?], …] */
   many(name, list, { lod = 1, cast = true, sink = 0.05, y } = {}) { if (!list.length) return; const st = this.st; st.root.add(N.instanced(dense(name, lod), propMaterial(st.atm, name), list.map(([x, z, s = 1, rot]) => ({ x, z, y: (y ?? st.yAt(x, z)) - sink * s, s, rot: rot ?? this.rng.next() * 6.283 })), { cast })); }
-  /** up to n places in a ring round the field, from `near` to `far` metres beyond its rim, `gap` apart; where(x, z, y): does it want to stand there? back: only on the sides one looks to; open: the width of the view down the middle that is kept clear of it */
-  about(n, near, far, gap, where = () => true, { back = false, open = 0 } = {}) { const out = [], st = this.st, r = this.rng; for (let i = 0; i < n * 14 && out.length < n; i++) { const x = r.range(-W2 - far, W2 + far), z = r.range(-D2 - far, D2 + far), b = beyond(x, z); if (b < near || b > far || (back && z > -D2 - near && x < W2 + near) || (open && z < -D2 && Math.abs(x - 3) < open * (0.4 + b / 60)) || st.room(x, z, gap) < 1) continue; const y = st.yAt(x, z); if (y < -1e8 || !where(x, z, y)) continue; st.keep(x, z, gap * 0.8); out.push([x, z]); } return out; }
+  /** up to n places in a ring round the field, from `near` to `far` metres beyond its rim, `gap` apart; where(x, z, y): does it want to stand there? back: only on the sides one looks to; open: the width of the view down the middle that is kept clear of it; front: also right before the lens (only what is low: that is where the visitors stand) */
+  about(n, near, far, gap, where = () => true, { back = false, open = 0, front = false } = {}) { const out = [], st = this.st, r = this.rng; for (let i = 0; i < n * 14 && out.length < n; i++) { const x = r.range(-W2 - far, W2 + far), z = r.range(-D2 - far, D2 + far), b = beyond(x, z); if (b < near || b > far || (!front && ((z > D2 && Math.abs(x) < W2 + 3) || (x < -W2 && Math.abs(z) < D2 + 1))) || (back && z > -D2 - near && x < W2 + near) || (open && z < -D2 && Math.abs(x - 3) < open * (0.4 + b / 60)) || st.room(x, z, gap) < 1) continue; const y = st.yAt(x, z); if (y < -1e8 || !where(x, z, y)) continue; st.keep(x, z, gap * 0.8); out.push([x, z]); } return out; }
   /** the same, in the field itself, clear of where the herds are set down (the middle of either half) */
   inside(n, gap, where = () => true) { const out = [], st = this.st, r = this.rng; for (let i = 0; i < n * 30 && out.length < n; i++) { const x = r.range(-W2 + 1.6, W2 - 1.6), z = r.range(-D2 + 1.2, D2 - 1.2); if (st.room(x, z, gap) < 1 || !where(x, z, st.yAt(x, z))) continue; st.keep(x, z, gap); out.push([x, z]); } return out; }
   /** on both banks of a course, every so often, `off` metres from its middle, give or take */
@@ -44,7 +44,7 @@ const country = (c, x, z, { roll = 2.4, from = 8, peak = 46, start = 62, up = 2,
 
 export const LANDS = {
   fengqi: {
-    name: '风起原', says: '草，浅溪，风', folk: ['purong', 'liaowei', 'wuhe', 'xueshe', 'paoni', 'zhiyuan', 'tuanjia'], native: ['wind', 'flora'], weather: 'gale', props: ['oak', 'birch', 'windmill', 'windmill_sails', 'arch', 'rock', 'cliff', 'dandelion'],
+    name: '风起原', says: '草，浅溪，风', turns: '起大风了', folk: ['purong', 'liaowei', 'wuhe', 'xueshe', 'paoni', 'zhiyuan', 'tuanjia'], native: ['wind', 'flora'], weather: 'gale', props: ['oak', 'birch', 'windmill', 'windmill_sails', 'arch', 'rock', 'cliff', 'dandelion'],
     make(rng) {
       const line = course(rng, { x: rng.range(-1.5, 1.5) }), hill = [rng.range(12, 18), -D2 - 30];
       return {
@@ -56,14 +56,14 @@ export const LANDS = {
           D.one('oak', -W2 - 3.4, -D2 - 5.5, { s: 1.15, rot: 1.2, sink: 0.2, wide: 3 }); D.one('cliff', -W2 + 1.5, -D2 - 3.4, { s: 0.8, rot: 0.12, sink: 0.35, wide: 3.5 }); D.one('cliff', W2 + 2.5, -D2 - 3.6, { s: 1.05, rot: -0.2, sink: 0.3, wide: 4.5 }); D.one('arch', W2 - 3.5, -D2 - 11, { s: 1.4, rot: 0.3, sink: 0.25, wide: 3 }); D.one('arch', W2 + 9, rng.range(-2, 2), { s: 1.2, rot: 1.35, sink: 0.3, wide: 3 }); D.one('cliff', W2 + 4.6, D2 - 2, { s: 0.85, rot: 1.35, sink: 0.35, wide: 3.5 });
           for (const [x, z, s] of [[hill[0], hill[1], 1.5], [hill[0] + 17, hill[1] - 14, 1.35], [W2 + 24, -2, 1.35]]) { const m = D.one('windmill', x, z, { s, rot: 0.35, sink: 0.4, wide: 4 }), w = D.one('windmill_sails', x, z, { s, y: m.position.y }); w.position.set(m.position.x + Math.sin(0.35) * 1.95 * s, m.position.y + 6.35 * s, m.position.z + Math.cos(0.35) * 1.95 * s); w.rotation.set(0, 0.35, 0, 'YXZ'); st.updaters.push((dt) => { w.rotation.z += dt * 0.5; }); }
           D.many('arch', [[-36, -100, 3.4, 0.2], [-27, -101, 2.6, 0.5], [-56, -90, 2.8, -0.3]], { sink: 0.6 }); D.many('birch', D.sized(D.about(15, 9, 26, 3.2, (x, z, y) => y > 0, { back: true, open: 8 }), 1.0, 1.5)); D.many('birch', D.sized(D.about(46, 26, 74, 3.4, (x, z, y) => y > 0.4, { back: true, open: 7 }), 1.2, 2.2), { lod: 2 });
-          D.many('rock', D.sized(D.about(16, 1.2, 22, 1.4), 0.5, 1.3)); D.many('rock', D.along(line, 1.5, 1.45, 0.45).filter(([, z]) => z > -30).map(([x, z]) => [x, z, rng.range(0.16, 0.5)]), { sink: 0.18, lod: 2 }); for (const [x, z] of D.inside(3, 1.5, (x, z, y) => y > -0.2)) D.one('rock', x, z, { s: 0.7, rot: rng.next() * 6, block: 0.6, lod: 1 }); D.many('dandelion', D.sized(D.about(40, 0.1, 12, 0.6, (x, z, y) => y > -0.1), 0.8, 1.4), { cast: false }); D.many('dandelion', D.sized(D.inside(6, 0.8, (x, z, y) => y > -0.1), 0.7, 1.1), { cast: false });
+          D.many('rock', D.sized(D.about(16, 1.2, 22, 1.4), 0.5, 1.3)); D.many('rock', D.along(line, 1.5, 1.45, 0.45).filter(([, z]) => z > -30).map(([x, z]) => [x, z, rng.range(0.16, 0.5)]), { sink: 0.18, lod: 2 }); for (const [x, z] of D.inside(3, 1.5, (x, z, y) => y > -0.2)) D.one('rock', x, z, { s: 0.7, rot: rng.next() * 6, block: 0.6, lod: 1 }); D.many('dandelion', D.sized(D.about(40, 0.1, 12, 0.6, (x, z, y) => y > -0.1, { front: true }), 0.8, 1.4), { cast: false }); D.many('dandelion', D.sized(D.inside(6, 0.8, (x, z, y) => y > -0.1), 0.7, 1.1), { cast: false });
           D.grass(12500, { colors: [0x84ab52, 0x98ba58, 0xafc664], tip: 0xe8eb9e, height: 0.46, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && y > -0.2 }); st.addFlowers(620, { rect: [-W2 - 12, -D2 - 20, F.w + 28, F.d + 28], colors: [0xffffff, 0xffe690, 0xfff6d8] });
         },
       };
     },
   },
   liujin: {
-    name: '流金谷', says: '一层层的水，偶有落石', folk: ['pugui', 'shishi', 'hewa', 'zhiyuan', 'cixie', 'paoni', 'liaowei'], native: ['stone', 'water'], weather: 'rocks', props: ['ginkgo', 'maplebush', 'karst', 'pavilion', 'amber', 'rock'],
+    name: '流金谷', says: '一层层的水，偶有落石', turns: '山石松了', folk: ['pugui', 'shishi', 'hewa', 'zhiyuan', 'cixie', 'paoni', 'liaowei'], native: ['stone', 'water'], weather: 'rocks', props: ['ginkgo', 'maplebush', 'karst', 'pavilion', 'amber', 'rock'],
     make(rng) {
       const P = [[rng.range(-2, 2), rng.range(-1.5, 1.5), rng.range(3.0, 3.5)], [rng.range(-9, -6.5), rng.range(-4.5, 4.5), rng.range(1.8, 2.4)], [rng.range(6.5, 9), rng.range(-4.5, 4.5), rng.range(1.8, 2.4)]]; P.push([P[0][0] + rng.range(2.6, 4), P[0][1] > 0 ? -5 : 5, 2.0]);
       // steps of the same water, up the slope behind: each lies in the lip of the one above
@@ -86,7 +86,7 @@ export const LANDS = {
     },
   },
   minglei: {
-    name: '鸣雷滩', says: '退潮的沙，雨，远雷', folk: ['leimian', 'tingyou', 'yupeng', 'cixie', 'hewa', 'paoni', 'zhizhu'], native: ['volt', 'water'], weather: 'storm', props: ['sakura', 'reef', 'jetty', 'stack'],
+    name: '鸣雷滩', says: '退潮的沙，雨，远雷', turns: '雷压下来了', folk: ['leimian', 'tingyou', 'yupeng', 'cixie', 'hewa', 'paoni', 'zhizhu'], native: ['volt', 'water'], weather: 'storm', props: ['sakura', 'reef', 'jetty', 'stack'],
     make(rng) {
       const o1 = rng.range(0, 40), pools = (c, x, z) => ss(0.06, 0.30, c.noise.fbm2(x * 0.105 + o1, z * 0.105 - o1, 2));
       return {
@@ -95,7 +95,7 @@ export const LANDS = {
         splat: (x, z, y, ny, o, c) => { const g = ss(0.32, 0.7, y); o[0] = g; o[2] = (1 - g) * 1.2; o[3] = (1 - g) * ss(-0.05, -0.22, y) * 1.4; o[1] = ss(0.8, 0.6, ny) * 1.6; },
         over: (x, z, y, st) => (st.grassAt(x, z) ? 'turf' : 'sand'), water: [{ level: -0.12, wet: 0.5, style: THEMES.tide.water, rect: [-W2 - 130, -D2 - 230, F.w + 260, F.d + 250], res: 1.4 }],
         decorate: (D, st) => {
-          D.one('sakura', -W2 - 3.8, -D2 - 0.8, { s: 1.25, rot: 0.3, sink: 0.15, wide: 3 }); D.one('sakura', W2 + 4, -D2 + 0.4, { s: 1.3, rot: 2.6, sink: 0.15, wide: 3 }); D.one('sakura', W2 + 5.5, D2 - 1, { s: 1.1, rot: 4.4, sink: 0.15, wide: 3 }); D.one('jetty', -5, -D2 - 11, { s: 1.5, rot: 0.12, y: -1.3 }); D.one('reef', -W2 + 1, -D2 - 4.5, { s: 1.9, rot: 0.7, sink: 0.3, wide: 2.5 }); D.one('reef', W2 - 2.5, -D2 - 4, { s: 1.7, rot: 2.2, sink: 0.3, wide: 2.5 });
+          D.one('sakura', -W2 - 3.4, -D2 - 3.4, { s: 1.25, rot: 0.3, sink: 0.15, wide: 3 }); D.one('sakura', W2 + 4, -D2 + 0.4, { s: 1.3, rot: 2.6, sink: 0.15, wide: 3 }); D.one('sakura', W2 + 5.5, D2 - 1, { s: 1.1, rot: 4.4, sink: 0.15, wide: 3 }); D.one('jetty', -5, -D2 - 11, { s: 1.5, rot: 0.12, y: -1.3 }); D.one('reef', -W2 + 1, -D2 - 4.5, { s: 1.9, rot: 0.7, sink: 0.3, wide: 2.5 }); D.one('reef', W2 - 2.5, -D2 - 4, { s: 1.7, rot: 2.2, sink: 0.3, wide: 2.5 });
           D.many('stack', [[-30, -78, 1.6], [14, -96, 2.6], [40, -72, 1.7], [70, -60, 2.4], [-62, -66, 1.9], [-14, -150, 2.6]].map(([x, z, s]) => [x + rng.range(-5, 5), z, s]), { y: -2.4, sink: 0 }); D.many('reef', D.sized(D.about(12, 1.6, 20, 3, (x, z, y) => y > -2.4, { back: true }), 0.7, 1.6)); for (const [x, z] of D.inside(3, 1.7)) D.one('reef', x, z, { s: 0.56, rot: rng.next() * 6, block: 0.85, sink: 0.1 });
           D.many('reef', D.sized(D.about(16, 0.8, 14, 1.2, (x, z, y) => y > -0.8), 0.16, 0.42), { lod: 2 }); D.grass(5600, { colors: [0x58989c, 0x6aaca8, 0x88c0b6], tip: 0xd0f0e6, height: 0.46, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && y > 0.38 }); st.addFlowers(300, { rect: [-W2 - 12, -D2 - 6, F.w + 28, F.d + 14], colors: [0xf4bcf4, 0xffe4fc, 0xd8c0ff], where: (x, z, y, sl, lq) => sl < 0.5 && !lq && y > 0.3 });
         },
@@ -103,7 +103,7 @@ export const LANDS = {
     },
   },
   xunyu: {
-    name: '蕈雨林', says: '潮湿，会弹人的菇', folk: ['xunling', 'sunxiong', 'hewa', 'huanxi', 'zhizhu', 'yupeng', 'gutun'], native: ['flora', 'water'], weather: 'damp', props: ['shroom_teal', 'shroom_ember', 'shroom_small', 'rootarch', 'fern', 'lotus', 'shrine', 'rock', 'bouncer'],
+    name: '蕈雨林', says: '潮湿，会弹人的菇', turns: '草木疯长', folk: ['xunling', 'sunxiong', 'hewa', 'huanxi', 'zhizhu', 'yupeng', 'gutun'], native: ['flora', 'water'], weather: 'damp', props: ['shroom_teal', 'shroom_ember', 'shroom_small', 'rootarch', 'fern', 'lotus', 'shrine', 'rock', 'bouncer'],
     make(rng) {
       const s1 = rng.next() < 0.5 ? 1 : -1, pond = [rng.range(-2.5, 2.5), 4.4 * s1, 3.2, 2.0], pond2 = [rng.range(5, 8) * -s1, -4 * s1, 2.3, 1.7], dip = (c, x, z, p) => { const d = Math.hypot((x - p[0]) / p[2], (z - p[1]) / p[3]) + c.noise.n2(x * 0.4, z * 0.4) * 0.14; return 1 - ss(0.7, 1.05, d); };
       return {
@@ -113,15 +113,15 @@ export const LANDS = {
         over: (x, z, y, st) => (st.grassAt(x, z) ? 'moss' : 'soil'), water: [{ level: -0.26, wet: 0.35, style: THEMES.mycel.water, rect: [-W2 - 6, -D2 - 6, F.w + 12, F.d + 14], res: 0.8 }],
         decorate: (D, st) => {
           D.one('shroom_teal', -W2 - 2.2, -D2 - 2.8, { s: 1.45, rot: 0.4, sink: 0.2, wide: 2 }); D.one('shroom_ember', -W2 + 6, -D2 - 6.5, { s: 1.3, rot: 1.4, sink: 0.2, wide: 2 }); D.one('shroom_ember', W2 + 2.4, -D2 - 1.6, { s: 1.5, rot: 2.4, sink: 0.2, wide: 2 }); D.one('shroom_teal', W2 - 5, -D2 - 11, { s: 1.5, rot: 2.4, sink: 0.2, wide: 2 }); D.one('shroom_ember', W2 + 5, D2 - 2, { s: 1.35, rot: 3.3, sink: 0.2, wide: 2 }); D.one('shroom_teal', W2 + 10, 0, { s: 1.9, rot: 1, sink: 0.3, wide: 3 }); D.one('shrine', W2 - 1, -D2 - 7.5, { s: 1.5, rot: -0.35, sink: 0.2, wide: 4 }); D.one('rootarch', -5, -D2 - 13, { s: 2.2, rot: 0.2, sink: 0.4, wide: 4 }); D.one('rootarch', W2 + 9, 6, { s: 1.6, rot: 1.4, sink: 0.4, wide: 4 });
-          D.many('shroom_ember', D.sized(D.about(7, 12, 44, 5, () => true, { back: true, open: 6 }), 1.4, 2.6)); D.many('shroom_teal', D.sized(D.about(10, 14, 56, 5, () => true, { back: true, open: 6 }), 1.6, 3.4)); D.many('shroom_small', D.sized(D.about(24, 0.7, 14, 1.0), 0.8, 1.8)); D.many('fern', D.sized(D.about(56, 0.2, 14, 0.9, (x, z, y) => y > -0.1), 0.8, 1.6), { cast: false }); D.many('fern', D.sized(D.about(60, 14, 40, 1.6, () => true, { back: true }), 1.6, 3), { cast: false, lod: 2 }); D.many('rock', D.sized(D.about(14, 1, 18, 1.4), 0.6, 1.4));
+          D.many('shroom_ember', D.sized(D.about(7, 12, 44, 5, () => true, { back: true, open: 6 }), 1.4, 2.6)); D.many('shroom_teal', D.sized(D.about(10, 14, 56, 5, () => true, { back: true, open: 6 }), 1.6, 3.4)); D.many('shroom_small', D.sized(D.about(24, 0.7, 14, 1.0), 0.8, 1.8)); D.many('fern', D.sized(D.about(56, 0.2, 14, 0.9, (x, z, y) => y > -0.1, { front: true }), 0.8, 1.6), { cast: false }); D.many('fern', D.sized(D.about(60, 14, 40, 1.6, () => true, { back: true }), 1.6, 3), { cast: false, lod: 2 }); D.many('rock', D.sized(D.about(14, 1, 18, 1.4), 0.6, 1.4));
           D.many('lotus', [[pond[0] - 1.1, pond[1] + 0.3, 0.8], [pond[0] + 1.2, pond[1] - 0.5, 0.65], [pond2[0], pond2[1], 0.7]], { cast: false, y: -0.25, sink: 0 }); for (const [x, z] of D.inside(2, 1.4, (x, z, y) => y > -0.1)) D.one('shroom_small', x, z, { s: 1.25, rot: rng.next() * 6, block: 0.5 });
-          D.grass(9500, { colors: [0x62904a, 0x769e50, 0x93b25c], tip: 0xdcea98, height: 0.32, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && y > -0.2 }); st.addFlowers(330, { rect: [-W2 - 9, -D2 - 10, F.w + 20, F.d + 18], colors: [0xffffff, 0xb8c8ff, 0xffe8b0] });
+          D.grass(9500, { colors: [0x70a252, 0x86b058, 0xa2c264], tip: 0xe4f0a0, height: 0.32, where: (x, z, y, sl, lq) => sl < 0.6 && !lq && y > -0.2 }); st.addFlowers(330, { rect: [-W2 - 9, -D2 - 10, F.w + 20, F.d + 18], colors: [0xffffff, 0xb8c8ff, 0xffe8b0] });
         },
       };
     },
   },
   shuangjing: {
-    name: '镜霜湖', says: '冰面，底下是深水', folk: ['shuanghu', 'liue', 'xuetu', 'leimian', 'liwei', 'gutun', 'rongxi'], native: ['ice'], weather: 'cold', props: ['snowpine', 'brazier', 'icespire', 'winterberry', 'snowdrift', 'arch'],
+    name: '镜霜湖', says: '冰面，底下是深水', turns: '白毛风来了', folk: ['shuanghu', 'liue', 'xuetu', 'leimian', 'liwei', 'gutun', 'rongxi'], native: ['ice'], weather: 'cold', props: ['snowpine', 'brazier', 'icespire', 'winterberry', 'snowdrift', 'arch'],
     make(rng) {
       const bars = [[rng.range(-8.5, -6), rng.range(-4, 4), 2.1], [rng.range(6, 8.5), rng.range(-4, 4), 2.1], [rng.range(-2, 2), rng.range(-5, 5), 1.5]];
       return {
@@ -138,7 +138,7 @@ export const LANDS = {
     },
   },
   rongxin: {
-    name: '熔心崖', says: '黑石，熔岩，温泉', folk: ['rongxi', 'liaowei', 'tuanjia', 'liwei', 'huanxi', 'gutun', 'pugui'], native: ['fire', 'stone'], weather: 'cinders', props: ['basalt', 'ruby', 'bones', 'fireplant'],
+    name: '熔心崖', says: '黑石，熔岩，温泉', turns: '火山醒了', folk: ['rongxi', 'liaowei', 'tuanjia', 'liwei', 'huanxi', 'gutun', 'pugui'], native: ['fire', 'stone'], weather: 'cinders', props: ['basalt', 'ruby', 'bones', 'fireplant'],
     make(rng) {
       const line = course(rng, { x: rng.range(-1, 1), sway: 2.4, from: 40 }), fords = [rng.range(-5.5, -2.5), rng.range(2.5, 5.5)], spa = [rng.range(-8.8, -7), rng.range(2.6, 4.2) * (rng.next() < 0.5 ? 1 : -1), 2.1], ford = (z) => (Math.abs(z) < D2 + 1 ? Math.max(...fords.map((f) => 1 - ss(0.8, 1.6, Math.abs(z - f)))) : 0), hot = (c, x, z) => 1 - ss(spa[2] - 0.7, spa[2] + 0.1, Math.hypot(x - spa[0], z - spa[1]) + c.noise.n2(x * 0.5, z * 0.5) * 0.5), hill = [4, -128];
       return {
@@ -155,9 +155,9 @@ export const LANDS = {
     },
   },
   tianque: {
-    name: '天阙', says: '云上的断台，四面是空的', folk: ['wuhe', 'xueshe', 'purong', 'shishi', 'tingyou', 'yupeng', 'shuanghu'], native: ['wind', 'volt'], weather: 'heaven', props: ['skyarch', 'skycolumn', 'islet', 'birch', 'rock'],
+    name: '天阙', says: '云上的断台，四面是空的', turns: '天变个不停', folk: ['wuhe', 'xueshe', 'purong', 'shishi', 'tingyou', 'yupeng', 'shuanghu'], native: ['wind', 'volt'], weather: 'heaven', props: ['skyarch', 'skycolumn', 'islet', 'birch', 'rock'],
     make(rng) {
-      const main = [[-6.8, 0, 7.0], [0, 0, 7.8], [6.8, 0, 7.0]], up = [[3, -23, 6.5], [-6, -25, 4]], east = [[27, 0, 7]], far = (x, z) => Math.min(...main.map(([a, b, r]) => Math.hypot(x - a, z - b) - r)), green = (n, x, z) => clamp(ss(-1.7, -0.5, far(x, z) + n.n2(x * 0.3, z * 0.3) * 1.4) + ss(0.45, 0.7, n.n2(x * 0.12 + 5, z * 0.12)) * 0.9, 0, 1);
+      const main = [[-9.4, 0, 6.6], [-5, 0, 7.4], [1, 0, 7.8], [6.8, 0, 7.0]], up = [[3, -23, 6.5], [-6, -25, 4]], east = [[27, 0, 7]], far = (x, z) => Math.min(...main.map(([a, b, r]) => Math.hypot(x - a, z - b) - r)), green = (n, x, z) => clamp(ss(-1.7, -0.5, far(x, z) + n.n2(x * 0.3, z * 0.3) * 1.4) + ss(0.45, 0.7, n.n2(x * 0.12 + 5, z * 0.12)) * 0.9, 0, 1);
       return {
         theme: T('sky', { battle: MUSIC.ascend }), wind: [0.35, 0.2], open: true, ground: false, groundMesh: false, floor: -16, killY: -16, over: (x, z, y, st) => (st.grassAt(x, z) ? 'turf' : 'rock'),
         islands: [N.isle(main, 0, { wob: 0.9, amp: 0.08, dome: 0.10, depth: 9, skirt: 4 }), N.isle(up, 2.4, { wob: 1.4, amp: 0.4, depth: 9, skirt: 4 }), N.isle(east, 2.2, { wob: 1.4, amp: 0.4, depth: 9, skirt: 4 })], height: () => -60,
@@ -176,5 +176,5 @@ export const ORDER = ['fengqi', 'liujin', 'minglei', 'xunyu', 'shuangjing', 'ron
 export const loadLand = (key) => loadProps(LANDS[key].props.filter((p) => PROPS[p]));
 /** a land, from a seed: what the engine's Stage is built from, and what a battle has to know of it */
 export function makeLand(key, seed) {
-  const L = LANDS[key], m = L.make(new N.RNG(seed * 101 + 17)); return { key, name: L.name, weather: L.weather, native: L.native, folk: L.folk, size: [F.w + 2, F.d + 2], seed: seed % 9973 + 1, meshRes: 0.6, vista: 230, maxWade: 0.8, maxSlope: 0.9, fixtures: [], ...m, decorate: (st) => m.decorate(new Dresser(st, seed), st) };
+  const L = LANDS[key], m = L.make(new N.RNG(seed * 101 + 17)); return { key, name: L.name, weather: L.weather, native: L.native, folk: L.folk, size: [F.w + 2, F.d + 2], seed: seed % 9973 + 1, meshRes: 0.6, vista: 230, maxWade: 0.8, maxSlope: 0.9, fixtures: [], ...m, decorate: (st) => { for (let z = -D2 + 1; z < D2; z += 1.4) st.keep(-W2 - 1.7, z, 1.1); m.decorate(new Dresser(st, seed), st); } };   // (the strip beside one's own half is kept clear: that is where one lies who sits it out)
 }

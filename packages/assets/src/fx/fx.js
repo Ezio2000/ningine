@@ -157,8 +157,8 @@ export class FX {
       case 'swirl': { // wind picks the other element up and throws it wider
         const c = this.col(el), bit = this.bit(el), lit = !!LIT[el];
         this.decal(S.spiral, x, y, z, 1.4, c.color, 0.6, { grow: 2.4, spin: 10, alpha: 0.7, lift: 0.16 });
-        this.whirl(x, y, z, 2.2, 14, 0xe8fff4, { speed: 11, h: 2.2, rise: 2 }); this.whirl(x, y, z, 1.8, 10, lit ? c.hi : c.color, { frame: bit, lit, speed: 8, h: 2, rise: 2.4, stretch: 0, size: [0.22, 0.4], life: [0.45, 0.8], spin: 6, alpha: 1 });
-        this.m({ pos: [x, y + 0.5, z], count: 10, frame: bit, blend: lit ? 'add' : 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.25, drag: 2.2, size: [0.2, 0.36], color: c.color, spin: 6 }); this.kick(x, y, z, 3, 0xdfeedd, 8); break; }
+        this.whirl(x, y, z, 2.2, 14, 0xe8fff4, { speed: 11, h: 2.2, rise: 2 }); this.whirl(x, y, z, 1.8, 10, lit ? c.hi : c.color, { frame: bit, lit, speed: 8, h: 2, rise: 2.4, stretch: 0, size: [0.13, 0.26], life: [0.45, 0.8], spin: 6, alpha: 1 });
+        this.m({ pos: [x, y + 0.5, z], count: 10, frame: bit, blend: lit ? 'add' : 'alpha', life: [0.4, 0.7], speed: [5, 9], ringOut: 0.25, drag: 2.2, size: [0.12, 0.24], color: c.color, spin: 6 }); this.kick(x, y, z, 3, 0xdfeedd, 8); break; }
       case 'crystal': { // stone binds the other element: a gem grows around it, and rubble falls away
         const c = this.col(el);
         this.gather(x, my, z, 1.4, 8, S.chunk, 0xd8b070, { lift: 0.2, life: 0.3, size: [0.14, 0.26] }); this.gather(x, my, z, 1.2, 6, this.bit(el), c.color, { lit: !!LIT[el], lift: 0.2, life: 0.3, size: [0.2, 0.32] });
@@ -220,7 +220,8 @@ export class FX {
   ambient(kind, dt, f) {
     if (!kind) return; this.ambT += dt; const r = this.rng, p = this.p; const rate = { pollen: 0.07, petals: 0.06, snow: 0.02, embers: 0.035, rain: 0.008, fireflies: 0.09, motes: 0.07, leaves: 0.09 }[kind] || 0.1;
     while (this.ambT > rate) {
-      this.ambT -= rate; const x = f.x + r.range(-16, 16), z = f.z + r.range(-26, 22), y = f.y + r.range(0.5, 7);
+      this.ambT -= rate; const x = f.x + r.range(-16, 16), z = f.z + r.range(-26, 9), y = f.y + r.range(0.5, 7);   // (not right before the lens: a petal there is as large as a tree)
+     
       if (kind === 'pollen') p.emit({ pos: [x, y, z], count: 1, frame: S.dot, blend: 'alpha', life: [3, 5], speed: [0.2, 0.7], dir: [0.8, 0.2, 0.5], spread: 0.8, size: [0.05, 0.1], color: 0xfff8c0, alpha: 0.8, fadeIn: 0.3, fadeOut: 0.4 });
       else if (kind === 'petals') p.emit({ pos: [x, y + 4, z], count: 1, frame: S.petal, blend: 'alpha', life: [4, 6], speed: [0.8, 1.8], dir: [0.8, -0.5, 0.5], spread: 0.5, size: [0.14, 0.26], color: r.pick([0xffc0d8, 0xffe0ea, 0xff9ec4]), spin: 3, fadeIn: 0.1, fadeOut: 0.2 });
       else if (kind === 'leaves') p.emit({ pos: [x, y + 4, z], count: 1, frame: S.leaf, blend: 'alpha', life: [3, 5], speed: [1.5, 3], dir: [1, -0.35, 0.4], spread: 0.4, size: [0.16, 0.28], color: r.pick([0xf0a030, 0xe86a20, 0xf8d050]), spin: 5, fadeIn: 0.1, fadeOut: 0.2 });

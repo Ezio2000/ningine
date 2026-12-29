@@ -22,13 +22,13 @@ export class Battle {
     this.stage = stage; this.def = def; this.seed = seed; this.rng = new N.RNG(seed * 7 + 3); this.tell = tell; this.time = 0; this.ended = null; this.last = null; this.beasts = []; this.fixtures = []; this.shots = []; this.ties = []; this.whirls = []; this.quiet = 0;
     this.chain = new Chain(() => this.time, { heard: (e) => tell('event', e) }); this.exchange = new Exchange(B.exchange); const W = this.exchange.wind, w0 = def.wind || [0.2, 0.1]; W.x = w0[0]; W.z = w0[1];
     this.aftermath = new Aftermath(this, { rows: rowsOf(this), least: B.least, seed: (at, u) => this.sow(at, u), crystal: (at, el, u) => this.bind(at, el, u), tell: (rx, at, d, e) => tell('react', { rx, at, d, e }) });
-    const F = B.field; this.land = new Land(this, GROUND, { x0: -F.w / 2 - 1.2, z0: -F.d / 2 - 1.2, w: F.w + 2.4, d: F.d + 2.4, cell: F.cell, kindAt: (x, z) => this.groundAt_(x, z), slick: 0.16, tell: { froze: (q) => tell('froze', q), broke: (q) => tell('broke', q), footing: () => this.footing() } });
+    const F = B.field; this.land = new Land(this, GROUND, { x0: -F.w / 2 - F.margin, z0: -F.d / 2 - F.margin, w: F.w + 2 * F.margin, d: F.d + 2 * F.margin, cell: F.cell, kindAt: (x, z) => this.groundAt_(x, z), slick: 0.16, tell: { froze: (q) => tell('froze', q), broke: (q) => tell('broke', q), footing: () => this.footing() } });
     this.ways = [new N.NavField(stage.walkSurfaces, { cell: 1, walkFn: (s, x, z) => stage.walkCost(s, x, z) }), new N.NavField(stage.walkSurfaces, { cell: 1, walkFn: (s, x, z) => stage.walkCost(s, x, z) })]; this.wayT = 0; this.nav = this.ways[0];
     this.moves = {
       others: this.beasts, floor: def.floor ?? -14, drown: B.blow.drown, drag: B.blow.drag, climb: [1.2, 0.55, 1.15], turn: 8,
       landed: (a, vy) => a.landed(vy), lost: (a) => a.lost('fell'), sunk: (a, lq) => a.lost(lq.kind === 'lava' ? 'burnt' : 'sank'),
       struck: (a, b, closing) => { const by = b.user && b.user.thing; this.within(by, 'thrown', () => { const f = Math.max(0, closing - B.blow.bump[0]) * B.blow.bump[1] * Math.sqrt(b.mass); if (f > 1) { a.strike(Math.min(60, f), { by }); this.tell('knock', { x: a.pos.x, y: a.pos.y + 0.5, z: a.pos.z, k: Math.min(1.5, f / 14) }); } if (by) this.exchange.touch(by, a); }); },
-      skip: (a, b) => b.user && b.user.thing && b.user.thing.held === a, shoulder: (b, vx, vy, vz) => { b.wake(); b.applyImpulse(vx, vy, vz, b.pos.x, b.pos.y, b.pos.z); },
+      skip: (a, b) => b.user && b.user.thing && b.user.thing.grip === a, shoulder: (b, vx, vy, vz) => { b.wake(); b.applyImpulse(vx, vy, vz, b.pos.x, b.pos.y, b.pos.z); },
     };
     stage.physics.onImpact = (a, b, jn) => { for (const [q, o] of [[a, b], [b, a]]) { const t = q && q.user && q.user.thing; if (t && t.struck && jn / Math.max(0.5, q.mass || 4) > 2.2) t.struck((jn / Math.max(0.5, q.mass || 4)) * 1.4, o && o.user && o.user.thing); } };
     stage.physics.onKill = (b) => { const t = b.user && b.user.thing; if (t && !t.gone) t.go(); };
@@ -59,15 +59,19 @@ export class Battle {
   // ── doing ──
   /** in the course of what `of` did (it, or what put it there) */
   within(of, what, fn) { const C = this.chain, e = of && of.cause ? of.cause : null; return e ? C.in(e, fn) : fn(); }
+  /** one blow, to whatever it is that can feel one */
+  hit(b, force, by) { if (b.struck) b.struck(force, by); else if (b.strike) b.strike(force, { by }); }
   /** a blow to everybody within r: `force` close in, less further out. o: {but, half + dir: only within that angle of a heading, flat: the same all over} */
   strike(x, y, z, r, force, o = {}) {
-    let n = 0; const hit = (b, d, dx, dz) => { if (b === o.but || (o.dir && Math.abs(N.angleDelta(Math.atan2(dx, dz), o.dir)) > o.half && d > 0.2)) return; const k = o.flat ? 1 : 1 - 0.55 * Math.min(1, d / r); if (b.struck) b.struck(force * k, o.by); else b.strike(force * k, { by: o.by }); n++; };
+    let n = 0; const hit = (b, d, dx, dz) => { if (b === o.but || (o.dir && Math.abs(N.angleDelta(Math.atan2(dx, dz), o.dir)) > o.half && d > 0.2)) return; const k = o.flat ? 1 : 1 - 0.55 * Math.min(1, d / r); this.hit(b, force * k, o.by); n++; };
     this.round(x, y, z, r, hit); for (const t of this.fixtures) if (!t.gone && t.struck) { const dx = t.pos.x - x, dz = t.pos.z - z, d = Math.hypot(dx, dz) - t.reach; if (d < r) hit(t, Math.max(0, d), dx, dz); } return n;
   }
   /** a shove to everything loose within r (o: blast's) */
   push(x, y, z, r, out, up = 0, o = {}) { blast(this.each(x, y, z, r), out, up, { rng: this.rng, ...o, shove: (t, vx, vy, vz) => { if (o.dir2 && Math.abs(N.angleDelta(Math.atan2(t.pos.x - x, t.pos.z - z), o.dir2)) > o.half) return; shove(t, vx, vy, vz); if (t.shoved) t.shoved(); } }); }
   /** it lets go of `units` of whatever element it is of round a point (of none: nothing comes) */
   gush(a, x, y, z, r, units, o = null) { const s = a.source; if (!s || !(units > 0)) return; s.release(x, y, z, r, a.nature, units, a, o); this.tell('gush', { el: a.nature, x, y, z, r, units, by: a }); }
+  /** nobody stands where another stands: whoever does is shouldered aside, the lighter further — over an edge, if that is what is there */
+  apart(dt) { const L = this.beasts, k = Math.min(1, dt * B.blow.shoulder); for (let i = 0; i < L.length; i++) { const a = L[i]; if (!a.alive || a.airborne || a.grip || a.bubble) continue; for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (!b.alive || b.airborne || b.grip || b.bubble) continue; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 0.01, o = a.radius + b.radius - d; if (o <= 0 || Math.abs(a.pos.y - b.pos.y) > (a.height + b.height) * 0.4) continue; const m = (o * k) / (a.mass + b.mass) / d; a.pos.x -= dx * m * b.mass; a.pos.z -= dz * m * b.mass; b.pos.x += dx * m * a.mass; b.pos.z += dz * m * a.mass; } } }
   // ── what a meeting leaves that is no element ──
   sow(at, units) { const S = B.seed; if (units < S.least || this.fixtures.filter((f) => f instanceof Seed && !f.gone).length >= S.most) return false; new Seed(this, at, units); return true; }
   bind(at, el, units) { const C = B.crystal; if (units < C.least || this.fixtures.filter((f) => f instanceof Gem && !f.gone).length >= C.most) return false; new Gem(this, at, el, units); return true; }
@@ -77,7 +81,7 @@ export class Battle {
     if ((this.wayT -= dt) <= 0) { this.wayT = 0.5; this.find(); }
     for (let i = 0; i < this.fixtures.length; i++) { const f = this.fixtures[i]; if (!f.gone) f.update(dt); } for (let i = 0; i < this.beasts.length; i++) this.beasts[i].step(dt);
     for (const L of [this.shots, this.ties, this.whirls]) for (let i = 0; i < L.length; i++) if (!L[i].gone) L[i].step(dt);
-    this.stage.physics.step(dt); for (const L of [this.fixtures, this.shots, this.ties, this.whirls]) for (let i = L.length - 1; i >= 0; i--) if (L[i].gone) L.splice(i, 1);
+    this.apart(dt); this.stage.physics.step(dt); for (const L of [this.fixtures, this.shots, this.ties, this.whirls]) for (let i = L.length - 1; i >= 0; i--) if (L[i].gone) L.splice(i, 1);
     if (this.ended) { this.quiet += dt; return; } const a = this.standing(0), b = this.standing(1); if (a && b && this.time < B.fight.over) return;
     this.ended = { won: !b && a ? true : !a ? false : this.left(0) > this.left(1), t: this.time, best: this.chain.best }; this.tell('end', this.ended);
   }

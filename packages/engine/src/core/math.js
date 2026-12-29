@@ -46,6 +46,8 @@ export class RNG {
   int(a, b) { return Math.floor(this.range(a, b + 1)); }
   sign() { return this.next() < 0.5 ? -1 : 1; }
   pick(arr) { return arr[Math.floor(this.next() * arr.length)]; }
+  /** in another order (the array itself) */
+  shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(this.next() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
   chance(p) { return this.next() < p; }
   gauss() { return (this.next() + this.next() + this.next() + this.next() - 2) / 2; }
 }

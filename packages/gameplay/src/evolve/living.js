@@ -19,12 +19,12 @@ export class Living {
    * world: {exchange, aftermath, chain?, time}
    * o: {matter: what it is made of, nature: the element it is of by birth, or by what it has been through (null: none), hp, kept: {el: units} inside it from before,
    *   pain: {reach: {el: hit points a unit costs as it arrives}, meet: {rx: … a unit that meets on it costs}, wear: {rx: … a unit that wears on it costs}, mend: hit points a unit of its own
-   *     element gives it back, brittle: how much harder a blow lands on something superconducting, freeze: {least, wane, floor, mend, grace}: its least length; how much shorter each one is
+   *     element gives it back, full: how many times over it can be mended before that does it no more good (left out: for ever), brittle: how much harder a blow lands on something superconducting, freeze: {least, wane, floor, mend, grace}: its least length; how much shorter each one is
    *     than the last, down to what; what of that comes back a second; how long after a thaw it cannot be frozen},
    *   natures: {store, wells} (natured)}
    */
   constructor(world, { matter, nature = null, hp, pain, natures = {}, kept = null }) {
-    Object.assign(this, { world, matter, natures, pain, hp, maxHp: hp, laid: {}, alive: true, frozenT: 0, thawT: -1, resist: 1, brittleT: 0, stunT: 0, dsT: 0, dsK: 1 });
+    Object.assign(this, { world, matter, natures, pain, hp, maxHp: hp, fed: 0, laid: {}, alive: true, frozenT: 0, thawT: -1, resist: 1, brittleT: 0, stunT: 0, dsT: 0, dsK: 1 });
     const m = nature ? natured(matter, nature, natures) : matter; this.vessel = new Vessel(this, m); if (nature) this.vessel.fill(nature, m.store(nature)); if (kept) for (const el in kept) this.vessel.fill(el, kept[el]);
   }
   /** the element it is of, by birth or by what it has lived through (null: none) */
@@ -80,7 +80,8 @@ export class Living {
   }
   /** it loses `amount` of what keeps it going: the only place where that is done */
   hurt(amount, how = {}) { if (!this.alive || !(amount > 0)) return 0; const n = Math.min(amount, this.hp); this.hp -= n; if (this.hurting) this.hurting(n, how); if (!(this.hp > 1e-6)) this.end(how); return n; }
-  mend(amount) { const n = Math.min(amount, this.maxHp - this.hp); if (!this.alive || !(n > 0)) return 0; this.hp += n; if (this.mended) this.mended(n); return n; }
+  /** a meal does the less good the more it has had already: after `pain.full` times what it could hold at first, it does none */
+  mend(amount) { const n = Math.min(amount * Math.max(0, 1 - this.fed / (this.maxHp * (this.pain.full ?? Infinity))), this.maxHp - this.hp); if (!this.alive || !(n > 0)) return 0; this.hp += n; this.fed += n; if (this.mended) this.mended(n); return n; }
   end(how = {}) { if (!this.alive) return; this.alive = false; this.hp = 0; if (this.fell) this.fell(how); }
   /** time passes for what clings to it and what is in it, and for the states it is in */
   wear(dt) {

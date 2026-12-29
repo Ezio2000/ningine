@@ -1,19 +1,19 @@
 // Every number of the game that may be turned. Nothing else in it writes one of its own; what a creature is made of is numbers too, and stands in matter.js.
 export const BALANCE = {
-  field: { w: 22.4, d: 14.4, cell: 0.8, edge: 1.1 },                                // metres; edge: how near the rim one may be set down
+  field: { w: 22.4, d: 14.4, cell: 0.8, edge: 1.1, margin: 2.4 },                   // metres; edge: how near the rim one may be set down; margin: how far beyond it the ground still takes elements
   size: 1.4,                                                                          // how large a small creature stands (its model is about a metre)
   run: {
     stops: 8, giants: [3, 7], leaves: 3, fruit: [7, 6, 7, 7, 8, 8, 9, 9], room: [3, 4, 5, 5, 6, 7, 7, 8], bench: 8,   // (stops are counted from 0)
     guests: 5, price: 2, again: 1, back: 1, choices: 3, gifts: 3, foes: [2, 3, 4, 2, 5, 6, 7, 3], bigger: [0, 0.05, 0.2, 0.2, 0.4, 0.55, 0.75, 0.6], might: [0.8, 0.9, 1.0, 1.0, 1.1, 1.2, 1.3, 1.3],
   },
   tiers: [{ hp: 1, size: 1, mass: 1, more: 1 }, { hp: 1.9, size: 1.28, mass: 1.8, more: 1.45 }, { hp: 3.5, size: 1.6, mass: 3.2, more: 2 }],   // more: how much more of everything it does
-  fight: { calm: 40, fierce: 16, over: 110, lead: 0.9, rest: [0.2, 1.4] },            // seconds: when the weather turns, how long until it is at its worst, when it is called off, before anybody moves; how long the first deed waits
+  fight: { calm: 30, fierce: 14, over: 80, lead: 0.9, rest: [0.2, 1.4] },            // seconds: when the weather turns, how long until it is at its worst, when it is called off, before anybody moves; how long the first deed waits
   pain: {
     reach: { fire: 7, volt: 6, ice: 4, water: 0.8, steam: 3, flora: 2, stone: 2 }, meet: { vaporize: 11, melt: 11, superconduct: 7 }, wear: { charged: 11, burning: 10 },
-    mend: 7, brittle: 1.6, freeze: { least: 0.6, wane: 0.72, floor: 0.2, mend: 0.06, grace: 1.4 },
+    mend: 7, full: 0.9, brittle: 1.6, freeze: { least: 0.6, wane: 0.72, floor: 0.2, mend: 0.06, grace: 1.4 },
   },
   nature: { at: 5, seep: 0.10, pour: 0.22, store: 8, wells: 0.35 },
-  blow: { land: [7, 5.5], drown: 0.75, bump: [3.5, 2.2], drag: 0.62 },              // land: from what speed down a landing hurts, and by how much for each metre a second more; bump: the same for whatever runs into it
+  blow: { land: [7, 5.5], drown: 0.75, bump: [3.5, 2.2], drag: 0.62, shoulder: 7 },              // land: from what speed down a landing hurts, and by how much for each metre a second more; bump: the same for whatever runs into it; shoulder: how quickly two that stand in one place are two places apart
   exchange: { period: 0.4, drift: 2.4, carried: { fire: 1, steam: 0.8, flora: 0.5, water: 0.25, ice: 0.3, volt: 0 } },
   least: 0.22,                                                                        // a meeting of less than this is no event
   // what each reaction does to whatever stands round it (rows.js). It strikes, it throws, it leaves things frail — it makes no element: what flies is what the two left

@@ -14,8 +14,9 @@ export class Beast extends Living {
   constructor(W, unit, side) {
     const S = BEASTS[unit.kind], T = B.tiers[(unit.tier || 1) - 1]; super(W, { matter: HIDE[S.hide], nature: unit.nature !== undefined ? unit.nature : S.el, hp: S.hp * T.hp * (unit.might || 1), pain: B.pain, natures: NATURES, kept: unit.kept });
     const size = (S.size || B.size) * T.size; Object.assign(this, { id: NEXT++, unit, kind: unit.kind, side, spec: S, tier: unit.tier || 1, more: T.more, base: size, scale: size, mass: S.mass * T.mass, radius: S.r * (S.giant ? 1 : size), height: (S.giant ? 2.6 : 1.25 * size), fly: S.fly || 0, pace: S.pace, swims: S.hide === 'slime' || S.hide === 'wetskin' });
-    this.reach = this.radius * 1.05; this.spawnT = 1; this.pos = new THREE.Vector3(unit.x, 0, unit.z); this.vel = new THREE.Vector3(); this.yaw = side ? -Math.PI / 2 : Math.PI / 2; this.airborne = false; this.link = null; this.surf = null; this.speed = 0; this.act = null; this.drive = null; this.bubble = null; this.deed = S.deed; this.stuck = 0; this.dodge = 0; this.cause = null;
-    this.cool = B.fight.lead + W.rng.range(...B.fight.rest); const st = W.stage; st.yAt(unit.x, unit.z); this.surf = st._surf; const y = st.yAt(unit.x, unit.z), lq = st.liquidAt(unit.x, unit.z); this.pos.y = (lq ? Math.max(y, lq.level) : y) + this.fly; this.foot = y; W.exchange.add(this);
+    this.reach = this.radius * 1.05; this.spawnT = 1; this.pos = new THREE.Vector3(unit.x, 0, unit.z); this.vel = new THREE.Vector3(); this.yaw = side ? -Math.PI / 2 : Math.PI / 2; this.airborne = false; this.link = null; this.surf = null; this.speed = 0; this.act = null; this.drive = null; this.bubble = this.grip = null; this.deed = S.deed; this.stuck = 0; this.dodge = 0; this.cause = this.since = null;   // (since: what made it what it is now, if that was in this battle)
+   
+    this.cool = B.fight.lead + W.rng.range(...B.fight.rest); const st = W.stage; st.yAt(unit.x, unit.z); this.surf = st._surf; const y = st.yAt(unit.x, unit.z), lq = st.liquidAt(unit.x, unit.z); if (y < -1e8) { this.surf = st.walkSurfaces[0]; this.pos.y = this.fly; this.foot = 0; this.airborne = !this.fly; } else { this.pos.y = (lq ? Math.max(y, lq.level) : y) + this.fly; this.foot = y; } W.exchange.add(this);   // (set down over nothing, it falls)
   }
   get dead() { return !this.alive; }
   get mid() { return this.pos.y + this.height * 0.5; }
@@ -23,7 +24,7 @@ export class Beast extends Living {
   hurting(n, how) { this.world.tell('hurt', { a: this, n, how }); }
   mended(n) { this.world.tell('mend', { a: this, n }); }
   froze(on) { this.world.tell('stiff', { a: this, on }); }
-  turned(el, was) { this.world.chain.note('turn', this, { el, was }, this.laid[el]); this.world.tell('turned', { a: this, el, was }); }
+  turned(el, was) { const e = this.world.chain.note('turn', this, { el, was }, this.laid[el]); this.since = el ? e : null; this.world.tell('turned', { a: this, el, was }); }
   /** what it was made of is used up: snow has melted; a husk has burnt through and bursts, and there is somebody under it */
   hollow(v) {
     const next = v.m.spent; if (next === 'nut') { this.matter = HIDE.nut; v.become(HIDE.nut); const W = this.world, e = W.chain.note('pop', this, null, this.laid.fire); this.bald = true; W.chain.in(e, () => { W.tell('pop', { a: this }); HABITS.curl.burst(W, this, DEEDS.curl, 2); W.push(this.pos.x, this.pos.y, this.pos.z, 3, 6, 4, { but: this }); W.strike(this.pos.x, this.mid, this.pos.z, 3, 16, { but: this, by: this }); }); }
@@ -40,7 +41,7 @@ export class Beast extends Living {
   begin(aim) { this.act = { name: this.deed, d: DEEDS[this.deed], h: HABITS[this.deed], t: 0, aim, done: false, n: 0 }; this.world.tell('deed', { a: this, name: this.deed }); }
   doing(dt) {
     const A = this.act, W = this.world, was = A.t / A.d.takes; A.t += dt; const u = A.t / A.d.takes; if (!A.done && A.aim && A.aim.pos) { const p = A.aim.pos; this.yaw = N.dampAngle(this.yaw, Math.atan2(p.x - this.pos.x, p.z - this.pos.z), 10, dt); }
-    if (!A.done && u >= 0.5) { A.done = true; const e = (this.cause = W.chain.note('deed', this, { name: A.name, el: this.nature })); if (this.nature) this.laid[this.nature] = e; W.last = { name: A.name, by: this }; W.chain.in(e, () => A.h.do && A.h.do(W, this, A.aim, A.d, this.more)); }
+    if (!A.done && u >= 0.5) { A.done = true; const e = (this.cause = W.chain.note('deed', this, { name: A.name, el: this.nature }, this.since, A.because)); if (this.nature) this.laid[this.nature] = e; W.last = { name: A.name, by: this, e }; W.chain.in(e, () => A.h.do && A.h.do(W, this, A.aim, A.d, this.more)); }
     if (A.done && A.h.during) W.chain.in(this.cause, () => A.h.during(W, this, A, was, u)); else if (!A.done && A.h.before) A.h.before(W, this, A, was, u);
     if (u >= 1) { this.act = null; this.cool = A.d.every * W.rng.range(0.85, 1.15); }
   }
@@ -48,7 +49,8 @@ export class Beast extends Living {
   step(dt) {
     const W = this.world, st = W.stage; if (!this.alive) { if (!this.gone && !settle(this, st, dt, W.moves.floor)) this.gone = true; return; }
     this.wear(dt); if (!this.alive) return; if (this.own === 'ice' && this.spec.hide === 'snow' && !this.nature) this.scale = this.base * (0.55 + 0.45 * Math.min(1.2, this.vessel.inside('ice') / 4));
-    if (this.bubble) { this.bubble.carry(this, dt); return; } const stiff = this.frozenT > 0 || (this.stunT > 0 && this.airborne); if (this.drive && !this.drive(dt)) this.drive = null;
+    if (this.bubble) { this.bubble.carry(this, dt); return; } if (this.grip) { const G = this.grip; if (G.alive && G.act && G.act.got === this) { this.act = this.drive = null; this.pos.set(G.pos.x, G.pos.y + G.height * 0.9, G.pos.z); this.vel.set(0, 0, 0); return; } this.grip = null; this.airborne = true; }   // (somebody has got hold of it)
+    const stiff = this.frozenT > 0 || (this.stunT > 0 && this.airborne); if (this.drive && !this.drive(dt)) this.drive = null;
     this.cool -= dt; const w = _want; w.x = w.z = 0; w.pace = 0; w.stiff = this.frozenT > 0;
     if (!this.held && !this.airborne) {
       if (this.act) this.doing(dt); else if (this.drive) { /* it is on its way already */ } else { const aim = this.choose(); if (aim) { const d = Math.hypot(aim.pos.x - this.pos.x, aim.pos.z - this.pos.z) - this.radius - (aim.radius || aim.reach || 0), near = DEEDS[this.deed].near; if (this.cool <= 0 && d <= near) this.begin(aim); else this.approach(aim, d, near, w, dt); } }

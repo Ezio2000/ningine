@@ -76,6 +76,8 @@ export class Vessel {
   }
   /** put `units` of `el` straight inside, as if it had always been there (a thing that starts out already turned: how a world is set up, not something that happens in it) */
   fill(el, units) { const u = Math.min(this.m.store(el) || units, units); Vessel.born += Math.max(0, u - (this.in[el] || 0)); this.in[el] = u; return this; }
+  /** `units` of `el` go straight inside, and there meet what is kept (what one thing has kept is poured into another) */
+  soak(el, units) { if (units > 0) { Vessel.born += units; this._sink(el, units, 0); this._settle(); } return this; }
   /** the same for its surface: `units` of `el` lie on it as if they always had (a thing that comes into the world wearing a coat of an element — a ward) */
   coat(el, units) { Vessel.born += Math.max(0, units - (this.out[el] || 0)); this.out[el] = units; return this; }
   // ── handing on: what leaves it for something else is gone from it ──

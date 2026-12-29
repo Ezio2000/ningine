@@ -89,7 +89,7 @@ export class Land {
     if (!p) this.told.set(key, (p = { rx, d: { el: d.el, with: d.with, amount: 0, product: d.product, beat: !!d.beat, inside: false, vessel: q.vessel }, x: 0, y: 0, z: 0, n: 0, t: d.beat ? 0.5 : 0, laid: {}, on: [] })); if (d.beat && !p.on.includes(q)) p.on.push(q);
     const a = d.amount; p.d.amount += a; p.n += a; p.x += q.x * a; p.y += q.y * a; p.z += q.z * a; for (const el of [d.el, d.with]) if (!p.laid[el] && q.laid[el]) p.laid[el] = q.laid[el];
   }
-  _tell(dt) { for (const [k, p] of this.told) if ((p.t -= dt) <= 0) { this.told.delete(k); if (p.n >= this.world.aftermath.least) { p.d.amount = Math.min(p.n, 3); const e = this.world.aftermath.happen({ pos: { x: p.x / p.n, y: p.y / p.n, z: p.z / p.n }, reach: Math.min(1.6, this.cell * 0.6 * Math.sqrt(p.n + 1)), height: 0.3, ground: true, laid: p.laid }, p.rx, p.d); if (e) for (const q of p.on) q.laid[p.d.el] = e; } } }
+  _tell(dt) { for (const [k, p] of this.told) if ((p.t -= dt) <= 0) { this.told.delete(k); if (p.n >= this.world.aftermath.least) { p.d.amount = Math.min(p.n, 3); const e = this.world.aftermath.happen({ pos: { x: p.x / p.n, y: p.y / p.n, z: p.z / p.n }, reach: Math.min(1.6, this.cell * 0.6 * Math.sqrt(p.n + 1)), height: 0.3, ground: true, kin: this, laid: p.laid }, p.rx, p.d); if (e) for (const q of p.on) q.laid[p.d.el] = e; } } }
   /** does the liquid here bear now, or has it stopped? */
   footed(q) {
     if (!q.afloat) return; const v = q.vessel, now = q.over === 'ice' || v.m.firm(v.out) ? 1 : 0; if (this.firm[q.k] === now) return; this.firm[q.k] = now; this.dirty = true;

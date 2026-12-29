@@ -8,6 +8,7 @@ export const EL = {
   stone: { color: 0xffc24a, hi: 0xfff0b0, dark: 0xa86a10, css: '#ffc24a' },
   flora: { color: 0x96d838, hi: 0xe0ff90, dark: 0x3a7a18, css: '#96d838' },
   steam: { color: 0xe6eef4, hi: 0xffffff, dark: 0x8a98a8, css: '#e6eef4' },   // what fire leaves of water: it has a look, but no orb and no core
+  frozen: { color: 0x9adcf8, hi: 0xf0fcff, dark: 0x3a88c0, css: '#9adcf8' }, quicken: { color: 0xb4e83a, hi: 0xf0ffa4, dark: 0x4a7a18, css: '#b4e83a' },   // and so have these two
   phys: { color: 0xe8e8f0, hi: 0xffffff, dark: 0x808090, css: '#e8e8f0' },
 };
 /** the deep's black water, wherever it comes up: its depth, the light on it, the brightest stroke of that */

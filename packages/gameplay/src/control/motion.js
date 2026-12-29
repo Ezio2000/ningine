@@ -24,7 +24,7 @@ export function move(a, stage, nav, dt, want, o) {
   separation(a, o.others, _sep); let wx = want.x + (want.pace > 0 ? _sep.x : _sep.x * 0.6), wz = want.z + (want.pace > 0 ? _sep.z : _sep.z * 0.6); const l = Math.hypot(wx, wz); if (l > 1) { wx /= l; wz /= l; }
   if (flies) {
     const dr = Math.exp(-3 * dt), x = P.x + wx * want.pace * dt, z = P.z + wz * want.pace * dt; a.vel.x *= dr; a.vel.z *= dr; a.vel.y *= dr; P.x = x + a.vel.x * dt; P.z = z + a.vel.z * dt; let gy = stage.yAt(P.x, P.z); a.wade = null;
-    if (gy < -1e8) { if (o.edge) o.edge(a); gy = a.foot ?? 0; } else { const lq = stage.liquidAt(P.x, P.z, gy); if (lq) gy = lq.level; } a.foot = gy; a.surf = stage._surf; P.y = damp(P.y, gy + over, 3, dt) + a.vel.y * dt;
+    if (gy < -1e8) { if (o.edge) o.edge(a); gy = a.foot ?? 0; } else { const lq = stage.liquidAt(P.x, P.z, gy); if (lq) gy = lq.level; } a.foot = gy; if (stage._surf) a.surf = stage._surf; P.y = damp(P.y, gy + over, 3, dt) + a.vel.y * dt;
     if (Math.hypot(wx, wz) > 0.05 && want.pace > 0) a.yaw = dampAngle(a.yaw, Math.atan2(wx, wz), o.turn ?? 6, dt); return Math.hypot(wx, wz) * want.pace;
   }
   const s = a.surf, gy = G.heightOf(s, P.x, P.z), lq = s === stage.groundSurf && gy > -1e8 ? stage.liquidAt(P.x, P.z, gy) : null; a.foot = gy;

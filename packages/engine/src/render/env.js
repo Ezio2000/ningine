@@ -92,7 +92,8 @@ export const GLSL_PAINT = /* glsl */ `
 uniform sampler2D uPaint, uPaint2; uniform vec4 uPaintAt;
 vec4 ninPaintOf(sampler2D t, vec2 xz, float n){
   vec2 q = (xz - uPaintAt.xy) * uPaintAt.zw; if (uPaintAt.z <= 0.0 || min(q.x, q.y) <= 0.0 || max(q.x, q.y) >= 1.0) return vec4(0.0);
-  vec4 p = textureLod(t, q, 0.0); return clamp((p - (0.62 - n) * 0.42 * step(0.004, p)) * 1.35, 0.0, 1.0);
+  vec2 rim = min(q, 1.0 - q) / uPaintAt.zw; vec4 p = textureLod(t, q, 0.0) * smoothstep(0.1, 1.7, min(rim.x, rim.y) + (n - 0.5) * 2.4);   // (where the map ends what it says runs out raggedly, too)
+  return clamp((p - (0.62 - n) * 0.42 * step(0.004, p)) * 1.35, 0.0, 1.0);
 }
 #define ninPaint(xz, n) ninPaintOf(uPaint, xz, n)
 #define ninPaint2(xz, n) ninPaintOf(uPaint2, xz, n)

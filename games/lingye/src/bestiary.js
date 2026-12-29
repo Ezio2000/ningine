@@ -32,6 +32,9 @@ export const KINDS = Object.keys(BEASTS).filter((k) => !BEASTS[k].giant);
 /** what an element is called, and what may be found and set down */
 export const EL_NAME = { fire: '火', water: '水', volt: '雷', ice: '冰', wind: '风', stone: '岩', flora: '草' };
 export const RX_NAME = { vaporize: '蒸发', melt: '融化', overload: '超载', charged: '感电', superconduct: '超导', frozen: '冻结', shatter: '碎冰', swirl: '扩散', crystal: '结晶', burning: '燃烧', bloom: '绽放', burgeon: '烈绽放', hyperbloom: '超绽放', quicken: '激化', aggravate: '超激化', spread: '蔓激化', condense: '凝结' };
+/** in what ink those words are written */
+export const EL_INK = { fire: '#ffb27c', water: '#a6dcff', volt: '#dcc6ff', ice: '#c8f2ff', wind: '#baf5de', stone: '#ffe09a', flora: '#d6f28e' };
+export const RX_INK = { vaporize: '#ffd9c2', melt: '#d8f4ff', overload: '#ffa3b6', charged: '#dcc6ff', superconduct: '#d2ccff', frozen: '#c4f1ff', shatter: '#e2f8ff', swirl: '#baf5de', crystal: '#ffe09a', burning: '#ffb27c', bloom: '#d6f28e', burgeon: '#ffc67c', hyperbloom: '#e4ff9e', quicken: '#dcf27e', aggravate: '#dcbcff', spread: '#c8f07e', condense: '#cdeeff' };
 export const GIFTS = {
   firebloom: { name: '焰花', says: '一直烧着' }, spring: { name: '泉眼', says: '一直冒水' }, frostbloom: { name: '霜晶', says: '一直冒寒气' }, voltbloom: { name: '雷晶', says: '隔一会儿放一次电' },
   windseed: { name: '风种', says: '隔一会儿起一阵风' }, boulder: { name: '滚石', says: '很重，会滚' }, bouncer: { name: '弹菇', says: '踩上去会被弹起来' }, berrybush: { name: '爆浆果', says: '碰狠了会炸' },

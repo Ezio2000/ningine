@@ -129,12 +129,12 @@ export const THEMES = {
   }),
   // under trees so old that the light comes down in pieces
   mycel: T({
-    atm: { sunDir: [0.36, 0.74, 0.36], sun: 0xfffadc, sky: 0xb8dcd4, ground: 0x6c8460, shadow: 0x54889c, fog: 0x8cc4c4, fog2: 0xdcecb8, fogParams: [24, 130, -2, 0.012], wind: [0.5, 0.6, 0.5, 0.8], cloud: [0.022, 0.50, 0.012, 0] },
+    atm: { sunDir: [0.36, 0.74, 0.36], sun: 0xfffadc, sky: 0xb8dcd4, ground: 0x6c8460, shadow: 0x54889c, fog: 0x8cc4c4, fog2: 0xdcecb8, fogParams: [24, 130, -2, 0.012], wind: [0.5, 0.6, 0.5, 0.8], cloud: [0.022, 0.34, 0.012, 0] },
     sky: { zenith: 0x4a98d8, horizon: 0xc0e4e4, cloud: 0xffffff, cloudShade: 0x94c0d0, cover: 0.45, bank: 'fair', turns: 5, high: 0.66 },
-    tex: [['grass', ['#4e7a40', '#6c9650', '#8fae5a', '#c4cc78']], ['rock', ['#626e62', '#7e8a78', '#a0a890', '#ccd0b6']], ['dirt', ['#5e5c44', '#787456', '#969272', '#bcb890']], ['sand', ['#6c7650', '#848e66', '#a2aa80', '#c6caa0']]],
+    tex: [['grass', ['#5a8a48', '#7aa858', '#9cbe62', '#cfd884']], ['rock', ['#626e62', '#7e8a78', '#a0a890', '#ccd0b6']], ['dirt', ['#5e5c44', '#787456', '#969272', '#bcb890']], ['sand', ['#6c7650', '#848e66', '#a2aa80', '#c6caa0']]],
     post: { bloom: 0.80, threshold: 0.84, saturation: 1.06, contrast: 1.05, vignette: 0.28 },
     water: { shallow: 0x84c4b4, deep: 0x2f7480, foam: 0xf0fff4, spark: 0xd8fff0, depthRange: 0.9, foamWidth: 0.12, mirror: 0.45 },
-    grass: { colors: [0x62904a, 0x769e50, 0x93b25c], tip: 0xdcea98 },
+    grass: { colors: [0x70a252, 0x86b058, 0xa2c264], tip: 0xe4f0a0 },
     ambient: 'motes', music: MUSIC.marsh, battle: MUSIC.skirmish, ambience: AMBIENCE.grove,
   }),
 };
