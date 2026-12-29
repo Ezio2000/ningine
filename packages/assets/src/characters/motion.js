@@ -35,6 +35,13 @@ const COMMON = {
 /** it has lain down of its own accord, with its feet under it. y: how far its belly is from the ground when it stands */
 const sleep = (y) => ({ base: true, fn(P, t) { const b = sin(t * 1.15); P.root(0, -y, 0); P.squash(b * 0.024 - 0.03); P.set('neck', 0.20 + b * 0.015); P.set('neck2', 0.4); P.set('head', 0.30 + b * 0.02, 0.10, 0.10); pair(P, 'ear', 0.30); for (let i = 1; i <= 5; i++) P.set('tail' + i, -0.06, 0.28); pair(P, 'arm', 0.15, 0, 0.1); P.face(1, 0, 0, 0.4); } });
 
+/** it stands and waits for its moment: as it stands by itself, but lower, on its toes, its weight going from one side to the other, and everything about it a little quicker. h: how high its hips are */
+const ready = (idle, h) => ({ base: true, fn(P, t, c) {
+  idle(P, t * 1.3, c); const a = t * 3.3, s = Math.tanh(1.7 * sin(a)), dip = cos(a) ** 2, n = Math.floor(t / 2.7), q = (t / 2.7) % 1, k = key(q, 0.62, 0, 0.70, 1, 0.76, 0.75, 0.82, 1, 0.92, 0), S = n % 2 ? 'L' : 'R', d = n % 2 ? 1 : -1;
+  P.root(0.085 * h * s, -0.07 * h - 0.065 * h * dip, 0.065 * h * sin(t * 1.9)); P.set('root', 0.03 + 0.03 * sin(t * 1.9), 0.07 * s, 0.045 * s); P.set('spine', 0.03, -0.08 * s, -0.02 * s); P.set('neck', 0.08 - 0.05 * dip); P.set('head', 0.03 + 0.07 * dip, 0.05 * s, -0.045 * s); P.squash(-0.030 * dip);
+  if (k > 0.01) { P.let('legF' + S, k); P.set('legF' + S, -0.62 * k, 0, 0.1 * d * k); P.set('footF' + S, 0.95 * k); P.root(-0.03 * d * h * k, 0, 0); }   // (it paws the ground)
+  pair(P, 'arm', -0.35 - 0.16 * dip, 0, 0.14); pair(P, 'claw', -0.2, 0.30 * sin(t * 2.7)); pair(P, 'wing', 0, 0, 0.10 * dip); wag(P, t * 2.2, 0.14); P.face(0, 0, 0.15); } });
+
 // ── small things done while nothing is going on ──
 const FIDGETS = {
   sniff: { dur: 2.4, fn(P, u) { const k = key(u, 0, 0, 0.18, 1, 0.8, 1, 1, 0), s = sin(u * 60) * 0.03 * k; P.root(0, -0.05 * k, 0.05 * k); P.set('spine', 0.14 * k); P.set('neck', 0.42 * k); P.set('head', 0.34 * k + s, sin(u * 9) * 0.22 * k); tail(P, -0.05 * k); } },
@@ -196,4 +203,4 @@ export function hanging(bones, over = {}) {
   const how = (n) => HANGS.find(([re]) => re.test(n)), out = [], of = new Map(); bones.forEach((b) => { const h = how(b.name); if (!h) return; const up = b.parent >= 0 ? bones[b.parent].name : '', s = how(up) === h && of.get(up); if (s && s.bones[s.bones.length - 1] === up) { s.bones.push(b.name); of.set(b.name, s); return; } const n = { bones: [b.name], ...h[1], ...(over[b.name] || {}) }; out.push(n); of.set(b.name, n); }); return out;
 }
 /** all that a body of one build (made by one of BUILDS) can do, with one deed or several (names out of ACTS; the first is also `act`) */
-export function motions(build, ...acts) { const out = { ...COMMON, ...FIDGETS, ...(build.more || {}), ...build.clips }; for (const a of acts) out[a] = ACTS[a]; if (acts.length) out.act = ACTS[acts[0]]; return out; }
+export function motions(build, ...acts) { const out = { ...COMMON, ready: ready(build.clips.idle.fn, build.mid), ...FIDGETS, ...(build.more || {}), ...build.clips }; for (const a of acts) out[a] = ACTS[a]; if (acts.length) out.act = ACTS[acts[0]]; return out; }

@@ -9,7 +9,7 @@ const leafy = (amp = 0.012, start = 1.5) => ({ sway: { amp, freq: 1.1, start } }
 export const PROPS = {
   growth_fire: { line: 0.008, sway: { amp: 0.22, freq: 5, start: 0.05 } }, growth_water: { line: 0.008, sway: { amp: 0.10, freq: 2.4, start: 0.1 } }, growth_volt: { line: 0.009 }, growth_ice: { line: 0.008 }, growth_wind: { line: 0.008, sway: { amp: 0.14, freq: 2, start: 0.1 } }, growth_stone: { line: 0.009 }, growth_flora: { line: 0.008, sway: { amp: 0.06, freq: 1.8, start: 0.1 } },
   seed: { line: 0.011 }, gem: { line: 0.012 }, bamboo: { line: 0.010, ...leafy(0.02, 0.6) }, pillar: { line: 0.014 }, snowball: { line: 0.010 }, quill: { line: 0.008 }, firebloom: { line: 0.011 }, spring: { line: 0.012 }, frostbloom: { line: 0.012 }, voltbloom: { line: 0.012 }, windseed: { line: 0.010, sway: { amp: 0.04, freq: 1.6, start: 0.2 } }, boulder: { line: 0.013 }, bouncer: { line: 0.013 }, berrybush: leafy(0.02, 0.2),
-  oak: leafy(0.008, 3), birch: leafy(0.014), windmill: {}, windmill_sails: {}, arch: leafy(0.004, 2), rock: {}, cliff: {}, dandelion: { ...leafy(0.09, 0.1), rooted: true },
+  oak: leafy(0.008, 3), birch: leafy(0.014), windmill: {}, windmill_sails: {}, arch: leafy(0.004, 2), rock: {}, dandelion: { ...leafy(0.09, 0.1), rooted: true },
   ginkgo: leafy(0.010, 2), maplebush: { ...leafy(0.03, 0.3), rooted: true }, karst: leafy(0.001, 9), pavilion: {}, amber: {},
   sakura: leafy(0.011, 2), reef: {}, jetty: {}, stack: {},
   shroom_teal: leafy(0.003, 2), shroom_ember: leafy(0.004, 1.5), shroom_small: { rooted: true }, rootarch: leafy(0.003, 2), fern: { ...leafy(0.05, 0.15), rooted: true }, lotus: {}, shrine: leafy(0.003, 2),

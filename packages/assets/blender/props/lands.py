@@ -70,12 +70,6 @@ def make_rock():
     m = _new('rock', 512, .8, (700, 200))
     for p, s, sd, t in (((0, .30, 0), (.80, .52, .62), 500, (.1, .3, .05)), ((.85, .14, .30), (.38, .28, .34), 501, (.2, 1, .1)), ((-.70, .12, .42), (.34, .24, .30), 502, (0, .6, .2))): rock_of(m, p, s, sd, t, 0x8a828e, 0xbab2ba, .34, .15)
     m.brush = lambda t: (strata(t, 2.0, k=.25), moss(t, .74, 1.7)); return m
-def make_cliff():
-    """a shoulder of rock that comes up through the turf"""
-    m = _new('cliff', 1024, 1.6, (1500, 420)); rng = np.random.RandomState(4)
-    for i in range(9): x = (i - 4) * 1.05 + rng.uniform(-.2, .2); h = 1.9 * (1 - abs(i - 4) / 6.5) * rng.uniform(.75, 1.1); rock_of(m, (x, h * .42, rng.uniform(-.35, .35)), (.80, h * .62, .72), 520 + i, (rng.uniform(-.12, .12), rng.uniform(-.4, .4), rng.uniform(-.1, .1)), 0x807886, 0xb6aeb6, .24, .14)
-    for i in range(6): rock_of(m, (rng.uniform(-4, 4), .10, 1.0 + rng.uniform(-.1, .4)), (.34, .22, .30), 540 + i, (0, i, .1), 0x807886, 0xb6aeb6, .3, .14)
-    m.brush = lambda t: (strata(t, 1.4), moss(t, .66, .8)); return m
 def make_dandelion():
     m = _new('dandelion', 512, .3, (700, 160))
     for x, z, h, r in ((0, 0, .78, .125), (.20, .10, .56, .100), (-.16, .14, .46, .085)):
