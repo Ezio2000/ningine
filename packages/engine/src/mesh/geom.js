@@ -20,7 +20,7 @@ export function merge(geos) {
   const names = new Set(); for (const g of geos) for (const k in g.attributes) names.add(k);
   for (const g of geos) {
     const n = g.attributes.position.count;
-    for (const k of names) if (!g.attributes[k]) { const size = k === 'uv' ? 2 : k === 'aGlow' ? 1 : k === 'skinIndex' || k === 'skinWeight' || k === 'aInk' ? 4 : 3; const a = new Float32Array(n * size); if (k === 'color') a.fill(1); if (k === 'aInk') for (let i = 3; i < a.length; i += 4) a[i] = -1; g.setAttribute(k, new THREE.BufferAttribute(a, size)); }
+    for (const k of names) if (!g.attributes[k]) { const size = k === 'uv' ? 2 : k === 'aGlow' || k === 'aJelly' ? 1 : k === 'skinIndex' || k === 'skinWeight' || k === 'aInk' ? 4 : 3; const a = new Float32Array(n * size); if (k === 'color') a.fill(1); if (k === 'aInk') for (let i = 3; i < a.length; i += 4) a[i] = -1; g.setAttribute(k, new THREE.BufferAttribute(a, size)); }
     if (!g.index) { const idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1)); }
   }
   return mergeGeometries(geos, false);

@@ -7,12 +7,12 @@ import { merge } from './geom.js';
 const FOLD = [0.045, 0.11, 0.24], FOLDS = [0.3, 0.4, 0.45];
 
 export class SDFModel {
-  constructor() { this.prims = []; this.marks = []; this.pieces = []; this.bones = new Map(); this.boneList = []; }
+  constructor() { this.prims = []; this.marks = []; this.pieces = []; this.gel = false; this.bones = new Map(); this.boneList = []; }
   /** declare a bone (rest position in model space). Order matters: parents first. */
   bone(name, parent, pos) { const b = { name, parent, pos, index: this.boneList.length }; this.bones.set(name, b); this.boneList.push(b); return this; }
   _add(p, o) {
     if (o.mark) return this._mark(p, o);
-    p.k = o.k ?? 0.08; p.color = new THREE.Color(o.color ?? 0xffffff); p.glow = o.glow ?? 0; p.sub = !!o.sub; p.bone = o.bone ?? null; p.bone2 = o.bone2 ?? null; p.ck = o.ck ?? 0.05; p.cw = o.cw ?? 1;
+    p.k = o.k ?? 0.08; p.color = new THREE.Color(o.color ?? 0xffffff); p.to = o.to === undefined ? null : new THREE.Color(o.to); p.glow = o.glow ?? 0; p.glowTo = o.glowTo ?? p.glow; p.jelly = o.jelly ?? 0; if (p.jelly) this.gel = true; p.sub = !!o.sub; p.bone = o.bone ?? null; p.bone2 = o.bone2 ?? null; p.ck = o.ck ?? 0.05; p.cw = o.cw ?? 1;
     this.prims.push(p); this._flat = null;
     if (o.mirror) { const m = this._mirror(p); m.bone = p.bone ? swapLR(p.bone) : null; m.bone2 = p.bone2 ? swapLR(p.bone2) : null; this.prims.push(m); }
     return this;
@@ -24,7 +24,7 @@ export class SDFModel {
   _mark(p, o) { p.color = new THREE.Color(o.color ?? 0x000000); p.k = 0.01; p.glow = 0; p.ck = 0.01; p.cw = 1; p.bone = p.bone2 = null; p.sub = false; this.marks.push(p); this._flatMarks = null; if (o.mirror) this.marks.push(this._mirror(p)); return this; }
   /**
    * A crisp part made elsewhere — an eye, a button, a brass ring, the lid of a pot — riveted to a bone: it is not blended into the body but added to its mesh as it is, and moves with
-   * that bone. o: {bone, color (if it has none of its own), glow (0..1 it shines, below 0 it takes a highlight that strong), t, r, s: where it goes, mirror, far: false (leave it out of
+   * that bone. o: {bone, color (if it has none of its own), glow (0..1 it shines, below 0 it takes a highlight that strong), jelly, t, r, s: where it goes, mirror, far: false (leave it out of
    * the coarser meshes)}
    */
   piece(geo, o = {}) { this.pieces.push({ geo, o }); if (o.mirror) this.pieces.push({ geo, o: { ...o, bone: o.bone ? swapLR(o.bone) : null, flip: true } }); return this; }
@@ -34,7 +34,7 @@ export class SDFModel {
       if (coarse && o.far === false) continue; const g = geo.clone(), n = g.attributes.position.count, M = new THREE.Matrix4().compose(new THREE.Vector3(...(o.t || [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.r || [0, 0, 0]))), typeof o.s === 'number' ? new THREE.Vector3(o.s, o.s, o.s) : new THREE.Vector3(...(o.s || [1, 1, 1]))); g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); g.applyMatrix4(M); if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
       if (o.flip) { g.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } }
       const c = new THREE.Color(o.color ?? 0xffffff), fill = (name, size, v) => { const a = new Float32Array(n * size); for (let i = 0; i < a.length; i++) a[i] = v[i % size]; g.setAttribute(name, new THREE.BufferAttribute(a, size)); };
-      if (!g.attributes.color || o.color !== undefined) fill('color', 3, [c.r, c.g, c.b]); if (!g.attributes.aGlow || o.glow !== undefined) fill('aGlow', 1, [o.glow ?? 0]); if (this.marks.length) fill('aInk', 4, [0, 0, 0, -1]);
+      if (!g.attributes.color || o.color !== undefined) fill('color', 3, [c.r, c.g, c.b]); if (!g.attributes.aGlow || o.glow !== undefined) fill('aGlow', 1, [o.glow ?? 0]); if (this.marks.length) fill('aInk', 4, [0, 0, 0, -1]); if (this.gel || o.jelly) { if (!this.gel) throw new Error('piece: jelly, but nothing on the body is (say so on a primitive first)'); fill('aJelly', 1, [o.jelly ?? 0]); }
       if (this.boneList.length) { const b = o.bone ? this.bones.get(o.bone) : null; if (o.bone && !b) throw new Error(`piece: there is no bone called ${o.bone}`); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4).fill(0).map((_, i) => (i % 4 ? 0 : b ? b.index : 0)), 4)); fill('skinWeight', 4, [1, 0, 0, 0]); } out.push(g);
     } return out;
   }
@@ -44,7 +44,10 @@ export class SDFModel {
     else { m.c = [-p.c[0], p.c[1], p.c[2]]; if (p.q) { m.q = p.q.clone(); m.q.y *= -1; m.q.z *= -1; m.qi = m.q.clone().invert(); } }
     m.bs = boundOf(m); return m;
   }
-  /** round cone from a to b (radii ra, rb). opts: {bone, bone2 (weight blends a→b), color, k, glow, mirror, sub} */
+  /**
+   * round cone from a to b (radii ra, rb). opts: {bone, bone2 (weight blends a→b), color, to (the colour it runs into toward b; of a ball or a block: toward its foot), glow, glowTo, jelly
+   * (0..1: how far it is something light gets into: render/toon), k, mirror, sub, mark}
+   */
   limb(a, b, ra, rb, o = {}) { const p = { t: 0, a, b, ra, rb }; p.bs = boundOf(p); return this._add(p, o); }
   /** ellipsoid at c with radii r, optional euler rotation */
   ball(c, r, o = {}) {
@@ -74,18 +77,20 @@ export class SDFModel {
   }
   /** per-vertex attributes at a surface point */
   shade(x, y, z, out, P = this.flat) {
-    let wsum = 0, r = 0, g = 0, b = 0, gl = 0; const bw = out.bw; bw.fill(0);
+    let wsum = 0, r = 0, g = 0, b = 0, gl = 0, je = 0; const bw = out.bw; bw.fill(0);
     for (let i = 0, n = P.length; i < n; i++) {
       const p = P[i]; if (p.sub) continue; let di = primDist(p, x, y, z); if (di < 0) di = 0;
       // colour: tight falloff ; skin: wider falloff
-      const wc = Math.exp(-di / p.ck) * p.cw; wsum += wc; r += p.r * wc; g += p.g * wc; b += p.b * wc; gl += p.glow * wc;
+      const wc = Math.exp(-di / p.ck) * p.cw; wsum += wc; je += p.jelly * wc;
+      if (p.runs) { let q = p.t === 0 ? ((x - p.ax) * p.bx + (y - p.ay) * p.by + (z - p.az) * p.bz) * p.il2 : 0.5 - (y - p.ay) / (2 * p.sr); q = q < 0 ? 0 : q > 1 ? 1 : q; q = q * q * (3 - 2 * q); r += (p.r + (p.tr - p.r) * q) * wc; g += (p.g + (p.tg - p.g) * q) * wc; b += (p.b + (p.tb - p.b) * q) * wc; gl += (p.glow + (p.glowTo - p.glow) * q) * wc; }   // (one colour washed into another, as a brush would)
+      else { r += p.r * wc; g += p.g * wc; b += p.b * wc; gl += p.glow * wc; }
       if (p.b1 >= 0) {
         const ws = Math.exp(-di / out.skinFalloff);
         if (p.b2 >= 0) { let u = ((x - p.ax) * p.bx + (y - p.ay) * p.by + (z - p.az) * p.bz) * p.il2; u = u < 0 ? 0 : u > 1 ? 1 : u; const s = u * u * (3 - 2 * u); bw[p.b1] += ws * (1 - s); bw[p.b2] += ws * s; }
         else bw[p.b1] += ws;
       }
     }
-    out.r = r / wsum; out.g = g / wsum; out.b = b / wsum; out.glow = gl / wsum;
+    out.r = r / wsum; out.g = g / wsum; out.b = b / wsum; out.glow = gl / wsum; out.jelly = je / wsum;
   }
   bounds(pad = 0.1) {
     const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
@@ -133,7 +138,7 @@ export class SDFModel {
       if (f0 !== (F[base + sxy] < 0)) quad(vid[base - 1 - nx], vid[base - nx], vid[base], vid[base - 1]);
     };
     for (let q = 0; q < near.length; q++) { cells(1, near[q], faces); if ((q & 63) === 63) yield; }
-    const nv = from.length, P = new Float32Array(pos), Nn = new Float32Array(nv * 3), C = new Float32Array(nv * 3), G = new Float32Array(nv), SI = new Uint16Array(nv * 4), SW = new Float32Array(nv * 4);
+    const nv = from.length, P = new Float32Array(pos), Nn = new Float32Array(nv * 3), C = new Float32Array(nv * 3), G = new Float32Array(nv), J = this.gel ? new Float32Array(nv) : null, SI = new Uint16Array(nv * 4), SW = new Float32Array(nv * 4);
     const out = { bw: new Float32Array(Math.max(1, this.boneList.length)), skinFalloff, r: 1, g: 1, b: 1, glow: 0 }, e = cell * 0.4;
     for (let v = 0; v < nv; v++) {
       if ((v & 127) === 127) yield;
@@ -144,7 +149,7 @@ export class SDFModel {
         if (!it) { const o = (a + b + c + d) * 0.2; x -= gx * o; y -= gy * o; z -= gz * o; }
       }
       P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z; Nn[v * 3] = gx; Nn[v * 3 + 1] = gy; Nn[v * 3 + 2] = gz;
-      this.shade(x, y, z, out, L); G[v] = out.glow;
+      this.shade(x, y, z, out, L); G[v] = out.glow; if (J) J[v] = out.jelly;
       let fold = 0; if (shut && !rough) for (let q = 0; q < 3; q++) { const h = FOLD[q]; fold += FOLDS[q] * Math.max(0, 1 - this.dist(x + gx * h, y + gy * h, z + gz * h) / h); }   // out along the normal the field should grow as fast as one walks: where it does not, something is closing in
       const dim = Math.min(1, fold) * shut * (1 - Math.min(1, out.glow)); C[v * 3] = out.r * (1 - dim * 0.62); C[v * 3 + 1] = out.g * (1 - dim * 0.66); C[v * 3 + 2] = out.b * (1 - dim * 0.45);
       // top-4 bone weights
@@ -153,7 +158,7 @@ export class SDFModel {
       if (tot <= 0) { SW[v * 4] = 1; tot = 1; } for (let s = 0; s < 4; s++) SW[v * 4 + s] /= tot;
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(G, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(G, 1)); if (J) g.setAttribute('aJelly', new THREE.BufferAttribute(J, 1));
     if (this.boneList.length) { g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); }
     if (this.marks.length) {   // what is painted on: the colour of the stroke a point lies in (or nearest to), and how far inside it that is
       const I = new Float32Array(nv * 4), M = this._flatMarks || (this._flatMarks = this.marks.map((p) => new Prim(p, this.bones))); if (!rough) yield;
@@ -190,7 +195,7 @@ class Prim {
     this.ix = cone ? 0 : 1 / p.r[0]; this.iy = cone ? 0 : 1 / p.r[1]; this.iz = cone ? 0 : 1 / p.r[2]; this.rm = cone ? 0 : Math.min(p.r[0], p.r[1], p.r[2]); this.turned = !!p.qi;
     const cut = p.t === 2, e = cut ? p.round : 0; this.hx = cut ? p.r[0] - e : 0; this.hy = cut ? p.r[1] - e : 0; this.hz = cut ? p.r[2] - e : 0; this.e = e;
     const m = p.qi ? new THREE.Matrix4().makeRotationFromQuaternion(p.qi).elements : ONE; this.m0 = m[0]; this.m1 = m[1]; this.m2 = m[2]; this.m4 = m[4]; this.m5 = m[5]; this.m6 = m[6]; this.m8 = m[8]; this.m9 = m[9]; this.m10 = m[10];
-    this.r = p.color.r; this.g = p.color.g; this.b = p.color.b; this.glow = p.glow; this.ck = p.ck; this.cw = p.cw; this.b1 = p.bone ? bones.get(p.bone).index : -1; this.b2 = p.bone2 && cone ? bones.get(p.bone2).index : -1;
+    this.r = p.color.r; this.g = p.color.g; this.b = p.color.b; this.glow = p.glow; const to = p.to || p.color; this.runs = !!p.to || (p.glowTo !== undefined && p.glowTo !== p.glow); this.tr = to.r; this.tg = to.g; this.tb = to.b; this.glowTo = p.glowTo ?? p.glow; this.jelly = p.jelly || 0; this.ck = p.ck; this.cw = p.cw; this.b1 = p.bone ? bones.get(p.bone).index : -1; this.b2 = p.bone2 && cone ? bones.get(p.bone2).index : -1;
   }
 }
 const ONE = new THREE.Matrix4().elements;

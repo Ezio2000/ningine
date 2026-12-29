@@ -15,6 +15,9 @@ const VARY = /* glsl */ `varying vec4 vAir; varying vec3 vObjPos;
   #ifdef INK
     varying vec4 vInk;
   #endif
+  #ifdef JELLY
+    varying float vJelly;
+  #endif
 #endif`;
 
 const VERT = /* glsl */ `
@@ -26,6 +29,12 @@ ${GLSL_SUN}
 attribute float aGlow;
 #ifdef INK
   attribute vec4 aInk;   // what is painted on: its colour, and how far inside the stroke this point lies (below nothing: outside)
+#endif
+#ifdef JELLY
+  attribute float aJelly;
+#endif
+#ifdef ROOTED
+  uniform sampler2D uMarks; uniform vec4 uMarksAt;
 #endif
 #ifdef OUTLINE
   attribute vec3 aHull;   // the normal, averaged over every face that meets at this point: a hull pushed out along it has no gaps at hard edges
@@ -46,6 +55,9 @@ void main(){
   #include <begin_vertex>
   vObjPos = position;
   #include <skinning_vertex>
+  #if defined(ROOTED) && defined(USE_INSTANCING)   // what grows out of the ground shares its fate: it goes when that burns, and lies flat under water or ice (world/marks)
+    if (uMarksAt.z > 0.0) { vec4 mk = textureLod(uMarks, (instanceMatrix[3].xz - uMarksAt.xy) * uMarksAt.zw, 0.0); transformed *= (1.0 - smoothstep(0.2, 0.45, mk.b)) * (1.0 - 0.75 * smoothstep(0.3, 0.55, mk.r)) * (1.0 - 0.9 * smoothstep(0.2, 0.4, mk.g)); }
+  #endif
   vec4 wp = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     wp = instanceMatrix * wp;
@@ -72,6 +84,9 @@ void main(){
     #ifdef INK
       vInk = aInk;
     #endif
+    #ifdef JELLY
+      vJelly = aJelly;
+    #endif
   #endif
   vAir = ninAir(wp.xyz, cameraPosition);
   gl_Position = projectionMatrix * vp;
@@ -83,7 +98,7 @@ const FRAG = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
 uniform vec3 uColor, uEmissive, uRimColor, uFlashColor, uOutlineColor, uDissolveColor, uTint;
-uniform float uRim, uSpec, uFlash, uDissolve, uFrost, uOpacity, uGlowAll, uTriScale, uTintAmt, uTintKeep, uWet, uSoot;
+uniform float uRim, uSpec, uOutlineMix, uFlash, uDissolve, uFrost, uOpacity, uGlowAll, uTriScale, uTintAmt, uTintKeep, uWet, uSoot;
 uniform sampler2D uMap; uniform bool receiveShadow;
 ${VARY}
 void main(){
@@ -92,7 +107,11 @@ void main(){
     if (uDissolve > 0.0) { dn = ninNoise(vObjPos.xy * 7.0 + vObjPos.z * 5.0) * 0.7 + ninNoise(vObjPos.zy * 17.0) * 0.3; if (dn < uDissolve) discard; }
   #endif
   #ifdef OUTLINE
-    gl_FragColor = vec4(mix(uOutlineColor, vAir.rgb, vAir.a), 1.0);
+    vec3 line = uOutlineColor;
+    #ifdef USE_COLOR   // drawn in a deep shade of the thing's own colour rather than in black
+      line = mix(line, vColor.rgb * vColor.rgb * 0.42 + uOutlineColor * 0.12, uOutlineMix);
+    #endif
+    gl_FragColor = vec4(mix(line, vAir.rgb, vAir.a), 1.0);
   #else
   vec3 N = normalize(vNormalW);
   #if defined(DOUBLE_SIDED) && !defined(SOFT)
@@ -127,6 +146,9 @@ void main(){
   float fr = 1.0 - max(dot(N, V), 0.0);
   col += uRimColor * (fr * fr * fr * uRim * (0.25 + 0.75 * ramp));
   float gloss = max(uSpec + uWet * 0.55, -vGlow); if (gloss > 0.0) { vec3 H = normalize(uSunDir + V); col += uSunColor * (smoothstep(0.90, 0.94, pow(max(dot(N, H), 0.0), 24.0)) * gloss * (0.25 + 0.75 * ramp)); }   // (a glow below nothing is a shine: an eye, brass, glaze)
+  #ifdef JELLY   // light gets into it: bright along its edge, and shining through where the sun stands behind it
+    if (vJelly > 0.0) { float e = smoothstep(0.30, 0.95, fr); vec3 gel = base * (0.72 + 0.40 * ramp) + base * base * 0.35; gel = mix(gel, mix(base, vec3(1.0), 0.62), e * 0.85) + base * (0.30 * max(-dot(N, uSunDir), 0.0) + 0.22 * smoothstep(0.2, -0.8, N.y)); vec3 Hj = normalize(uSunDir + V); gel += vec3(0.9) * smoothstep(0.955, 0.985, max(dot(N, Hj), 0.0)); col = mix(col, gel, vJelly); }
+  #endif
   col += uEmissive * (max(vGlow, 0.0) + uGlowAll);
   if (uFrost > 0.0) {   // a shell of rime
     vec3 ice = mix(vec3(0.55, 0.78, 1.0), vec3(0.95, 1.0, 1.0), smoothstep(0.3, 0.9, fr) ) * (0.75 + 0.25 * ramp);
@@ -146,7 +168,8 @@ void main(){
  * opts: color, map (uv), triplanar (number scale, uses map), vertexColors, rim, rimColor, spec, emissive,
  *       outline (number → creates .outlineMaterial), sway {amp,freq,start}, dissolve (bool), transparent, side, alphaCut,
  *       soft (its normals are those of the mass it belongs to, whichever face of a leaf is seen), ink (it has markings painted on: mesh/sdf, `mark`), tintKeep (0..1: how much of its light
- *       and dark a tint leaves it). While it is drawn: uWet, uSoot, uFrost 0..1 — soaked, charred, rimed over
+ *       and dark a tint leaves it), jelly (parts of it are something light gets into: mesh/sdf), outlineMix (0..1: how far its outline is a deep shade of its own colours), rooted (copies of it
+ *       grow out of the ground, and share its fate: world/marks). While it is drawn: uWet, uSoot, uFrost 0..1 — soaked, charred, rimed over
  */
 export function createToonMaterial(atm, opts = {}) {
   const defines = {};
@@ -156,6 +179,8 @@ export function createToonMaterial(atm, opts = {}) {
   if (opts.sway) defines.SWAY = 1;
   if (opts.soft) defines.SOFT = 1;
   if (opts.ink) defines.INK = 1;
+  if (opts.jelly) defines.JELLY = 1;
+  if (opts.rooted) defines.ROOTED = 1;
   const uniforms = Object.assign({}, atm.uniforms, {
     uColor: { value: new THREE.Color(opts.color ?? 0xffffff) }, uMap: { value: opts.map || null }, uTriScale: { value: opts.triplanar || 1 },
     uEmissive: { value: new THREE.Color(opts.emissive ?? 0x000000) }, uGlowAll: { value: opts.glowAll ?? 0 },
@@ -163,7 +188,7 @@ export function createToonMaterial(atm, opts = {}) {
     uFlashColor: { value: new THREE.Color(0xffffff) }, uFlash: { value: 0 }, uFrost: { value: 0 },
     uTint: { value: new THREE.Color(0xffffff) }, uTintAmt: { value: 0 }, uTintKeep: { value: opts.tintKeep ?? 0 }, uWet: { value: 0 }, uSoot: { value: 0 },
     uDissolve: { value: 0 }, uDissolveColor: { value: new THREE.Color(opts.dissolveColor ?? 0xffc070) },
-    uOpacity: { value: opts.opacity ?? 1 }, uOutline: { value: opts.outline || 0 }, uOutlineColor: { value: new THREE.Color(opts.outlineColor ?? 0x2a2233) },
+    uOpacity: { value: opts.opacity ?? 1 }, uOutline: { value: opts.outline || 0 }, uOutlineColor: { value: new THREE.Color(opts.outlineColor ?? 0x2a2233) }, uOutlineMix: { value: opts.outlineMix ?? 0 },
     uSway: { value: new THREE.Vector4(opts.sway?.amp ?? 0, opts.sway?.freq ?? 1.5, opts.sway?.start ?? 0, 0) },
   });
   const mat = new THREE.ShaderMaterial({
@@ -172,7 +197,7 @@ export function createToonMaterial(atm, opts = {}) {
   });
   if (opts.outline) {   // (its ink knows nothing of textures: every outline that moves alike is one shader)
     const ink = { OUTLINE: 1 }; for (const k of ['DISSOLVE', 'SWAY']) if (defines[k]) ink[k] = 1;
-    mat.outlineMaterial = new THREE.ShaderMaterial({ uniforms, defines: ink, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide });
+    mat.outlineMaterial = new THREE.ShaderMaterial({ uniforms, defines: ink, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, vertexColors: !!opts.outlineMix });
   }
   return mat;
 }

@@ -90,9 +90,10 @@ export class Vessel {
   _gives(el) { const p = this.m.pass(el); return p < RUN && this.conducts(el) > 0 ? RUN : p; }
   /**
    * how far beyond itself (metres) it carries `el` to the next thing that carries it too: as far as its matter conducts — while something that element
-   * runs through lies on it, or it is made of that and still has it (lightning and anything wet: a puddle, a soaked beam, a drenched creature, a river). 0: it does not
+   * runs through lies on it, or it is made of that and still has it (lightning and anything wet: a puddle, a soaked beam, a drenched creature, a river) — or, if it is such matter,
+   * always (iron). 0: it does not
    */
-  conducts(el) { const far = this.m.conduct(el), via = far > 0 ? RUNS[el] : null; if (via) for (let i = 0; i < via.length; i++) if (this.out[via[i]] > TRACE || (this.m.made[via[i]] > 0 && this.in[via[i]] > TRACE)) return far; return 0; }
+  conducts(el) { const far = this.m.conduct(el), via = far > 0 ? RUNS[el] : null; if (via && this.m.dry) return far; if (via) for (let i = 0; i < via.length; i++) if (this.out[via[i]] > TRACE || (this.m.made[via[i]] > 0 && this.in[via[i]] > TRACE)) return far; return 0; }
   /** take up to `units` of `el` off its surface, to be given elsewhere → what came off. (What it conducts, and has none of on its surface, comes out of its inside) */
   lift(el, units) { const o = this.out, v = o[el] || 0, u = Math.min(v, units); if (!(u > 0)) return this.in[el] > 0 && this.conducts(el) > 0 ? this.draw(el, units) : 0; o[el] = v - u > EPS ? v - u : 0; return u; }
   /** what was lifted and not taken after all — or came to nothing — is back where it lay, on its surface or inside (it does not arrive anew: it never left) */

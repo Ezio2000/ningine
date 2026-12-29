@@ -1,0 +1,8 @@
+{
+  "name": "shuitu",
+  "version": "0.1.0",
+  "description": "一方水土 · A roguelike auto-battler of creatures, land and elements built on ningine",
+  "type": "module",
+  "private": true,
+  "dependencies": { "ningine": "*", "@ningine/gameplay": "*", "@ningine/assets": "*" }
+}

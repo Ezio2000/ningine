@@ -7,6 +7,7 @@ export * from './buildings/structures.js';
 export * from './buildings/cores.js';
 export * from './buildings/landmarks.js';
 export * from './buildings/fixtures.js';
+export { hayMesh, vatMesh, iceboxMesh, pinwheelMesh, raftMesh, jettyMesh, CRAFTS } from './buildings/crafts.js';
 // Nature — trees, rocks, plants, and the stage dressing that plants them
 export * from './nature/trees.js';
 export * from './nature/rocks.js';
@@ -19,6 +20,7 @@ export * from './textures/textures.js';
 export * from './animation/clips.js';
 // Effects — the particle / ribbon effect vocabulary
 export * from './fx/fx.js';
+export * from './fx/soil.js';
 // Sound effects, music
 export * from './audio/sfx.js';
 export * from './audio/music.js';

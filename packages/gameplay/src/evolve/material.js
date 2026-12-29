@@ -10,6 +10,7 @@
 //   pass    how much of what clings to it it hands on, each round, to whatever touches it (and is then without)   传递 · contact
 //   conduct how far beyond itself (metres) it carries an element across a gap to the next thing that carries it — while what that element runs
 //           through lies on it, or it is made of that (elements/reactions.js: RUNS — a wet thing and lightning). 0: it never does
+//   dry     true: it carries that far with nothing lying on it (iron)
 //   creep   the share of an element lying on it that moves on to more of the same matter beside it, 0..1 (fire over turf, frost over open water)
 //   store   how much the inside holds of each element. What gets in and finds no room at all comes straight back out onto the surface
 //   leak    what the inside loses a second
@@ -42,7 +43,7 @@ export class Material {
     this.name = name; this.def = d;
     this.hold = per(d.hold, 1); this.fade = per(d.fade, 0.2); this.pour = per(d.pour, 0); this.seep = per(d.seep, 0); this.pass = per(d.pass, 0.5); this.leak = per(d.leak, 0); this.creep = per(d.creep, 0); this.conduct = per(d.conduct, 0);
     this.store = per(d.store, 0); this.deep = most(d.store) > 0; this.made = d.made || NOTHING;
-    this.proof = d.proof ?? 0; this.own = d.own ?? null; this.turns = d.turns || NONE; this.steps = d.steps || NONE; this.spent = d.spent ?? null; this.source = !!d.source; this.wells = d.wells ?? 0;
+    this.proof = d.proof ?? 0; this.own = d.own ?? null; this.turns = d.turns || NONE; this.steps = d.steps || NONE; this.spent = d.spent ?? null; this.source = !!d.source; this.dry = !!d.dry; this.wells = d.wells ?? 0;
     this.only = d.only ? new Set(d.only) : null; this.shuns = d.shuns ? new Set(d.shuns) : null;
   }
   /** does it take this element at all? */
@@ -53,6 +54,11 @@ export class Material {
   carries(el, inside = false) { return this.takes(el) && (inside ? this.store(el) : this.hold(el)) > 0; }
   /** what `el` makes of it, once enough is inside: {el, at, to}, or undefined */
   turn(el) { for (const t of this.turns) if (t.el === el) return t; return undefined; }
+  /** more of the same matter: `k` times what it is made of, what it holds and what it keeps — and so it takes that much more to make something else of it */
+  times(k) {
+    if (k === 1) return this; const d = this.def, x = (v) => (v === undefined || v === null ? v : typeof v === 'number' ? v * k : Object.fromEntries(Object.entries(v).map(([e, n]) => [e, n * k])));
+    return new Material(this.name, { ...d, hold: x(d.hold ?? 1), store: x(d.store), made: x(d.made), turns: d.turns && d.turns.map((t) => ({ ...t, at: t.at * k })), steps: d.steps && d.steps.map((s) => s * k) });
+  }
   /** the same matter with some of its numbers changed */
   with(name, more) { return new Material(name, { ...this.def, ...more }); }
 }
