@@ -32,7 +32,7 @@ const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat
 
 ## 声音素材
 
-原始音乐、环境声和音效由 OpenAI Sound 为《霁野》生成，经过剪辑、响度调整和编码。配乐和环境声在片段内部做了循环接缝，使用整段循环即可。单声道音效合在 `clips/effects.mp3` 中，各段之间留了短暂静音。替换片段时同步维护 `sfx.js` 中的 `start` 和 `duration`（毫秒），以及 `gap`（秒）、`volume` 和 `priority`。
+原始音乐、环境声和音效由 OpenAI Sound 生成，经过剪辑、响度调整和编码。配乐和环境声在片段内部做了循环接缝，使用整段循环即可。单声道音效合在 `clips/effects.mp3` 中，各段之间留了短暂静音。替换片段时同步维护 `sfx.js` 中的 `start` 和 `duration`（毫秒），以及 `gap`（秒）、`volume` 和 `priority`。
 
 `THEMES` 的 `music`、`battle`、`ambience` 分别指向场景配乐、战斗配乐和环境声。原有的 `ambient` 仍指定环境粒子。素材预览从同一份目录读取曲名和片段，构建时把 `clips/` 复制到 `dist/audio/`。通过静态服务器部署时保留此目录。
 
