@@ -4,7 +4,7 @@
 // Every deed gathers itself, strikes at the middle (u = 0.5) and comes to rest — so that whoever looks on sees it coming — and nothing in it moves all at once: the weight goes first, what is at the
 // end of a limb goes last.
 import * as N from 'ningine';
-const TAU = Math.PI * 2, { sin, cos, PI, max, min, abs } = Math, sat = N.sat, ease = (a, b, u) => { const t = sat((u - a) / (b - a)); return t * t * (3 - 2 * t); };
+const TAU = Math.PI * 2, { sin, cos, PI, max, abs } = Math, sat = N.sat, ease = (a, b, u) => { const t = sat((u - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** from one value to the next, softly: key(u, u0, v0, u1, v1, …) */
 const key = (u, ...q) => { if (u <= q[0]) return q[1]; for (let i = 2; i < q.length; i += 2) if (u < q[i]) { const t = (u - q[i - 2]) / (q[i] - q[i - 2]); return q[i - 1] + (q[i + 1] - q[i - 1]) * t * t * (3 - 2 * t); } return q[q.length - 1]; };
 /** 1 between a and b */

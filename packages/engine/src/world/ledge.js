@@ -12,9 +12,7 @@ export function area(pts, { round = 0.8, wob = 0.35, f = 0.3 } = {}) {
     return s * Math.sqrt(d) - round + (wob && noise ? (noise.n2(x * f, z * f) + 0.4 * noise.n2(x * f * 2.7 + 9, z * f * 2.7)) * wob : 0);
   };
 }
-/** both together, and one without the other, of such functions; and one of them turned inside out */
-export const both = (...m) => (x, z, c) => { let d = Infinity; for (const f of m) d = Math.min(d, f(x, z, c)); return d; };
-export const without = (a, b) => (x, z, c) => Math.max(a(x, z, c), -b(x, z, c));
+/** such a function turned inside out: all that is not in there */
 export const outside = (a) => (x, z, c) => -a(x, z, c);
 
 export class Step {
@@ -31,8 +29,6 @@ export class Step {
   _at(x, z, noise) {
     const d = this.mask(x, z, noise), R = this.run; if (d > R * 0.4) return 0; const h = this.high(x, z); if (d < -R) return h; const k = this.ways.length ? this.way(x, z) : 0, up = 1 - smoothstep(-this.back - this.sheer, -this.back, d); if (!(k > 0)) return h * up; const t = sat((R * 0.35 - d) / (R * 1.35)); return h * lerp(up, 0.5 * (t + t * t * (3 - 2 * t)), k);
   }
-  /** 1 on top of it, 0 beside it (no wall between: for what lies on the ground) */
-  on(x, z, noise) { return this.mask(x, z, noise) < -this.back ? 1 : 0; }
   /** its rim, as lines: [[[x, z], …], …], traced over a rect [x0, z0, w, d] on squares `cell` wide, the higher ground always to the same side */
   rim(noise, [x0, z0, w, d], cell = 0.4) {
     const nx = Math.ceil(w / cell) + 1, nz = Math.ceil(d / cell) + 1, S = new Float32Array(nx * nz); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) S[j * nx + i] = this.mask(x0 + i * cell, z0 + j * cell, noise) || 1e-6;

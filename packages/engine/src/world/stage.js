@@ -35,7 +35,7 @@ export class Stage {
     this.build();
   }
   build() {
-    const def = this.def, th = def.theme, atm = this.atm, W = this.W, D = this.D, self = this;
+    const def = this.def, th = def.theme, atm = this.atm, W = this.W, D = this.D;
     atm.apply(th.atm);
     const ctx = (this.ctx = levelCtx(def, this.noise));
     this.heightFn = (x, z) => def.height(x, z, ctx);
