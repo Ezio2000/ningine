@@ -117,7 +117,7 @@ def barnacles(m, seed, n, y=(.05, .5), x=1.0, z=.05):
         if i % 6 == 0: c = np.array([rng.uniform(-x, x), rng.uniform(*y), z])
         r = rng.uniform(.035, .070); m.put(move(lathe([(r, 0), (r * .62, r * 1.15), (r * .40, r * 1.10), (0, r * .5)], 7), c + [rng.uniform(-.17, .17), rng.uniform(-.13, .13), rng.uniform(-.03, .05)], (rng.uniform(-.3, .3), .5, 1)), c=0x8c84a4, to=0xeee6f2, far=1)
 def _slab(n, seed, rows):
-    m = _new('slab_' + n, 1024, .9, (900, 260)); fill(m, 0x241f36, .90); courses(m, seed, rows, SEA, SEAL, .60, .16, bevel=.14, rough=.12, turn=.16, low=0x2c2740, edge=.6); m.put(plate(1.18, .78, .16, seed, 7, .16, .94, .10, .02) and move(plate(1.20, .74, .15, seed + 3, 8, .16, .95, .10, .02), (0, .86, -.62)), c=SEA, to=SEAL, along=((0, .84, 0), (0, 1.02, 0)), sharp=.5, edge=.6, name='rock')
+    m = _new('slab_' + n, 1024, .9, (900, 260)); fill(m, 0x544c78, .90, z=-.36); courses(m, seed, rows, SEA, SEAL, .60, .16, bevel=.14, rough=.12, turn=.16, low=0x2c2740, edge=.6); m.put(plate(1.18, .78, .16, seed, 7, .16, .94, .10, .02) and move(plate(1.20, .74, .15, seed + 3, 8, .16, .95, .10, .02), (0, .86, -.62)), c=SEA, to=SEAL, along=((0, .84, 0), (0, 1.02, 0)), sharp=.5, edge=.6, name='rock')
     barnacles(m, seed, 13); foot(m, seed, 4, SEA, SEAL, (.08, .20)); m.brush = lambda t: strata(t, 2.6, SEALOW, k=.42); return m
 def make_slab_a(): return _slab('a', 61, [(-.35, .12, -.10, (.9, 1.5)), (.10, .40, .02, (.8, 1.6)), (.38, .66, -.06, (1.0, 1.7)), (.64, .92, .06, (.9, 1.6))])
 def make_slab_b(): return _slab('b', 62, [(-.35, .20, -.16, (1.0, 1.6)), (.18, .58, -.02, (.8, 1.4)), (.56, .92, .04, (1.1, 1.8))])
@@ -193,7 +193,7 @@ def icicles(m, seed, n, y=.86, z=.06, x=1.02, l=(.12, .46)):
     rng = np.random.RandomState(seed)
     for i in range(n): p = np.array([rng.uniform(-x, x), y + rng.uniform(-.03, .03), z + rng.uniform(-.04, .05)]); h = rng.uniform(*l); m.put(move(lathe([(.045 * (h + .25) * 1.6, 0), (.034 * (h + .25) * 1.6, h * .35), (.016 * (h + .25), h * .75), (0, h)], 7), p, (rng.uniform(-.04, .04), -1, .03)), c=0xeaf8ff, to=0x74b8ee, along=(p, p - [0, h, 0]), gloss=.85, gel=.45, far=1)
 def _snowledge(n, seed, rows):
-    m = _new('snowledge_' + n, 1024, .9, (1000, 280)); rng = np.random.RandomState(seed); fill(m, 0x2c3552); courses(m, seed, rows, SLATE, SLATEL, low=0x2e3856); B = [((x, .93 + rng.uniform(-.02, .03), -.02 + .08 * sin(x * 2.4 + seed)), (.30, .13 + rng.uniform(0, .04), .22)) for x in np.linspace(-1.05, 1.05, 8)] + [((x, .92, z), (.34, .12, .34)) for x in np.linspace(-1.0, 1.0, 6) for z in (-.42, -.86)] + [((rng.uniform(-1, 1), -.02, .16 + rng.uniform(0, .12)), (rng.uniform(.25, .42), .13, .22)) for _ in range(4)]
+    m = _new('snowledge_' + n, 1024, .9, (1000, 280)); rng = np.random.RandomState(seed); fill(m, 0x5a678c, z=-.36); courses(m, seed, rows, SLATE, SLATEL, low=0x2e3856); B = [((x, .93 + rng.uniform(-.02, .03), -.02 + .08 * sin(x * 2.4 + seed)), (.30, .13 + rng.uniform(0, .04), .22)) for x in np.linspace(-1.05, 1.05, 8)] + [((x, .92, z), (.34, .12, .34)) for x in np.linspace(-1.0, 1.0, 6) for z in (-.42, -.86)] + [((rng.uniform(-1, 1), -.02, .16 + rng.uniform(0, .12)), (rng.uniform(.25, .42), .13, .22)) for _ in range(4)]
     m.put(clump(B, .042, 5, keep=.20), c=SNOW[0], to=SNOW[2], along=((0, .74, 0), (0, 1.0, 0)), fuzz=.5, name='snow'); icicles(m, seed, 11); m.brush = lambda t: (strata(t, 2.0, 0x232b46, k=.35), snow(t, ('rock',), .70)); return m
 def make_snowledge_a(): return _snowledge('a', 81, [(-.35, .20, -.02, (.7, 1.2)), (.18, .56, .05, (.6, 1.1)), (.54, .90, .02, (.7, 1.3))])
 def make_snowledge_b(): return _snowledge('b', 82, [(-.35, .34, -.04, (.8, 1.4)), (.32, .90, .05, (.6, 1.1))])
@@ -221,7 +221,7 @@ COAL, COALL, COALLOW = 0x2e2229, 0x76585e, 0x170f14
 def seams(t, f=1.5, w=.020, y=1.0, c=0xff8a2c, glow=.8): t.mark(np.where(t.on('rock') & (t.P[:, 1] < y) & (t.N[:, 1] < .8), np.abs(noise(t.P, f, 4) - .5) * .5 - w * np.clip(1.1 - t.P[:, 1] / y, 0, 1), 1), c=c, glow=glow, on='rock')
 def _crust(n, seed, cols):
     """the edge of a plate: columns side by side, some of them gone; the melt is still seen between them low down"""
-    m = _new('crust_' + n, 1024, .9, (900, 260)); rng = np.random.RandomState(seed); fill(m, 0x1c1318, .92, -.62); c = dict(sharp=.4, edge=.6, name='rock')
+    m = _new('crust_' + n, 1024, .9, (900, 260)); rng = np.random.RandomState(seed); fill(m, 0x3e2c38, .92, -.56); c = dict(sharp=.4, edge=.6, name='rock')
     for j in range(3):
         for i in range(-3, 4):
             x = i * .40 + (j % 2) * .20 + rng.uniform(-.02, .02); z = -.18 - j * .35; h = 1.0 - (rng.uniform(.0, .55) ** 1.6 if j == 0 else rng.uniform(0, .05)) + rng.uniform(-.02, .02); r = .235
@@ -231,7 +231,7 @@ def _crust(n, seed, cols):
 def make_crust_a(): return _crust('a', 91, .12)
 def make_crust_b(): return _crust('b', 92, .30)
 def make_crust_c():
-    m = _new('crust_c', 1024, .9, (900, 260)); fill(m, 0x1c1318); courses(m, 93, [(-.35, .30, -.06, (.7, 1.3)), (.26, .92, .04, (.8, 1.5))], COAL, COALL, .55, .15, bevel=.14, rough=.14, turn=.2, edge=.6); m.put(move(plate(1.2, .74, .16, 94, 7, .16, .95, .12, .0), (0, .85, -.60)), c=COAL, to=COALL, along=((0, .84, 0), (0, 1.02, 0)), sharp=.5, edge=.6, name='rock'); foot(m, 93, 4, COAL, COALL, (.09, .22)); m.brush = lambda t: (strata(t, 1.4, COALLOW, k=.3), seams(t, 1.5, .024, .6)); return m
+    m = _new('crust_c', 1024, .9, (900, 260)); fill(m, 0x3e2c38, z=-.36); courses(m, 93, [(-.35, .30, -.06, (.7, 1.3)), (.26, .92, .04, (.8, 1.5))], COAL, COALL, .55, .15, bevel=.14, rough=.14, turn=.2, edge=.6); m.put(move(plate(1.2, .74, .16, 94, 7, .16, .95, .12, .0), (0, .85, -.60)), c=COAL, to=COALL, along=((0, .84, 0), (0, 1.02, 0)), sharp=.5, edge=.6, name='rock'); foot(m, 93, 4, COAL, COALL, (.09, .22)); m.brush = lambda t: (strata(t, 1.4, COALLOW, k=.3), seams(t, 1.5, .024, .6)); return m
 def make_plates():
     """a crust that has been lifted, and has come down otherwise than it went up"""
     m = _new('plates', 1024, .8, (700, 220)); rng = np.random.RandomState(95)
