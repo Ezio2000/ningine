@@ -8,6 +8,8 @@ import { toon, hullNormals } from '../render/toon.js';
 import { buildSky, buildCloudSea } from '../render/sky.js';
 import { Surface, Ground, GroundMap, terrainMaterial, gridAxis, buildTerrainMesh, buildIslandMesh } from './terrain.js';
 import { buildWater } from './water.js';
+import { buildSlab } from './slab.js';
+import { GroundMarks } from './marks.js';
 import { buildGrass, cullGrass, cullInstances, instanced, layGrass, scatter, setInstance, showInstance } from './vegetation.js';
 import { Cover } from './cover.js';
 import { NavField } from '../navigation/nav.js';
@@ -37,7 +39,7 @@ export class Stage {
     this.heightFn = (x, z) => def.height(x, z, ctx);
     // ── surfaces ──
     this.surfaces = []; this.walkSurfaces = [];
-    const pad = 6;
+    const cut = def.slab || null, pad = cut ? 0 : 6;   // (slab: the land ends at its rect, as if cut out of the world, and beyond that there is nothing to stand on)
     this.groundSurf = new Surface({ id: 0, x0: -W / 2 - pad, z0: -D / 2 - pad, w: W + pad * 2, d: D + pad * 2, res: def.meshRes ?? 0.6, heightFn: this.heightFn });   // same sampling as the terrain mesh, so things sit exactly on the drawn ground
     this.groundSurf.friction = def.groundFriction ?? 1;
     if (def.ground !== false) { this.surfaces.push(this.groundSurf); this.walkSurfaces.push(this.groundSurf); }
@@ -57,7 +59,7 @@ export class Stage {
     atm.uniforms.uGround.value = this.map ? this.map.bed : null; if (this.map) atm.uniforms.uGroundAt.value.copy(this.map.rect); else atm.uniforms.uGroundAt.value.set(0, 0, 0, 0);
     this.terrainMat = terrainMaterial(atm, { textures: texs, scales: th.texScales || [0.16, 0.11, 0.18, 0.17], strata: th.strata || [1.5, 0.55], glow: th.glow || [0, 0, 0, 0], map: this.map });
     if (this.map) {
-      const ext = def.vista ?? 260;
+      const ext = cut ? 0 : def.vista ?? 260;
       const tr = def.meshRes ?? 0.6; this.terrain = buildTerrainMesh(this.terrainMat, gridAxis(-W / 2 - pad, W / 2 + pad, tr, ext, 1.2), gridAxis(-D / 2 - pad, D / 2 + pad, tr, ext, 1.2), this.heightFn, splat, tone, { map: this.map, grid: this.groundSurf });
       this.root.add(this.terrain);
     }
@@ -71,13 +73,14 @@ export class Stage {
       const base = typeof w.level === 'function' ? (x, z) => w.level(x, z, ctx) : () => w.level;
       const wo = { def: w, kind: w.kind || 'water', offset: 0, film: w.film || 0, frozen: !!w.frozen, holed: null };   // (film: how much higher than it stands it is drawn — ground exactly as high as the water shows as wet, not as two sheets fighting for one place)
       wo.levelFn = (x, z) => base(x, z) + wo.offset;
-      const r = w.rect || [-W / 2 - 80, -D / 2 - 80, W + 160, D + 160];
-      wo.mesh = buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? 1.1, levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0, frozen: wo.frozen, map: this.map }); wo.mesh.material.uniforms.uLevelOffset.value = wo.film;
+      const r = w.rect || (cut ? [-W / 2, -D / 2, W, D] : [-W / 2 - 80, -D / 2 - 80, W + 160, D + 160]);
+      wo.mesh = buildWater(atm, { x0: r[0], z0: r[1], w: r[2], d: r[3], res: w.res ?? (cut ? 0.5 : 1.1), levelFn: base, groundFn: this.heightFn, flowFn: w.flow ? (x, z, o) => w.flow(x, z, o, ctx) : null, style: w.style, rise: w.rise ?? 0, frozen: wo.frozen, map: this.map }); wo.mesh.material.uniforms.uLevelOffset.value = wo.film;
       this.root.add(wo.mesh); this.waters.push(wo);
       // frozen over from shore to shore: a sheet lies on all of it, but for the holes in it (`holed(x, z)`: whoever owns the stage says where those are)
       if (wo.frozen) this.ground.crusts.push((x, z) => { const lv = wo.levelFn(x, z); return lv > this.groundSurf.rawHeight(x, z) && !(wo.holed && wo.holed(x, z)) ? lv : -1e9; });
     }
     this._shore();
+    if (cut) { this._cut(); this.marks = new GroundMarks(atm, { x0: -W / 2, z0: -D / 2, w: W, d: D, noise: this.noise }); }
     // ── sky & clouds ──
     this.sky = buildSky(atm, th.sky); this.root.add(this.sky);
     if (th.cloudSea) this.root.add(buildCloudSea(atm, th.cloudSea));
@@ -105,7 +108,13 @@ export class Stage {
     for (const t of T) { if (t.rect && (x < t.rect[0] || z < t.rect[1] || x > t.rect[0] + t.rect[2] || z > t.rect[1] + t.rect[3])) continue; if (t.where(x, z, y, sl, lq, surf)) return true; }
     return false;
   }
-  walkCost(s, x, z) {
+  /** the sides of a slab (def.slab: what buildSlab takes), as its ground and its first liquid stand just now */
+  _cut() {
+    if (this.sides) { this.sides.removeFromParent(); this.sides.geometry.dispose(); this.sides.material.dispose(); } const w = this.waters[0], st = (w && w.def.style) || {};
+    this.sides = buildSlab(this.atm, { ...this.def.slab, w: this.W, d: this.D, heightFn: this.heightFn, levelFn: w ? w.levelFn : null, kind: w ? w.kind : 'water', frozen: !!w && w.frozen, noise: this.noise, colors: { shallow: st.shallow, deep: st.deep, hot: st.shallow, ...this.def.slab.colors } }); this.root.add(this.sides);
+  }
+  /** what a step onto (x, z) costs one who walks: 0 for not at all. wade: how deep a liquid it can stand in (default: the world's own measure) */
+  walkCost(s, x, z, wade = this.def.maxWade ?? 0.95) {
     const def = this.def, W = this.W, D = this.D;
     if (Math.abs(x) > W / 2 - 0.5 || Math.abs(z) > D / 2 - 0.5) { if (!def.walkOutside || !def.walkOutside(x, z)) return 0; }
     if (!s.inside(x, z)) return 0;
@@ -113,7 +122,7 @@ export class Stage {
     let cost = 1; const wet = s === this.groundSurf, bed = s.rawHeight(x, z);
     if (!(wet && this.ground.crustAt(x, z) > bed)) {   // (a solid sheet over a liquid is level footing, whatever lies under it)
       const slope = s.slopeAt(x, z); if (slope > (def.maxSlope ?? 0.85)) return 0; cost += slope * 1.6;
-      const lq = wet ? this.liquidAt(x, z, bed) : null; if (lq) { if (lq.depth > (lq.kind === 'lava' ? 0.05 : def.maxWade ?? 0.95)) return 0; if (lq.depth > 0.12) cost += 1.4; }
+      const lq = wet ? this.liquidAt(x, z, bed) : null; if (lq) { if (lq.depth > (lq.kind === 'lava' ? 0.05 : wade)) return 0; if (lq.depth > 0.12) cost += 1.4; }
     }
     for (const b of this.blockers) if ((b.s === s || !b.s) && (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 0.3) * (b.r + 0.3)) return 0;
     if (def.walkMod) cost = def.walkMod(s, x, z, cost);
@@ -139,7 +148,7 @@ export class Stage {
     return raw;
   }
   /** raise or lower a liquid (`i`: which of def.water) by `off` from where it was defined: what is drawn and what is asked of it follow at once (the nav field is the caller's to rebuild) */
-  setLiquidOffset(i, off) { const wo = this.waters[i]; wo.offset = off; wo.mesh.material.uniforms.uLevelOffset.value = off + wo.film; if (i === 0) this._shore(); }
+  setLiquidOffset(i, off) { const wo = this.waters[i]; wo.offset = off; wo.mesh.material.uniforms.uLevelOffset.value = off + wo.film; if (i === 0) this._shore(); if (i === 0 && this.sides) this._cut(); }
   /** the ground beside a liquid knows how high it stands: a wet margin round a pool, stone lit by the melt (`wet` in its definition: how far up that is felt, in metres) */
   _shore() { const w = this.waters[0]; if (!w || typeof w.def.level === 'function') return; const lava = w.kind === 'lava'; this.terrainMat.uniforms.uShore.value.set(w.def.level + w.offset + w.film, w.def.wet ?? (lava ? 1.1 : 0.42), lava ? 2 : w.frozen ? 0 : 1, 0); if (lava && w.def.style) this.terrainMat.uniforms.uShoreCol.value.set(w.def.style.deep); }
   /** after the camera has moved: skip what it cannot see (grass cells, instanced copies) → the frustum, for whoever has more to cull */
@@ -213,7 +222,7 @@ export class Stage {
   }
   /** what stands on the ground by now, looked at from above (Cover) — but for whatever `loose` was said of (it is not from here, and may be gone tomorrow: see lay) */
   _survey() {
-    const pad = 8, C = (this.cover = new Cover({ x0: -this.W / 2 - pad, z0: -this.D / 2 - pad, w: this.W + pad * 2, d: this.D + pad * 2, groundAt: (x, z) => this.markAt(x, z) })), not = new Set([this.terrain, this.sky, ...this.islands.map((s) => s.mesh), ...this.waters.map((w) => w.mesh)]);
+    const pad = 8, C = (this.cover = new Cover({ x0: -this.W / 2 - pad, z0: -this.D / 2 - pad, w: this.W + pad * 2, d: this.D + pad * 2, groundAt: (x, z) => this.markAt(x, z) })), not = new Set([this.terrain, this.sky, this.sides, ...this.islands.map((s) => s.mesh), ...this.waters.map((w) => w.mesh)]);
     const solid = (o) => o.isMesh && o.geometry && o.geometry.attributes.position && !o.material.transparent && o.material.side !== THREE.BackSide && o.name !== 'outline' && !(o.material.defines && o.material.defines.ALPHA_CUT);
     for (const c of this.root.children) { if (not.has(c) || c.userData.loose || c.userData.soft) continue; c.updateMatrixWorld(true); const I = c.userData.inst; if (I) { if (solid(c)) for (let i = 0; i < I.n; i++) C.add(c, I.mats.subarray(i * 16, i * 16 + 16)); continue; } c.traverseVisible((o) => { if (solid(o) && !o.isInstancedMesh) C.add(o, o.matrixWorld.elements); }); }
   }
@@ -247,7 +256,7 @@ export class Stage {
   setQuality(q) { this._q = q; const k = sat(0.35 + 0.65 * (q - 0.5) / 0.5); for (const m of this.grassMeshes || []) m.geometry.instanceCount = Math.floor(m.userData.count * k); }
   update(dt) { for (const u of this.updaters) u(dt); this._brush(dt); }
   dispose() {
-    if (this.map) this.map.dispose(); this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { o.material.dispose(); if (o.material.outlineMaterial) o.material.outlineMaterial.dispose(); } });
+    if (this.map) this.map.dispose(); if (this.marks) this.marks.dispose(); this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { o.material.dispose(); if (o.material.outlineMaterial) o.material.outlineMaterial.dispose(); } });
     this.root.removeFromParent();
   }
 }

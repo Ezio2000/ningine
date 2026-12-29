@@ -12,6 +12,9 @@ const VARY = /* glsl */ `varying vec4 vAir; varying vec3 vObjPos;
   #ifdef TRIPLANAR
     varying vec3 vObjN;
   #endif
+  #ifdef INK
+    varying vec4 vInk;
+  #endif
 #endif`;
 
 const VERT = /* glsl */ `
@@ -21,6 +24,9 @@ const VERT = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
 attribute float aGlow;
+#ifdef INK
+  attribute vec4 aInk;   // what is painted on: its colour, and how far inside the stroke this point lies (below nothing: outside)
+#endif
 #ifdef OUTLINE
   attribute vec3 aHull;   // the normal, averaged over every face that meets at this point: a hull pushed out along it has no gaps at hard edges
 #endif
@@ -63,6 +69,9 @@ void main(){
     #ifdef TRIPLANAR
       vObjN = normal;
     #endif
+    #ifdef INK
+      vInk = aInk;
+    #endif
   #endif
   vAir = ninAir(wp.xyz, cameraPosition);
   gl_Position = projectionMatrix * vp;
@@ -74,7 +83,7 @@ const FRAG = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
 uniform vec3 uColor, uEmissive, uRimColor, uFlashColor, uOutlineColor, uDissolveColor, uTint;
-uniform float uRim, uSpec, uFlash, uDissolve, uFrost, uOpacity, uGlowAll, uTriScale, uTintAmt;
+uniform float uRim, uSpec, uFlash, uDissolve, uFrost, uOpacity, uGlowAll, uTriScale, uTintAmt, uTintKeep, uWet, uSoot;
 uniform sampler2D uMap; uniform bool receiveShadow;
 ${VARY}
 void main(){
@@ -106,14 +115,19 @@ void main(){
   #if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)
     base *= vColor.rgb;
   #endif
-  base = mix(base, uTint, uTintAmt);
+  #ifdef INK
+    base = mix(base, vInk.rgb, smoothstep(-0.7, 0.7, vInk.a / max(fwidth(vInk.a), 1e-5)));
+  #endif
+  if (uTintAmt > 0.0) { float lum = dot(base, vec3(0.35, 0.5, 0.15)); base = mix(base, mix(uTint, uTint * (0.16 + 1.35 * lum), uTintKeep), uTintAmt); }   // (dyed: what was light and dark in it stays so)
+  if (uSoot > 0.0) base = mix(base, vec3(0.13, 0.10, 0.11), uSoot * smoothstep(0.30, 0.62, ninNoise(vObjPos.xy * 6.0 + vObjPos.z * 5.0) * 0.6 + ninNoise(vObjPos.zy * 13.0) * 0.4 + uSoot * 0.35 - 0.1));
+  base *= 1.0 - uWet * vec3(0.34, 0.28, 0.20);
   float shadow = receiveShadow ? vShade * ninSun(vSun) : vShade;
   float ramp = ninRamp(dot(N, uSunDir), shadow);
   vec3 col = ninShade(base, N, ramp);
   float fr = 1.0 - max(dot(N, V), 0.0);
   col += uRimColor * (fr * fr * fr * uRim * (0.25 + 0.75 * ramp));
-  if (uSpec > 0.0) { vec3 H = normalize(uSunDir + V); col += uSunColor * (smoothstep(0.90, 0.94, pow(max(dot(N, H), 0.0), 24.0)) * uSpec * ramp); }
-  col += uEmissive * (vGlow + uGlowAll);
+  float gloss = max(uSpec + uWet * 0.55, -vGlow); if (gloss > 0.0) { vec3 H = normalize(uSunDir + V); col += uSunColor * (smoothstep(0.90, 0.94, pow(max(dot(N, H), 0.0), 24.0)) * gloss * (0.25 + 0.75 * ramp)); }   // (a glow below nothing is a shine: an eye, brass, glaze)
+  col += uEmissive * (max(vGlow, 0.0) + uGlowAll);
   if (uFrost > 0.0) {   // a shell of rime
     vec3 ice = mix(vec3(0.55, 0.78, 1.0), vec3(0.95, 1.0, 1.0), smoothstep(0.3, 0.9, fr) ) * (0.75 + 0.25 * ramp);
     ice += smoothstep(0.8, 0.86, ninNoise(vObjPos.xy * 9.0 + vObjPos.z * 4.0)) * 0.35;
@@ -131,7 +145,8 @@ void main(){
  * Create a toon material.
  * opts: color, map (uv), triplanar (number scale, uses map), vertexColors, rim, rimColor, spec, emissive,
  *       outline (number → creates .outlineMaterial), sway {amp,freq,start}, dissolve (bool), transparent, side, alphaCut,
- *       soft (its normals are those of the mass it belongs to, whichever face of a leaf is seen)
+ *       soft (its normals are those of the mass it belongs to, whichever face of a leaf is seen), ink (it has markings painted on: mesh/sdf, `mark`), tintKeep (0..1: how much of its light
+ *       and dark a tint leaves it). While it is drawn: uWet, uSoot, uFrost 0..1 — soaked, charred, rimed over
  */
 export function createToonMaterial(atm, opts = {}) {
   const defines = {};
@@ -140,12 +155,13 @@ export function createToonMaterial(atm, opts = {}) {
   if (opts.dissolve) defines.DISSOLVE = 1;
   if (opts.sway) defines.SWAY = 1;
   if (opts.soft) defines.SOFT = 1;
+  if (opts.ink) defines.INK = 1;
   const uniforms = Object.assign({}, atm.uniforms, {
     uColor: { value: new THREE.Color(opts.color ?? 0xffffff) }, uMap: { value: opts.map || null }, uTriScale: { value: opts.triplanar || 1 },
     uEmissive: { value: new THREE.Color(opts.emissive ?? 0x000000) }, uGlowAll: { value: opts.glowAll ?? 0 },
     uRimColor: { value: new THREE.Color(opts.rimColor ?? 0xfff2dd) }, uRim: { value: opts.rim ?? 0.35 }, uSpec: { value: opts.spec ?? 0 },
     uFlashColor: { value: new THREE.Color(0xffffff) }, uFlash: { value: 0 }, uFrost: { value: 0 },
-    uTint: { value: new THREE.Color(0xffffff) }, uTintAmt: { value: 0 },
+    uTint: { value: new THREE.Color(0xffffff) }, uTintAmt: { value: 0 }, uTintKeep: { value: opts.tintKeep ?? 0 }, uWet: { value: 0 }, uSoot: { value: 0 },
     uDissolve: { value: 0 }, uDissolveColor: { value: new THREE.Color(opts.dissolveColor ?? 0xffc070) },
     uOpacity: { value: opts.opacity ?? 1 }, uOutline: { value: opts.outline || 0 }, uOutlineColor: { value: new THREE.Color(opts.outlineColor ?? 0x2a2233) },
     uSway: { value: new THREE.Vector4(opts.sway?.amp ?? 0, opts.sway?.freq ?? 1.5, opts.sway?.start ?? 0, 0) },

@@ -2,23 +2,28 @@
 // stride-synced locomotion phase, one-shot overlays, spring (jiggle) bones and impulse reactions.
 import { damp, springStep, clamp, Ease } from '../core/math.js';
 
-/** Accumulating pose buffer. Clips call set()/root()/squash(); values are blended by the current weight. */
+/** Accumulating pose buffer. Clips call set()/size()/shift()/root()/squash(); values are blended by the current weight. */
 export class Pose {
   constructor(skel) {
     this.skel = skel; this.n = skel.bones.length; this.idx = {}; skel.bones.forEach((b, i) => (this.idx[b.name] = i));
-    this.r = new Float32Array(this.n * 3); this.p = new Float32Array(3); this.s = 0; this.w = 1;
+    this.r = new Float32Array(this.n * 3); this.z = new Float32Array(this.n * 3).fill(1); this.q = new Float32Array(this.n * 3); this.p = new Float32Array(3); this.s = 0; this.w = 1; this.sized = this.moved = false;
   }
-  reset() { this.r.fill(0); this.p.fill(0); this.s = 0; }
+  reset() { this.r.fill(0); this.p.fill(0); this.s = 0; if (this.sized) this.z.fill(1); if (this.moved) this.q.fill(0); }
   /** add euler rotation (radians) to a bone, scaled by current weight */
   set(name, x = 0, y = 0, z = 0) { const i = this.idx[name]; if (i === undefined) return; const w = this.w, r = this.r; r[i * 3] += x * w; r[i * 3 + 1] += y * w; r[i * 3 + 2] += z * w; }
+  /** stretch a bone (and all that hangs on it) along its own axes: an eye that shuts, a bellows drawn out, a chest that fills. Several of them multiply */
+  size(name, x = 1, y = 1, z = 1) { const i = this.idx[name]; if (i === undefined) return; const w = this.w, k = this.z; this.sized = true; k[i * 3] *= 1 + (x - 1) * w; k[i * 3 + 1] *= 1 + (y - 1) * w; k[i * 3 + 2] *= 1 + (z - 1) * w; }
+  /** shift a bone from where it rests: a drumstick that lets go, a head drawn into its shell */
+  shift(name, x = 0, y = 0, z = 0) { const i = this.idx[name]; if (i === undefined) return; const w = this.w, q = this.q; this.moved = true; q[i * 3] += x * w; q[i * 3 + 1] += y * w; q[i * 3 + 2] += z * w; }
   root(x = 0, y = 0, z = 0) { const w = this.w; this.p[0] += x * w; this.p[1] += y * w; this.p[2] += z * w; }
   /** vertical squash/stretch amount (+ taller, − flatter), volume preserving */
   squash(v) { this.s += v * this.w; }
   apply() {
     const B = this.skel.bones, r = this.r;
     for (let i = 0; i < this.n; i++) B[i].rotation.set(r[i * 3], r[i * 3 + 1], r[i * 3 + 2]);
-    const root = B[0], rest = root.userData.rest; root.position.set(rest.x + this.p[0], rest.y + this.p[1], rest.z + this.p[2]);
-    const sy = 1 + this.s, sx = 1 / Math.sqrt(Math.max(sy, 0.2)); root.scale.set(sx, sy, sx);
+    if (this.sized) for (let i = 1, z = this.z; i < this.n; i++) B[i].scale.set(z[i * 3], z[i * 3 + 1], z[i * 3 + 2]); if (this.moved) for (let i = 1, q = this.q; i < this.n; i++) { const t = B[i].userData.rest; B[i].position.set(t.x + q[i * 3], t.y + q[i * 3 + 1], t.z + q[i * 3 + 2]); }
+    const root = B[0], rest = root.userData.rest, z = this.z, q = this.q; root.position.set(rest.x + this.p[0] + q[0], rest.y + this.p[1] + q[1], rest.z + this.p[2] + q[2]);
+    const sy = 1 + this.s, sx = 1 / Math.sqrt(Math.max(sy, 0.2)); root.scale.set(sx * z[0], sy * z[1], sx * z[2]);
   }
 }
 

@@ -1,19 +1,42 @@
 // ningine/mesh/sdf — implicit-surface modelling (smooth-blended primitives) meshed with naive surface nets,
-// with automatic vertex colours, glow masks and skin weights. Used for all organic characters & props.
+// with automatic vertex colours, glow masks and skin weights, markings painted on with a sharp edge, and crisp parts riveted to its bones. Used for all organic characters & props.
 import * as THREE from 'three';
+import { merge } from './geom.js';
 
 /** how far out a fold is felt, and how much each distance counts */
 const FOLD = [0.045, 0.11, 0.24], FOLDS = [0.3, 0.4, 0.45];
 
 export class SDFModel {
-  constructor() { this.prims = []; this.bones = new Map(); this.boneList = []; }
+  constructor() { this.prims = []; this.marks = []; this.pieces = []; this.bones = new Map(); this.boneList = []; }
   /** declare a bone (rest position in model space). Order matters: parents first. */
   bone(name, parent, pos) { const b = { name, parent, pos, index: this.boneList.length }; this.bones.set(name, b); this.boneList.push(b); return this; }
   _add(p, o) {
+    if (o.mark) return this._mark(p, o);
     p.k = o.k ?? 0.08; p.color = new THREE.Color(o.color ?? 0xffffff); p.glow = o.glow ?? 0; p.sub = !!o.sub; p.bone = o.bone ?? null; p.bone2 = o.bone2 ?? null; p.ck = o.ck ?? 0.05; p.cw = o.cw ?? 1;
     this.prims.push(p); this._flat = null;
     if (o.mirror) { const m = this._mirror(p); m.bone = p.bone ? swapLR(p.bone) : null; m.bone2 = p.bone2 ? swapLR(p.bone2) : null; this.prims.push(m); }
     return this;
+  }
+  /**
+   * `mark: true` on a limb, a ball or a block: it adds nothing to the body, it is painted on it — the skin inside it takes its colour, with an edge as sharp as a brush stroke however
+   * coarse the mesh (each vertex keeps how far inside it lies, and the pixels find the line between them: render/toon, `ink`). Later marks lie over earlier ones
+   */
+  _mark(p, o) { p.color = new THREE.Color(o.color ?? 0x000000); p.k = 0.01; p.glow = 0; p.ck = 0.01; p.cw = 1; p.bone = p.bone2 = null; p.sub = false; this.marks.push(p); this._flatMarks = null; if (o.mirror) this.marks.push(this._mirror(p)); return this; }
+  /**
+   * A crisp part made elsewhere — an eye, a button, a brass ring, the lid of a pot — riveted to a bone: it is not blended into the body but added to its mesh as it is, and moves with
+   * that bone. o: {bone, color (if it has none of its own), glow (0..1 it shines, below 0 it takes a highlight that strong), t, r, s: where it goes, mirror, far: false (leave it out of
+   * the coarser meshes)}
+   */
+  piece(geo, o = {}) { this.pieces.push({ geo, o }); if (o.mirror) this.pieces.push({ geo, o: { ...o, bone: o.bone ? swapLR(o.bone) : null, flip: true } }); return this; }
+  /** the crisp parts as they are added to a mesh. coarse: only those worth seeing from afar */
+  _riveted(coarse) {
+    const out = []; for (const { geo, o } of this.pieces) {
+      if (coarse && o.far === false) continue; const g = geo.clone(), n = g.attributes.position.count, M = new THREE.Matrix4().compose(new THREE.Vector3(...(o.t || [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.r || [0, 0, 0]))), typeof o.s === 'number' ? new THREE.Vector3(o.s, o.s, o.s) : new THREE.Vector3(...(o.s || [1, 1, 1]))); g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); g.applyMatrix4(M); if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
+      if (o.flip) { g.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } }
+      const c = new THREE.Color(o.color ?? 0xffffff), fill = (name, size, v) => { const a = new Float32Array(n * size); for (let i = 0; i < a.length; i++) a[i] = v[i % size]; g.setAttribute(name, new THREE.BufferAttribute(a, size)); };
+      if (!g.attributes.color || o.color !== undefined) fill('color', 3, [c.r, c.g, c.b]); if (!g.attributes.aGlow || o.glow !== undefined) fill('aGlow', 1, [o.glow ?? 0]); if (this.marks.length) fill('aInk', 4, [0, 0, 0, -1]);
+      if (this.boneList.length) { const b = o.bone ? this.bones.get(o.bone) : null; if (o.bone && !b) throw new Error(`piece: there is no bone called ${o.bone}`); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4).fill(0).map((_, i) => (i % 4 ? 0 : b ? b.index : 0)), 4)); fill('skinWeight', 4, [1, 0, 0, 0]); } out.push(g);
+    } return out;
   }
   _mirror(p) {
     const m = Object.assign({}, p);
@@ -71,12 +94,12 @@ export class SDFModel {
   }
   /**
    * mesh with surface nets. cell: voxel size; shut: how dark a fold gets where the body closes in on itself (baked into the colours); rough: only a shape is wanted (what casts a
-   * shadow), so nothing is worked out about how it looks. Returns BufferGeometry (position, normal, color, aGlow, skinIndex, skinWeight).
+   * shadow), so nothing is worked out about how it looks; coarse: it is for the far view. Returns BufferGeometry (position, normal, color, aGlow, aInk if anything is painted on, skinIndex, skinWeight).
    * The field is asked block by block: one the surface is nowhere near is passed over, and the others only hear the few primitives that reach into them
    */
   build(o) { const it = this.steps(o); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
   /** the same work in small steps (a generator that returns the geometry), for whoever can spare a few milliseconds a frame (core/jobs) */
-  *steps({ cell = 0.06, skinFalloff = 0.08, shut = 0.7, rough = false } = {}) {
+  *steps({ cell = 0.06, skinFalloff = 0.08, shut = 0.7, rough = false, coarse = false } = {}) {
     const { min, max } = this.bounds(cell * 2), nx = Math.ceil((max[0] - min[0]) / cell) + 1, ny = Math.ceil((max[1] - min[1]) / cell) + 1, nz = Math.ceil((max[2] - min[2]) / cell) + 1;
     const F = new Float32Array(nx * ny * nz), sxy = nx * ny, B = 4, bnx = Math.ceil(nx / B), bny = Math.ceil(ny / B), bnz = Math.ceil(nz / B), near = [], half = ((B - 1) * cell) / 2, reach = half * 1.7321 + cell, all = this.flat;
     for (let bk = 0; bk < bnz; bk++) for (let bj = 0; bj < bny; bj++, yield) for (let ba = 0; ba < bnx; ba++) {
@@ -132,9 +155,14 @@ export class SDFModel {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(G, 1));
     if (this.boneList.length) { g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); }
-    g.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1));
-    g.computeBoundingSphere(); g.computeBoundingBox(); g.userData.smooth = true;
-    return g;
+    if (this.marks.length) {   // what is painted on: the colour of the stroke a point lies in (or nearest to), and how far inside it that is
+      const I = new Float32Array(nv * 4), M = this._flatMarks || (this._flatMarks = this.marks.map((p) => new Prim(p, this.bones))); if (!rough) yield;
+      for (let v = 0; v < nv; v++) { const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]; let b = null, bd = -0.12; for (let q = 0; q < M.length; q++) { const p = M[q], dx = x - p.sx, dy = y - p.sy, dz = z - p.sz, l = p.sr + 0.12; if (dx * dx + dy * dy + dz * dz > l * l) continue; const d = -primDist(p, x, y, z); if (d > 0 && bd > 0 ? d > -0.004 : d > bd) { bd = d; b = p; } } if (b) { I[v * 4] = b.r; I[v * 4 + 1] = b.g; I[v * 4 + 2] = b.b; } I[v * 4 + 3] = bd; if (!rough && (v & 511) === 511) yield; }
+      g.setAttribute('aInk', new THREE.BufferAttribute(I, 4));
+    }
+    g.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1)); const parts = this._riveted(rough || coarse), all_ = parts.length ? merge([g, ...parts]) : g;
+    all_.computeBoundingSphere(); all_.computeBoundingBox(); all_.userData.smooth = !parts.length;
+    return all_;
   }
   /** instantiate a THREE bone hierarchy for this model. returns {root, bones[], byName} */
   makeSkeleton() {

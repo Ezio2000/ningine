@@ -165,7 +165,7 @@ void main(){
 const T_FRAG = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
-uniform sampler2D uTex0, uTex1, uTex2, uTex3, uShape, uSplat;
+uniform sampler2D uTex0, uTex1, uTex2, uTex3, uShape, uSplat, uMarks; uniform vec4 uMarksAt;
 uniform vec4 uTexScale, uLod, uBake, uGlow, uShore; uniform vec3 uStrata, uTint, uShoreCol; uniform vec2 uLum[4], uSeam;   // uGlow: rgb glow of layer 3, a = strength; uShore: level of the liquid beside it, how far up it is felt, 1 water / 2 lava; uLum: each texture's mean brightness and how to stretch it into relief
 varying vec3 vWorldPos; varying vec3 vN; varying vec4 vSplat; varying vec3 vLight; varying vec3 vSun; varying vec4 vAir;
 vec4 relief(vec3 c, vec2 l){ return vec4(c, clamp((dot(c, vec3(0.3, 0.6, 0.1)) - l.x) * l.y, -0.5, 0.5)); }   // what is painted lighter stands higher
@@ -195,9 +195,18 @@ void main(){
   base *= 1.0 - 0.34 * (1.0 - k.x) * smoothstep(0.42, 0.0, mx - h.x) * step(0.03, w.x);   // turf has a thickness: what lies against it is in its shade
   base *= uTint * tone * ninDrift(nz.r) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), ao);
   if (uShore.z > 0.5 && uShore.z < 1.5) { float wet = smoothstep(uShore.x + uShore.y, uShore.x + 0.1 * uShore.y, vWorldPos.y + (nz.g - 0.5) * 0.45 * uShore.y); base *= 1.0 - wet * vec3(0.36, 0.30, 0.22); }   // the wet margin of a pool
-  float l = min((dot(N, uSunDir) + rise * 0.34 * side) * 0.55 + 0.5, 1.0), ramp = smoothstep(0.42, 0.62, l);
+  // what has happened here: soot, damp, a puddle standing in the hollows, a skin of ice — each with an edge of its own
+  float pool = 0.0, ice = 0.0; if (uMarksAt.z > 0.0) {
+    vec4 m = textureLod(uMarks, (uv - uMarksAt.xy) * uMarksAt.zw, 0.0); if (m.r + m.g + m.b + m.a > 0.01) {
+      float e = (nz.g - 0.5) * 0.30 + (nz.b - 0.5) * 0.22 - rise * 0.22; float soot = smoothstep(0.30, 0.52, m.b + e), damp_ = smoothstep(0.16, 0.36, m.r + e); pool = smoothstep(0.42, 0.50, m.r + e) * smoothstep(0.75, 0.95, N.y); ice = smoothstep(0.32, 0.40, m.g + e) * smoothstep(0.6, 0.85, N.y);
+      base = mix(base, vec3(0.115, 0.098, 0.105) * (0.75 + 0.9 * (rise + 0.3)), soot * 0.92); base *= 1.0 - damp_ * vec3(0.38, 0.32, 0.22); base = mix(base, base * vec3(0.80, 1.18, 0.62), smoothstep(0.25, 0.6, m.a + e) * 0.7); N = normalize(mix(N, vec3(0.0, 1.0, 0.0), max(pool, ice) * 0.85));
+    }
+  }
+  float l = min((dot(N, uSunDir) + rise * 0.34 * side * (1.0 - max(pool, ice))) * 0.55 + 0.5, 1.0), ramp = smoothstep(0.42, 0.62, l);
   if (ramp > 0.0) ramp *= vLight.z * ninSun(vSun); ramp = max(ramp, smoothstep(0.1, 0.3, l) * 0.3);
   vec3 col = ninShade(base, N, ramp);
+  if (pool > 0.0) { vec4 r1 = texture2D(uCloudTex, uv * 0.31 + uTime * vec2(0.021, 0.013)), r2 = texture2D(uCloudTex, uv * 0.47 - uTime * vec2(0.017, 0.022)); float w_ = r1.g * 0.5 + r2.b * 0.5; vec3 V = normalize(cameraPosition - vWorldPos), sheen = mix(uSkyColor, vec3(1.0), 0.18) * mix(0.62, 1.0, ramp); col = mix(col * vec3(0.62, 0.80, 0.98), sheen, 0.20 + 0.30 * smoothstep(0.50, 0.60, w_) + 0.35 * pow(1.0 - max(V.y, 0.0), 3.0)) * mix(1.0, 1.0, pool) * pool + col * (1.0 - pool); col += uSunColor * smoothstep(0.615, 0.65, w_) * 0.35 * pool * ramp; }
+  if (ice > 0.0) { float cr = smoothstep(0.022, 0.0, abs(texture2D(uCloudTex, uv * 0.13 + 0.2).g - 0.5)), fr = smoothstep(0.44, 0.62, texture2D(uCloudTex, uv * 0.4).r); vec3 c = mix(vec3(0.60, 0.80, 0.92), vec3(0.93, 0.98, 1.0), fr * 0.75) ; c = mix(c, vec3(1.0), cr * 0.8); col = mix(col, c * mix(uShadowColor * 0.95 + 0.22, vec3(1.0), ramp), ice * 0.93); }
   if (uGlow.a > 0.0 && k.w > 0.01) col += uGlow.rgb * (uGlow.a * k.w * (0.6 + 0.4 * sin(uTime * 1.3 + nz.g * 12.0)) * smoothstep(0.35, 0.8, c3.r));
   if (uShore.z > 1.5) { float hot = smoothstep(uShore.x + uShore.y, uShore.x, vWorldPos.y + (nz.g - 0.5) * 0.7); col += (base + 0.03) * uShoreCol * (hot * hot * hot * (1.5 + 0.35 * sin(uTime * 1.1 + nz.r * 9.0)) * (0.55 + 0.9 * rise)); }   // stone beside melt is lit by it
   gl_FragColor = vec4(mix(col, vAir.rgb, vAir.a), 1.0);

@@ -32,6 +32,8 @@ export * from './navigation/nav.js';
 export * from './world/shape.js';
 export * from './world/terrain.js';
 export * from './world/water.js';
+export * from './world/slab.js';
+export * from './world/marks.js';
 export * from './world/vegetation.js';
 export * from './world/cover.js';
 export * from './world/camera.js';

@@ -11,11 +11,12 @@ const G_VERT = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
 attribute vec4 aOffset; attribute vec4 aColorRot; attribute float aShade;   // root and size; colour, and packed into one number the light its ground has (whole part, of 63) and its heading (fraction of a turn)
-uniform vec4 uActors[8]; uniform int uActorN; uniform vec3 uTipColor, uRoot;
+uniform vec4 uActors[8]; uniform int uActorN; uniform vec3 uTipColor, uRoot; uniform sampler2D uMarks; uniform vec4 uMarksAt;
 varying vec3 vCol;
 void main(){
+  vec4 mk = uMarksAt.z > 0.0 ? textureLod(uMarks, (aOffset.xz - uMarksAt.xy) * uMarksAt.zw, 0.0) : vec4(0.0); float soot = smoothstep(0.22, 0.48, mk.b), drowned = smoothstep(0.32, 0.6, mk.r), rime = smoothstep(0.18, 0.42, mk.g);   // (burnt off, lying in a puddle, white with frost, or shot up)
   float turn = fract(aColorRot.w) * 6.2832, cs = cos(turn), sn = sin(turn), light = floor(aColorRot.w) / 63.0;
-  vec3 p = position; p.xz = mat2(cs, -sn, sn, cs) * p.xz; p *= aOffset.w;
+  vec3 p = position; p.xz = mat2(cs, -sn, sn, cs) * p.xz; p *= aOffset.w * (1.0 - 0.94 * soot) * (1.0 - 0.45 * drowned) * (1.0 - 0.35 * rime) * (1.0 + 0.55 * smoothstep(0.2, 0.6, mk.a) * (1.0 - soot));
   float h = position.y;
   vec3 wp = p + aOffset.xyz;
   float ph = aOffset.x * 0.22 + aOffset.z * 0.17;
@@ -32,6 +33,7 @@ void main(){
   float shadow = ninCloudShadow(wp) * ninSun(ninSunPos(aOffset.xyz + vec3(0.0, 0.12, 0.0), vec3(0.0, 1.0, 0.0)));
   vec3 body = mix(aColorRot.rgb, uTipColor, h * h * (0.26 + 0.34 * gust)) * (0.88 + 0.24 * aShade);
   vec3 base = mix(uRoot * (0.80 + 0.34 * h), body, smoothstep(0.05, 0.75, h)) * ninDrift(drift) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), light);
+  base = mix(base, vec3(0.10, 0.085, 0.09), soot); base *= 1.0 - drowned * vec3(0.40, 0.30, 0.18); base = mix(base, vec3(0.86, 0.95, 1.0), rime * (0.35 + 0.55 * h));
   vCol = ninFog(ninShade(base, vec3(0.0, 1.0, 0.0), shadow * (0.82 + 0.18 * h)), wp, cameraPosition);
 }`;
 const G_FRAG = /* glsl */ `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`;
