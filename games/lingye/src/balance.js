@@ -7,7 +7,7 @@ export const BALANCE = {
     guests: 5, price: 2, again: 1, back: 1, choices: 3, gifts: 3, foes: [2, 3, 4, 2, 5, 6, 7, 3], bigger: [0, 0.05, 0.2, 0.2, 0.4, 0.55, 0.75, 0.6], might: [0.8, 0.9, 1.0, 1.0, 1.1, 1.2, 1.3, 1.3],
   },
   tiers: [{ hp: 1, size: 1, mass: 1, more: 1 }, { hp: 1.9, size: 1.28, mass: 1.8, more: 1.45 }, { hp: 3.5, size: 1.6, mass: 3.2, more: 2 }],   // more: how much more of everything it does
-  fight: { calm: 30, fierce: 14, over: 80, lead: 0.9, rest: [0.2, 1.4] },            // seconds: when the weather turns, how long until it is at its worst, when it is called off, before anybody moves; how long the first deed waits
+  fight: { calm: 30, fierce: 14, over: 80, lead: 0.9, rest: [0.2, 1.4] }, leap: { after: 0.45, far: 5, over: 0.55 },            // seconds: when the weather turns, how long until it is at its worst, when it is called off, before anybody moves; how long the first deed waits. leap: how long somebody stands where no way leads on before it jumps, how far, and how high over it
   pain: {
     reach: { fire: 7, volt: 6, ice: 4, water: 0.8, steam: 3, flora: 2, stone: 2 }, meet: { vaporize: 11, melt: 11, superconduct: 7 }, wear: { charged: 11, burning: 10 },
     mend: 7, full: 0.9, brittle: 1.6, freeze: { least: 0.6, wane: 0.72, floor: 0.2, mend: 0.06, grace: 1.4 },

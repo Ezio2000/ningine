@@ -3,6 +3,8 @@ import { canvasTexture, evenTile, makeCanvas, measureTexture, mixHex, paintTextu
 
 /** preset painterly ground textures. pal = [dark, mid, light, accent] */
 export function groundTexture(kind, pal, seed = 7, size = 256) {
+  if (kind === 'plates' || kind === 'embers') return measureTexture(canvasTexture(plates(size * 2, seed, pal, kind === 'embers')));
+  if (kind === 'ripple') return measureTexture(canvasTexture(ripples(size, seed, pal)));
   const [d, m, l, a] = pal; let L;
   if (kind === 'grass') L = [
     { type: 'blotch', colors: [d, l, m], count: 40, size: [30, 70], alpha: [0.18, 0.4] },
@@ -54,6 +56,27 @@ export function groundTexture(kind, pal, seed = 7, size = 256) {
   ];
   else L = [{ type: 'blotch', colors: [d, l], count: 40, size: [20, 60], alpha: [0.2, 0.5] }];
   return measureTexture(canvasTexture(evenTile(paintTexture(size, seed, m, L), kind === 'rock' || kind === 'tile' ? 4 : 8)));   // (measured: turf has to match it, and the ground reads relief out of it)
+}
+
+const rgbOf = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+/** one pixel after another: f(u, v: 0…1 over a sheet that repeats) → [r, g, b] */
+function pixels(size, f) { const c = makeCanvas(size), x = c.getContext('2d'), I = x.createImageData(size, size), D = I.data; for (let j = 0, k = 0; j < size; j++) for (let i = 0; i < size; i++, k += 4) { const q = f(i / size, j / size); D[k] = q[0]; D[k + 1] = q[1]; D[k + 2] = q[2]; D[k + 3] = 255; } x.putImageData(I, 0, 0); return c; }
+/** soft noise that repeats: a few waves across one another */
+const waves = (rng, n, lo, hi) => { const W = Array.from({ length: n }, () => [Math.round(rng.range(lo, hi)) * (rng.chance(0.5) ? 1 : -1), Math.round(rng.range(lo, hi)), rng.next() * TAU]); return (u, v) => { let s = 0; for (const [a, b, p] of W) s += Math.sin((a * u + b * v) * TAU + p); return s / Math.sqrt(n); }; };
+/** ground that broke as it cooled, or as it dried, or was laid so: slabs of all sizes, each of a tone of its own and lit along its upper edge, with seams between them. hot: the last colour shows in some of those (else: what has settled there) */
+function plates(size, seed, [d, m, l, a], hot) {
+  const rng = new RNG(seed * 13 + 1), n = 5, P = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) P.push([(i + 0.5 + rng.range(-0.42, 0.42)) / n, (j + 0.5 + rng.range(-0.42, 0.42)) / n, rng.next(), rng.next() * TAU]);
+  const D = rgbOf(d), M = rgbOf(m), L = rgbOf(l), A = rgbOf(a), bx = waves(rng, 5, 3, 9), bz = waves(rng, 5, 3, 9), fx = waves(rng, 5, 14, 34), fz = waves(rng, 5, 14, 34), gr = waves(rng, 9, 9, 40), bl = waves(rng, 5, 1, 4);
+  return pixels(size, (u0, v0) => {
+    const u = u0 + bx(u0, v0) * 0.010 + fx(u0, v0) * 0.0024, v = v0 + bz(u0, v0) * 0.010 + fz(u0, v0) * 0.0024; let f1 = 9, f2 = 9, p1 = null, p2 = null, dx = 0, dz = 0; for (const p of P) { let x = u - p[0], z = v - p[1]; x -= Math.round(x); z -= Math.round(z); const q = x * x + z * z; if (q < f1) { f2 = f1; p2 = p1; f1 = q; p1 = p; dx = x; dz = z; } else if (q < f2) { f2 = q; p2 = p; } }
+    const e = (Math.sqrt(f2) - Math.sqrt(f1)) * n, up = (dx * -0.45 + dz * -0.85) * n, tone = 0.5 + (p1[2] - 0.5) * 0.7 + gr(u0, v0) * 0.10 + bl(u0, v0) * 0.10 + (dx * Math.cos(p1[3]) + dz * Math.sin(p1[3])) * n * 0.35, k = tone < 0 ? 0 : tone > 1 ? 1 : tone, w = 0.035 + 0.035 * ((p1[2] * 7 + p2[2] * 7) % 1), out = [0, 0, 0], lit = e > w && e < w + 0.10 ? (1 - (e - w) / 0.10) * up * 1.3 : 0;
+    const pair = ((p1[2] + p2[2]) * 31.7) % 1, open = hot ? pair > 0.35 : pair > 0.45, s = e < w ? 1 - e / w : 0; for (let q = 0; q < 3; q++) { let c = k < 0.5 ? lerp(D[q], M[q], k * 2) : lerp(M[q], L[q], k * 2 - 1); c = lit > 0 ? lerp(c, Math.min(255, L[q] * 1.12), Math.min(0.7, lit)) : c * (1 + Math.max(-0.35, lit)); if (e < w * 1.9) c *= lerp(hot ? 0.62 : 0.78, 1, Math.max(0, (e - w) / (w * 0.9))); if (s > 0) c = open ? lerp(D[q] * 0.42, A[q], hot ? Math.min(1, s * 1.7) : 0.45 + 0.5 * s) : D[q] * (hot ? 0.28 : 0.66); out[q] = c; } return out;
+  });
+}
+/** sand the water has gone over: low waves of it, that split and run together */
+function ripples(size, seed, [d, m, l, a]) {
+  const rng = new RNG(seed * 17 + 3), D = rgbOf(d), M = rgbOf(m), L = rgbOf(l), A = rgbOf(a), w1 = waves(rng, 5, 1, 3), w2 = waves(rng, 5, 2, 6), br = waves(rng, 6, 2, 6), gr = waves(rng, 10, 20, 60), bl = waves(rng, 5, 1, 3);
+  return pixels(size, (u, v) => { const t = v * 19 + w1(u, v) * 0.42 + w2(u, v) * 0.20, f = t - Math.floor(t), crest = f < 0.62 ? f / 0.62 : 1 - (f - 0.62) / 0.38, k0 = 0.5 + 0.5 * Math.tanh(br(u, v) * 1.6 + 0.8), s = crest * crest * (3 - 2 * crest), k = 0.5 + (s - 0.5) * 0.46 * k0 + gr(u, v) * 0.05 + bl(u, v) * 0.12, q = k < 0 ? 0 : k > 1 ? 1 : k, rim = f > 0.52 && f < 0.66 ? k0 * 0.26 : 0; return [0, 1, 2].map((i) => lerp(q < 0.5 ? lerp(D[i], M[i], q * 2) : lerp(M[i], L[i], q * 2 - 1), A[i], rim)); });
 }
 
 /** leaf-cluster alpha card for fluffy foliage; style: 'round' | 'pine' | 'petal' | 'crystal' | 'frond' */

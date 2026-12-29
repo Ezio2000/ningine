@@ -6,8 +6,9 @@ import { THREE, damp, dampAngle, lerp } from 'ningine';
 
 /** gravity on agents in flight (the same pull the rigid bodies feel) */
 export const GRAVITY = 24;
-/** so much up or down at once is no step any more: what is shoved against it is stopped by it, what goes over it falls */
-export const LEDGE = 0.5;
+/** so much up or down within a hand's breadth is no step any more: whoever is shoved against it is stopped by it, whoever goes over it falls */
+export const LEDGE = 0.55;
+const REACH = 0.42, SHEER = 0.66;   // (how far ahead that is looked for; how level ground has to be for it to be no wall)
 
 /** how hard the crowd pushes `self` apart from the others on the ground → out.x, out.z (lighter agents give way to heavier ones) */
 export function separation(self, others, out) {
@@ -35,6 +36,9 @@ export function fall(a, ground, dt, floor, out) {
   if (s && P.y <= gy) { out.vy = -a.vel.y; out.y = gy; P.y = gy; a.airborne = false; a.surf = s; a.vel.y = 0; a.vel.x *= 0.5; a.vel.z *= 0.5; return 1; }
   return P.y < floor ? -1 : 0;
 }
+
+/** an agent jumps, of its own accord, for (x, y, z), `over` metres above the higher of the two places at the top of it: that is the pace it leaves the ground with → how long it is in the air */
+export function leap(a, x, y, z, over = 0.5) { const P = a.pos, top = Math.max(P.y, y) + over, vy = Math.sqrt(2 * GRAVITY * (top - P.y)), t = vy / GRAVITY + Math.sqrt((2 * (top - y)) / GRAVITY); a.vel.set((x - P.x) / t, vy, (z - P.z) / t); a.airborne = true; a.link = null; return t; }
 
 /**
  * An agent on a link (a bridge, a ramp: {a, b, user: {yAt?}}), for one step: `pace` metres a second along it (0: it is held), spread a little to one side (a.linkOff)
@@ -72,9 +76,10 @@ export function stride(a, ground, nav, dt, wx, wz, pace, stiff, out) {
   walkStep(nav, s, P, P.x + mvx * dt, P.z + mvz * dt, _st); let nx = _st.x, nz = _st.z;
   // knockback is not: it can shove them into water, off cliffs, off islands
   nx += a.vel.x * dt; nz += a.vel.z * dt;
-  const hNew = ground.heightOf(s, nx, nz);
-  if (hNew < -1e8 || hNew < P.y - LEDGE) { P.x = nx; P.z = nz; a.airborne = true; a.vel.y = Math.max(a.vel.y, 0.5); a.vel.x += mvx * 0.3; a.vel.z += mvz * 0.3; }
-  else if (hNew > P.y + LEDGE && Math.hypot(a.vel.x, a.vel.z) > 0.3) { a.vel.x *= -0.3; a.vel.z *= -0.3; } // slammed into a wall
+  const hNew = ground.heightOf(s, nx, nz), gx = nx - P.x, gz = nz - P.z, gl = Math.hypot(gx, gz), off = hNew - P.y; let edge = hNew < -1e8 || off < -LEDGE, wall = off > LEDGE;
+  if (!edge && !wall && gl > 1e-5 && Math.abs(off) > 0.08) { ground.normalOf(s, nx, nz, _n); if (_n.y < SHEER) { const there = ground.heightOf(s, nx + (gx / gl) * REACH, nz + (gz / gl) * REACH) - P.y; edge = off < 0 && there < -LEDGE; wall = off > 0 && there > LEDGE; } }
+  if (edge) { P.x = nx; P.z = nz; a.airborne = true; a.vel.y = Math.max(a.vel.y, 0.5); a.vel.x += mvx * 0.3; a.vel.z += mvz * 0.3; }
+  else if (wall) { a.vel.x *= -0.3; a.vel.z *= -0.3; a.goX = a.goZ = 0; }   // slammed into it
   else { P.x = nx; P.z = nz; P.y = damp(P.y, hNew, 22, dt); if (Math.abs(P.y - hNew) > 0.6) P.y = hNew; }
   if (a.vel.y > 2.5) a.airborne = true; else a.vel.y = 0;
   out.x = mvx; out.z = mvz; return out;

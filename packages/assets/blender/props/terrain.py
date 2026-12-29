@@ -30,9 +30,9 @@ def foot(m, seed, n, c, to, r=(.10, .26), z=(.02, .42), x=1.05, **k):
     for i in range(n): s = rng.uniform(*r); rock_of(m, (rng.uniform(-x, x), s * .30, rng.uniform(*z)), (s, s * rng.uniform(.55, .8), s * rng.uniform(.7, 1.0)), seed * 53 + i, (rng.uniform(-.3, .3), rng.uniform(0, 3), rng.uniform(-.3, .3)), c, to, .30, .15, **k)
 
 # ── 风起原: pale stone in courses, turf over the edge of it ──
-TURF = (0x3f6e2c, 0x7fae45, 0xc3dc6e); PALE, PALER, PALEST = 0x7d7a8c, 0xc4bfca, 0x4d4a5e
+TURF = (0x4c7636, 0x7ea54c, 0xa6c460); PALE, PALER, PALEST = 0x7d7a8c, 0xc4bfca, 0x4d4a5e
 def _ledge(n, seed, rows, k=3):
-    m = _new('ledge_' + n, 1024, .9, (900, 260)); fill(m, 0x4a4858); courses(m, seed, rows, PALE, PALER, low=0x5f5c70); cap(m, seed, TURF); foot(m, seed, k, PALE, PALER); m.brush = lambda t: (strata(t, 2.0, PALEST, k=.30), moss(t, .86, 1.8, 0x86aa44, 0x5c7e34)); return m
+    m = _new('ledge_' + n, 1024, .9, (900, 260)); fill(m, 0x6c6a7c, z=-.34); courses(m, seed, rows, PALE, PALER, low=0x5f5c70); cap(m, seed, TURF); foot(m, seed, k, PALE, PALER); m.brush = lambda t: (strata(t, 2.0, PALEST, k=.30), moss(t, .86, 1.8, 0x7c9e48, 0x567836)); return m
 def make_ledge_a(): return _ledge('a', 11, [(-.35, .16, .00, (.7, 1.2)), (.14, .60, .05, (.5, 1.0)), (.58, .96, .02, (.6, 1.3))])
 def make_ledge_b(): return _ledge('b', 12, [(-.35, .36, -.02, (.8, 1.3)), (.34, .97, .06, (.6, 1.1))], 4)
 def make_ledge_c(): return _ledge('c', 13, [(-.35, .10, -.05, (.6, 1.1)), (.08, .40, .06, (.5, .9)), (.38, .70, .00, (.7, 1.2)), (.68, .97, .08, (.5, 1.0))], 2)
@@ -40,16 +40,16 @@ def make_boulders():
     """three that have lain here since the ice went, moss on their heads"""
     m = _new('boulders', 1024, 1.2, (1100, 320))
     for p, s, sd, t in (((0, .62, 0), (1.05, .86, .92), 21, (.08, .3, .05)), ((1.25, .30, .55), (.60, .48, .55), 22, (.15, 1.1, .1)), ((-1.02, .20, .72), (.42, .34, .40), 23, (0, .6, .15)), ((.35, .10, 1.10), (.26, .20, .24), 24, (.2, .2, .1))): rock_of(m, p, s, sd, t, PALE, PALER, .55, .15, edge=.25)
-    m.brush = lambda t: (strata(t, 1.1, PALEST, k=.22), moss(t, .56, 1.1, 0x94b84a, 0x64882f)); return m
+    m.brush = lambda t: (strata(t, 1.1, PALEST, k=.22), moss(t, .56, 1.1, 0x84a84c, 0x5c8038)); return m
 def make_boulder_low():
     """one, mostly under the turf"""
-    m = _new('boulder_low', 512, .8, (420, 140)); rock_of(m, (0, .10, 0), (.78, .34, .60), 25, (.05, .4, .06), PALE, PALER, .5, .16, edge=.25); rock_of(m, (.70, .05, .35), (.34, .22, .30), 26, (.1, 1, .1), PALE, PALER, .5, .15, edge=.25); m.brush = lambda t: (strata(t, 1.4, PALEST, k=.2), moss(t, .66, 1.4, 0x94b84a, 0x64882f)); return m
+    m = _new('boulder_low', 512, .8, (420, 140)); rock_of(m, (0, .10, 0), (.78, .34, .60), 25, (.05, .4, .06), PALE, PALER, .5, .16, edge=.25); rock_of(m, (.70, .05, .35), (.34, .22, .30), 26, (.1, 1, .1), PALE, PALER, .5, .15, edge=.25); m.brush = lambda t: (strata(t, 1.4, PALEST, k=.2), moss(t, .66, 1.4, 0x84a84c, 0x5c8038)); return m
 def make_bank():
     """the side of a stream, laid by the stream: flat stones on end and on top of each other. (low: half a metre; its top is level with the turf)"""
-    m = _new('bank', 1024, .6, (900, 260)); courses(m, 31, [(-.30, .22, -.06, (.4, .9)), (.18, .50, .10, (.35, .8))], PALE, PALER, .26, .10, turn=.22, bevel=.30, low=0x56566a); foot(m, 31, 6, 0x6a687c, PALER, (.09, .20), (.05, .45)); m.brush = lambda t: (strata(t, 2.4, PALEST, k=.25), moss(t, .80, 2.0, 0x86aa44, 0x5c7e34)); return m
+    m = _new('bank', 1024, .6, (900, 260)); courses(m, 31, [(-.30, .22, -.06, (.4, .9)), (.18, .50, .10, (.35, .8))], PALE, PALER, .26, .10, turn=.22, bevel=.30, low=0x56566a); foot(m, 31, 6, 0x6a687c, PALER, (.09, .20), (.05, .45)); m.brush = lambda t: (strata(t, 2.4, PALEST, k=.25), moss(t, .80, 2.0, 0x7c9e48, 0x567836)); return m
 def make_slab():
     """a flat stone, let into the ground: one step of a path"""
-    m = _new('slab', 512, .5, (260, 90)); m.put(plate(.62, .44, .15, 33, 7, .24, .90, .12, .02), c=PALE, to=PALER, along=((0, -.05, 0), (0, .15, 0)), sharp=.5, edge=.5, name='rock'); m.brush = lambda t: (strata(t, 3, PALEST, k=.15), moss(t, .98, 2.2, 0x86aa44, 0x5c7e34)); return m
+    m = _new('slab', 512, .5, (260, 90)); m.put(plate(.62, .44, .15, 33, 7, .24, .90, .12, .02), c=PALE, to=PALER, along=((0, -.05, 0), (0, .15, 0)), sharp=.5, edge=.5, name='rock'); m.brush = lambda t: (strata(t, 3, PALEST, k=.15), moss(t, .98, 2.2, 0x7c9e48, 0x567836)); return m
 def make_pebbles():
     """what a stream leaves where it is slow"""
     m = _new('pebbles', 512, .3, (700, 260)); rng = np.random.RandomState(35)
@@ -63,9 +63,9 @@ def make_log():
     for i, (x, z, s) in enumerate(((-.2, .30, .15), (.02, .33, .11), (-.38, .27, .10))): m.put(move(lathe([(0, 0), (s, .01), (s * .9, .05), (0, .07)], 14), (x, .28 + i * .06, z), (0, 1, .25)), c=0xc87a3c, to=0xf6d8a0, along=((x, .2, z - .1), (x, .4, z + .15)), gloss=.2)
     m.brush = lambda t: (bark(t, f=5), moss(t, .60, 1.3, 0x94b84a, 0x5c7e34, on='wood')); return m
 def make_bush():
-    m = _new('bush', 1024, .8, (1900, 460)); B = [((0, .50, 0), (.78, .52, .70)), ((.66, .36, .2), (.48, .36, .44)), ((-.62, .38, -.1), (.50, .38, .46)), ((.1, .34, .62), (.48, .33, .42))]
-    for c, r in B: m.put(orb(c, np.array(r) * .74, None, 12), c=0x35592c)
-    m.put(foliage(B, 9, .30, 'round', 4, 5, inner=.84), f=crown(0x3a6a30, 0x6ea23e, 0xc8e070, .05, 1.05), name='leaves'); m.extras['leafy'] = True; return m
+    m = _new('bush', 1024, .8, (2600, 620)); B = [((0, .50, 0), (.78, .52, .70)), ((.66, .36, .2), (.48, .36, .44)), ((-.62, .38, -.1), (.50, .38, .46)), ((.1, .34, .62), (.48, .33, .42))]
+    for c, r in B: m.put(orb(c, np.array(r) * .62, None, 12), c=0x4a7a38, to=0x5c8c40, along=((0, 0, 0), (0, 1, 0)))
+    m.put(foliage(B, 17, .30, 'round', 4, 5, inner=.80), f=crown(0x42743a, 0x76a648, 0xb6d068, .05, 1.05), name='leaves'); m.extras['leafy'] = True; return m
 def make_tallgrass():
     """grass that nobody has trodden down: long blades, and some that are in seed. (pale: the land it stands in gives it its colour)"""
     m = _new('tallgrass', 512, .5, (700, 200)); rng = np.random.RandomState(41)
@@ -93,7 +93,7 @@ def _tier(n, seed):
     x = -1.10
     while x < 1.12: r = rng.uniform(.045, .105); l = rng.uniform(.20, .78); z = .10 + .07 * sin(x * 2.6 + seed) - rng.uniform(.02, .10); B += [((x, .80 - l * .30, z - .05), (r * 1.25, l * .45, r * 1.15)), ((x + rng.uniform(-.02, .02), .78 - l * .72, z - .06), (r * .72, l * .34, r * .72))]; x += r * rng.uniform(1.5, 2.1)
     B += [((rng.uniform(-1.05, 1.05), rng.uniform(-.20, .02), rng.uniform(-.22, .06)), (rng.uniform(.18, .34), rng.uniform(.12, .22), .20)) for _ in range(8)]
-    a, b, c, d = rgb(0x7a4a28), rgb(0xc98a48), rgb(0xf3d8a4), rgb(0xfff6e2)
+    a, b, c, d = rgb(0x74482c), rgb(0xb87e48), rgb(0xd8b27c), rgb(0xecd2a4)
     def paint(P, N): s = noise(P * [1, .10, 1], 11, seed) * .6 + noise(P * [1, .12, 1], 27, seed + 1) * .4; t = np.clip(P[:, 1] * .95 + .02 + (s - .5) * .55 + np.clip(N[:, 1], 0, 1) * .25, 0, 1)[:, None]; return np.where(t < .4, a + (b - a) * t / .4, np.where(t < .8, b + (c - b) * (t - .4) / .4, c + (d - c) * (t - .8) / .2))
     m.put(clump(B, .052, 4, .02), f=paint, gloss=.18, name='lip'); foot(m, seed, 3, 0x8a6a50, 0xe6c79a, (.08, .18)); return m
 def make_tier_a(): return _tier('a', 51)
@@ -122,8 +122,8 @@ def _slab(n, seed, rows):
 def make_slab_a(): return _slab('a', 61, [(-.35, .12, -.10, (.9, 1.5)), (.10, .40, .02, (.8, 1.6)), (.38, .66, -.06, (1.0, 1.7)), (.64, .92, .06, (.9, 1.6))])
 def make_slab_b(): return _slab('b', 62, [(-.35, .20, -.16, (1.0, 1.6)), (.18, .58, -.02, (.8, 1.4)), (.56, .92, .04, (1.1, 1.8))])
 def make_slab_c(): return _slab('c', 63, [(-.35, .06, -.02, (.8, 1.3)), (.04, .30, -.12, (1.0, 1.7)), (.28, .62, .06, (.7, 1.3)), (.60, .92, -.02, (1.0, 1.6))])
-def make_earthbank_a(): return _earth('earthbank_a', 65, (0x2f6a74, 0x5fa5a4, 0xb4e0d4), 0x4a3648, 0x8d6c76, 6)
-def make_earthbank_b(): return _earth('earthbank_b', 66, (0x2f6a74, 0x5fa5a4, 0xb4e0d4), 0x4a3648, 0x8d6c76, 8)
+def make_earthbank_a(): return _earth('earthbank_a', 65, (0x35707a, 0x5c9e9e, 0x8cbeb6), 0x4a3648, 0x8d6c76, 6)
+def make_earthbank_b(): return _earth('earthbank_b', 66, (0x35707a, 0x5c9e9e, 0x8cbeb6), 0x4a3648, 0x8d6c76, 8)
 def _earth(name, seed, turf, c, to, roots, thick=.040, mossy=False, stones=5):
     """a bank of earth that is held together by what grows on it"""
     m = _new(name, 1024, .8, (1300, 360)); rng = np.random.RandomState(seed); m.put(clump([((x, .42 + rng.uniform(-.06, .06), -.44 + rng.uniform(-.05, .06)), (.34, .60, .32)) for x in np.linspace(-1.0, 1.0, 6)] + [((x, -.12, -.24 + rng.uniform(-.06, .08)), (.32, .28, .34)) for x in np.linspace(-1.0, 1.0, 6)], .05, 3, .09), c=c, to=to, along=((0, -.3, 0), (0, 1, 0)), fuzz=.15, name='earth')
@@ -162,7 +162,7 @@ def make_seagate():
     m.brush = lambda t: strata(t, 1.2, 0x2f2a44, k=.35); return m
 
 # ── 蕈雨林: banks that roots hold ──
-JUNGLE = (0x2c5a2a, 0x6aa03c, 0xb8dc5c)
+JUNGLE = (0x3a6a34, 0x6c9a4a, 0xa0c062)
 def make_rootbank_a(): return _earth('rootbank_a', 71, JUNGLE, 0x3c3226, 0x73604a, 5, .070, True, 4)
 def make_rootbank_b(): return _earth('rootbank_b', 72, JUNGLE, 0x3c3226, 0x73604a, 7, .052, True, 6)
 def make_rootbank_c(): return _earth('rootbank_c', 73, JUNGLE, 0x3c3226, 0x73604a, 4, .095, True, 5)

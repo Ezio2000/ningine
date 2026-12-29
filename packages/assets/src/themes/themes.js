@@ -50,7 +50,7 @@ export const THEMES = {
   ember: T({
     atm: { sunDir: [0.30, 0.54, 0.5], sun: 0xffd8ba, sky: 0xe09890, ground: 0x8a4a3c, shadow: 0x7c5080, fog: 0xd07a7c, fog2: 0xffa878, fogParams: [36, 200, -6, 0.010], wind: [0.4, 0.9, 0.6, 1], cloud: [0.012, 0.30, 0.03, 0] },
     sky: { zenith: 0x8c5488, horizon: 0xf79a78, cloud: 0xffb898, cloudShade: 0xa0587c, cover: 0.55, bank: 'heavy', turns: 4, high: 0.46 },
-    tex: [['rock', ['#4e3a48', '#64495a', '#7c5c6a', '#a4808a']], ['rock', ['#3a2836', '#523a48', '#6e5060', '#a08088']], ['dirt', ['#66505a', '#7c646a', '#94797c', '#b49a98']], ['lava', ['#2a0c10', '#7c2010', '#ff7a1a', '#ffd060']]],
+    tex: [['plates', ['#543c48', '#6a4e58', '#826570', '#6a4244']], ['rock', ['#3a2836', '#523a48', '#6e5060', '#a08088']], ['dirt', ['#66505a', '#7c646a', '#94797c', '#b49a98']], ['embers', ['#443039', '#574049', '#6e535e', '#ff9a34']]], texScales: [0.115, 0.12, 0.18, 0.115],
     glow: [0.05, 0.08, 0.04, 0.9], strata: [2.2, 0.5],
     post: { bloom: 0.85, threshold: 0.82, saturation: 1.08, contrast: 1.05, vignette: 0.26 },
     water: { shallow: 0xffb030, deep: 0xe8440e, foam: 0xfff0a0, spark: 0xffe080, depthRange: 0.9, foamWidth: 0.2, emissive: 0.4, speed: 0.5, wave: 0.02, crust: 1 },
@@ -61,7 +61,7 @@ export const THEMES = {
     atm: { sunDir: [0.5, 0.68, 0.36], sun: 0xfff6e4, sky: 0xc4dcff, ground: 0xb4b8d4, shadow: 0x7890d8, fog: 0xc8dcf8, fog2: 0xfaeede, fogParams: [80, 420, -40, 0.010], wind: [1, 0.3, 1.2, 1.2], cloud: [0.009, 0.26, 0.025, 0] },
     sky: { zenith: 0x3a7cde, horizon: 0xe4e6f0, cloud: 0xffffff, cloudShade: 0x9cb4ea, cover: 0.5, bank: 'heavy', turns: 5, high: 0.52 },
     cloudSea: { y: -20, deep: 15, cover: 0.47, color: 0xe4ecfb, shade: 0x8fade8 },
-    tex: [['grass', ['#64985a', '#86b45e', '#a8c66c', '#d6e08c']], ['rock', ['#8c8894', '#aaa6ae', '#c9c5ca', '#eee6e0']], ['dirt', ['#a08c74', '#b8a48a', '#d0bca0', '#e8d8be']], ['tile', ['#b4aab0', '#cac0c2', '#ded4d2', '#f2eae4']]],
+    tex: [['grass', ['#64985a', '#86b45e', '#a8c66c', '#d6e08c']], ['rock', ['#8c8894', '#aaa6ae', '#c9c5ca', '#eee6e0']], ['dirt', ['#a08c74', '#b8a48a', '#d0bca0', '#e8d8be']], ['plates', ['#b0a4a6', '#cdc1be', '#e2d8d2', '#8ea46a']]], texScales: [0.16, 0.11, 0.18, 0.16],
     post: { bloom: 0.72, threshold: 0.88, saturation: 1.06, contrast: 1.05, vignette: 0.22 },
     water: { shallow: 0x9cdcf0, deep: 0x4a90dc, foam: 0xffffff, spark: 0xffffff, mirror: 0.6 },
     grass: { colors: [0x7cac58, 0x90ba60, 0xa8c86c], tip: 0xe8eea4 },
@@ -121,7 +121,7 @@ export const THEMES = {
   tide: T({
     atm: { sunDir: [-0.40, 0.60, 0.36], sun: 0xf6e6ff, sky: 0xb8aef0, ground: 0x8478a4, shadow: 0x706cc4, fog: 0xa49ae0, fog2: 0xe6c8f0, fogParams: [40, 230, -4, 0.012], wind: [0.9, 0.5, 1.1, 1.3], cloud: [0.013, 0.30, 0.034, 0] },
     sky: { zenith: 0x5250b4, horizon: 0xd8b8f0, cloud: 0xe8d4fc, cloudShade: 0x6c64bc, cover: 0.62, bank: 'heavy', turns: 4, high: 0.60 },
-    tex: [['grass', ['#4c8a94', '#62a2a4', '#88bcb6', '#bfe2d4']], ['rock', ['#4e4868', '#6a6388', '#8c85a8', '#c2bad8']], ['sand', ['#8f82aa', '#a194ba', '#b4a8ca', '#cfc4de']], ['sand', ['#74699a', '#877bac', '#9c90be', '#b8aed2']]],
+    tex: [['grass', ['#4c8a94', '#62a2a4', '#88bcb6', '#bfe2d4']], ['rock', ['#4e4868', '#6a6388', '#8c85a8', '#c2bad8']], ['ripple', ['#8478a2', '#9b8eb6', '#b2a6ca', '#cfc4e0']], ['ripple', ['#6c6194', '#8075a8', '#978bbc', '#b0a6cc']]],
     post: { bloom: 0.76, threshold: 0.86, saturation: 1.06, contrast: 1.05, vignette: 0.24 },
     water: { shallow: 0x9a9ae0, deep: 0x4a5cb4, foam: 0xf0e8ff, spark: 0xe0d4ff, depthRange: 1.4, foamWidth: 0.14, mirror: 0.85 },
     grass: { colors: [0x58989c, 0x6aaca8, 0x88c0b6], tip: 0xd0f0e6 },

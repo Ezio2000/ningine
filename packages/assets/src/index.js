@@ -6,6 +6,7 @@ export * from './characters/motion.js';
 export * from './characters/growths.js';
 // Props — everything else that was modelled in Blender: things that take part in play, landmarks, trees
 export * from './props.js';
+export * from './dresser.js';
 // Buildings — structures, elemental cores, landmarks, the fixtures a level sets down
 export * from './buildings/structures.js';
 export * from './buildings/cores.js';

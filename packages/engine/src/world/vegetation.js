@@ -11,7 +11,7 @@ const G_VERT = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
 ${GLSL_PAINT}
-attribute vec4 aOffset; attribute vec4 aColorRot; attribute float aShade;   // root and size; colour, and packed into one number the light its ground has (whole part, of 63) and its heading (fraction of a turn)
+attribute vec4 aOffset; attribute vec4 aColorRot; attribute vec2 aBlade;   // of a corner of a blade: its tone, and how far along the blade it is; of the whole tuft: root and size; colour, and packed into one number the light its ground has (whole part, of 63) and its heading (fraction of a turn)
 uniform vec4 uActors[8]; uniform int uActorN; uniform vec3 uTipColor, uRoot;
 varying vec3 vCol;
 void main(){
@@ -19,7 +19,7 @@ void main(){
   vec4 cov = ninPaint(aOffset.xz, textureLod(uCloudTex, aOffset.xz * 0.045, 0.0).g);   // what has come over the ground has come over what grows there: burnt down to stubble, weighed down by rime, grown rank
   float tall = aOffset.w * (1.0 - 0.80 * cov.z) * (1.0 - 0.22 * cov.y) * (1.0 + 0.45 * cov.w);
   vec3 p = position; p.xz = mat2(cs, -sn, sn, cs) * p.xz; p *= vec3(aOffset.w, tall, aOffset.w);
-  float h = position.y;
+  float h = aBlade.y, aShade = aBlade.x;
   vec3 wp = p + aOffset.xyz;
   float ph = aOffset.x * 0.22 + aOffset.z * 0.17;
   // rolling gust bands sweep across the field (two incommensurate waves)
@@ -45,26 +45,35 @@ const G_FRAG = /* glsl */ `varying vec3 vCol; void main(){ gl_FragColor = vec4(v
  * Blades stand round the middle and lean outward; y runs 0..1 along a blade, and all of it is in units of the tuft's height
  */
 function tuft(height, width) {
-  const pos = [], shade = [], idx = [], lods = [], G = 2.39996;
+  const pos = [], blade = [], idx = [], lods = [], G = 2.39996;
   for (const [n, rows, wide, spread, long] of [[9, [0, 0.55], 1, 0.30, 1], [5, [0], 1.75, 0.24, 1.08]]) {
     const start = idx.length;
     for (let b = 0; b < n; b++) {
       const a = b * G + 0.4, rr = spread * Math.sqrt((b + 0.35) / n), dir = a + Math.sin(b * 5.1) * 0.8, hh = long * (0.62 + 0.38 * (((b * 7) % 5) / 4)), lean = (0.26 + 0.3 * (((b * 5) % 7) / 6)) * hh, w = (width * wide * (0.8 + 0.4 * (((b * 3) % 4) / 3))) / height, base = pos.length / 3, tone = ((b * 11) % 9) / 8;
-      const ox = (Math.cos(a) * rr) / height, oz = (Math.sin(a) * rr) / height, dx = Math.cos(dir), dz = Math.sin(dir), k = lean / 1, pt = (u, v) => { pos.push(ox + dz * u * w + dx * k * v * v, v * hh, oz - dx * u * w + dz * k * v * v); shade.push(tone); };
+      const ox = (Math.cos(a) * rr) / height, oz = (Math.sin(a) * rr) / height, dx = Math.cos(dir), dz = Math.sin(dir), k = lean / 1, pt = (u, v) => { pos.push(ox + dz * u * w + dx * k * v * v, v * hh, oz - dx * u * w + dz * k * v * v); blade.push(tone, v); };
       rows.forEach((v) => { const t = v ? 0.78 : 1; pt(-t, v); pt(t, v); }); pt(0, 1);
       for (let r = 0; r < rows.length; r++) { const q = base + r * 2; if (r < rows.length - 1) idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); else idx.push(q, q + 1, q + 2); }
     }
     lods.push({ start, count: idx.length - start });
   }
-  return { pos: new THREE.Float32BufferAttribute(pos, 3), shade: new THREE.Float32BufferAttribute(shade, 1), idx: new THREE.Uint16BufferAttribute(idx, 1), lods };
+  return { pos: new THREE.Float32BufferAttribute(pos, 3), blade: new THREE.Float32BufferAttribute(blade, 2), idx: new THREE.Uint16BufferAttribute(idx, 1), lods };
+}
+
+/** a tuft on the rim of something: its blades lean out toward +z, and most of them have given in and hang down before it */
+function hangs(height, width) {
+  const pos = [], blade = [], idx = [], lods = []; for (const [n, rows, wide] of [[9, [0, 0.34, 0.68], 1.15], [5, [0, 0.5], 1.9]]) {
+    const start = idx.length; for (let b = 0; b < n; b++) { const u0 = ((b + 0.5) / n - 0.5) * 2, dir = u0 * 0.75, len = 0.75 + 0.45 * (((b * 7) % 5) / 4), up = 0.34 - 0.20 * (((b * 5) % 7) / 6), tone = ((b * 11) % 9) / 8, w = (width * wide * (0.9 + 0.5 * (((b * 3) % 4) / 3))) / height, base = pos.length / 3, dx = Math.sin(dir), dz = Math.cos(dir), at = (v) => { const out = 0.60 * len * (1 - (1 - v) * (1 - v)), y = up * Math.sin(Math.min(1, v * 1.6) * Math.PI * 0.5) - 0.95 * len * v * v * v; return [u0 * 0.20 / height + dx * out, y, dz * out - 0.02]; }, pt = (u, v) => { const [x, y, z] = at(v); pos.push(x + dz * u * w, y, z - dx * u * w); blade.push(tone, 0.25 + 0.75 * v); };
+      rows.forEach((v) => { const t = 1 - v * 0.35; pt(-t, v); pt(t, v); }); pt(0, 1); for (let r = 0; r < rows.length; r++) { const q = base + r * 2; if (r < rows.length - 1) idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); else idx.push(q, q + 1, q + 2); } }
+    lods.push({ start, count: idx.length - start });
+  } return { pos: new THREE.Float32BufferAttribute(pos, 3), blade: new THREE.Float32BufferAttribute(blade, 2), idx: new THREE.Uint16BufferAttribute(idx, 1), lods };
 }
 
 /**
  * instanced grass tufts, split into ground cells so that off-screen ones are never drawn and far ones are drawn coarser. items: [{x,y,z,s,rot,color:[r,g,b],light?}] → Group of cell meshes.
- * root: the colour of the ground it grows out of; light (per tuft): how much sky its ground sees, 0..1
+ * root: the colour of the ground it grows out of; light (per tuft): how much sky its ground sees, 0..1; hang: tufts on a rim (rot: which way is down)
  */
-export function buildGrass(atm, items, { tipColor = 0xd8f08a, root = null, height = 0.5, width = 0.045, cell = 10 } = {}) {
-  const T = tuft(height, width);
+export function buildGrass(atm, items, { tipColor = 0xd8f08a, root = null, height = 0.5, width = 0.045, cell = 10, hang = false } = {}) {
+  const T = hang ? hangs(height, width) : tuft(height, width);
   const mat = new THREE.ShaderMaterial({
     uniforms: Object.assign({}, atm.uniforms, { uTipColor: { value: new THREE.Color(tipColor) }, uRoot: { value: root ? new THREE.Color(...root) : new THREE.Color(0.35, 0.6, 0.3) } }),
     vertexShader: G_VERT, fragmentShader: G_FRAG, side: THREE.DoubleSide,
@@ -74,7 +83,7 @@ export function buildGrass(atm, items, { tipColor = 0xd8f08a, root = null, heigh
   for (const list of cells.values()) {
     const n = list.length, off = new Float32Array(n * 4), cr = new Float32Array(n * 4), box = new THREE.Box3(), p = new THREE.Vector3(); let sMax = 0;
     for (let i = 0; i < n; i++) { const it = list[i], q = i * 4, turn = it.rot / TAU; off[q] = it.x; off[q + 1] = it.y; off[q + 2] = it.z; off[q + 3] = it.s * height; cr[q] = it.color[0]; cr[q + 1] = it.color[1]; cr[q + 2] = it.color[2]; cr[q + 3] = Math.round((it.light ?? 1) * 63) + (turn - Math.floor(turn)) * 0.999; box.expandByPoint(p.set(it.x, it.y, it.z)); sMax = Math.max(sMax, it.s); }
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', T.pos); g.setAttribute('aShade', T.shade); g.setIndex(T.idx); g.setDrawRange(T.lods[1].start, T.lods[1].count);
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', T.pos); g.setAttribute('aBlade', T.blade); g.setIndex(T.idx); g.setDrawRange(T.lods[1].start, T.lods[1].count);
     g.setAttribute('aOffset', new THREE.InstancedBufferAttribute(off, 4)); g.setAttribute('aColorRot', new THREE.InstancedBufferAttribute(cr, 4)); g.instanceCount = n;
     const pad = sMax * height * 1.3 + 0.5; box.min.subScalar(pad); box.max.addScalar(pad); // blades lean and sway beyond their roots
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; Object.assign(m.userData, { count: n, box, lods: T.lods, lod: 1, mid: box.getCenter(new THREE.Vector3()) }); group.add(m);

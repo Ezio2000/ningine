@@ -87,6 +87,8 @@ export class NavField {
     }
     return out;
   }
+  /** the nearest place within r of a point that a way leads on from, on whatever surface (ok(surf, x, z): and that will do) → {surf, x, z} or null */
+  refuge(x, z, r, ok = null) { let best = null, bd = r * r; const c = this.cell; for (const g of this.grids) { const i0 = Math.max(0, Math.floor((x - r - g.x0) / c)), i1 = Math.min(g.nx - 1, Math.floor((x + r - g.x0) / c)), j0 = Math.max(0, Math.floor((z - r - g.z0) / c)), j1 = Math.min(g.nz - 1, Math.floor((z + r - g.z0) / c)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const n = g.off + j * g.nx + i; if (!(this.base[n] > 0) || this.dist[n] >= INF) continue; const px = g.x0 + (i + 0.5) * c, pz = g.z0 + (j + 0.5) * c, d = (px - x) * (px - x) + (pz - z) * (pz - z); if (d < bd && (!ok || ok(g.s, px, pz))) { bd = d; best = { surf: g.s, x: px, z: pz }; } } } return best; }
   /**
    * steering query. out = {x,z (unit flow dir), dist, link (Link to take from here or null), occ (blocking owner ahead or null)}
    */
