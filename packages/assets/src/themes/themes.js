@@ -107,6 +107,36 @@ export const THEMES = {
     grass: { colors: [0x58a850, 0x6cb458, 0x88c662], tip: 0xf4f0a0 },
     ambient: 'leaves', music: MUSIC.crown, battle: MUSIC.ascend, ambience: AMBIENCE.grove,
   }),
+  // a valley at the end of a long afternoon: everything in it is some kind of gold
+  gilt: T({
+    atm: { sunDir: [-0.62, 0.50, -0.30], sun: 0xffe0a4, sky: 0xf6d2c4, ground: 0xb08a5c, shadow: 0x8a6cb4, fog: 0xf6c4a4, fog2: 0xffdc94, fogParams: [60, 270, -4, 0.026], wind: [0.8, 0.4, 0.8, 1], cloud: [0.011, 0.26, 0.018, 0] },
+    sky: { zenith: 0x7a78cc, horizon: 0xffc48e, cloud: 0xffe6c4, cloudShade: 0xd498a0, cover: 0.52 },
+    tex: [['grass', ['#a87c34', '#c89a42', '#e4be5c', '#fbe69a']], ['rock', ['#8c7480', '#ac929a', '#ceb6b0', '#f4dcc4']], ['sand', ['#d4b48a', '#e6cca4', '#f2dfc0', '#fff2dc']], ['dirt', ['#a87c50', '#c09664', '#d8b480', '#eed2a4']]],
+    post: { bloom: 0.74, threshold: 0.86, saturation: 1.12, contrast: 1.05, vignette: 0.28 },
+    water: { shallow: 0x74e0c0, deep: 0x2a94a0, foam: 0xfffbe8, spark: 0xffffff, depthRange: 0.9, foamWidth: 0.26 },
+    grass: { colors: [0xc49a3e, 0xd6ae4a, 0xe8c45c], tip: 0xfff0a8 },
+    ambient: 'leaves', music: MUSIC.lanterns, battle: MUSIC.skirmish, ambience: AMBIENCE.brook,
+  }),
+  // sand the sea has only just left, under a sky that has not made up its mind
+  tide: T({
+    atm: { sunDir: [-0.40, 0.66, -0.36], sun: 0xf0e0ff, sky: 0xa49ae8, ground: 0x7c6c98, shadow: 0x6460b8, fog: 0xa498dc, fog2: 0xf0c8e8, fogParams: [66, 290, -4, 0.03], wind: [0.9, 0.5, 1.1, 1.3], cloud: [0.013, 0.36, 0.034, 0] },
+    sky: { zenith: 0x4038a0, horizon: 0xd8a8e4, cloud: 0xc4b4f0, cloudShade: 0x5c50b0, cover: 0.68 },
+    tex: [['grass', ['#3c7c88', '#4f9a9c', '#78bcb0', '#b8e4d0']], ['rock', ['#4a4464', '#665e84', '#8a82a8', '#c0b8d8']], ['sand', ['#8c7c98', '#a292ac', '#b8a8bf', '#d4c6d8']], ['sand', ['#75668a', '#8b7ba0', '#a392b4', '#c0b0cc']]],
+    post: { bloom: 0.8, threshold: 0.82, saturation: 1.14, contrast: 1.05, vignette: 0.3 },
+    water: { shallow: 0x8f8ce0, deep: 0x3a48a8, foam: 0xf0e8ff, spark: 0xe0d4ff, depthRange: 1.6, foamWidth: 0.3 },
+    grass: { colors: [0x4a9098, 0x5ca8a4, 0x7cc0b4], tip: 0xd0f4e8 },
+    ambient: 'petals', music: MUSIC.blossom, battle: MUSIC.surge, ambience: AMBIENCE.rain,
+  }),
+  // under trees so old that the light comes down in pieces
+  mycel: T({
+    atm: { sunDir: [0.36, 0.80, -0.34], sun: 0xf6ffd8, sky: 0xa8dcc8, ground: 0x5c7c54, shadow: 0x3f7488, fog: 0x9cd4c0, fog2: 0xe8f4b4, fogParams: [50, 220, -2, 0.034], wind: [0.5, 0.6, 0.5, 0.8], cloud: [0.020, 0.46, 0.012, 0] },
+    sky: { zenith: 0x4a9cd4, horizon: 0xc8f0dc, cloud: 0xf8fff4, cloudShade: 0x9cc8c4, cover: 0.5 },
+    tex: [['grass', ['#35803c', '#4f9c44', '#7cba50', '#bce070']], ['rock', ['#566458', '#74826c', '#98a288', '#c8ceb0']], ['dirt', ['#5c5840', '#767250', '#949066', '#bcb68a']], ['sand', ['#6f7a4c', '#879260', '#a4ac78', '#c8cc9c']]],
+    post: { bloom: 0.82, threshold: 0.82, saturation: 1.14, contrast: 1.05, vignette: 0.32 },
+    water: { shallow: 0x5cd0b4, deep: 0x1c7484, foam: 0xf0fff4, spark: 0xd8fff0, depthRange: 1.1, foamWidth: 0.26 },
+    grass: { colors: [0x4a9a44, 0x5eae4a, 0x80c258], tip: 0xd8f490 },
+    ambient: 'motes', music: MUSIC.marsh, battle: MUSIC.skirmish, ambience: AMBIENCE.grove,
+  }),
 };
 
 for (const [k, c] of [['meadow', 0x6cae52], ['blossom', 0x7cbc68], ['highland', 0x9ab44a], ['sky', 0x62b866], ['ruins', 0x8aa24e], ['crown', 0x70b65a], ['marsh', 0x3f9670]]) THEMES[k].rockMoss = c;

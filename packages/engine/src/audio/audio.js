@@ -42,9 +42,10 @@ class Loop {
 export class Audio {
   constructor({ baseURL = '' } = {}) {
     this.baseURL = baseURL; this.ctx = null; this.muted = this.hidden = this.sfxOff = false;
-    this.voices = new Set(); this.last = new Map(); this.recipes = {}; this.pending = null;
+    this.voices = new Set(); this.last = new Map(); this.recipes = {}; this.banks = new Map(); this.pending = null;
   }
-  define(src, recipes) { this.bankURL = src; this.recipes = recipes; }
+  /** another sprite of effects: name → where in it, and how it is played. (Several may be defined; names are shared by all of them) */
+  define(src, recipes) { this.banks.set(src, { buffer: null, loading: null }); for (const k in recipes) this.recipes[k] = { ...recipes[k], bank: src }; }
   async load(src, signal) {
     try {
       const r = await fetch(this.baseURL + src, { signal });
@@ -59,9 +60,8 @@ export class Audio {
   }
   /** Predecode just the effects before the first tap. No live context until a user gesture. */
   prepare() {
-    if (!this.bankURL || this.bank || this.sfxOff || !(window.AudioContext || window.webkitAudioContext)) return;
-    if (!this.ctx && !(window.OfflineAudioContext || window.webkitOfflineAudioContext)) return;
-    return this.loading ||= this.load(this.bankURL).then((buffer) => { this.bank = buffer; this.loading = null; });
+    if (this.sfxOff || !(window.AudioContext || window.webkitAudioContext) || (!this.ctx && !(window.OfflineAudioContext || window.webkitOfflineAudioContext))) return;
+    return Promise.all([...this.banks].map(([src, b]) => (b.buffer ? null : (b.loading ||= this.load(src).then((buffer) => { b.buffer = buffer; b.loading = null; })))));
   }
   unlock() {
     if (this.hidden) return;
@@ -104,11 +104,11 @@ export class Audio {
   play(name, pitch = 1, volume = 1, pan = 0) {
     const c = this.ctx, r = this.recipes[name];
     if (!c || !r || this.muted || this.hidden || this.sfxOff) return;
-    if (!this.bank) {
+    const bank = this.banks.get(r.bank); if (!bank.buffer) {
       // The first tap can race the preload. Keep only the latest foreground cue for a very short time.
-      if (r.priority && this.loading) {
+      if (r.priority && bank.loading) {
         const cue = (this.pending = { time: performance.now() });
-        this.loading.then(() => { if (this.pending === cue && this.bank && performance.now() - cue.time < 150) this.play(name, pitch, volume, pan); });
+        bank.loading.then(() => { if (this.pending === cue && bank.buffer && performance.now() - cue.time < 150) this.play(name, pitch, volume, pan); });
       }
       return;
     }
@@ -121,7 +121,7 @@ export class Audio {
     this.last.set(name, now);
     // Leave headroom for foreground cues. Slightly vary repeated impacts without touching a game's RNG.
     const source = c.createBufferSource(), level = r.priority ? 1 : 1 / Math.sqrt(1 + n * 0.23);
-    source.buffer = this.bank; source.playbackRate.value = pitch * (r.priority ? 1 : 0.96 + Math.random() * 0.08);
+    source.buffer = bank.buffer; source.playbackRate.value = pitch * (r.priority ? 1 : 0.96 + Math.random() * 0.08);
     const bus = gain(this.effects, r.volume * volume * level), voice = { source, bus, priority: r.priority }; this.voices.add(voice);
     if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; source.connect(p); p.connect(bus); }
     else source.connect(bus);

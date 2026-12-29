@@ -22,6 +22,7 @@ export class Atmosphere {
       uActors: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, // xyz + radius: grass benders
       uSunMap: { value: null }, uStillMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uSunP: { value: new THREE.Vector4(1 / 1024, 0.06, 0.0005, 1) }, // the shadow maps (render/shadow): all of it, and only what stands still; world → map; texel, offset along the normal, bias, strength
       uGround: { value: null }, uGroundAt: { value: new THREE.Vector4(0, 0, 0, 0) },   // the height of the ground on stage (world/terrain: GroundMap) and where it lies: x0, z0, 1/width, 1/depth (all 0: there is none)
+      uPaint: { value: null }, uPaint2: { value: null }, uPaintAt: { value: new THREE.Vector4(0, 0, 0, 0) },   // what has come over the ground since (world/paint), and where that map lies (all 0: there is none)
       uPx: { value: 0 },                                           // how big one screen pixel is at unit distance (0: ink lines keep their modelled width)
     };
     this.shadow = new SunShadow(this.uniforms, shadowSize);
@@ -83,6 +84,17 @@ vec3 ninShade(vec3 base, vec3 N, float ramp){
   float warm = smoothstep(0.34, 0.6, ramp) * smoothstep(1.0, 0.72, ramp);
   return mix(shadowCol, litCol, ramp) + base * base * vec3(0.30, 0.12, 0.03) * warm;
 }
+`;
+
+/** GLSL for whatever lies or grows on the ground: what has come over it there (world/paint). n: the world's own noise at the place — such things have no straight edges */
+export const GLSL_PAINT = /* glsl */ `
+uniform sampler2D uPaint, uPaint2; uniform vec4 uPaintAt;
+vec4 ninPaintOf(sampler2D t, vec2 xz, float n){
+  vec2 q = (xz - uPaintAt.xy) * uPaintAt.zw; if (uPaintAt.z <= 0.0 || min(q.x, q.y) <= 0.0 || max(q.x, q.y) >= 1.0) return vec4(0.0);
+  vec4 p = textureLod(t, q, 0.0); return clamp((p - (0.62 - n) * 0.42 * step(0.004, p)) * 1.35, 0.0, 1.0);
+}
+#define ninPaint(xz, n) ninPaintOf(uPaint, xz, n)
+#define ninPaint2(xz, n) ninPaintOf(uPaint2, xz, n)
 `;
 
 /** GLSL for whoever takes the sun's shadow: 1 lit, 0 in shade. p: a point in map space (ninSunPos). Works in either shader stage */

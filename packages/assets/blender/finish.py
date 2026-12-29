@@ -54,6 +54,7 @@ def thin(o, goal):
     return o
 def weigh(m, o, P):
     """how much each bone has of each corner of the skin: read off the parts, then evened out along the skin"""
+    if not m.bones: return None
     B = {b[0]: i for i, b in enumerate(m.bones)}; W = np.zeros((len(P), len(m.bones)))
     for p in m.soft:
         if p.bone is None: continue
@@ -66,6 +67,7 @@ def weigh(m, o, P):
     return W
 def hang(m, h, P):
     """the same for a hard part: all of it on one bone, or handed on from bone to bone"""
+    if not m.bones: return None
     return along(m, h['bone'] if isinstance(h['bone'], (list, tuple)) else [h['bone']] + ([h['bone2']] if h['bone2'] else []), P)
 def along(m, names, P):
     """handed on from bone to bone along the line they make"""
@@ -75,6 +77,7 @@ def along(m, names, P):
     for i in range(len(names) - 1): t = (u - L[i]) / (L[i + 1] - L[i]); k = (t >= 0) & (t <= 1) if i == 0 else (t > 0) & (t <= 1); s = smooth(0, 1, t[k]); W[k, B[names[i]]] += 1 - s; W[k, B[names[i + 1]]] += s
     return W
 def groups(o, m, W):
+    if not m.bones: return
     for i, b in enumerate(m.bones):
         g = o.vertex_groups.new(name=b[0]); w = W[:, i]
         for v in np.nonzero(w > 1e-3)[0]: g.add([int(v)], float(w[v]), 'REPLACE')
@@ -160,7 +163,7 @@ def finish(m, out, save=None, verbose=True):
     img = np.zeros((S, S, 3)); img[K] = np.clip(t.c, 0, 1); img = spread(img, K); mask = np.zeros((S, S, 3)); mask[K] = np.clip(np.stack([t.tw, t.tv, t.glow], 1), 0, 1); mask = spread(mask, K); color = (img * 255 + 0.5).astype(np.uint8)[::-1]; mask = (mask * 255 + 0.5).astype(np.uint8)[::-1]
     # thinned out for the distance
     levels = []; part_far = [2] + [h['far'] for h in m.hard]; total = len(me.polygons)
-    for i, goal in enumerate((total, max(total * 0.4, 4200), 1500)):
+    for i, goal in enumerate((total, max(total * 0.4, min(m.least[0], total)), min(m.least[1], total))):
         q = o.copy(); q.data = o.data.copy(); bpy.context.scene.collection.objects.link(q)
         if any(f < i for f in part_far):
             import bmesh; bm = bmesh.new(); bm.from_mesh(q.data); L = bm.faces.layers.int['part']; bmesh.ops.delete(bm, geom=[f for f in bm.faces if part_far[f[L]] < i], context='FACES'); bm.to_mesh(q.data); bm.free()

@@ -22,7 +22,8 @@
 //                                      (a scatter or a crystal is of the element `with`, and `amount` of it).
 //                                      used: {element: units} that went into it — a host for whom it comes to nothing after all can put them back (back)
 //                                      With `beat: true` it is no meeting but a pair that lies together here and wears (lightning in water, fire
-//                                      in what is green): told each time `amount` more of it has gone — on anything, by the same measure
+//                                      in what is green): told each time `amount` more of it has gone — on anything, by the same measure (a host that is only a small
+//                                      part of something, and adds such things up with its neighbours, can ask to hear of less: `beat`)
 //   onTurn({el, at, to}, vessel)       enough has gathered: become `to` (and give the vessel its new material: vessel.become)
 //   canTurn(turn, vessel) → bool       a last word on whether it may
 //   onSpent(vessel)                    nothing is left of what it was (material.spent says what it falls back to)
@@ -83,7 +84,7 @@ export class Vessel {
    * more than is there. had: {el: units} it was handed earlier in this round (exchange.step) — that much it does not pass on until the next
    */
   offers(O, had = null) {
-    const o = this.out, M = this.m; for (const el in o) { const v = o[el] - ((had && had[el]) || 0); if (v > TRACE) { const u = Math.min(this._gives(el), v); if (u > 0) O.push(el, u); } }
+    const o = this.out, M = this.m; for (const el in o) { const v = o[el] - ((had && had[el]) || 0); if (v > TRACE && o[el] >= M.brim(el)) { const u = Math.min(this._gives(el), v); if (u > 0) O.push(el, u); } }
     for (const el in RUNS) if (!(o[el] > TRACE) && this.in[el] > 0 && this.conducts(el) > 0) O.push(el, Math.min(this._gives(el), this.in[el]));   // what it conducts gets out of its inside as well: water on a thing is the way out for the charge in it
   }
   /** how much of `el` it hands on a round: what its matter passes — but what it conducts runs on whatever its matter keeps to itself, so never less than RUN of that */
@@ -172,14 +173,14 @@ export class Vessel {
     // what lies together and wears: on the surface, inside — and across the two, what lies on the thing and what lies in it (flame on timber, rain on something charged)
     // (and each beat of it is told to the host, like a meeting: what a charge in the wet or a fire in the green does round the thing is the world's to say, wherever the two lie)
     for (let i = 0; i < SLOW.length; i++) {
-      const R = SLOW[i], open = this._wear(out, out, R, dt, M.hold(R.a)) + this._wear(out, inn, R, dt, M.hold(R.a)) + this._wear(inn, out, R, dt, M.store(R.a)), n = open + this._wear(inn, inn, R, dt, M.store(R.a));
+      const R = SLOW[i], q = dt * (M.wear[R.rx] ?? 1), open = this._wear(out, out, R, q, M.hold(R.a)) + this._wear(out, inn, R, q, M.hold(R.a)) + this._wear(inn, out, R, q, M.store(R.a)), n = open + this._wear(inn, inn, R, q, M.store(R.a));
       if (!(n > 0)) continue; moved = true; const W = this._worn || (this._worn = {}), w = (W[R.rx] = (W[R.rx] || 0) + n);
-      if (w >= BEAT) { W[R.rx] = 0; if (h.onReact) h.onReact(R.rx, { el: R.a, with: R.b, amount: w, product: null, inside: !(open > 0), beat: true, vessel: this }, this); }
+      if (w >= (h.beat ?? BEAT)) { W[R.rx] = 0; if (h.onReact) h.onReact(R.rx, { el: R.a, with: R.b, amount: w, product: null, inside: !(open > 0), beat: true, vessel: this }, this); }
     }
     for (const el in inn) { const v = inn[el]; if (!(v > 0)) continue; const l = M.leak(el); if (l > 0) { inn[el] = v - l * dt > EPS ? v - l * dt : 0; if (el === M.own) moved = true; } }
     if (moved) this._settle();
   }
-  /** `a` in one layer and `b` in another (or the same) lie together and wear: so much a second of both — or, if `b` turns, of `b`, and `a` is the more for it (as far as there is room: `cap`) → how much went */
+  /** `a` in one layer and `b` in another (or the same) lie together and wear: so much a second (dt: as fast as time goes for that pair in this matter) of both — or, if `b` turns, of `b`, and `a` is the more for it (as far as there is room: `cap`) → how much went */
   _wear(la, lb, R, dt, cap) {
     const a = la[R.a], b = lb[R.b]; if (!(a > EPS) || !(b > EPS)) return 0;
     if (R.turns) { const n = Math.min(b, R.slow * dt); lb[R.b] = b - n > EPS ? b - n : 0; la[R.a] = Math.max(a, Math.min(cap, a + n)); return n; }

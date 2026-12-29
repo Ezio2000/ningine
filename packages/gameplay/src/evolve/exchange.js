@@ -32,6 +32,12 @@
 //                                 says, its offer is that much smaller for the rest of the round: nobody can give what it has given already)
 //   conducts(el) → metres         how far beyond itself it carries this element to another that conducts it too (wet things, lightning)
 //   vessel, wells() → bool        something made of a matter that wells (sourceOf): does it just now? (always, if it does not say)
+//
+// Something spread wide — the ground — is made of a great many squares, each of them a thing like any other. It stands here as one node (what is let go of over it is its own to
+// lay out), and is a field: it says which of its squares touch something, so that nobody has to go through them all:
+//   live                          its squares that carry anything just now: nodes, each of which gives and is given to like the rest
+//   rouse(node)                   something stands here: those of its squares that touch it, and have something to give by being what they are (a river), are live from now on
+//   beside(node, far, out)        push those of its squares (carrying anything or not) that are within `far` metres of touching a node — one of its own squares, too
 /** the share of a release that arrives at k = distance / reach: all of it close in, a quarter at the rim */
 export const share = (k) => (k <= 0.4 ? 1 : 1 - 0.75 * Math.min(1, (k - 0.4) / 0.6));
 
@@ -73,8 +79,8 @@ export class Exchange {
    * period: seconds between rounds of contact. carried: {element: 0..1} — how readily the wind bears each one along. drift: how many metres a
    * full wind adds to the reach of something it carries
    */
-  constructor({ period = 0.5, carried = {}, drift = 2.5 } = {}) { this.period = period; this.carried = carried; this.drift = drift; this.nodes = []; this.supplies = []; this.sources = new Map(); this.wind = { x: 0, z: 0 }; this.t = period; this._dirty = false; }
-  add(node) { node._out = false; this.nodes.push(node); if (node.vessel && node.vessel.m.source) this.sourceOf(node.vessel.m); return node; }
+  constructor({ period = 0.5, carried = {}, drift = 2.5 } = {}) { this.period = period; this.carried = carried; this.drift = drift; this.nodes = []; this.fields = []; this.supplies = []; this.sources = new Map(); this.wind = { x: 0, z: 0 }; this.t = period; this._dirty = false; }
+  add(node) { node._out = false; this.nodes.push(node); if (node.beside) this.fields.push(node); if (node.vessel && node.vessel.m.source) this.sourceOf(node.vessel.m); return node; }
   /** take a node out (safe while a round is under way: it is skipped from now on, and dropped before the next) */
   remove(node) { node._out = true; this._dirty = true; }
   /**
@@ -134,33 +140,36 @@ export class Exchange {
     return got;
   }
   step(dt) {
-    const N = this.nodes; if (this._dirty) { this._dirty = false; for (let i = N.length - 1; i >= 0; i--) if (N[i]._out) N.splice(i, 1); }
+    const N = this.nodes, F = this.fields; if (this._dirty) { this._dirty = false; for (let i = N.length - 1; i >= 0; i--) if (N[i]._out) N.splice(i, 1); for (let i = F.length - 1; i >= 0; i--) if (F[i]._out) F.splice(i, 1); }
     for (const s of this.supplies) {
       if (s.off) continue; s.t -= dt; if (s.t > 0) continue; s.t += s.every;
-      for (let i = 0, len = N.length; i < len; i++) { const b = N[i]; if (b._out || !b.take) continue; const k = s.reach ? s.reach(b) : 1; if (k > 0) { const got = b.take(s.el, s.units * k, s.by ?? s.src, 'supply', s); s.src._note(s.el, got); } }
+      const pour = (b) => { if (b._out || !b.take) return; const k = s.reach ? s.reach(b) : 1; if (k > 0) { const got = b.take(s.el, s.units * k, s.by ?? s.src, 'supply', s); s.src._note(s.el, got); } };
+      for (let i = 0, len = N.length; i < len; i++) pour(N[i]); for (const f of F) for (let i = 0, len = f.live.length; i < len; i++) pour(f.live[i]);
     }
     this.t -= dt; if (this.t > 0) return; this.t += this.period;
     // a round of contact. Each giver in turn offers what it had when the round began (what it has been handed since is not its to pass on yet:
     // `_rcv`), and those it reaches for an element share that offer equally — what one of them will not have goes on to the rest
-    const O = [], T = [], R = [], w = this.wind, C = this.carried, drift = this.drift, len = N.length;
-    for (let i = 0; i < len; i++) N[i]._rcv = null;
-    for (let i = 0; i < len; i++) {
-      const a = N[i]; if (a._out || !a.offers) continue; O.length = 0; a.offers(O, a._rcv); if (!O.length) continue;
-      T.length = 0;   // who is near enough to matter at all: [index, gap, how much of the gap the wind bridges for what it carries fully]
-      for (let j = 0; j < len; j++) {
-        const b = N[j]; if (b === a || b._out || !b.take || (a.gives && !a.gives(b))) continue; const gap = this.gap(a, b); let down = 0;
-        if (gap > 0) { if (!a.everywhere && !b.everywhere) { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 1; down = Math.max(0, (dx * w.x + dz * w.z) / d) * drift; } if (gap > down && !(a.conducts && b.conducts)) continue; }
-        T.push(j, gap, down);
-      }
+    const G = [], O = [], T = [], R = [], Q = [], w = this.wind, C = this.carried, drift = this.drift, blow = Math.hypot(w.x, w.z) * drift;
+    for (const n of N) { n._rcv = null; if (n.beside) continue; if (n.offers) G.push(n); if (n.take && !n._out) for (const f of F) f.rouse(n); } for (const f of F) for (const c of f.live) { c._rcv = null; G.push(c); } const len = N.length;
+    for (let i = 0; i < G.length; i++) {
+      const a = G[i]; if (a._out) continue; O.length = 0; a.offers(O, a._rcv); if (!O.length) continue;
+      T.length = 0;   // who is near enough to matter at all: [node, gap, how much of the gap the wind bridges for what it carries fully]
+      const near = (b) => {
+        if (b === a || b._out || !b.take || (a.gives && !a.gives(b))) return; const gap = this.gap(a, b); let down = 0;
+        if (gap > 0) { if (!a.everywhere && !b.everywhere) { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 1; down = Math.max(0, (dx * w.x + dz * w.z) / d) * drift; } if (gap > down && !(a.conducts && b.conducts)) return; }
+        T.push(b, gap, down);
+      };
+      for (let j = 0; j < len; j++) if (!N[j].beside) near(N[j]);
+      if (F.length) { let far = blow; if (a.conducts) for (let k = 0; k < O.length; k += 2) far = Math.max(far, a.conducts(O[k])); for (const f of F) { Q.length = 0; f.beside(a, far, Q); for (const c of Q) near(c); } }
       for (let k = 0; k < O.length && !a._out; k += 2) {
         const el = O[k], c = C[el] || 0; let left = O[k + 1], n = 0; R.length = 0;
         for (let t = 0; t < T.length; t += 3) {   // which of them does this element get across to?
           const gap = T[t + 1]; let ok = gap <= 0;
-          if (!ok) { let far = T[t + 2] * c; if (gap > far && a.conducts) { const b = N[T[t]]; if (b.conducts) far += Math.min(a.conducts(el), b.conducts(el)); } ok = gap <= far; }
+          if (!ok) { let far = T[t + 2] * c; if (gap > far && a.conducts) { const b = T[t]; if (b.conducts) far += Math.min(a.conducts(el), b.conducts(el)); } ok = gap <= far; }
           if (ok) { R.push(T[t]); n++; }
         }
         for (let t = 0; t < R.length && !a._out; t++, n--) {
-          const b = N[R[t]], part = left / n; if (b._out || !(part > EPS)) continue;
+          const b = R[t], part = left / n; if (b._out || !(part > EPS)) continue;
           const got = this._hand(a, b, el, part); left -= got;
         }
       }

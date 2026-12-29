@@ -8,14 +8,16 @@ const _s = new Vector3();
 export class Pose {
   constructor(skel) {
     this.skel = skel; this.n = skel.bones.length; this.idx = {}; skel.bones.forEach((b, i) => (this.idx[b.name] = i));
-    this.r = new Float32Array(this.n * 3); this.z = new Float32Array(this.n * 3); this.p = new Float32Array(3); this.s = 0; this.w = 1;
+    this.r = new Float32Array(this.n * 3); this.z = new Float32Array(this.n * 3); this.p = new Float32Array(3); this.f = new Float32Array(4); this.s = 0; this.w = 1;
   }
-  reset() { this.r.fill(0); this.z.fill(0); this.p.fill(0); this.s = 0; }
+  reset() { this.r.fill(0); this.z.fill(0); this.p.fill(0); this.f.fill(0); this.s = 0; }
   /** add euler rotation (radians) to a bone, scaled by current weight */
   set(name, x = 0, y = 0, z = 0) { const i = this.idx[name]; if (i === undefined) return; const w = this.w, r = this.r; r[i * 3] += x * w; r[i * 3 + 1] += y * w; r[i * 3 + 2] += z * w; }
   /** make a bone, and all that hangs on it, larger by (x, y, z) of its size (one number: all round): a throat that fills, a tail that is thrown out, a horn that is drawn in */
   size(name, x = 0, y = x, z = x) { const i = this.idx[name]; if (i === undefined) return; const w = this.w, q = this.z; q[i * 3] += x * w; q[i * 3 + 1] += y * w; q[i * 3 + 2] += z * w; }
   root(x = 0, y = 0, z = 0) { const w = this.w; this.p[0] += x * w; this.p[1] += y * w; this.p[2] += z * w; }
+  /** its face: how far its eyes are shut, where they look (x, y), what mood it is in (−1 cross … 1 glad). Painted, not posed: whoever draws it hands `f` to the material (render/eyes: uEye) */
+  face(shut = 0, x = 0, y = 0, mood = 0) { const w = this.w, f = this.f; f[0] += shut * w; f[1] += x * w; f[2] += y * w; f[3] += mood * w; }
   /** vertical squash/stretch amount (+ taller, − flatter), volume preserving */
   squash(v) { this.s += v * this.w; }
   apply() {

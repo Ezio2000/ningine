@@ -14,6 +14,9 @@ export const MUSIC = {
   surge: loop('surge', '列阵 · 惊涛'),
   ascend: loop('ascend', '列阵 · 凌霄'),
   warden: loop('warden', '守卫降临'),
+  camp: loop('camp', '灵野 · 营地'),
+  skirmish: loop('skirmish', '灵野 · 交锋'),
+  giant: loop('giant', '灵野 · 大家伙'),
 };
 
 export const AMBIENCE = {

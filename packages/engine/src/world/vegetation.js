@@ -1,7 +1,7 @@
 // ningine/world/vegetation — the systems that put plant life and dressing on a world: instanced grass, instanced copies with per-copy culling, scatter.
 // What is planted (trees, rocks, flowers…) comes from an asset library; this module only knows how to draw many of something cheaply.
 import * as THREE from 'three';
-import { GLSL_ENV, GLSL_SUN } from '../render/env.js';
+import { GLSL_ENV, GLSL_SUN, GLSL_PAINT } from '../render/env.js';
 import { TAU } from '../core/math.js';
 
 // ───────────────────────── grass ─────────────────────────
@@ -10,12 +10,15 @@ import { TAU } from '../core/math.js';
 const G_VERT = /* glsl */ `
 ${GLSL_ENV}
 ${GLSL_SUN}
+${GLSL_PAINT}
 attribute vec4 aOffset; attribute vec4 aColorRot; attribute float aShade;   // root and size; colour, and packed into one number the light its ground has (whole part, of 63) and its heading (fraction of a turn)
 uniform vec4 uActors[8]; uniform int uActorN; uniform vec3 uTipColor, uRoot;
 varying vec3 vCol;
 void main(){
   float turn = fract(aColorRot.w) * 6.2832, cs = cos(turn), sn = sin(turn), light = floor(aColorRot.w) / 63.0;
-  vec3 p = position; p.xz = mat2(cs, -sn, sn, cs) * p.xz; p *= aOffset.w;
+  vec4 cov = ninPaint(aOffset.xz, textureLod(uCloudTex, aOffset.xz * 0.045, 0.0).g);   // what has come over the ground has come over what grows there: burnt down to stubble, weighed down by rime, grown rank
+  float tall = aOffset.w * (1.0 - 0.80 * cov.z) * (1.0 - 0.22 * cov.y) * (1.0 + 0.45 * cov.w);
+  vec3 p = position; p.xz = mat2(cs, -sn, sn, cs) * p.xz; p *= vec3(aOffset.w, tall, aOffset.w);
   float h = position.y;
   vec3 wp = p + aOffset.xyz;
   float ph = aOffset.x * 0.22 + aOffset.z * 0.17;
@@ -32,6 +35,7 @@ void main(){
   float shadow = ninCloudShadow(wp) * ninSun(ninSunPos(aOffset.xyz + vec3(0.0, 0.12, 0.0), vec3(0.0, 1.0, 0.0)));
   vec3 body = mix(aColorRot.rgb, uTipColor, h * h * (0.26 + 0.34 * gust)) * (0.88 + 0.24 * aShade);
   vec3 base = mix(uRoot * (0.80 + 0.34 * h), body, smoothstep(0.05, 0.75, h)) * ninDrift(drift) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), light);
+  base = mix(base * (1.0 - 0.26 * cov.x), vec3(0.36, 0.72, 0.20) * (0.55 + 0.7 * h), cov.w * 0.5); base = mix(base, vec3(0.13, 0.10, 0.11), cov.z * 0.94); base = mix(base, vec3(0.88, 0.95, 1.0), cov.y * (0.40 + 0.55 * h));
   vCol = ninFog(ninShade(base, vec3(0.0, 1.0, 0.0), shadow * (0.82 + 0.18 * h)), wp, cameraPosition);
 }`;
 const G_FRAG = /* glsl */ `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`;

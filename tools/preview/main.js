@@ -2,7 +2,7 @@
 // effects fired on a stage, sounds and music played, themes applied to the light and sky. It uses the engine and the asset library only (no game),
 // which is also the proof that the library stands on its own.
 import * as N from 'ningine';
-import { CATALOG, CATEGORIES, FX, iconAtlas, defineSfx, THEMES, plainMat, MODELS } from '@ningine/assets';
+import { CATALOG, CATEGORIES, FX, iconAtlas, defineSfx, defineVoices, THEMES, plainMat, MODELS } from '@ningine/assets';
 MODELS.base = '../models/';
 const { THREE } = N;
 
@@ -14,7 +14,7 @@ const eng = new N.Engine({ canvas, maxPixelRatio: 2 }), atm = new N.Atmosphere()
 const post = (eng.post = new N.PostFX(eng.renderer, {})); eng.autoQuality = false; eng.resize();
 const particles = new N.Particles(atm, N.sharedAtlas()), icons = new N.Particles(atm, iconAtlas(), { maxAdd: 16, maxAlpha: 64, texMix: 1, order: 9 }), ribbons = new N.Ribbons();
 eng.scene.add(particles.group, icons.group, ribbons.mesh);
-const ctx = { atm, particles, iconSprites: icons, ribbons, shake() {} }, fx = new FX(ctx), audio = new N.Audio({ baseURL: '../' }); defineSfx(audio); audio.prepare();
+const ctx = { atm, particles, iconSprites: icons, ribbons, shake() {} }, fx = new FX(ctx), audio = new N.Audio({ baseURL: '../' }); defineSfx(audio); defineVoices(audio); audio.prepare();
 document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
 const rig = new N.TopDownRig(eng.camera, { dist: 16, pitch: 24, fov: 30, minDist: 3, maxDist: 90 });
 const disc = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 0.3, 64), plainMat(ctx, 'preview-disc', { rim: 0.1, outline: 0 })); disc.position.y = -0.15; disc.receiveShadow = true;

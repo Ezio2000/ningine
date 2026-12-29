@@ -8,7 +8,8 @@
 //   music    score (pass to audio.startMusic)
 //   theme    theme
 import * as N from 'ningine';
-import { makeCreature, loadCreatures, wearElement, CREATURES } from './characters/creatures.js';
+import { makeCreature, loadCreatures, CREATURES } from './characters/creatures.js';
+import { PROPS, loadProps, makeProp } from './props.js';
 import { blockMesh, plankMesh, bastionMesh, gateMesh, bridgeMesh, pillarMesh } from './buildings/structures.js';
 import { coreMesh, seatMesh } from './buildings/cores.js';
 import { shrineMesh, deadCourtMesh, windmill, lantern, arch } from './buildings/landmarks.js';
@@ -21,6 +22,7 @@ import { groundTex, leafTex } from './textures/textures.js';
 import { glyphCanvas, badgeCanvas, GLYPHS } from './icons/icons.js';
 import { MUSIC, AMBIENCE } from './audio/music.js';
 import { SFX } from './audio/sfx.js';
+import { VOICES } from './audio/voices.js';
 import { EL } from './themes/elements.js';
 import { THEMES } from './themes/themes.js';
 const { THREE } = N;
@@ -32,9 +34,9 @@ const solid = (ctx, geo, mat) => { const m = new THREE.Mesh(geo, mat || plainMat
 const noise = new N.Noise(5);
 
 const creature = (kind) => ({ ...model('characters', kind, (ctx) => {
-  const c = makeCreature(ctx.atm, kind), walks = !!c.anim.clips.walk;
-  return { object: c.group, creature: c, wear: (el) => wearElement(c, el), update: (dt) => { if (walks) c.anim.play('walk', 0.3); c.anim.advance(dt * 0.9); c.anim.update(dt, { speed: 1, turn: 0, vx: 0, vz: 1 }); } };
+  const c = makeCreature(ctx.atm, kind); let t = 0, deed = 1; return { object: c.group, creature: c, wear: (el) => c.wear(el), update: (dt) => { t += dt; const walks = t % 7 > 3.4; c.play(walks ? 'walk' : 'idle', 0.3); if (!walks && deed !== Math.floor(t / 7)) { deed = Math.floor(t / 7); c.anim.fire('act', { dur: 1.5 }); } c.update(dt, { speed: walks ? 1 : 0, turn: 0, vx: 0, vz: walks ? 1 : 0 }); } };
 }), load: () => loadCreatures([kind]) });
+const prop = (name) => ({ ...model(name.startsWith('growth') ? 'characters' : 'nature', name, (ctx) => ({ object: makeProp(ctx.atm, name, { el: name === 'gem' ? 'ice' : undefined }).mesh })), load: () => loadProps([name]) });
 const tree = (kind) => model('nature', 'tree-' + kind, (ctx) => {
   const t = makeTree(kind, 100), g = new THREE.Group();
   if (t.trunk) g.add(solid(ctx, t.trunk, plainMat(ctx, 'catalog-trunk', { rim: 0.2 })));
@@ -45,7 +47,7 @@ const tree = (kind) => model('nature', 'tree-' + kind, (ctx) => {
 
 export const CATALOG = [
   // ── characters ──
-  ...Object.keys(CREATURES).map(creature),
+  ...Object.keys(CREATURES).map(creature), ...Object.keys(PROPS).filter((k) => k.startsWith('growth')).map(prop),
   // ── buildings ──
   model('buildings', 'block', (c) => blockMesh(c)), model('buildings', 'plank', (c) => plankMesh(c)), model('buildings', 'bastion', (c) => bastionMesh(c)),
   model('buildings', 'seat', (c) => seatMesh(c)),
@@ -59,6 +61,7 @@ export const CATALOG = [
   model('buildings', 'keg', (c) => kegMesh(c)), model('buildings', 'storm-bough', (c) => boughMesh(c, 7)), model('buildings', 'brazier', (c) => brazierMesh(c)), model('buildings', 'vent', (c) => ventMesh(c, 3, noise)),
   model('buildings', 'ward-stone', (c) => wardStoneMesh(c, 5)), model('buildings', 'prism', (c) => prismMesh(c)), model('buildings', 'spring-cap', (c) => capMesh(c, 4)), ...['fire', 'ice', 'volt'].map((el) => model('buildings', 'resonator-' + el, (c) => resonatorMesh(c, el, 3))),
   // ── nature ──
+  ...Object.keys(PROPS).filter((k) => !k.startsWith('growth')).map(prop),
   ...['broadleaf', 'pine', 'blossom', 'dead', 'palm', 'bush'].map(tree),
   model('nature', 'rock', (c) => solid(c, rockGeometry(noise, 10), rockMat(c))), model('nature', 'boulder', (c) => boulderMesh(c)), ...['fire', 'ice', 'volt'].map((el) => model('nature', 'boulder-' + el, (c) => boulderMesh(c, 0.8, 1, el))),
   model('nature', 'crystal', (c) => solid(c, crystalGeometry(3), glowMat(c, 0x8a6aff, 'catalog'))),
@@ -87,7 +90,7 @@ export const CATALOG = [
   { id: 'fx/whirl', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.whirl(x, y, z, 3, 16, 0x58e8b8, { speed: 12, h: 2.4, rise: 3 }) },
   { id: 'fx/splash', category: 'fx', kind: 'fx', fire: (fx, x, y, z) => fx.splash(x, y, z, 1.4) },
   // ── sound effects ──
-  ...Object.entries(SFX).map(([name, s]) => ({ id: 'sfx/' + name, category: 'sfx', kind: 'sfx', name, title: s.title })),
+  ...Object.entries({ ...SFX, ...VOICES }).map(([name, s]) => ({ id: 'sfx/' + name, category: 'sfx', kind: 'sfx', name, title: s.title })),
   // ── music and environmental loops ──
   ...Object.entries(MUSIC).map(([k, score]) => ({ id: 'music/' + k, category: 'music', kind: 'music', score, title: score.title })),
   ...Object.entries(AMBIENCE).map(([k, score]) => ({ id: 'ambience/' + k, category: 'ambience', kind: 'music', score, title: score.title })),

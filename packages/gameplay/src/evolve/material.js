@@ -10,7 +10,10 @@
 //   pass    how much of what clings to it it hands on, each round, to whatever touches it (and is then without)   传递 · contact
 //   conduct how far beyond itself (metres) it carries an element across a gap to the next thing that carries it — while what that element runs
 //           through lies on it, or it is made of that (elements/reactions.js: RUNS — a wet thing and lightning). 0: it never does
-//   creep   the share of an element lying on it that moves on to more of the same matter beside it, 0..1 (fire over turf, frost over open water)
+//   brim    how much of an element has to lie on it before it hands any on (an ember in the grass is not yet a grass fire). Never less than a trace
+//   wear    how fast a pair that lies together on it, or in it, wears ({burning: 5}: dry grass is gone in seconds, a beam takes a minute). 1: as the table says
+//   bears   a liquid only: what makes it firm enough to stand on: {el: at least so much of it lies there}, or below nothing: it is firm once there is less than that of it
+//           ({frozen: 0.2}: a river with ice on it; {fire: -0.4}: melt with the heat gone out of it)
 //   store   how much the inside holds of each element. What gets in and finds no room at all comes straight back out onto the surface
 //   leak    what the inside loses a second
 //   proof   an amount that arrives all at once and is smaller than this does not touch it at all (a splash beads off a finished core) —
@@ -40,7 +43,7 @@ export class Material {
     if (d.source && !d.own) throw new Error(`material ${name}: a source is a source of its own element — say which (own)`);
     if (d.wells && !d.source) throw new Error(`material ${name}: nothing makes an element but a source — only a source wells (source)`);
     this.name = name; this.def = d;
-    this.hold = per(d.hold, 1); this.fade = per(d.fade, 0.2); this.pour = per(d.pour, 0); this.seep = per(d.seep, 0); this.pass = per(d.pass, 0.5); this.leak = per(d.leak, 0); this.creep = per(d.creep, 0); this.conduct = per(d.conduct, 0);
+    this.hold = per(d.hold, 1); this.fade = per(d.fade, 0.2); this.pour = per(d.pour, 0); this.seep = per(d.seep, 0); this.pass = per(d.pass, 0.5); this.leak = per(d.leak, 0); this.conduct = per(d.conduct, 0); this.brim = per(d.brim, 0); this.wear = d.wear || NOTHING; this.bears = d.bears || null;
     this.store = per(d.store, 0); this.deep = most(d.store) > 0; this.made = d.made || NOTHING;
     this.proof = d.proof ?? 0; this.own = d.own ?? null; this.turns = d.turns || NONE; this.steps = d.steps || NONE; this.spent = d.spent ?? null; this.source = !!d.source; this.wells = d.wells ?? 0;
     this.only = d.only ? new Set(d.only) : null; this.shuns = d.shuns ? new Set(d.shuns) : null;
@@ -51,6 +54,8 @@ export class Material {
   lets(el) { return this.takes(el) && this.store(el) > 0 && (el === this.own || this.pour(el) > 0 || this.seep(el) > 0); }
   /** can it carry this element — on its surface, or (inside: true) within? What it cannot carry, a meeting on it leaves to the world */
   carries(el, inside = false) { return this.takes(el) && (inside ? this.store(el) : this.hold(el)) > 0; }
+  /** is it firm, with `lies` ({element: units}) on it? */
+  firm(lies) { const B = this.bears; if (B) for (const el in B) { const v = lies[el] || 0; if (B[el] < 0 ? v < -B[el] : v >= B[el]) return true; } return false; }
   /** what `el` makes of it, once enough is inside: {el, at, to}, or undefined */
   turn(el) { for (const t of this.turns) if (t.el === el) return t; return undefined; }
   /** the same matter with some of its numbers changed */

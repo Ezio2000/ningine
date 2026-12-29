@@ -5,6 +5,11 @@ import { meeting, pairReaction, RUNS } from '../../packages/gameplay/src/element
 import { material, Material } from '../../packages/gameplay/src/evolve/material.js';
 import { Vessel, carrier, carries } from '../../packages/gameplay/src/evolve/vessel.js';
 import { Exchange, Source } from '../../packages/gameplay/src/evolve/exchange.js';
+import { impressionable, natured } from '../../packages/gameplay/src/evolve/nature.js';
+import { Living } from '../../packages/gameplay/src/evolve/living.js';
+import { Aftermath } from '../../packages/gameplay/src/evolve/aftermath.js';
+import { Land } from '../../packages/gameplay/src/evolve/land.js';
+import { Chain } from '../../packages/gameplay/src/combat/chain.js';
 
 let n = 0; const test = (name, fn) => { fn(); n++; console.log('ok    ' + name); };
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what || ''} ${a} ≠ ${b}`);
@@ -16,7 +21,7 @@ const lamp = (el) => material('lamp:' + el, { own: el, shuns: ['steam'], hold: 1
 const stone = material('stone', { hold: 2, fade: 0, seep: 0.5, store: 6, turns: [{ el: 'water', at: 3, to: 'spring' }] });
 // timber is made of something fire turns into more fire: that — and nothing else — is why it burns
 const wood = material('wood', { only: ['fire', 'water'], own: 'flora', made: { flora: 4 }, store: { flora: 4, _: 0 }, hold: 1, fade: { fire: 0.1, _: 0.25 }, pass: 0.25, spent: 'ash' });
-const soil = material('soil', { hold: { wind: 0, stone: 0, _: 6 }, fade: 0.3, creep: { fire: 0.5 } });
+const soil = material('soil', { hold: { wind: 0, stone: 0, _: 6 }, fade: 0.3 });
 /** a host that does what a game would: swaps materials on a turn, writes everything down */
 const thing = (mat) => { const h = { log: [], kind: mat.name }; h.v = new Vessel(h, mat);
   h.onTurn = (t, v) => { h.log.push('turn:' + t.to); h.kind = t.to; if (t.to.startsWith('lamp:')) h.shed = v.become(lamp(t.el)); };
@@ -31,7 +36,7 @@ test('a material: one number for all elements, or one each', () => {
   assert.ok(wood.takes('fire')); assert.ok(!wood.takes('volt')); assert.ok(material('rock', { shuns: ['wind'] }).takes('fire')); assert.ok(!material('rock', { shuns: ['wind'] }).takes('wind'));
   assert.ok(cup.lets('fire')); assert.ok(!soil.lets('fire'), 'nothing gets into plain ground'); assert.ok(stone.lets('water')); assert.ok(!wood.lets('fire'), 'flame gets into timber but finds no room to stay'); assert.ok(!wood.lets('water'));
   assert.equal(wood.store('flora'), 4); assert.equal(wood.store('fire'), 0); assert.ok(wood.deep); assert.ok(!soil.deep); assert.equal(wood.made.flora, 4); assert.ok(soil.carries('water')); assert.ok(!soil.carries('wind')); assert.ok(!soil.carries('water', true)); assert.ok(cup.carries('water', true));
-  assert.equal(soil.creep('fire'), 0.5); assert.equal(soil.creep('water'), 0); assert.equal(soil.hold('wind'), 0); assert.equal(soil.hold('ice'), 6);
+  assert.equal(soil.brim('fire'), 0); assert.deepEqual(soil.wear, {}); assert.equal(soil.hold('wind'), 0); assert.equal(soil.hold('ice'), 6);
   assert.equal(cup.turn('ice').to, 'lamp:ice'); assert.equal(stone.turn('fire'), undefined); assert.equal(cup.with('big', { hold: 5 }).hold('fire'), 5); assert.equal(cup.with('big', { hold: 5 }).store('ice'), 20);
 });
 
@@ -323,6 +328,70 @@ test('the whole of it: in a world left to itself there is never more than its so
     assert.ok(sum() <= before + (made() - was) + 1e-6, `at step ${t} the world grew by ${sum() - before - (made() - was)} of its own accord`);
   }
   assert.ok(sum() <= born + made() + 1e-6); assert.ok(made() > 100, 'and a good deal was made, all of it by the two that may');
+});
+
+// ── the ground, the living, and what comes of a meeting: a small world of all three ──
+const turf = material('turf', { own: 'flora', made: { flora: 1 }, store: { flora: 1, _: 0 }, hold: { wind: 0, stone: 0, _: 1.5 }, fade: { fire: 0.2, _: 0.1 }, pass: 0.5, brim: { fire: 0.5 }, wear: { burning: 5 } });
+const sod = material('sod', { hold: { wind: 0, stone: 0, _: 1.5 }, fade: 0.1, pass: 0.5 });
+const river = material('river', { own: 'water', source: true, wells: 1, made: { water: 2 }, hold: { wind: 0, stone: 0, _: 2 }, fade: { water: 0, frozen: 0, volt: 0, _: 0.2 }, pass: { volt: 2, _: 0.5 }, conduct: { volt: 2 }, bears: { frozen: 0.2, ice: 0.3 } });
+const melt = material('melt', { own: 'fire', source: true, wells: 0, made: { fire: 2 }, hold: { wind: 0, stone: 0, _: 2 }, fade: { fire: 0, _: 0.2 }, bears: { fire: -0.4 } });
+const MATTER = { turf, sod, river, melt };
+const flesh = impressionable(material('flesh', { hold: { steam: 0.5, wind: 0, stone: 0, _: 2 }, fade: 0.1, conduct: { volt: 1.5 } }), ['fire', 'water', 'volt', 'ice', 'flora']);
+const fleece = impressionable(material('fleece', { hold: { wind: 0, stone: 0, _: 4 }, fade: 0.05, pour: { _: 0.5, steam: 0 } }), ['fire', 'water', 'volt', 'ice', 'flora']);
+const PAIN = { reach: { fire: 10, volt: 6, ice: 4, steam: 3 }, meet: { vaporize: 8 }, wear: { charged: 8, burning: 12 }, mend: 5, brittle: 1.5, freeze: { least: 0.5, wane: 0.7, floor: 0.2, mend: 0.1, grace: 1 } };
+/** kinds: a row of letters for each row of squares (t turf, s sod, r river, m melt, a blank: no ground) */
+const world = (kinds, o = {}) => {
+  const W = { time: 0, exchange: new Exchange({ carried: { fire: 1 }, drift: 2 }), rng: { next: () => 0.25 }, events: [], chain: o.chain ? new Chain(() => W.time) : undefined }; W.aftermath = new Aftermath(W, { rows: o.rows || {}, least: 0.3, tell: (rx, at, d) => W.events.push({ rx, at, d }) });
+  const K = { t: 'turf', s: 'sod', r: 'river', m: 'melt' }; W.land = new Land(W, MATTER, { x0: 0, z0: 0, w: kinds[0].length, d: kinds.length, cell: 1, kindAt: (x, z) => { const k = K[kinds[Math.floor(z)][Math.floor(x)]]; return k ? { over: k, y: 0, afloat: k === 'river' || k === 'melt' } : null; } });
+  W.live = []; W.step = (t) => { for (let i = 0, n = Math.round(t * 20); i < n; i++) { W.time += 0.05; W.exchange.step(0.05); W.land.update(0.05); for (const a of W.live) a.wear ? a.wear(0.05) : a.v.update(0.05); } };
+  W.creature = (x, z, mat, more = {}) => { const a = new Living(W, { matter: mat, hp: 100, pain: PAIN, natures: { store: 6, wells: 0 }, ...more }); a.pos = { x, y: 0, z }; a.reach = 0.5; W.exchange.add(a); W.live.push(a); return a; };
+  W.thing = (x, z, mat) => { const h = node(x, z, mat); h.vessel = h.v; Object.assign(h, carrier, { onReact: (rx, d) => { h.log.push(rx); W.aftermath.react(h, rx, d); } }); h.v.host = h; W.exchange.add(h); W.live.push(h); return h; }; return W;
+};
+
+test('a grass fire is a beam burning and one thing touching the next: the same two rules carry it over turf and along a row of beams', () => {
+  const beam = turf.with('beam', { fade: { fire: 0.2, _: 0.1 } }), W = world(['tttttttt']), B = Array.from({ length: 8 }, (_, i) => W.thing(i + 0.5, 20, beam));
+  W.land.at(0.5, 0.5).take('fire', 0.1); B[0].take('fire', 0.1); W.exchange.t = 0.05; W.step(0.1); assert.ok(W.land.at(1.5, 0.5).vessel.on('fire') === 0 && B[1].v.on('fire') === 0, 'an ember is not yet a fire: nothing is handed on before there is enough of it');
+  W.step(14); for (let i = 0; i < 8; i++) { near(W.land.at(i + 0.5, 0.5).vessel.inside('flora'), 0, 'burnt turf'); near(B[i].v.inside('flora'), 0, 'burnt beam'); }
+  W.step(20); assert.equal(W.land.at(3.5, 0.5).vessel.on('fire'), 0, 'and then it is out'); assert.ok(W.land.live.length === 8, 'what has burnt is not what it was: the ground remembers it'); W.land.at(3.5, 0.5).take('fire', 0.5); W.step(0.5); assert.ok(W.land.at(3.5, 0.5).vessel.on('fire') < 0.5, 'and there is nothing left there to burn');
+});
+test('downwind it goes further, over ground as over anything', () => {
+  const run = (wx) => { const W = world(['ttttttttttttttt']), beam = turf.with('beam', {}), B = Array.from({ length: 15 }, (_, i) => W.thing(i + 0.5, 20, beam)); W.exchange.wind.x = wx; W.land.at(7.5, 0.5).take('fire', 0.6); B[7].take('fire', 0.6); W.step(3); const lit = (f) => [0, 1].map((s) => { let n = 0; for (let i = 1; i <= 7; i++) if (f(7 + (s ? i : -i))) n = i; return n; }); return [lit((i) => W.land.at(i + 0.5, 0.5).vessel.inside('flora') < 0.99), lit((i) => B[i].v.inside('flora') < 0.99)]; };
+  const [g0, b0] = run(0), [g1, b1] = run(1); assert.equal(g0[0], g0[1], 'without a wind, as far one way as the other'); assert.ok(g1[1] > g1[0] && g1[1] > g0[1], `over turf: ${g1}`); assert.ok(b1[1] > b1[0] && b1[1] > b0[1], `along beams: ${b1}`);
+});
+test('turf with rain on it does not burn; ground that is not green does not either', () => {
+  const W = world(['ttttssss']); for (let i = 0; i < 4; i++) W.land.at(i + 0.5, 0.5).take('water', 1); W.land.at(0.5, 0.5).take('fire', 1); W.land.at(5.5, 0.5).take('fire', 1); W.step(6); for (let i = 0; i < 4; i++) near(W.land.at(i + 0.5, 0.5).vessel.inside('flora'), 1, 'wet turf'); assert.ok(W.events.some((e) => e.rx === 'vaporize')); assert.ok(W.land.lies(6.5, 0.5).fire === undefined || W.land.lies(6.5, 0.5).fire < 0.5);
+});
+test('a charge runs through water that is connected: a river, and whoever stands in it', () => {
+  const W = world(['rrrrrr', 'ssssss']), a = W.creature(4.5, 0.5, flesh), b = W.creature(4.5, 4.4, flesh); W.step(1); assert.ok(a.wet, 'who stands in a river is wet'); const hp = b.hp; W.land.at(0.5, 0.5).take('volt', 2); W.land.at(0.5, 0.5).take('volt', 2); W.step(2.5); assert.ok(a.hp < 100, 'the charge has come down the river to it'); assert.ok(W.events.some((e) => e.rx === 'charged')); assert.equal(b.hp, hp, 'who stands dry, some way off, feels nothing');
+});
+test('a liquid bears once its matter says so: ice on a river, melt with the heat gone out of it — and lets go again', () => {
+  const told = [], W = world(['rm']); W.land.tell = { froze: (q) => told.push('+' + q.over), broke: (q) => told.push('-' + q.over) }; const R = W.land.at(0.5, 0.5), M = W.land.at(1.5, 0.5); assert.ok(!R.solid && !M.solid);
+  R.take('ice', 2); M.take('water', 2); W.step(0.4); assert.ok(R.solid, 'a river with ice on it'); assert.ok(M.solid, 'melt that has been put out'); assert.ok(R.icy && !M.icy); R.take('fire', 2); M.take('fire', 4); W.step(0.4); assert.ok(!R.solid && !M.solid); assert.deepEqual(told.slice().sort(), ['+melt', '+river', '-melt', '-river']);
+});
+test('what happens to many squares at once is told once; what each of them leaves is put back into the world by itself', () => {
+  const W = world(['sss', 'sss', 'sss']); const src = W.exchange.source('sky'); src.release(1.5, 0, 1.5, 3, 'water', 1, null, { even: true }); W.step(0.1); W.events.length = 0; src.release(1.5, 0, 1.5, 3, 'fire', 1); W.land.update(0.05); const v = W.events.filter((e) => e.rx === 'vaporize'); assert.equal(v.length, 1, `nine squares steam, and it is one cloud (${v.length})`); assert.ok(v[0].d.amount > 1); let steam = 0; for (const q of W.land.live) steam += q.vessel.on('steam'); assert.ok(steam > 1.5, 'the steam lies where the water was');
+});
+test('what the matter cannot carry goes back into the world, whatever it happened on: a square, a creature, a thing', () => {
+  const dry = { hold: { steam: 0, wind: 0, stone: 0, _: 2 }, fade: 0 }, took = (make) => { const W = world(['s']); W.land.matter = { ...MATTER, sod: material('sod', dry) }; const h = make(W), by = W.thing(1.6, 0.5, material('sponge', { hold: 9, fade: 0 })); h.take('water', 1); h.take('fire', 2); return by.v.on('steam'); };
+  const a = took((W) => W.creature(0.5, 0.5, material('hide', dry))), b = took((W) => W.thing(0.5, 0.5, material('box', dry))), c = took((W) => W.land.at(0.5, 0.5)); near(a, b, 'creature, thing'); near(b, c, 'thing, square'); assert.ok(a > 0.2);
+});
+test('its own element is food to a creature, and any other is not — whoever threw it, and whichever element it is', () => {
+  for (const [own, other] of [['fire', 'volt'], ['volt', 'fire'], ['ice', 'volt']]) for (const m of [flesh, fleece]) {
+    const W = world(['s']), a = W.creature(0.5, 9, m, { nature: own }), src = W.exchange.source('someone'); a.hurt(50); src.give(a, own, 2, a); near(a.hp, 60, `${own} feeds ${m.name} of ${own}`); a.hp = a.maxHp; assert.equal(a.take(own, 1), 0, 'and when it is whole, and full, it has no use for more'); src.give(a, other, 1, a); assert.ok(a.hp < a.maxHp, `${other} hurts it, though it was its own doing`);
+  }
+});
+test('a nature is what has gathered inside: of any flesh, by any element, however it came — and it goes as it came', () => {
+  for (const m of [flesh, fleece]) for (const el of ['fire', 'water', 'ice']) {
+    const W = world(['s']), a = W.creature(0.5, 9, m), was = []; a.turned = (now, before) => was.push(now, before); a.hp = a.maxHp = 1e6; for (let i = 0; i < 40 && !a.nature; i++) { a.take(el, 2); W.step(0.5); } assert.equal(a.nature, el, `${m.name} becomes ${el}`); assert.ok(a.source, 'and is a source of it'); assert.equal(a.source.els.size, 1);
+    const foe = el === 'fire' ? 'water' : 'fire'; for (let i = 0; i < 40 && a.nature; i++) { a.take(foe, 3); W.step(0.2); } assert.equal(a.nature, null, `${foe} drives ${el} out of ${m.name}`); assert.equal(a.vessel.m, m, 'and it is what it was'); assert.deepEqual(was.slice(0, 2), [el, null]);
+  }
+});
+test('a freeze takes hold of what is alive, and a blow breaks it: the splinters are ice again', () => {
+  const W = world(['s']), a = W.creature(0.5, 9, flesh), by = W.thing(1.8, 9, material('sponge', { hold: 9, fade: 0 })); a.take('water', 1.5); a.take('ice', 1.5); assert.ok(a.frozenT > 0.5 && a.held); const hp = a.hp; a.strike(10); assert.ok(!(a.frozenT > 0)); assert.ok(a.hp <= hp - 10); assert.ok(by.v.on('ice') > 0.1, 'somebody beside it has the splinters'); a.take('water', 1.5); a.take('ice', 1.5); assert.ok(!(a.frozenT > 0), 'it has only just thawed');
+});
+test('a chain is what led to what: over ground, creature and thing alike', () => {
+  const W = world(['tttttt'], { chain: true }), C = W.chain, a = W.creature(4.5, 0.5, flesh); W.aftermath.least = 0.15; a.hp = a.maxHp = 1e6; const e0 = C.note('act', { pos: { x: 0, y: 0, z: 0 } }); C.in(e0, () => W.exchange.source('someone').release(0.5, 0.2, 0.5, 0.8, 'fire', 1)); W.step(4); a.take('water', 2); W.step(0.2);
+  const best = C.path(); assert.equal(best[0], e0, 'it all began with that'); assert.ok(best.length >= 3, `act → … → steam off a creature five metres away (${best.map((e) => e.what)})`); assert.ok(best.some((e) => e.what === 'burning')); const p = C.note('x', a), q = C.in(p, () => C.note('x', a)); assert.equal(q, p, 'what happens to the same one again in the same story is no news');
 });
 
 console.log(`evolve: all ${n} tests passed`);

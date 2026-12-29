@@ -57,7 +57,7 @@ export class Engine {
     this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; // a frame draws the scene more than once (shadows, then the view): its matrices are brought up to date once, in render()
     this.camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
     this.events = new Emitter(); this.tweens = new Tweens(); this.uiTweens = new Tweens(); this.jobs = new Jobs();
-    this.systems = []; this.post = null;
+    this.systems = []; this.post = null; this.over = [];   // over: whoever draws on top of the finished picture ({render(renderer)}: render/dock)
     this.time = 0; this.realTime = 0; this.timeScale = 1; this.fixedStep = fixedStep; this._acc = 0; this.frame = 0; this.clock = null;
     this.running = false; this.paused = false; this.covered = false;   // covered: an opaque page lies over the whole view, so there is nothing to draw
     this.stats = { fps: 60, ms: 16, calls: 0, tris: 0, logicMs: 0 };
@@ -132,6 +132,7 @@ export class Engine {
     this.scene.updateMatrixWorld(); if (this.sun) this.sun.render(r, this.scene, this.camera);
     if (this.post && this.post.enabled) this.post.render(this.scene, this.camera);
     else { r.setRenderTarget(null); r.render(this.scene, this.camera); }
+    for (const o of this.over) o.render(r);
     this.stats.calls = r.info.render.calls; this.stats.tris = r.info.render.triangles;
   }
 }

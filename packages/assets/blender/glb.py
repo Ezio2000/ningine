@@ -9,6 +9,7 @@ def mesh_arrays(o, bones):
     co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = game(co.reshape(-1, 3)); cn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get('vector', cn); cn = game(cn.reshape(-1, 3)); uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2).copy(); uv[:, 1] = 1 - uv[:, 1]
     surf = np.zeros((len(me.vertices), 4), np.float32)
     if 'surf' in me.attributes: a = np.empty(len(me.vertices) * 4, np.float32); me.attributes['surf'].data.foreach_get('color', a); surf = a.reshape(-1, 4)
+    if 'puff' in me.attributes: a = np.empty(len(me.vertices) * 3, np.float32); me.attributes['puff'].data.foreach_get('vector', a); a = game(a.reshape(-1, 3)); l = np.linalg.norm(a, axis=1); k = l > 0.5; cn = np.where(k[lv][:, None], (a / np.maximum(l, 1e-6)[:, None])[lv], cn)   # (a leaf is lit as the mass it belongs to)
     key = np.concatenate([lv[:, None], np.round(cn * 100).astype(np.int32), np.round(uv * 4096).astype(np.int32)], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); vi = lv[first]
     out = dict(position=co[vi], normal=cn[first], uv=np.clip(uv[first], 0, 1), surf=surf[vi], index=inv[tl])
     if bones:

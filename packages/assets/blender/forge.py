@@ -179,6 +179,25 @@ def move(o, at=(0, 0, 0), dir=None, face=(0, 0, 1), turn=None, size=1.0):
     for v in o.data.vertices: q = np.array([v.co.x, v.co.z, -v.co.y]) * s; v.co = V(M @ q + np.asarray(at, float))
     o.data.update(); return o
 
+LEAF = dict(round=[(0, 0), (.36, .34), (.30, .78), (0, 1), (-.30, .78), (-.36, .34)], ginkgo=[(0, 0), (.16, .30), (.58, .66), (.44, .92), (.10, 1), (0, .74), (-.10, 1), (-.44, .92), (-.58, .66), (-.16, .30)], petal=[(0, 0), (.34, .40), (.30, .80), (.10, .92), (0, .80), (-.10, .92), (-.30, .80), (-.34, .40)], long=[(0, 0), (.16, .28), (.15, .62), (0, 1), (-.15, .62), (-.16, .28)], needle=[(0, 0), (.07, .30), (.05, .75), (0, 1), (-.05, .75), (-.07, .30)])
+def foliage(balls, n, size, kind='round', k=5, seed=1, spread=1.0, inner=.72, up=.35, hang=0.0):
+    """leaves over a crown: balls: [(place, (rx, ry, rz)), …], n: how many tufts for each square metre of it, k: leaves in a tuft. Every leaf is real, and lit as the mass it is part of: its normal is the crown's (`puff`)"""
+    rng = np.random.RandomState(seed); vs, fs, N = [], [], []; shape = np.array(LEAF[kind], float); C = [(np.asarray(c, float), np.broadcast_to(np.asarray(r, float), 3)) for c, r in balls]
+    for b, (c, r) in enumerate(C):
+        m = int(n * 4 * pi * ((r[0] * r[1]) ** 1.6 / 3 + (r[0] * r[2]) ** 1.6 / 3 + (r[1] * r[2]) ** 1.6 / 3) ** (1 / 1.6))
+        for i in range(m):
+            d = unit(rng.normal(size=3)); p = c + d * r * rng.uniform(inner, 1.03)
+            if any(j != b and np.sum(((p - q) / (s * .80)) ** 2) < 1 for j, (q, s) in enumerate(C)): continue       # (inside another ball: nobody would see it)
+            out = unit(d / r); nn = unit(out + [0, up, 0]); x, y, z = basis(unit(out + rng.uniform(-.35, .35, 3))); a0 = rng.uniform(0, TAU)
+            for j in range(k):
+                a = a0 + j / k * TAU + rng.uniform(-.3, .3); t = rng.uniform(.35, 1.0) * spread; w = unit((x * cos(a) + y * sin(a)) * t + z * rng.uniform(.25, .8) + [0, -hang, 0]); sd = unit(np.cross(w, z) + 1e-6); l = size * rng.uniform(.75, 1.2); o = len(vs); vs += [p + sd * u * l + w * v * l + z * (.10 * l * sin(v * pi) - .22 * l * v * v) for u, v in shape]; N += [unit(nn + out * .2 + rng.uniform(-.12, .12, 3))] * len(shape); fs.append(tuple(range(o, o + len(shape))))
+    o = obj('leaves', vs, fs); at = o.data.attributes.new('puff', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', np.array([V(q)[:] for q in N], np.float32).ravel()); return o
+def crown(deep, mid, light, low, high, seed=3, f=.9):
+    """how a crown is coloured: deep under it and inside, light where the sky reaches it"""
+    a, b, c = rgb(deep), rgb(mid), rgb(light)
+    def paint(P, N): h = np.clip((P[:, 1:2] - low) / (high - low), 0, 1) * .75 + (fbm(P, f, seed) - .35)[:, None] * .75 + (noise(P, f * 7, seed + 9) - .5)[:, None] * .30; t = np.clip(h, 0, 1); return np.where(t < .5, a + (b - a) * smooth(0, .5, t), b + (c - b) * smooth(.5, 1, t))
+    return paint
+
 # ── a model ──
 class Paint:
     """what a part is painted with, from one end of it to the other. c: colour → to; el: a tone (0 deep … 1 light) of the element the body wears, instead of a colour → elTo; ease: how late it turns;
@@ -196,8 +215,9 @@ class Soft:
         return d_line(P, s.a[0], s.a[1])
 
 class Model:
-    """voxel: how finely the skin is fused; size: of its sheet, in texels; faces: how many triangles the skin has close up (hard parts keep all of theirs)"""
-    def __init__(s, name, voxel=0.03, size=1024, faces=6000): s.name = name; s.voxel = voxel; s.size = size; s.faces = faces; s.bones = []; s.soft = []; s.cuts = []; s.groups = []; s._from = 0; s._cut = 0; s.hard = []; s.eyes = []; s.grow = []; s.brush = None; s.extras = {}; s.shade = 0.7; s.aoDist = 0.45; s.even = 3
+    """voxel: how finely the skin is fused; size: of its sheet, in texels; faces: how many triangles the skin has close up (hard parts keep all of theirs). A model without bones is a thing that stands.
+    even: how often its skin is smoothed; shade, aoDist: how much and how far it shades itself; least: how few triangles it may come down to in the middle distance, and far away"""
+    def __init__(s, name, voxel=0.03, size=1024, faces=6000): s.name = name; s.voxel = voxel; s.size = size; s.faces = faces; s.bones = []; s.soft = []; s.cuts = []; s.groups = []; s._from = 0; s._cut = 0; s.hard = []; s.eyes = []; s.grow = []; s.brush = None; s.extras = {}; s.shade = 0.7; s.aoDist = 0.45; s.even = 3; s.least = (4200, 1500)
     # bones: parents first; where each turns
     def bone(s, name, parent, at): s.bones.append((name, parent, tuple(at))); return s
     def pair(s, name, parent, at): s.bone(name + 'L', parent, at); s.bone(name + 'R', swap(parent) if parent and parent[-1] in 'LR' and len(parent) > 1 and parent[-1] == 'L' else parent, flip(at)); return s

@@ -1,0 +1,8 @@
+{
+  "name": "lingye",
+  "version": "0.1.0",
+  "description": "灵野 · A roguelike auto-battler of creatures, places and elements, built on ningine",
+  "type": "module",
+  "private": true,
+  "dependencies": { "ningine": "*", "@ningine/gameplay": "*", "@ningine/assets": "*" }
+}
