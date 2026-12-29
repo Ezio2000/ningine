@@ -5,7 +5,7 @@ import { meeting, pairReaction, RUNS } from '../../packages/gameplay/src/element
 import { material, Material } from '../../packages/gameplay/src/evolve/material.js';
 import { Vessel, carrier, carries } from '../../packages/gameplay/src/evolve/vessel.js';
 import { Exchange, Source } from '../../packages/gameplay/src/evolve/exchange.js';
-import { impressionable, natured } from '../../packages/gameplay/src/evolve/nature.js';
+import { impressionable } from '../../packages/gameplay/src/evolve/nature.js';
 import { Living } from '../../packages/gameplay/src/evolve/living.js';
 import { Aftermath } from '../../packages/gameplay/src/evolve/aftermath.js';
 import { Land } from '../../packages/gameplay/src/evolve/land.js';
