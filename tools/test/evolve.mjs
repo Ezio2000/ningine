@@ -237,6 +237,13 @@ test('contact: what clings is passed on to what touches, and the wind carries fi
   ex.remove(near2); near2.v.clear(); ex.step(0.5); assert.equal(near2.v.on('fire'), 0); assert.ok(!ex.nodes.includes(near2));
 });
 
+test('water goes down and fire goes up — a number of the element, whatever the thing is made of', () => {
+  const sinks = { water: 1, fire: -0.8 }, get = (el, ys, mats) => { const ex = new Exchange({ period: 0.5, sinks }), from = node(0, 0, soil), to = ys.map((y, i) => { const n = node(i ? -0.8 : 0.8, 0, mats[i]); n.pos.y = y; return n; }); from.offers = (out) => out.push(el, 1); from.lift = (e, u) => u; for (const n of [from, ...to]) ex.add(n); ex.step(0.5); return to.map((n) => n.v.on(el)); };
+  for (const m of [soil, wood, material('hide', { hold: { wind: 0, stone: 0, _: 2 }, fade: 0 })]) {
+    let [low, high] = get('water', [-0.5, 0.5], [m, m]); near(low, 0.75, m.name + ': three parts of it go down'); near(high, 0.25); [low, high] = get('fire', [-0.5, 0.5], [m, m]); near(low, 0.3, m.name + ': fire, the other way'); near(high, 0.7);
+    [low, high] = get('water', [0, 1], [m, m]); near(low, 1, m.name + ': none of it climbs a wall'); assert.equal(high, 0); [low, high] = get('water', [0, 0], [m, m]); near(low, high, 'on the level it is as it was');
+  }
+});
 test('contact keeps count: what is passed on is shared, never doubled, and never more than there was — for everything alike', () => {
   const total = (...ns) => ns.reduce((s, n) => s + n.v.sum, 0);
   // every carrier hands on the same way: what its material passes of what clings to it, and it is out what was taken
@@ -357,6 +364,11 @@ test('a grass fire is a beam burning and one thing touching the next: the same t
 test('downwind it goes further, over ground as over anything', () => {
   const run = (wx) => { const W = world(['ttttttttttttttt']), beam = turf.with('beam', {}), B = Array.from({ length: 15 }, (_, i) => W.thing(i + 0.5, 20, beam)); W.exchange.wind.x = wx; W.land.at(7.5, 0.5).take('fire', 0.6); B[7].take('fire', 0.6); W.step(3); const lit = (f) => [0, 1].map((s) => { let n = 0; for (let i = 1; i <= 7; i++) if (f(7 + (s ? i : -i))) n = i; return n; }); return [lit((i) => W.land.at(i + 0.5, 0.5).vessel.inside('flora') < 0.99), lit((i) => B[i].v.inside('flora') < 0.99)]; };
   const [g0, b0] = run(0), [g1, b1] = run(1); assert.equal(g0[0], g0[1], 'without a wind, as far one way as the other'); assert.ok(g1[1] > g1[0] && g1[1] > g0[1], `over turf: ${g1}`); assert.ok(b1[1] > b1[0] && b1[1] > b0[1], `along beams: ${b1}`);
+});
+test('water that lies on a step in the ground runs down over its edge, and stays below; fire at the foot of it gets up there — onto ground, creature and thing alike', () => {
+  const run = (el, up) => { const W = world(['ssssss'], {}), at = (i) => W.land.at(i + 0.5, 0.5); W.exchange.sinks = { water: 1, fire: -0.8 }; for (let i = 3; i < 6; i++) { const q = at(i); q.y = q.pos.y = 0.9; } const who = [W.creature(up ? 3.4 : 2.6, 0.5, flesh), W.thing(up ? 3.4 : 2.6, 0.5, turf.with('beam', { own: null, made: {}, store: 0 }))]; for (const w of who) w.pos.y = up ? 0.9 : 0; at(up ? 2 : 3).take(el, 2); W.step(1.2); return [at(2).vessel.on(el), at(3).vessel.on(el), ...who.map((w) => (w.v || w.vessel).on(el))]; };
+  const [foot, brow, ...below] = run('water', false); assert.ok(foot > 0.05 && brow < 2 * 0.8, `it is on its way down: ${foot} below, ${brow} above`); for (const w of below) assert.ok(w > 0, 'whoever stands under the edge gets some'); const [f0, f1, ...above] = run('fire', true); assert.ok(f1 > 0.05, `fire has climbed: ${f1}`); for (const w of above) assert.ok(w > 0, 'whoever stands at the edge catches it');
+  const share = (y) => { const W = world(['sss']), at = (i) => W.land.at(i + 0.5, 0.5); W.exchange.sinks = { water: 1 }; at(2).y = at(2).pos.y = y; at(1).take('water', 2); W.step(0.55); return at(2).vessel.on('water') / at(0).vessel.on('water'); }; const about = (a, b, what) => assert.ok(Math.abs(a - b) < 0.12, `${what}: ${a}, not ${b}`); about(share(0), 1, 'on the level it goes either way'); about(share(0.4), 0.6, 'uphill there is less of it'); about(share(-0.4), 1.4, 'downhill more');
 });
 test('turf with rain on it does not burn; ground that is not green does not either', () => {
   const W = world(['ttttssss']); for (let i = 0; i < 4; i++) W.land.at(i + 0.5, 0.5).take('water', 1); W.land.at(0.5, 0.5).take('fire', 1); W.land.at(5.5, 0.5).take('fire', 1); W.step(6); for (let i = 0; i < 4; i++) near(W.land.at(i + 0.5, 0.5).vessel.inside('flora'), 1, 'wet turf'); assert.ok(W.events.some((e) => e.rx === 'vaporize')); assert.ok(W.land.lies(6.5, 0.5).fire === undefined || W.land.lies(6.5, 0.5).fire < 0.5);

@@ -9,8 +9,9 @@
 //   spill     something lets go of an amount it held (`spill`: what a meeting left that the thing cannot keep, what the wind tore off it, what
 //             bursts out of a broken core). Those within reach share it by how near they are, and all of them together get no more than there was
 //   contact   things that touch pass on what clings to them (贴近传递) — and each element has its own way of reaching further: what the wind
-//             carries goes downwind (顺风扩散), what a thing conducts crosses to the next thing that conducts it (传导). What is passed on is
-//             gone from the giver: an amount with two neighbours is shared between them, never doubled
+//             carries goes downwind (顺风扩散), what a thing conducts crosses to the next thing that conducts it (传导), what sinks goes down
+//             rather than up, and what rises up rather than down (水往低处走，火往高处爬). What is passed on is gone from the giver: an amount
+//             with two neighbours is shared between them, never doubled
 //
 // So an element is made by a source, and by nothing else; everything after that carries it or turns it into another (elements/reactions.js).
 // The exchange knows no element, and of matter only whether it is a source: it finds who is near whom and hands amounts over. What a thing does with what it is handed
@@ -77,9 +78,10 @@ export class Source {
 export class Exchange {
   /**
    * period: seconds between rounds of contact. carried: {element: 0..1} — how readily the wind bears each one along. drift: how many metres a
-   * full wind adds to the reach of something it carries
+   * full wind adds to the reach of something it carries. sinks: {element: −1..1} — how much rather it goes down than up (below 0: up than down):
+   * at 1 whoever is a metre lower gets twice the share of one that is level with the giver, and whoever is a metre higher none
    */
-  constructor({ period = 0.5, carried = {}, drift = 2.5 } = {}) { this.period = period; this.carried = carried; this.drift = drift; this.nodes = []; this.fields = []; this.supplies = []; this.sources = new Map(); this.wind = { x: 0, z: 0 }; this.t = period; this._dirty = false; }
+  constructor({ period = 0.5, carried = {}, drift = 2.5, sinks = {} } = {}) { this.period = period; this.carried = carried; this.drift = drift; this.sinks = sinks; this.nodes = []; this.fields = []; this.supplies = []; this.sources = new Map(); this.wind = { x: 0, z: 0 }; this.t = period; this._dirty = false; }
   add(node) { node._out = false; this.nodes.push(node); if (node.beside) this.fields.push(node); if (node.vessel && node.vessel.m.source) this.sourceOf(node.vessel.m); return node; }
   /** take a node out (safe while a round is under way: it is skipped from now on, and dropped before the next) */
   remove(node) { node._out = true; this._dirty = true; }
@@ -148,8 +150,8 @@ export class Exchange {
     }
     this.t -= dt; if (this.t > 0) return; this.t += this.period;
     // a round of contact. Each giver in turn offers what it had when the round began (what it has been handed since is not its to pass on yet:
-    // `_rcv`), and those it reaches for an element share that offer equally — what one of them will not have goes on to the rest
-    const G = [], O = [], T = [], R = [], Q = [], w = this.wind, C = this.carried, drift = this.drift, blow = Math.hypot(w.x, w.z) * drift;
+    // `_rcv`), and those it reaches for an element share that offer, as they are level with it or not — what one of them will not have goes on to the rest
+    const G = [], O = [], T = [], R = [], Q = [], S = [], w = this.wind, C = this.carried, drift = this.drift, blow = Math.hypot(w.x, w.z) * drift;
     for (const n of N) { n._rcv = null; if (n.beside) continue; if (n.offers) G.push(n); if (n.take && !n._out) for (const f of F) f.rouse(n); } for (const f of F) for (const c of f.live) { c._rcv = null; G.push(c); } const len = N.length;
     for (let i = 0; i < G.length; i++) {
       const a = G[i]; if (a._out) continue; O.length = 0; a.offers(O, a._rcv); if (!O.length) continue;
@@ -162,14 +164,14 @@ export class Exchange {
       for (let j = 0; j < len; j++) if (!N[j].beside) near(N[j]);
       if (F.length) { let far = blow; if (a.conducts) for (let k = 0; k < O.length; k += 2) far = Math.max(far, a.conducts(O[k])); for (const f of F) { Q.length = 0; f.beside(a, far, Q); for (const c of Q) near(c); } }
       for (let k = 0; k < O.length && !a._out; k += 2) {
-        const el = O[k], c = C[el] || 0; let left = O[k + 1], n = 0; R.length = 0;
+        const el = O[k], c = C[el] || 0, down = this.sinks[el] || 0, h = a.pos.y; let left = O[k + 1], W = 0; R.length = S.length = 0;
         for (let t = 0; t < T.length; t += 3) {   // which of them does this element get across to?
           const gap = T[t + 1]; let ok = gap <= 0;
           if (!ok) { let far = T[t + 2] * c; if (gap > far && a.conducts) { const b = T[t]; if (b.conducts) far += Math.min(a.conducts(el), b.conducts(el)); } ok = gap <= far; }
-          if (ok) { R.push(T[t]); n++; }
+          if (ok) { const q = down ? 1 + down * Math.max(-1, Math.min(1, h - T[t].pos.y)) : 1; if (q > 0) { R.push(T[t]); S.push(q); W += q; } }
         }
-        for (let t = 0; t < R.length && !a._out; t++, n--) {
-          const b = R[t], part = left / n; if (b._out || !(part > EPS)) continue;
+        for (let t = 0; t < R.length && !a._out; t++) {
+          const b = R[t], part = (left * S[t]) / W; W -= S[t]; if (b._out || !(part > EPS)) continue;
           const got = this._hand(a, b, el, part); left -= got;
         }
       }
