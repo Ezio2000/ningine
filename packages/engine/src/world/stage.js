@@ -11,6 +11,7 @@ import { buildWater } from './water.js';
 import { buildGrass, cullGrass, cullInstances, instanced, layGrass, scatter, setInstance, showInstance } from './vegetation.js';
 import { Cover } from './cover.js';
 import { fringe } from './ledge.js';
+import { lodView } from '../mesh/geom.js';
 import { NavField } from '../navigation/nav.js';
 import { Body, PhysicsWorld } from '../physics/physics.js';
 import { surfAt } from './span.js';
@@ -150,9 +151,10 @@ export class Stage {
   /** after the camera has moved: skip what it cannot see (grass cells, instanced copies) → the frustum, for whoever has more to cull */
   cull(camera) {
     const fr = (this._fr = this._fr || new THREE.Frustum()), pm = (this._pm = this._pm || new THREE.Matrix4());
-    if (this.sown) this._settle(); camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (this._fr0 && !this._stir && _pv.equals(pm)) return fr; this._fr0 = true; this._stir = false; pm.copy(_pv); fr.setFromProjectionMatrix(pm);   // (a camera that has not moved sees what it saw — unless something small has come, gone or bent since)
+    if (this.sown) this._settle(); camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (this._fr0 && !this._stir && _pv.equals(pm)) return fr; this._fr0 = true; if (this._stir) this._stirred = true; this._stir = false; pm.copy(_pv); fr.setFromProjectionMatrix(pm);   // (a camera that has not moved sees what it saw — unless something small has come, gone or bent since)
     cullGrass(this.grassMeshes, fr, camera.position);
-    cullInstances(this._inst, fr); return fr;
+    // (the copies are gone through again only once the eye has really gone somewhere: each time they are, the shadows of all that stands still are drawn anew)
+    const e = camera.matrixWorld.elements, w = this._from; if (!w || this._stirred || camera.projectionMatrix.elements[0] !== w[6] || Math.hypot(e[12] - w[0], e[13] - w[1], e[14] - w[2]) > 1.2 || e[8] * w[3] + e[9] * w[4] + e[10] * w[5] < 0.9993) { this._stirred = false; this._from = [e[12], e[13], e[14], e[8], e[9], e[10], camera.projectionMatrix.elements[0]]; cullInstances(this._inst, fr, camera.position); } return fr;
   }
   slopeAt(x, z) { const e = 0.6, f = (a, b) => this.yAt(a, b); return Math.hypot(f(x + e, z) - f(x - e, z), f(x, z + e) - f(x, z - e)) / (2 * e); }
   inPlay(x, z, m = 0) { return Math.abs(x) < this.W / 2 - m && Math.abs(z) < this.D / 2 - m; }
@@ -254,8 +256,8 @@ export class Stage {
     this.root.add(instanced(mesh.geometry, mesh.material, its, { cast })); if (mesh.material.outlineMaterial) this.root.add(instanced(hullNormals(mesh.geometry), mesh.material.outlineMaterial, its, { cast: false, receive: false }));
     for (const it of its) { if (collider) this.staticBodies.push(new Body({ shape: 'box', half: [collider[0], collider[1], collider[2]], mass: 0, pos: [it.x, it.y + collider[1], it.z], user: { kind: 'prop' } })); if (block) this.blockers.push({ x: it.x, z: it.z, r: block, s: surf }); }
   }
-  /** scale instance-heavy dressing with the engine's adaptive quality (0.5..1) */
-  setQuality(q) { this._q = q; const k = sat(0.35 + 0.65 * (q - 0.5) / 0.5); for (const m of this.grassMeshes || []) m.geometry.instanceCount = Math.floor(m.userData.count * k); }
+  /** scale instance-heavy dressing with the engine's adaptive quality (0.5..1): less grass, and what stands about by the dozen (userData.coarse: {geo, lod, most}) drawn a step coarser */
+  setQuality(q) { this._q = q; const k = sat(0.35 + 0.65 * (q - 0.5) / 0.5); for (const m of this.grassMeshes || []) m.geometry.instanceCount = Math.floor(m.userData.count * k); const less = q < 0.75 ? 1 : 0; this.root.traverse((m) => { const c = m.userData.coarse; if (c && c.less !== less) { c.less = less; m.geometry = lodView(c.geo, Math.min(c.most, c.lod + less)); } }); }
   update(dt) { for (const u of this.updaters) u(dt); this._brush(dt); }
   dispose() {
     if (this.map) this.map.dispose(); this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) { o.material.dispose(); if (o.material.outlineMaterial) o.material.outlineMaterial.dispose(); } });

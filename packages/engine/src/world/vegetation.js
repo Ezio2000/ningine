@@ -128,12 +128,12 @@ export function showInstance(m, i, on) { const I = m.userData.inst, r = I.ctr[i 
 /** one copy of an instanced() mesh stands otherwise than it did: its matrix, 16 numbers */
 export function setInstance(m, i, e) { const I = m.userData.inst; I.mats.set(e, i * 16); I.k = -1; }
 const _seen = new Uint16Array(65536);
-/** draw only the copies of instanced() meshes that the frustum can see */
-export function cullInstances(meshes, frustum) {
-  const P = frustum.planes;
+/** draw only the copies of instanced() meshes that the frustum can see — and, if an eye is given, what comes into view if that moves or turns a little: more of it the further off it is */
+export function cullInstances(meshes, frustum, eye = null) {
+  const P = frustum.planes, ex = eye ? eye.x : 0, ez = eye ? eye.z : 0;
   for (const m of meshes) {
     const I = m.userData.inst, c = I.ctr, S = I.shown; let k = 0;
-    each: for (let i = 0; i < I.n; i++) { const j = i * 4, x = c[j], y = c[j + 1], z = c[j + 2], r = -c[j + 3]; for (let q = 0; q < 6; q++) { const p = P[q], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < r) continue each; } _seen[k++] = i; }
+    each: for (let i = 0; i < I.n; i++) { const j = i * 4, x = c[j], y = c[j + 1], z = c[j + 2], r = -c[j + 3] - (eye ? 1.4 + 0.05 * (Math.abs(x - ex) + Math.abs(z - ez)) : 0); for (let q = 0; q < 6; q++) { const p = P[q], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < r) continue each; } _seen[k++] = i; }
     let same = k === I.k; for (let j = 0; same && j < k; j++) same = S[j] === _seen[j]; if (same) continue;
     I.k = k; m.count = k; m.visible = k > 0; if (m.outline && m.outline.isInstancedMesh) m.outline.count = k;
     const dst = m.instanceMatrix.array, src = I.mats, dc = I.cols ? m.instanceColor.array : null;
