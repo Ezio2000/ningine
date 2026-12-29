@@ -19,7 +19,7 @@ export const PROPS = {
   // what the ground is made of where it breaks (blender/props/terrain.py): the faces of its steps, three of each kind, and what lies at the foot of them
   ledge_a: {}, ledge_b: {}, ledge_c: {}, tier_a: {}, tier_b: {}, tier_c: {}, slab_a: {}, slab_b: {}, slab_c: {}, earthbank_a: {}, earthbank_b: {}, rootbank_a: {}, rootbank_b: {}, rootbank_c: {}, snowledge_a: {}, snowledge_b: {}, snowledge_c: {}, crust_a: {}, crust_b: {}, crust_c: {}, skyledge_a: {}, skyledge_b: {}, skyledge_c: {},
   boulders: {}, boulder_low: {}, bank: {}, slab: {}, pebbles: {}, log: {}, bush: { ...leafy(0.03, 0.3), rooted: true }, tallgrass: { ...leafy(0.16, 0.12), rooted: true }, clover: { ...leafy(0.05, 0.05), rooted: true }, stairs: {},
-  driftwood: {}, shells: {}, coral: { sway: { amp: 0.03, freq: 1.2, start: 0.1 } }, seagate: leafy(0.004, 2.4), bigroot: {}, carved: {}, bigleaf: { ...leafy(0.04, 0.3), rooted: true }, greattrunk: leafy(0.001, 6), snowrock: {}, pressure: {}, icefall: {}, plates: {}, obsidian: {}, colwall: {}, ropes: {},
+  driftwood: {}, shells: {}, coral: { sway: { amp: 0.03, freq: 1.2, start: 0.1 } }, seagate: leafy(0.004, 2.4), bigroot: {}, carved: {}, bigleaf: { ...leafy(0.04, 0.3), rooted: true }, greattrunk: leafy(0.001, 6), snowrock: {}, pressure: {}, icefall: {}, plates: {}, hotspring: {}, obsidian: {}, colwall: {}, ropes: {},
   plaza: {}, pave: {}, balustrade: {}, dais: {}, basin: {}, drum: {}, shard: {},
 };
 export const loadProps = (names) => Promise.all([...new Set(names)].map((n) => N.loadModel(modelURL(n))));

@@ -89,9 +89,9 @@ def make_ginkgo():
     C = [((0, 6.7, 0), (1.7, 1.25, 1.6)), ((2.3, 5.1, .4), (1.6, 1.0, 1.5)), ((-2.4, 5.0, .1), (1.6, 1.0, 1.5)), ((.1, 5.4, 1.9), (1.6, 1.0, 1.4)), ((-.1, 5.7, -1.8), (1.6, 1.0, 1.4)), ((3.4, 4.3, .3), (.95, .65, .95)), ((-3.5, 4.3, .4), (.95, .65, .95)), ((1.2, 6.0, .9), (1.2, .85, 1.1)), ((-1.2, 6.0, -.8), (1.2, .85, 1.1))]
     tree(m, [(0, -.3, 0), (.18, .9, .05), (-.10, 1.9, 0), (.06, 3.0, 0)], (.55, .34), B, C, 'ginkgo', 3.0, .46, (0xc07a1c, 0xf0b428, 0xffe67c), core=0xb87420, bark_=(0x58443e, 0x8a6c5a)); m.brush = lambda t: bark(t, f=4); return m
 def make_maplebush():
-    m = _new('maplebush', 1024, .8, (2000, 500)); B = [((0, .55, 0), (.72, .55, .66)), ((.62, .42, .2), (.45, .38, .42)), ((-.6, .42, -.1), (.48, .40, .46)), ((.1, .40, .6), (.45, .34, .40))]
-    for c, r in B: m.put(orb(c, np.array(r) * .74, None, 12), c=0x6a1f2a)
-    m.put(foliage(B, 9, .30, 'round', 4, 5, inner=.84), f=crown(0x8a2432, 0xc43c38, 0xf28a56, .1, 1.1), name='leaves'); m.extras['leafy'] = True; return m
+    m = _new('maplebush', 1024, .8, (2600, 620)); B = [((0, .55, 0), (.72, .55, .66)), ((.62, .42, .2), (.45, .38, .42)), ((-.6, .42, -.1), (.48, .40, .46)), ((.1, .40, .6), (.45, .34, .40))]
+    for c, r in B: m.put(orb(c, np.array(r) * .62, None, 12), c=0x8a2a34, to=0xa83438, along=((0, 0, 0), (0, 1, 0)))
+    m.put(foliage(B, 17, .30, 'round', 4, 5, inner=.80), f=crown(0x8a2432, 0xc43c38, 0xf28a56, .1, 1.1), name='leaves'); m.extras['leafy'] = True; return m
 def make_karst():
     """a pillar of rock with a pine on its head: the far end of the valley is full of them"""
     m = _new('karst', 1024, 3.0, (1500, 420)); rng = np.random.RandomState(7)

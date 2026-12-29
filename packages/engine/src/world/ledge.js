@@ -63,7 +63,7 @@ export function faces(step, { noise, rect, yAt, rng, kinds = 3, wide = 1.95, hig
     put(x, z, nx, nz, way, 1); was.x = x; was.z = z; was.a = a;
   }); return out;
 }
-/** where grass hangs over the rim of a step → [{x, y, z, out: which way is down, as a turn}, …], about so many to a metre */
-export function fringe(step, { noise, rect, yAt, rng, many = 6, where = null }) {
-  const out = []; step.along(noise, rect, 1 / many, (x, z, nx, nz, way) => { if (way > 0.5) return; const b = rng.range(-0.14, 0.46), y = yAt(x - nx * 0.8, z - nz * 0.8), p = [x - nx * b, z - nz * b]; if (y - yAt(x + nx * 0.4, z + nz * 0.4) < 0.2 || (where && !where(p[0], p[1], y))) return; out.push({ x: p[0], y: y + 0.01, z: p[1], out: Math.atan2(nx, nz) + rng.range(-0.55, 0.55) }); }); return out;
+/** where grass hangs over the rim of a step → [{x, y, z, out: which way is down, as a turn}, …], about so many to a metre. band: from how far behind it to how far */
+export function fringe(step, { noise, rect, yAt, rng, many = 6, where = null, band = [-0.14, 0.46] }) {
+  const out = []; step.along(noise, rect, 1 / many, (x, z, nx, nz, way) => { if (way > 0.5) return; const b = rng.range(band[0], band[1]), y = yAt(x - nx * 0.8, z - nz * 0.8), p = [x - nx * b, z - nz * b]; if (y - yAt(x + nx * 0.4, z + nz * 0.4) < 0.2 || (where && !where(p[0], p[1], y))) return; out.push({ x: p[0], y: y + 0.01, z: p[1], out: Math.atan2(nx, nz) + rng.range(-0.55, 0.55) }); }); return out;
 }

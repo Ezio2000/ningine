@@ -5,7 +5,7 @@ import { BALANCE } from '../balance.js';
 const F = BALANCE.field, RAD = Math.PI / 180, _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();
 /** how each kind of picture is taken: pitch in degrees (wide screen, tall one), how near it may come to anything of what it looks at and how far off it may stand, how quickly it follows (1/s), what share of the screen is spoken for: [above, below, at either side] */
 const SETUPS = {
-  camp: { pitch: [25, 40], dist: [12, 60], follow: 3, room: [0.18, 0.25, 0.03] }, fight: { pitch: [23, 36], dist: [9.5, 56], follow: 1.5, room: [0.20, 0.12, 0.10] },
+  camp: { pitch: [20, 34], dist: [12, 60], follow: 3, room: [0.22, 0.25, 0.03] }, fight: { pitch: [19, 31], dist: [9.5, 56], follow: 1.5, room: [0.20, 0.12, 0.10] },
   end: { pitch: [17, 24], dist: [9.5, 30], follow: 2.2, room: [0.52, 0.07, 0.16] }, close: { pitch: [15, 22], dist: [8, 18], follow: 2.4, room: [0.2, 0.2, 0.2] }, arrive: { pitch: [7, 11], dist: [8, 34], follow: 3, room: [0.3, 0.1, 0.0] },
 };
 export class Shots {

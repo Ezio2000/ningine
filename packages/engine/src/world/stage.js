@@ -174,6 +174,7 @@ export class Stage {
   /** grass hangs over the rim of a step (world/ledge). o: as for addGrass; many: tufts to a metre; rect: where to look for the rim */
   addFringe(step, o = {}) {
     const cols = (o.colors || [0x5fae4e, 0x82c95a]).map((c) => new THREE.Color(c)), rng = this.rng, at = fringe(step, { noise: this.noise, rect: o.rect, yAt: (x, z) => this.yAt(x, z), rng, many: o.many ?? 6, where: o.where || null }); this.sown.push({ items: at.map((p) => ({ x: p.x, y: p.y, z: p.z, s: rng.range(0.8, 1.3) * (o.size ?? 1), rot: p.out, color: this._blade(cols, p.x, p.z) })), o: { ...o, hang: true } });
+    const behind = fringe(step, { noise: this.noise, rect: o.rect, yAt: (x, z) => this.yAt(x, z), rng, many: (o.many ?? 6) * 0.8, where: o.where || null, band: [0.22, 1.15] }); this.sown.push({ items: behind.map((p) => ({ x: p.x, y: p.y - 0.02, z: p.z, s: rng.range(0.55, 0.9) * (o.size ?? 1), rot: rng.next() * TAU, color: this._blade(cols, p.x, p.z) })), o });   // (and stands on it, right to the edge)
   }
   // Two things do not stand in one place. What is set down by hand comes first (opts.keep, addProp); what is scattered after it takes the room that is left
   /** (x, z) is taken, r wide: whatever is scattered from here on keeps clear of it */
@@ -225,7 +226,7 @@ export class Stage {
   _survey() {
     const pad = 8, C = (this.cover = new Cover({ x0: -this.W / 2 - pad, z0: -this.D / 2 - pad, w: this.W + pad * 2, d: this.D + pad * 2, groundAt: (x, z) => this.markAt(x, z) })), not = new Set([this.terrain, this.sky, ...this.islands.map((s) => s.mesh), ...this.waters.map((w) => w.mesh)]);
     const solid = (o) => o.isMesh && o.geometry && o.geometry.attributes.position && !o.material.transparent && o.material.side !== THREE.BackSide && o.name !== 'outline' && !(o.material.defines && o.material.defines.ALPHA_CUT);
-    for (const c of this.root.children) { if (not.has(c) || c.userData.loose || c.userData.soft) continue; c.updateMatrixWorld(true); const I = c.userData.inst; if (I) { if (solid(c)) for (let i = 0; i < I.n; i++) C.add(c, I.mats.subarray(i * 16, i * 16 + 16), c.userData.turf ? 0.14 : undefined); continue; } c.traverseVisible((o) => { if (solid(o) && !o.isInstancedMesh) C.add(o, o.matrixWorld.elements); }); }
+    for (const c of this.root.children) { if (not.has(c) || c.userData.loose || c.userData.soft) continue; c.updateMatrixWorld(true); const I = c.userData.inst; if (I) { if (solid(c)) for (let i = 0; i < I.n; i++) C.add(c, I.mats.subarray(i * 16, i * 16 + 16), c.userData.turf ? 0.24 : undefined); continue; } c.traverseVisible((o) => { if (solid(o) && !o.isInstancedMesh) C.add(o, o.matrixWorld.elements); }); }
   }
   /** the height of the tallest thing that stands from the start within r of (x, z), as high as it is drawn (−1e9: there is none, or nothing has been looked at yet) */
   overhead(x, z, r) { return this.cover ? this.cover.over(x, z, r) : -1e9; }

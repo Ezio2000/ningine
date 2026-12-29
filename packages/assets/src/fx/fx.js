@@ -219,6 +219,15 @@ export class FX {
   }
   /** something falls in, or breaks through: what is thrown up is what lies there (nothing liquid: it was water that came down) */
   splash(x, y, z, k = 1) { const [crown, drop, ring] = SPLASH[(this.wetAt && this.wetAt(x, z, y)) || 'water']; this.m({ pos: [x, y + 0.05, z], count: 1, frame: S.crown, life: [0.3, 0.3], size: [0.4 * k, 0.4 * k], grow: 3, color: crown, alpha: 0.9, sEase: 1, fadeOut: 0.6 }); this.drops(x, y + 0.1, z, 10 * k, k, drop); this.decal(S.ripple, x, y - 0.05, z, 0.6 * k, ring, 0.6, { grow: 2.6, alpha: 0.5 }); }
+  /** what a place gives off all the time, so much of it for dt seconds: 'spray' at the foot of a fall, 'steam' over a hot spring, 'embers' over melt, 'smoke' out of a mountain. k: how wide it is */
+  vent(kind, x, y, z, k, dt) {
+    const r = this.rng, q = { spray: 9, steam: 2.2, embers: 5, smoke: 0.5 }[kind] * (kind === 'smoke' ? 1 : k) * dt, n = Math.floor(q) + (r.next() < q % 1 ? 1 : 0), a = () => r.range(-0.5, 0.5) * k; for (let i = 0; i < n; i++) {
+      if (kind === 'spray') { this.m({ pos: [x + a(), y + 0.05, z + a() * 0.5], count: 1, frame: [S.puff, S.wisp], life: [0.7, 1.3], vel: [r.range(-0.3, 0.3), r.range(0.4, 1.0), r.range(0, 0.6)], size: [0.35, 0.75], grow: 1.8, color: 0xffffff, alpha: 0.30, spin: 0.6, fadeIn: 0.15, fadeOut: 0.7 }); if (r.next() < 0.5) this.drops(x + a(), y + 0.1, z + a() * 0.4, 2, 0.4); }
+      else if (kind === 'steam') this.m({ pos: [x + a() * 1.4, y + 0.1, z + a() * 1.4], count: 1, frame: [S.puff, S.wisp], life: [1.8, 3.2], vel: [r.range(-0.1, 0.25), r.range(0.5, 0.9), 0], size: [0.5, 1.0], grow: 2.2, color: 0xfff4f0, alpha: 0.26, spin: 0.5, fadeIn: 0.25, fadeOut: 0.7 });
+      else if (kind === 'embers') this.p.emit({ pos: [x + a(), y + 0.1, z + a() * 0.5], count: 1, frame: S.dot, life: [0.8, 1.8], vel: [r.range(-0.4, 0.4), r.range(0.8, 2.2), r.range(-0.2, 0.4)], size: [0.05, 0.12], color: 0xffa040, colorEnd: 0xff3010, fadeIn: 0.1, fadeOut: 0.5 });
+      else this.m({ pos: [x + a(), y, z + a()], count: 1, frame: [S.smoke, S.puff], life: [9, 14], vel: [r.range(0.6, 1.4), r.range(1.6, 2.6), 0], size: [k * 0.5, k * 0.9], grow: 2.6, color: 0x5a3c4c, alpha: 0.55, spin: 0.15, fadeIn: 0.15, fadeOut: 0.6 });
+    }
+  }
   /** what is in the air around where the camera looks: so much of it for `dt` seconds (several kinds may be about at once) */
   ambient(kind, dt, f) {
     if (!kind) return; const T = this.ambT; T[kind] = (T[kind] || 0) + dt; const r = this.rng, p = this.p; const rate = { pollen: 0.07, petals: 0.06, snow: 0.02, embers: 0.035, rain: 0.008, fireflies: 0.09, motes: 0.07, leaves: 0.09 }[kind] || 0.1;

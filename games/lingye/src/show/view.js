@@ -168,7 +168,8 @@ export class View {
     for (const f of this.figures.values()) this.figureFrame(f, dt, rdt, k, bend); for (const f of this.leaving) this.figureFrame(f, dt, rdt, k, bend);
     if (this.hand) { const H = this.hand, y = this.yAt(H.x, H.z), z = this.app.marks, n = 22; for (let i = 0; i < n; i++) if (i % 2 === 0) for (let j = 0; j < 3; j++) { const a = ((i + j * 0.34) / n) * 6.283 + this.t * 0.25; z.sprite('alpha', H.x + Math.cos(a) * H.r, y + 0.06, H.z + Math.sin(a) * H.r, 0.15, S.dot, H.ok ? [1, 1, 1] : [1, 0.55, 0.5], 0.95, 0, 1); } }
     this.atm.bend(bend); if (B) { this.groundFrame(rdt); this.thingFrame(dt, rdt, k); this.tieFrame(); } else this.idleThings(rdt); this.paint.update(rdt); this.growths.end(); this.bars.end();
-    const th = this.def.theme; this.fx.ambient(th.ambient, rdt, this.rig.target); this.skyFrame(rdt);
+    const tall = this.eng.width < this.eng.height; if (tall !== this.tall) { this.tall = tall; for (const b of this.stage.before || NONE) b.mesh.visible = b.from !== (tall ? 'left' : 'long'); }
+    const th = this.def.theme; this.fx.ambient(th.ambient, rdt, this.rig.target); for (const v of this.stage.vents || NONE) this.fx.vent(v.kind, v.x, v.y, v.z, v.k, rdt); this.skyFrame(rdt);
   }
   /** what the sky is doing: how hard the wind leans on the grass, and what comes down */
   skyFrame(dt) {
@@ -215,7 +216,7 @@ export class View {
   quiet(on) { this.silent = on; }
 }
 /** what is seen in the air of each weather, more of it the worse it gets */
-const FALLS = { gale: 'leaves', storm: 'rain', damp: 'rain', cold: 'snow', cinders: 'embers' };
+const NONE = [], FALLS = { gale: 'leaves', storm: 'rain', damp: 'rain', cold: 'snow', cinders: 'embers' };
 const CLIP = { bubble: 'breath', frost: 'breath', gust: 'breath', spores: 'spray', plant: 'toss', throw: 'toss', snowball: 'scoop', pillar: 'stomp', thread: 'spin', magnet: 'pinch', echo: 'mimic', pound: 'pound', roar: 'roar' };
 const BALL = new THREE.IcosahedronGeometry(1, 4), _o = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), B_ENDED = (B) => B && B.ended && B.quiet > 0.4;
 const top = (o, own) => { let b = null, v = 0.3; for (const e in o) if (e !== own && o[e] > v) { v = o[e]; b = e; } return b; };

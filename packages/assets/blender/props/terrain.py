@@ -241,6 +241,16 @@ def make_obsidian():
     m = _new('obsidian', 512, .6, (500, 160))
     for i, (x, z, h, r, d) in enumerate(((0, 0, 1.35, .24, (.22, 1, .06)), (.34, .10, .95, .20, (.55, 1, .15)), (-.30, .12, .80, .18, (-.5, 1, .2)), (.05, -.30, 1.0, .19, (-.12, 1, -.5)), (.12, .38, .55, .15, (.2, 1, .8)))): m.put(move(crystal(h, r, 5, tip=.50, waist=.8, mid=.30, skew=.7, flat=.62, edge=.018), (x, -.08, z), d, (sin(i * 2), 0, cos(i * 2))), c=0x120c18, to=0x5c4866, along=((x, 0, z), np.array([x, 0, z]) + unit(d) * h), gloss=1.0, edge=1.2, sharp=.3)
     foot(m, 96, 4, 0x1c141f, 0x4c3c50, (.08, .16), (-.4, .5), .5); return m
+def make_hotspring():
+    """water that came up hot and left what it carried: one pool in the rim of another. (a = the turn from +z: its foot is 3.3 * w(a) from its middle; its lower water stands .25 high, its upper .52)"""
+    m = _new('hotspring', 1024, 1.0, (4200, 1100)); w = lambda a: 1 + .075 * sin(3 * a + 1.2) + .045 * sin(7 * a + .4) + .03 * sin(11 * a + 2); R = [0, .9, 1.55, 1.74, 1.86, 1.96, 2.04, 2.12, 2.30, 2.74, 2.88, 2.97, 3.06, 3.14, 3.24, 3.40]; Y = [.28, .29, .34, .52, .60, .59, .46, .22, .14, .15, .26, .32, .31, .20, .02, -.25]
+    rr = np.linspace(0, 1, 401) * 3.40; yy = np.interp(rr, R, Y); yy = np.convolve(np.pad(yy, 7, 'edge'), np.ones(15) / 15, 'valid')
+    def f(u, v): a = u * TAU; q = 3.40 * v; wall = max(math.exp(-((q - 2.08) / .09) ** 2), math.exp(-((q - 3.16) / .10) ** 2)); d = wall * (.040 * sin(a * 29 + 2 * sin(a * 5)) + .025 * sin(a * 53 + 1)); r = q * w(a) + d; return (sin(a) * r, float(np.interp(q, rr, yy)) + .012 * sin(a * 9 + q * 4) * min(1, q), cos(a) * r)
+    low, mid, top, bed = rgb(0x7c5a60), rgb(0xb8948c), rgb(0xf2e6e0), rgb(0x6f9a98)
+    def paint(P, N):
+        a = np.arctan2(P[:, 0], P[:, 2]); q = np.hypot(P[:, 0], P[:, 2]) / (1 + .075 * np.sin(3 * a + 1.2) + .045 * np.sin(7 * a + .4) + .03 * np.sin(11 * a + 2)); s = noise(np.stack([np.sin(a) * 6, P[:, 1] * .4, np.cos(a) * 6], 1), 4, 5) * .6 + fbm(P, 3, 7) * .4; h = np.where(q > 2.5, P[:, 1] / .32, np.where(q > 1.95, (P[:, 1] - .16) / .44, 1)); t = np.clip(h + (s - .5) * .5, 0, 1)[:, None]; c = np.where(t < .5, low + (mid - low) * t * 2, mid + (top - mid) * (t - .5) * 2)
+        wet = np.where(q > 2.02, np.clip((.27 - P[:, 1]) / .06, 0, 1) * (q < 2.95), np.clip((.54 - P[:, 1]) / .08, 0, 1) * (q < 1.9))[:, None]; return c + (bed + (s[:, None] - .5) * .12 - c) * wet * .9
+    m.put(sheet(f, 132, 46, .05), f=paint, gloss=.2, name='sinter'); return m
 def make_colwall():
     """a wall of columns. (nine metres wide, up to six high)"""
     m = _new('colwall', 1024, 2.4, (1800, 480)); rng = np.random.RandomState(97)
