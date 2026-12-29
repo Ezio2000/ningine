@@ -59,7 +59,7 @@ export class Creature {
   constructor(atm, kind, o = {}) {
     const spec = (this.spec = CREATURES[kind]), model = (this.model = N.modelAt(modelURL(kind))); if (!model) throw new Error(`creature ${kind}: not loaded (loadCreatures)`);
     const sk = model.makeSkeleton(), geo = model.geo, el = 'element' in o ? o.element : spec.el; this.kind = kind; this.element = el;
-    const mat = (this.mat = N.toon(atm, { map: model.map, mask: model.mask, surface: true, eyes: eyesOf(model), tones: TONES[el || 'none'], outline: spec.outline ?? 0.0095, ink: 0.85, outlineColor: 0x2a1c30, dissolve: true, rim: 0.55, rimColor: 0xfff0dc, dissolveColor: 0xfff0c0 }));
+    const mat = (this.mat = N.toon(atm, { map: model.map, mask: model.mask, surface: true, body: geo.boundingSphere, eyes: eyesOf(model), tones: TONES[el || 'none'], outline: spec.outline ?? 0.0095, ink: 0.85, outlineColor: 0x2a1c30, dissolve: true, rim: 0.55, rimColor: 0xfff0dc, dissolveColor: 0xfff0c0 }));
     const mesh = (this.mesh = new THREE.SkinnedMesh(geo, mat)); mesh.add(sk.root); mesh.bind(sk.skeleton); mesh.castShadow = true; mesh.receiveShadow = false; if (!geo.userData.reach) geo.userData.reach = new THREE.Sphere(geo.boundingSphere.center.clone(), geo.boundingSphere.radius * 1.5); mesh.boundingSphere = geo.userData.reach;   // (one for all of a kind, wide enough for whatever pose it takes)
     N.addOutline(mesh); N.useLod(mesh, () => creatureLod.level, 2); this.group = new THREE.Group(); this.group.add(mesh); this.bones = sk.byName;
     this.anim = new N.Animator(sk, spec.clips, spec.springs); this.anim.play('idle', 0.01); this.half = girthOf(geo); this.high = geo.boundingBox.max.y; this.blinkT = 1 + Math.random() * 3; this.blink = 0; this.gaze = null; this.setScale(o.scale ?? 1);

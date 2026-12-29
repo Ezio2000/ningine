@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { makeCanvas } from './textures.js';
 
 const STUDIO = { sunDir: [0.5, 0.75, 0.55], sun: 0xfff6e6, sky: 0xd6e6ff, ground: 0xa89a90, shadow: 0x7a84cc, fog: 0xffffff, fog2: 0xffffff, fogParams: [900, 1800, -500, 0.0001], cloud: [0.01, 0, 0.01, 0] };
-const KEEP = ['uSunDir', 'uSunColor', 'uSkyColor', 'uGroundColor', 'uShadowColor', 'uFogColor', 'uFogColor2', 'uFogParams', 'uCloudParams', 'uSunP'];
+const KEEP = ['uSunDir', 'uSunColor', 'uSkyColor', 'uGroundColor', 'uShadowColor', 'uFogColor', 'uFogColor2', 'uFogParams', 'uCloudParams', 'uSunP', 'uLens'];
 
-/** run fn with this atmosphere's light made a studio's — a neutral one, with no world to cast shadows into it and no far view. px: how wide a pixel is there at unit distance (0: ink keeps the width it was modelled with) — and put everything back */
+/** run fn with this atmosphere's light made a studio's — a neutral one, with no world to cast shadows into it, no far view, and nobody too near to be looked at. px: how wide a pixel is there at unit distance (0: ink keeps the width it was modelled with) — and put everything back */
 export function inStudio(atm, light, px, fn) {
-  const u = atm.uniforms, keep = {}; for (const k of KEEP) keep[k] = u[k].value.clone(); const pen = u.uPx.value; atm.apply(light || STUDIO); u.uSunP.value.w = 0; u.uPx.value = px;
+  const u = atm.uniforms, keep = {}; for (const k of KEEP) keep[k] = u[k].value.clone(); const pen = u.uPx.value; atm.apply(light || STUDIO); u.uSunP.value.w = 0; u.uLens.value.set(0, 0); u.uPx.value = px;
   try { return fn(); } finally { for (const k in keep) u[k].value.copy(keep[k]); u.uPx.value = pen; }
 }
 

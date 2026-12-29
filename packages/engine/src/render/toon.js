@@ -5,6 +5,9 @@ import { GLSL_ENV, GLSL_SUN, GLSL_PAINT } from './env.js';
 
 /** what goes from the corners to the pixels (as little as each kind of surface can do with) */
 const VARY = /* glsl */ `varying vec4 vAir; varying vec3 vObjPos;
+#ifdef BODY
+  varying float vNear;
+#endif
 #ifdef USE_UVMAP
   varying vec2 vUv2;
 #endif
@@ -34,7 +37,7 @@ attribute float aGlow;
 #ifdef OUTLINE
   attribute vec3 aHull;   // the normal, averaged over every face that meets at this point: a hull pushed out along it has no gaps at hard edges
 #endif
-uniform float uOutline, uPx;
+uniform float uOutline, uPx; uniform vec4 uBody; uniform vec2 uLens;
 uniform vec4 uSway; // amp, freq, heightStart, _
 uniform bool receiveShadow;
 ${VARY}
@@ -63,9 +66,14 @@ void main(){
   #endif
   vec4 wp = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
-    wp = instanceMatrix * wp;
+    mat4 at = modelMatrix * instanceMatrix;
+  #else
+    mat4 at = modelMatrix;
   #endif
-  wp = modelMatrix * wp;
+  wp = at * wp;
+  #ifdef BODY   // how far it is from being in the way of whoever looks: the same for all of it, so that it goes as one and shows nothing of its inside
+    vNear = uLens.y > 0.0 ? (distance((at * vec4(uBody.xyz, 1.0)).xyz, cameraPosition) - uBody.w * length(at[1].xyz) - uLens.x) / (uLens.y - uLens.x) : 1.0;
+  #endif
   #ifdef SWAY
     float sw = max(position.y - uSway.z, 0.0) * uSway.x;
     float ph = wp.x * 0.35 + wp.z * 0.27;
@@ -135,7 +143,11 @@ ${GLSL_SURF}
 #if defined(EYES) && !defined(OUTLINE)
 ${eyes}
 #endif
+float ninSieve(vec2 p){ vec2 a = mod(floor(p), 2.0), b = mod(floor(p * 0.5), 2.0); return fract(b.x * 0.5 + b.y * 0.75) * 0.25 + fract(a.x * 0.5 + a.y * 0.75) + 0.03125; }   // (one pixel in sixteen after another)
 void main(){
+  #ifdef BODY
+    if (vNear < ninSieve(gl_FragCoord.xy)) discard;
+  #endif
   #ifdef DISSOLVE
     float dn = 1.0;
     if (uDissolve > 0.0) { dn = ninNoise(vObjPos.xy * 7.0 + vObjPos.z * 5.0) * 0.7 + ninNoise(vObjPos.zy * 17.0) * 0.3; if (dn < uDissolve) discard; }
@@ -229,7 +241,8 @@ const TONES = [0x9a6a20, 0xe8b64c, 0xfff0b8];
  *       outline (number → creates .outlineMaterial), ink (0…1: how much of the outline's colour comes from what it goes round), sway {amp,freq,start}, rooted (a plant: it goes with what comes over the ground it grows on), dissolve (bool), transparent, side, alphaCut,
  *       soft (its normals are those of the mass it belongs to, whichever face of a leaf is seen),
  *       surface (its geometry says what each part of it is like: aSurf), mask (texture: how much of it is an element's, which tone, how bright), tones ([deep, middle, light]: that element's),
- *       eyes (render/eyes: compileEyes). For all of these see resources/model
+ *       eyes (render/eyes: compileEyes). For all of these see resources/model;
+ *       body (THREE.Sphere, in its own frame: what it takes up): it moves about, and when it comes right up to the lens it thins out, all of it at once (Atmosphere: uLens)
  */
 export function createToonMaterial(atm, opts = {}) {
   const defines = {};
@@ -242,6 +255,7 @@ export function createToonMaterial(atm, opts = {}) {
   if (opts.surface) defines.SURFACED = 1;
   if (opts.mask) defines.MASKED = 1;
   if (opts.eyes) defines.EYES = 1;
+  if (opts.body) defines.BODY = 1;
   const uniforms = Object.assign({}, atm.uniforms, {
     uColor: { value: new THREE.Color(opts.color ?? 0xffffff) }, uMap: { value: opts.map || null }, uMask: { value: opts.mask || null }, uTriScale: { value: opts.triplanar || 1 },
     uEmissive: { value: new THREE.Color(opts.emissive ?? 0x000000) }, uGlowAll: { value: opts.glowAll ?? 0 },
@@ -251,14 +265,15 @@ export function createToonMaterial(atm, opts = {}) {
     uDissolve: { value: 0 }, uDissolveColor: { value: new THREE.Color(opts.dissolveColor ?? 0xffc070) },
     uOpacity: { value: opts.opacity ?? 1 }, uOutline: { value: opts.outline || 0 }, uOutlineColor: { value: new THREE.Color(opts.outlineColor ?? 0x2a2233) }, uInk: { value: opts.ink ?? 0 },
     uSway: { value: new THREE.Vector4(opts.sway?.amp ?? 0, opts.sway?.freq ?? 1.5, opts.sway?.start ?? 0, 0) },
-    uTone: { value: (opts.tones || TONES).map((c) => new THREE.Color(c)) }, uEye: { value: new THREE.Vector4(0, 0, 0, 0) }, uSoak: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uTone: { value: (opts.tones || TONES).map((c) => new THREE.Color(c)) }, uBody: { value: opts.body ? new THREE.Vector4(...opts.body.center, opts.body.radius * 0.6) : new THREE.Vector4() },   // (a body fills some six tenths of the sphere that is drawn round it)
+    uEye: { value: new THREE.Vector4(0, 0, 0, 0) }, uSoak: { value: new THREE.Vector4(0, 0, 0, 0) },
   });
   const frag = FRAG(opts.eyes || ''), mat = new THREE.ShaderMaterial({
     uniforms, defines, vertexShader: VERT, fragmentShader: frag,
     vertexColors: !!opts.vertexColors, side: opts.side ?? THREE.FrontSide, transparent: !!opts.transparent, depthWrite: opts.depthWrite ?? true,
   });
   if (opts.outline) {   // (its ink knows nothing of textures, unless it is to be mixed from them: every outline that moves alike is one shader)
-    const ink = { OUTLINE: 1 }; for (const k of ['DISSOLVE', 'SWAY', 'ROOTED', ...(opts.ink ? ['USE_UVMAP', 'MASKED'] : [])]) if (defines[k]) ink[k] = 1;
+    const ink = { OUTLINE: 1 }; for (const k of ['BODY', 'DISSOLVE', 'SWAY', 'ROOTED', ...(opts.ink ? ['USE_UVMAP', 'MASKED'] : [])]) if (defines[k]) ink[k] = 1;
     mat.outlineMaterial = new THREE.ShaderMaterial({ uniforms, defines: ink, vertexShader: VERT, fragmentShader: FRAG(''), side: THREE.BackSide });
   }
   return mat;

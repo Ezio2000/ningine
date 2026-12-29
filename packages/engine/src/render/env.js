@@ -24,6 +24,7 @@ export class Atmosphere {
       uGround: { value: null }, uGroundAt: { value: new THREE.Vector4(0, 0, 0, 0) },   // the height of the ground on stage (world/terrain: GroundMap) and where it lies: x0, z0, 1/width, 1/depth (all 0: there is none)
       uPaint: { value: null }, uPaint2: { value: null }, uPaintAt: { value: new THREE.Vector4(0, 0, 0, 0) },   // what has come over the ground since (world/paint), and where that map lies (all 0: there is none)
       uZenith: { value: new THREE.Color(0x3d7fd8) }, uHorizon: { value: new THREE.Color(0xbfe3ff) }, uCloud: { value: new THREE.Color(0xffffff) }, uCloudShade: { value: new THREE.Color(0xb9c8ee) }, uBank: { value: null }, uSkyP: { value: new THREE.Vector4(0.5, 0, 5, 0.6) },   // the sky (render/sky): its paints; a painted bank of cloud that stands along the horizon; how much of the sky is veiled, how much of the bank shows, how often it goes round, how high it stands
+      uLens: { value: new THREE.Vector2(0, 0) },                   // whoever comes right up to the lens thins out (render/toon: body): gone when it is this near, whole again this far off (0, 0: nobody does)
       uPx: { value: 0 },                                           // how big one screen pixel is at unit distance (0: ink lines keep their modelled width)
     };
     this.shadow = new SunShadow(this.uniforms, shadowSize);

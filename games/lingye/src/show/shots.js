@@ -9,7 +9,7 @@ const SETUPS = {
   end: { pitch: [17, 24], dist: [12, 30], follow: 2.2, room: [0.52, 0.07, 0.16] }, close: { pitch: [15, 22], dist: [8.5, 16], follow: 2.4, room: [0.2, 0.2, 0.2] }, arrive: { pitch: [7, 11], dist: [17, 34], follow: 3, room: [0.3, 0.1, 0.0] },
 };
 export class Shots {
-  constructor(app) { this.app = app; this.rig = app.rig; this.kind = 'camp'; this.free = 0; this.held = null; this.drift = 0; this.blend = 1; }
+  constructor(app) { this.app = app; this.rig = app.rig; this.kind = 'camp'; this.free = 0; this.drift = 0; app.atm.uniforms.uLens.value.set(2.6, 5.2); }   // (whoever is thrown right up to the lens is seen through)
   get tall() { return this.app.eng.width < this.app.eng.height; }
   get yaw() { return this.tall ? -Math.PI / 2 : 0; }
   /** the corners of the field, a little above the ground */

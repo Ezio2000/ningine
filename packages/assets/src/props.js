@@ -25,7 +25,7 @@ const mats = new WeakMap();
 export function propMaterial(atm, name, opts = {}) {
   let m = mats.get(atm); if (!m) mats.set(atm, (m = new Map())); const key = name + '|' + (opts.el || ''); if (!opts.own && m.has(key)) return m.get(key);
   const p = PROPS[name] || {}, q = propModel(name); if (!q) throw new Error(`prop ${name}: not loaded`); const both = !!q.extras.leafy;
-  const mat = N.toon(atm, { map: q.map, mask: q.mask, surface: true, tones: TONES[opts.el || 'none'], outline: p.line || 0, ink: 0.85, outlineColor: 0x2a1c30, sway: p.sway, rooted: p.rooted, rim: 0.3, rimColor: 0xfff0dc, dissolve: !!(opts.own || p.line), ...(both ? { side: THREE.DoubleSide, soft: true } : {}) });
+  const mat = N.toon(atm, { map: q.map, mask: q.mask, surface: true, tones: TONES[opts.el || 'none'], outline: p.line || 0, ink: 0.85, outlineColor: 0x2a1c30, sway: p.sway, rooted: p.rooted, rim: 0.3, rimColor: 0xfff0dc, ...(opts.own || p.line ? { dissolve: true, body: q.geo.boundingSphere } : {}), ...(both ? { side: THREE.DoubleSide, soft: true } : {}) });
   if (!opts.own) m.set(key, mat); return mat;
 }
 /** of everything that was modelled — creatures, things, scenery — only these (names) are needed from now on: the rest is let go of. Nothing that is on stage may be among it */
