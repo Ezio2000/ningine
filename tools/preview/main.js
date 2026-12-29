@@ -2,8 +2,8 @@
 // effects fired on a stage, sounds and music played, themes applied to the light and sky. It uses the engine and the asset library only (no game),
 // which is also the proof that the library stands on its own.
 import * as N from 'ningine';
-import { CATALOG, CATEGORIES, FX, iconAtlas, defineSfx, defineVoices, THEMES, plainMat, MODELS } from '@ningine/assets';
-MODELS.base = '../models/';
+import { CATALOG, CATEGORIES, FX, iconAtlas, defineSfx, defineVoices, THEMES, plainMat, MODELS, SKIES, loadSkies, cloudBank } from '@ningine/assets';
+MODELS.base = '../models/'; SKIES.base = '../textures/';
 const { THREE } = N;
 
 const LABEL = { characters: '角色', buildings: '建筑', nature: '自然', textures: '贴图', icons: '图标', fx: '特效', sfx: '音效', music: '音乐', ambience: '环境声', themes: '主题' };
@@ -21,8 +21,8 @@ const disc = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 0.3, 64), plainMa
 { const n = disc.geometry.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.set([0.62, 0.66, 0.6], i * 3); disc.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
 eng.scene.add(disc);
 let sky = null, theme = null;
-function setTheme(th) { theme = th; atm.apply(th.atm); if (sky) { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); } sky = N.buildSky(atm, th.sky); eng.scene.add(sky); const p = th.post || {}; post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, p.vignette ?? 0.3); post.mBright.uniforms.th.value = p.threshold ?? 0.84; }
-setTheme(THEMES.meadow);
+function setTheme(th) { theme = th; atm.apply(th.atm); if (sky) { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); } sky = N.buildSky(atm, { ...th.sky, bank: cloudBank(th.sky.bank) }); eng.scene.add(sky); const p = th.post || {}; post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, p.vignette ?? 0.3); post.mBright.uniforms.th.value = p.threshold ?? 0.84; }
+setTheme(THEMES.meadow); loadSkies().then(() => setTheme(theme));   // (its clouds come a moment later)
 
 // ── what is on show ──
 let shown = null, entry = null, spin = true, fxT = 0, cat = null;

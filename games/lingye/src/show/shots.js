@@ -25,8 +25,13 @@ export class Shots {
     }
     t.set(a * cy + b * sy, 0, -a * sy + b * cy); return { x: t.x, z: t.z, dist, pitch, yaw };
   }
+  /** turn a little to that side from which the least stands before a point: things: [{pos, radius}, …] */
+  clear(at, things) {
+    let best = 0, least = 1e9; const pitch = SETUPS[this.kind].pitch[this.tall ? 1 : 0] * RAD, far = 12; for (const d of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) { const y = this.yaw + d, ux = Math.sin(y), uz = Math.cos(y); let bad = Math.abs(d) * 0.35 + Math.abs(d - this.drift) * 0.25; for (const o of things) { const dx = o.pos.x - at.x, dz = o.pos.z - at.z, along = dx * ux + dz * uz; if (along < 0.8 || along > far) continue; const off = Math.abs(dx * uz - dz * ux) - o.radius - 0.5, over = along * Math.tan(pitch) - o.pos.y - (o.height || 1); if (off < 0.6 && over < 0.4) bad += 1 + Math.min(1, along / 6); } if (bad < least) { least = bad; best = d; } }
+    this.drift = best;
+  }
   /** take a kind of picture of these points from now on (points: a list, or a function that gives one); snap: at once */
-  show(kind, points = this.field, snap = false) { this.kind = kind; this.points = points; this.stop(); this.rig.stiff = SETUPS[kind].follow * 2; if (snap) { this.aim(0, true); this.rig.snap(); } }
+  show(kind, points = this.field, snap = false) { this.kind = kind; this.points = points; this.drift = 0; this.stop(); this.rig.stiff = SETUPS[kind].follow * 2; if (snap) { this.aim(0, true); this.rig.snap(); } }
   aim(dt, now = false) {
     const pts = typeof this.points === 'function' ? this.points() : this.points; if (!pts || !pts.length) return; const q = this.frame(pts, this.kind), R = this.rig, k = now ? 1 : 1 - Math.exp(-SETUPS[this.kind].follow * dt); R.goal.x = lerp(R.goal.x, q.x, k); R.goal.z = lerp(R.goal.z, q.z, k); R.goal.y = lerp(R.goal.y, 0, k); R.goalDist = lerp(R.goalDist, q.dist, k); R.goalPitch = lerp(R.goalPitch, q.pitch, k); R.goalYaw = lerp(R.goalYaw, q.yaw, k);
   }

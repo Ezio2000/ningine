@@ -78,7 +78,7 @@ export class View {
     this.hand = null; this.setOut([[...setup.herds[0], ...rest], setup.herds[1]], []); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const d of this.decor) d.visible = false; this.eng.reset(); const n = this.paint.nx * this.paint.nz; this.scar = new Float32Array(n); this.painted.clear(); this.paint.clear();
     this.battle = new Battle({ stage: this.stage, def: this.def, seed: setup.seed, herds: setup.herds, things: setup.gifts || [], tell: (what, d) => this.hear(what, d) }); for (const a of this.battle.beasts) { const f = this.figures.get(a.unit.id); a.fig = f; f.a = a; a.shift = f.shift; a.girth = f.c.girth; f.pos.copy(a.pos); f.prev.copy(a.pos); } this.running = true; return this.battle;
   }
-  clearBattle() { if (!this.battle) return; for (const o of this.flying.values()) this.unshow(o); this.flying.clear(); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const f of this.figures.values()) f.fresh(); this.battle.dispose(); this.battle = null; this.running = false; this.bars.clear(); this.app.words.clear(); for (const d of this.decor) d.visible = true; this.paint.clear(); }
+  clearBattle() { if (!this.battle) return; for (const o of this.flying.values()) this.unshow(o); this.flying.clear(); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const f of this.figures.values()) f.fresh(); this.battle.dispose(); this.battle = null; this.running = false; this.bars.clear(); this.app.words.clear(); this.app.particles.clear(); this.app.ribbons.clear(); for (const d of this.decor) d.visible = true; this.paint.clear(); }
   fixed(h) { const B = this.battle; if (!B || !this.running) return; for (const f of this.figures.values()) f.prev.copy(f.pos); for (const o of this.objects.values()) if (o.prev) o.prev.copy(o.t.pos); B.step(h); for (const a of B.beasts) a.fig.pos.copy(a.pos); }
   say(name, p, pitch = 1, vol = 1) { if (!this.audio || this.silent) return; const o = this.rig.project(this._v.set(p.x, p.y ?? 0, p.z), 1, 1); this.audio.play(name, pitch, vol, N.clamp((o.x - 0.5) * 1.2, -0.8, 0.8)); }
   _v = new THREE.Vector3();
@@ -160,7 +160,12 @@ export class View {
     for (const f of this.figures.values()) this.figureFrame(f, dt, rdt, k, bend); for (const f of this.leaving) this.figureFrame(f, dt, rdt, k, bend);
     if (this.hand) { const H = this.hand, y = this.yAt(H.x, H.z), z = this.app.marks, n = 22; for (let i = 0; i < n; i++) if (i % 2 === 0) for (let j = 0; j < 3; j++) { const a = ((i + j * 0.34) / n) * 6.283 + this.t * 0.25; z.sprite('alpha', H.x + Math.cos(a) * H.r, y + 0.06, H.z + Math.sin(a) * H.r, 0.15, S.dot, H.ok ? [1, 1, 1] : [1, 0.55, 0.5], 0.95, 0, 1); } }
     this.atm.bend(bend); if (B) { this.groundFrame(rdt); this.thingFrame(dt, rdt, k); this.tieFrame(); } else this.idleThings(rdt); this.paint.update(rdt); this.growths.end(); this.bars.end();
-    const th = this.def.theme; this.fx.ambient(th.ambient, rdt, this.rig.target);
+    const th = this.def.theme; this.fx.ambient(th.ambient, rdt, this.rig.target); this.skyFrame(rdt);
+  }
+  /** what the sky is doing: how hard the wind leans on the grass, and what comes down */
+  skyFrame(dt) {
+    const B = this.battle, w = B ? B.exchange.wind : null, W0 = this.def.theme.atm.wind, U = this.atm.uniforms.uWind.value, v = w ? Math.hypot(w.x, w.z) : 0, on = v > 0.05, hard = on ? Math.max(1, 0.7 + v * 0.9) : 1; U.x = N.damp(U.x, on ? w.x / v : W0[0], 1.2, dt); U.y = N.damp(U.y, on ? w.z / v : W0[1], 1.2, dt); U.z = N.damp(U.z, W0[2] * hard, 1.2, dt);
+    const kind = FALLS[this.def.weather]; if (B && kind && this.running) this.fx.ambient(kind, dt * (0.25 + 1.6 * B.weather.fierce), this.rig.target);
   }
   figureFrame(f, dt, rdt, k, bend) {
     const a = f.a, c = f.c, g = c.group, now = a ? dt : rdt; let speed = 0, still = false; f.age += now;
@@ -201,6 +206,8 @@ export class View {
   /** nothing is shown and nothing is heard, while a battle that has been fought already is run to where it is wanted */
   quiet(on) { this.silent = on; }
 }
+/** what is seen in the air of each weather, more of it the worse it gets */
+const FALLS = { gale: 'leaves', storm: 'rain', damp: 'rain', cold: 'snow', cinders: 'embers' };
 const CLIP = { bubble: 'breath', frost: 'breath', gust: 'breath', spores: 'spray', plant: 'toss', throw: 'toss', snowball: 'scoop', pillar: 'stomp', thread: 'spin', magnet: 'pinch', echo: 'mimic', pound: 'pound', roar: 'roar' };
 const BALL = new THREE.IcosahedronGeometry(1, 4), _o = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), B_ENDED = (B) => B && B.ended && B.quiet > 0.4;
 const top = (o, own) => { let b = null, v = 0.3; for (const e in o) if (e !== own && o[e] > v) { v = o[e]; b = e; } return b; };
