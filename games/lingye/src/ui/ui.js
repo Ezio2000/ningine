@@ -11,7 +11,7 @@ export class UI {
   constructor(root, app) {
     this.root = root; this.app = app; this.at = {}; const R = this.root, A = this.at;
     A.top = h('div', 'top'); A.leaves = h('div', 'leaves'); A.fruit = h('div', 'fruit', `${ICON.fruit}<b></b>`); A.top.append(A.leaves, h('i', 'bar'), A.fruit); A.way = h('div', 'way'); A.menu = this.button('menu small', ICON.menu, () => app.menu()); A.low = h('div', 'low'); A.again = this.button('again', `${ICON.again}<em>${ICON.fruit}${BALANCE.run.again}</em>`, () => app.flow.again()); A.flag = this.button('flag big', `${ICON.flag}<em></em>`, () => app.flow.fight()); A.fast = this.button('fast', ICON.fast, () => app.fast()); A.low.append(A.again, A.flag, A.fast);
-    A.names = h('div', 'names'); A.facts = h('div', 'facts'); A.chain = h('div', 'chain'); A.title = h('div', 'title'); A.note = h('div', 'note'); A.mid = h('div', 'mid'); A.pick = h('div', 'pick'); A.veil = h('div', 'veil', `<div class="seven">${ELS.map((e) => `<i style="--c:${EL_INK[e]}">${ICON[e]}</i>`).join('')}</div>`); A.sheet = h('div', 'sheet'); R.append(A.names, A.chain, A.facts, A.top, A.way, A.menu, A.low, A.note, A.title, A.mid, A.pick, A.sheet, A.veil); this.mode('none');
+    A.off = h('div', 'off', `<span>放走</span>${ICON.fruit}<b></b>`); R.append(A.off); A.names = h('div', 'names'); A.facts = h('div', 'facts'); A.chain = h('div', 'chain'); A.title = h('div', 'title'); A.note = h('div', 'note'); A.mid = h('div', 'mid'); A.pick = h('div', 'pick'); A.veil = h('div', 'veil', `<div class="seven">${ELS.map((e) => `<i style="--c:${EL_INK[e]}">${ICON[e]}</i>`).join('')}</div>`); A.sheet = h('div', 'sheet'); R.append(A.names, A.chain, A.facts, A.top, A.way, A.menu, A.low, A.note, A.title, A.mid, A.pick, A.sheet, A.veil); this.mode('none');
   }
   button(cls, html, fn) { const b = h('button', 'btn ' + cls, html); b.addEventListener('click', (e) => { e.stopPropagation(); if (b.disabled) return; this.app.sfx('tap'); fn(b); }); return b; }
   /** what there is to see just now: none, choose, camp, fight, end, gift, home */
@@ -28,6 +28,8 @@ export class UI {
     const N = this.at.names; if (!list) { N.innerHTML = ''; N._n = null; return; } if (!N._n || N._n.length !== list.length) { N.innerHTML = ''; N._n = list.map(() => { const e = h('div', 'nm'); N.append(e); return e; }); }
     list.forEach((o, i) => { const e = N._n[i], key = `${o.name}|${o.price}|${o.says}|${o.gone}|${o.poor}`; if (e._k !== key) { e._k = key; e.className = 'nm' + (o.gone ? ' gone' : '') + (o.poor ? ' poor' : ''); e.innerHTML = `<b>${o.name}</b>${o.price ? `<span>${ICON.fruit}${o.price}</span>` : ''}${o.says ? `<small>${o.says}</small>` : ''}`; } e.style.transform = `translate(-50%,0) translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px)`; });
   }
+  /** one of one's own is in the hand: what one gets if it is let go down here (null: nobody is). here: it is held over that place */
+  letGo(n, here = false) { const O = this.at.off; O.classList.toggle('on', n !== null); O.classList.toggle('here', here); if (n !== null) O.querySelector('b').textContent = '+' + n; }
   /** three short lines beside somebody: what it is called and is of, what it is made of, what it does — and how far it has got with becoming something else. at(): where to (pixels) */
   facts(u, at = null) {
     const F = this.at.facts; this._at = at; if (!u) { F.classList.remove('on'); return; } const G = GIFTS[u.kind]; if (G) { F.innerHTML = `<b>${G.name}</b><p>${G.says}</p>`; F.classList.add('on'); return; }

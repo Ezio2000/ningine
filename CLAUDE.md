@@ -1,6 +1,6 @@
 # ningine
 
-自研 3D 引擎 + 玩法框架 + 素材库 + 游戏（目前 `games/` 为空）。四层单向依赖，详见 [`README.md`](README.md)；各层自己的说明在各自目录的 `README.md`。
+自研 3D 引擎 + 玩法框架 + 素材库 + 游戏（`games/lingye`：《灵野》，肉鸽元素反应自走棋，设计稿在它的 `DESIGN.md`）。四层单向依赖，详见 [`README.md`](README.md)；各层自己的说明在各自目录的 `README.md`。
 
 ## 设计原则
 
@@ -40,11 +40,15 @@ node tools/test/engine.mjs         # 引擎里省下的计算与原式逐位等�
 node tools/test/evolve.mjs         # 框架的元素规则（纯 node）
 node tools/test/elbow.mjs          # 单位画在哪儿（纯 node）
 node tools/test/matter.mjs         # 表现守则（纯 node）
+node tools/test/lingye.cjs         # 《灵野》：不读阵营、同种子同一场仗（先 npm run build -- lingye）
+node tools/make/pictures.cjs lingye   # 地貌或模型改了之后，重拍界面用的图
+python packages/assets/blender/make.py <名字…>   # 从脚本重做模型（需要 bpy）
 ```
 
 ## 约定
 
 - **数值只有一份**：一个游戏里可调的数字都放在一张数值表里，别处读它，不另写字面量。
+- 模型用 Blender 建（`packages/assets/blender/`，脚本就是源文件，`.glb` 是产物）：先出参考图，再建模；改模型改脚本，不手改 `.glb`。
 - 引擎级别的东西不留在游戏里：不涉及规则的世界 / 画面 / 物理工具进 `packages/engine`，不止一个游戏用得上的机制进 `packages/gameplay`，模型和特效进 `packages/assets`。
 - 新的规则要有测试守着它的「一视同仁」：在 `tools/test/evolve.mjs` 里，用至少两种不同的宿主验证同一个结果。
 - 文档跟着代码走：改了规则，同步改所在层的 `README.md`。文档用中文，代码注释用英文。

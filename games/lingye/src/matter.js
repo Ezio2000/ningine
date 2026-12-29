@@ -18,7 +18,7 @@ export const GROUND = {
   rock: material('rock', { ...earth, hold: { ...LOOSE, fire: 0.9, volt: 0.4, _: 0.9 }, fade: { ...earth.fade, fire: 0.34, water: 0.07 } }),
   snow: material('snow', { ...earth, own: 'ice', made: { ice: 1.2 }, store: { ice: 1.2, _: 0 }, hold: { ...LOOSE, fire: 0, water: 0.8, _: 1 }, pour: { fire: 1, _: 0 }, spent: 'soil' }),
   water: material('water', { own: 'water', source: true, wells: 1.2, made: { water: 2 }, hold: { ...LOOSE, fire: 0, volt: 2.6, _: 2 }, fade: { water: 0, frozen: 0.035, ice: 0.05, volt: 0.05, steam: 0.4, flora: 0.12, _: 0.3 }, pass: { water: 1.1, volt: 1.6, frozen: 0.12, steam: 0.3, _: 0.3 }, conduct: { volt: 3.2 }, bears: { frozen: 0.35, ice: 0.5 } }),
-  ice: material('ice', { own: 'ice', made: { ice: 2 }, store: { ice: 2, _: 0 }, hold: { ...LOOSE, fire: 0, water: 0.6, _: 1 }, fade: { water: 0.06, volt: 0.4, steam: 0.4, _: 0.2 }, pour: { fire: 1, _: 0 }, pass: { water: 0.2, volt: 0.5, _: 0.1 }, conduct: { volt: 1.6 }, spent: 'water' }),
+  ice: material('ice', { own: 'ice', made: { ice: 5 }, store: { ice: 5, _: 0 }, hold: { ...LOOSE, fire: 0, water: 0.6, _: 1 }, fade: { water: 0.06, volt: 0.4, steam: 0.4, _: 0.2 }, pour: { fire: 1, _: 0 }, pass: { water: 0.2, volt: 0.5, _: 0.1 }, conduct: { volt: 1.6 }, spent: 'water' }),
   lava: material('lava', { own: 'fire', source: true, wells: 0.35, made: { fire: 3 }, hold: { ...LOOSE, water: 0, ice: 0, _: 3 }, fade: { fire: 0, steam: 0.4, _: 0.6 }, pass: { fire: 1.3, _: 0.2 }, bears: { fire: -0.5 } }),
 };
 

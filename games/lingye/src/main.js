@@ -25,6 +25,7 @@ class App {
       update: (dt, e, rdt) => { this.marks.begin(); this.flow.update(rdt); if (this.view) this.view.frame(dt, rdt); this.ledge.update(rdt, this.hover); },
       lateUpdate: (dt, e, rdt) => { this.shots.update(rdt); this.rig.update(rdt); this.words.update(dt || 0); this.ui.place(); if (this.view) this.view.stage.cull(e.camera); this.atm.update(e.time, this.rig.target, e.camera, e.height); const live = this.view && this.view.battle ? dt : rdt; this.particles.update(live); this.marks.update(0); this.ribbons.update(live, e.camera.position); },
     });
+    addEventListener('keydown', (e) => { if (e.repeat) return; const m = this.ui.root.dataset.mode; if (e.key === 'Escape' && m !== 'none') this.menu(); else if (e.key === ' ' && m === 'fight') this.fast(); else if (e.key === ' ' && m === 'camp') F.fight(); });
     const unlock = () => { if (this.audio.ctx && this.audio.ctx.state === 'running') return; this.audio.unlock(); this.sound(); }; for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) document.addEventListener(ev, unlock, { capture: true, passive: true });
     eng.events.on('quality', (q) => { if (this.view) this.view.stage.setQuality(q); }); eng.events.on('resize', () => { this.ledge.layout(); if (this.view && !this.shots.move) { this.shots.aim(0, true); this.rig.snap(); } }); addEventListener('resize', () => eng.resize());
     document.addEventListener('visibilitychange', () => { this.audio.setHidden(document.hidden); eng.paused = document.hidden || this.ui.at.sheet.classList.contains('on'); });

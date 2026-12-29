@@ -1,40 +1,61 @@
 # @ningine/assets · 素材库
 
-角色、建筑、自然物、材质、贴图、动画、特效与图标在运行时生成。场景主题把这些视觉素材和本地音频组合起来。
+二十六只野灵、它们身上长出来的东西、奇物、各地的树石与遗迹，用 Blender 建模（脚本在 `blender/`，成品是 `src/models/*.glb`）；建筑、材质、地表贴图、动画、特效与图标在运行时生成。场景主题把这些视觉素材和本地音频组合起来。
 只依赖引擎：不含玩法规则，也不认识任何游戏。
 
 ```js
-import { makeCreature, coreMesh, FX, THEMES, EL } from '@ningine/assets';
-const c = makeCreature(atm, 'nib', { scale: 1.6 });   // {group, mesh, anim, mat, spec, girth: [半长, 半宽]}
+import { loadCreatures, makeCreature, loadProps, makeProp, FX, THEMES, EL } from '@ningine/assets';
+await loadCreatures(['liaowei']); const c = makeCreature(atm, 'liaowei', { scale: 1.4, element: 'fire' });   // {group, mesh, anim, mat, girth: [半长, 半宽], tall}
+c.play('walk'); c.update(dt, { speed: 2 }, [0.3, 0]); c.anim.fire('act'); c.wear('water', tweens, 0.9);        // 走路、看人、做它那件事、换成水性
 ```
 
 ## 目录
 
 | 目录 | 内容 |
 | --- | --- |
-| `characters/` | SDF 生物。`bodies` 是每一种的身子，各有各的轮廓，先凭形状（俯视、远看）认得出，再看颜色：影仔是兜帽与红围巾，疾兽是一支箭，岩躯是歪斜的石堆，飞鳐是一弯新月，甲龟是一座石板拱顶，巫灵是一顶大帽子，灵狐是一条大尾巴，守卫是顶着树枝的石像，草偶是一捆草，爆栗是一颗刺球，汲兽是一块海绵，风囊是一只大口袋，雨母是一朵云，跃蛙是两条大腿，叠影是一件长大衣，磁蟹是两块马蹄磁铁；`creatures` 登记它们的配色、动作和细节：自动蒙皮，三档细节：`makeCreature`、`creatureLod`；`prepareCreatures(kinds, eng.jobs)` 让要来的生物在帧间先做好（等不及的当场做完）。`girth` 是身子有多长多宽，从网格上量的 |
-| `animation/` | 生物骨架的程序动画片段与弹簧骨：`bipedClips`、`quadClips`、`rayClips` |
+| `blender/` | 建模脚本（Python，跑在 Blender 里）。见下文「模型从哪来」 |
+| `characters/` | `creatures`：二十六只野灵的登记（天生的性、动作编制、弹簧骨、步幅、飞不飞）与 `Creature`：`play` / `update` / `wear(元素)`（花纹和尾、鳍、冠换成那种元素的颜色）/ `setScale`；三档细节 `creatureLod`；`girth` / `tall` 是从网格上量的。`motion`：程序动画——十种体格（四足、两足、飘的、涉水的、滑的、飞的、爬的、跳的、猿、巨物、长虫）各有走停卧倒的底子，二十四样招式各有预备、出手、收势（出手总在一半处）。`growths`：性长在身上——火苗、水鳍、雷角、冰晶、羽、岩片、叶子，按模型上留好的位置长出来，也长在着火、结冰、疯长的地上 |
+| `props.js` | 其余用 Blender 建的东西：八样奇物、招式留下的（笋、竹、石柱、晶石、草种、雪球、刺）、七方野地的树、花、蘑菇、岩、遗迹。`loadProps` / `makeProp` / `propMaterial`；参与玩法的有描边，只是布景的没有 |
 | `buildings/` | `structures`（石垒、木梁、岩嶂、闸门、桥面、残柱）、`cores`（空灵座、七种元素核心与六种装置）、`landmarks`（灯龛、残坛、风车、石灯、拱门）、`fixtures`（关卡摆下的机关：火药桶、雷樱、火盆、燃素喷口、镇雷石、棱镜、共鸣水晶、弹伞菇——只有模型，它们做什么归游戏） |
 | `nature/` | `trees`（六种树、巨根）、`rocks`（岩石、水晶、滚石、石笋、浮空岩）、`plants`（花、睡莲、种子、地脉花、蘑菇、灵芽与五种植物）、`dressing`（把它们种到舞台上） |
 | `materials/` | 卡通材质预设：石、木、岩、发光、叶簇、树冠、刚从黑水里起来的湿石 |
-| `textures/` | 地表贴图（草 / 岩 / 土 / 沙 / 雪 / 熔岩 / 石砖 / 木）、叶簇贴图与墨色水面，同一规格只画一次；大片的明暗已压平，铺开看不出重复 |
+| `textures/` | 地表贴图（草 / 岩 / 土 / 沙 / 雪 / 熔岩 / 石砖 / 木）、叶簇贴图与墨色水面，同一规格只画一次；大片的明暗已压平，铺开看不出重复。`skies`：地平线上的两道云（`painted/`，手绘，灰度），`loadSkies` / `cloudBank` |
 | `fx/` | `FX`：特效词汇——命中、爆炸、各元素反应、质变、元素珠落地、冰刺、旋风、蒸汽、落痕、环境粒子，从黑水里冒出来的水花，以及「沾着什么就往下掉什么」（`cling`：一滴水、一片霜、一舌火、一道电花、一片叶——构件和活物用同一份）。**全部由物质构成**（见下） |
-| `audio/` | `sfx`（47 个音效片段）、`music`（13 首配乐、6 段环境声）、`clips/`（本地 MP3） |
+| `audio/` | `sfx`（47 个音效片段）、`voices`（二十六种叫声与十个提示音）、`music`（16 首配乐、6 段环境声）、`clips/`（本地 MP3） |
 | `icons/` | 画布绘制的图形符号、徽章、元素图标图集 |
-| `themes/` | `elements`（七种元素与黑水的配色、图标位置）、`themes`（十一套场景主题：光照、雾、天空、云海、地表、水、后期、环境粒子、音乐） |
+| `themes/` | `elements`（七种元素与黑水的配色、图标位置）、`themes`（十四套场景主题：光照、雾、天空与云、云海、地表、水、后期、环境粒子、音乐） |
 | `catalog.js` | 素材目录：每个能单独看 / 听的素材一条记录，供 `tools/preview` 使用 |
 
 ## 约定
 
 - 需要材质的函数第一个参数是 `ctx`：任何带 `atm`（引擎的 `Atmosphere`）的对象即可。`FX` 的 `ctx` 另需 `particles`、`iconSprites`、`ribbons`、`shake()`。
 - 材质和几何体按键共享、从不 clone（材质共用大气的 uniform 引用）。手工模型用 `craft.G(键, 做法, 遮蔽)`：做一次，顺手把凹处的遮蔽烘进顶点色；撒在野外的树石花按「种类 + 种子 + 参数」只做一次。
-- `dressing` 是给引擎 `Stage` 用的一组方法（`addTrees` / `addRocks` / `addCrystals` / `addFlowers`），混入 Stage 的原型后关卡的 `decorate` 就能直接调用。它们会告诉 Stage 哪里立着东西（`foot`），脚下的地就暗一点。撒下去的东西只占剩下的地方（`stage.room`）：地方小就长小一点，没地方就不长——签已经抽过了，少一棵不会挪动别的。所以关卡里先 `addProp` 再撒。
+- `dressing` 是给引擎 `Stage` 用的一组方法（`addTrees` / `addRocks` / `addCrystals` / `addFlowers`），混入 Stage 的原型后关卡的 `decorate` 就能直接调用。花是一片一片长的，每种有自己的地方，不是匀着撒的。它们会告诉 Stage 哪里立着东西（`foot`），脚下的地就暗一点。撒下去的东西只占剩下的地方（`stage.room`）：地方小就长小一点，没地方就不长——签已经抽过了，少一棵不会挪动别的。所以关卡里先 `addProp` 再撒。
+
+## 模型从哪来
+
+```bash
+pip install bpy scipy pillow                                   # Blender 作为 Python 模块（bpy 5.3 要 Python 3.13）
+python packages/assets/blender/make.py liaowei oak            # 做几个；--all 全部，--jobs N 并行，--blend 另存 .blend 到 dist/blend/ 供打开细看
+```
+
+每个模型是一段脚本：先有参考图（`games/lingye/design/`），再照图写。`forge` 是工具箱——
+
+| 做什么 | 怎么做 |
+| --- | --- |
+| 长出来的身子 | 一节节锥胶囊、椭球用 SDF 体素熔成一体，左右两半分开熔再合上，腿不会连成蹼；口腔、眼窝最后挖 |
+| 铆上去的硬零件 | 角、甲片、晶体、爪、羽、叶是另做的网格，各绑在一根骨头上；叶子是真的几何，受光按整簇的法线（`puff`） |
+| 颜色 | 直接画在一张贴图上：渐变、花纹、腮红、腹面都用公式按静止姿态落笔，边缘利落；凹处的遮蔽由 Cycles 烘。另有一张遮罩说哪些地方穿着元素的颜色、是深是浅 |
+| 眼睛 | 只留位置，画法在引擎（`render/eyes`） |
+| 成品 | 三档密度、骨架、蒙皮权重、两张 WebP、身上能长东西的位置，写进一个 GLB（`glb.py`） |
+
+约定：头朝 +Z，脚底在 y = 0，左右对称的只写一边；一只的「特色」先在轮廓上，再在头和背上，躯干保持简单。
 
 ## 声音素材
 
-原始音乐、环境声和音效由 OpenAI Sound 生成，经过剪辑、响度调整和编码。配乐和环境声在片段内部做了循环接缝，使用整段循环即可。单声道音效合在 `clips/effects.mp3` 中，各段之间留了短暂静音。替换片段时同步维护 `sfx.js` 中的 `start` 和 `duration`（毫秒），以及 `gap`（秒）、`volume` 和 `priority`。
+原始音乐、环境声和音效由 OpenAI Sound 生成，经过剪辑、响度调整和编码。配乐和环境声在片段内部做了循环接缝，使用整段循环即可。单声道音效合在 `clips/effects.mp3`、叫声合在 `clips/voices.mp3` 中，各段之间留了短暂静音。替换片段时同步维护 `sfx.js` / `voices.js` 中的 `start` 和 `duration`（毫秒），以及 `gap`（秒）、`volume` 和 `priority`。
 
-`THEMES` 的 `music`、`battle`、`ambience` 分别指向场景配乐、战斗配乐和环境声。原有的 `ambient` 仍指定环境粒子。素材预览从同一份目录读取曲名和片段，构建时把 `clips/` 复制到 `dist/audio/`。通过静态服务器部署时保留此目录。
+`THEMES` 的 `music`、`battle`、`ambience` 分别指向场景配乐、战斗配乐和环境声。原有的 `ambient` 仍指定环境粒子。素材预览从同一份目录读取曲名和片段，构建时把 `clips/` 复制到 `dist/audio/`，模型压好放进 `dist/models/`，云放进 `dist/textures/`。通过静态服务器部署时保留这些目录。
 
 ## 预览
 

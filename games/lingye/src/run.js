@@ -60,8 +60,9 @@ export class Run {
     if (x < REST.x + 1.2) { if (u.rest) return false; return this.lay(u); } if (u.rest && this.field.length >= this.room) { const o = this.field.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; if (!o || Math.hypot(o.x - x, o.z - z) > 2.4) return false; const [ox, oz] = [o.x, o.z]; [o.x, o.z, o.rest] = [u.x, u.z, true]; [u.x, u.z] = [ox, oz]; delete u.rest; return true; }   // (nobody else fits in: it changes places with whoever stands there)
     const was = u.rest; delete u.rest; const p = this.free(u, x, z) ? [x, z] : this.near(u, x, z); if (!p) { if (was) u.rest = true; return false; } [u.x, u.z] = p; return true;
   }
+  worth(u) { return R.back * 3 ** (u.tier - 1); }
   /** it goes its own way again, and leaves a little something */
-  part(id) { const S = this.S, i = S.herd.findIndex((o) => o.id === id); if (i < 0) return 0; const u = S.herd[i], n = R.back * 3 ** (u.tier - 1); S.herd.splice(i, 1); S.fruit += n; return n; }
+  part(id) { const S = this.S, i = S.herd.findIndex((o) => o.id === id); if (i < 0) return 0; const u = S.herd[i], n = this.worth(u); S.herd.splice(i, 1); S.fruit += n; return n; }
   /** three of a kind, and of a size: they are one, and larger; what the three have kept is poured together → {into, of: [ids]} */
   grow(u) {
     const S = this.S, same = S.herd.filter((o) => o.kind === u.kind && o.tier === u.tier); if (same.length < 3 || u.tier >= B.tiers.length) return null; const of = same.slice(0, 3).sort((a, b) => (a.rest ? 1 : 0) - (b.rest ? 1 : 0)), [a, ...rest] = of, k = pour(a.kind, of); S.herd = S.herd.filter((o) => !rest.includes(o)); const was = a.id; Object.assign(a, { id: this.id(), tier: a.tier + 1, nature: k.nature, kept: k.kept });

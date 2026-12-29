@@ -14,7 +14,7 @@
 import { Vessel, carries } from './vessel.js';
 import { share } from './exchange.js';
 
-const NOWHERE = -1e9, SEEN = 0.08, TOLD = 4;
+const NOWHERE = -1e9, TOLD = 4;
 
 /** a square of ground: a vessel, and a node of the exchange */
 export class Square {
