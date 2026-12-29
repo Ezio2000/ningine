@@ -3,10 +3,10 @@
 import { THREE, clamp, lerp, smoothstep, Ease } from 'ningine';
 import { BALANCE } from '../balance.js';
 const F = BALANCE.field, RAD = Math.PI / 180, _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();
-/** how each kind of picture is taken: pitch in degrees (wide screen, tall one), nearest and furthest it stands off, how quickly it follows (1/s), what share of the screen is spoken for: [above, below, at either side] */
+/** how each kind of picture is taken: pitch in degrees (wide screen, tall one), how near it may come to anything of what it looks at and how far off it may stand, how quickly it follows (1/s), what share of the screen is spoken for: [above, below, at either side] */
 const SETUPS = {
-  camp: { pitch: [25, 40], dist: [18, 60], follow: 3, room: [0.18, 0.25, 0.03] }, fight: { pitch: [23, 36], dist: [12, 56], follow: 1.5, room: [0.20, 0.12, 0.10] },
-  end: { pitch: [17, 24], dist: [12, 30], follow: 2.2, room: [0.52, 0.07, 0.16] }, close: { pitch: [15, 22], dist: [8.5, 16], follow: 2.4, room: [0.2, 0.2, 0.2] }, arrive: { pitch: [7, 11], dist: [17, 34], follow: 3, room: [0.3, 0.1, 0.0] },
+  camp: { pitch: [25, 40], dist: [12, 60], follow: 3, room: [0.18, 0.25, 0.03] }, fight: { pitch: [23, 36], dist: [9.5, 56], follow: 1.5, room: [0.20, 0.12, 0.10] },
+  end: { pitch: [17, 24], dist: [9.5, 30], follow: 2.2, room: [0.52, 0.07, 0.16] }, close: { pitch: [15, 22], dist: [8, 18], follow: 2.4, room: [0.2, 0.2, 0.2] }, arrive: { pitch: [7, 11], dist: [8, 34], follow: 3, room: [0.3, 0.1, 0.0] },
 };
 export class Shots {
   constructor(app) { this.app = app; this.rig = app.rig; this.kind = 'camp'; this.free = 0; this.drift = 0; app.atm.uniforms.uLens.value.set(2.6, 5.2); }   // (whoever is thrown right up to the lens is seen through)
@@ -20,7 +20,7 @@ export class Shots {
     const [top, low, side] = S.room, v = Math.tan((cam.fov * RAD) / 2), h = v * cam.aspect, half = 1 - top - low, wide = 1 - side * 2; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const p of points) { const a = p.x * cy - p.z * sy, b = p.x * sy + p.z * cy; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
     let a = (a0 + a1) / 2, b = (b0 + b1) / 2, dist = 20; const t = _t;
     for (let i = 0; i < 5; i++) {   // (what is near looks larger than what is far: the middle of the picture is found by trying)
-      t.set(a * cy + b * sy, 0, -a * sy + b * cy); let need = S.dist[0]; for (const p of points) { _p.copy(p).sub(t); const z = _p.dot(_f); need = Math.max(need, Math.abs(_p.dot(_r)) / (h * wide) - z, Math.abs(_p.dot(_u)) / (v * half) - z); } dist = clamp(need, ...S.dist);
+      t.set(a * cy + b * sy, 0, -a * sy + b * cy); let need = 0; for (const p of points) { _p.copy(p).sub(t); const z = _p.dot(_f); need = Math.max(need, S.dist[0] - z, Math.abs(_p.dot(_r)) / (h * wide) - z, Math.abs(_p.dot(_u)) / (v * half) - z); } dist = Math.min(need, S.dist[1]);
       let y0 = 1e9, y1 = -1e9, x0 = 1e9, x1 = -1e9; for (const p of points) { _p.copy(p).sub(t); const z = dist + _p.dot(_f), y = _p.dot(_u) / (z * v), x = _p.dot(_r) / (z * h); y0 = Math.min(y0, y); y1 = Math.max(y1, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); } const off = (y0 + y1) / 2 - (low - top); b -= (off * dist * v) / sp * 0.8; a += ((x0 + x1) / 2) * dist * h * 0.8;
     }
     t.set(a * cy + b * sy, 0, -a * sy + b * cy); return { x: t.x, z: t.z, dist, pitch, yaw };
