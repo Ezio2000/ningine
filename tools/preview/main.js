@@ -2,7 +2,8 @@
 // effects fired on a stage, sounds and music played, themes applied to the light and sky. It uses the engine and the asset library only (no game),
 // which is also the proof that the library stands on its own.
 import * as N from 'ningine';
-import { CATALOG, CATEGORIES, FX, iconAtlas, defineSfx, THEMES, plainMat } from '@ningine/assets';
+import { CATALOG, CATEGORIES, FX, iconAtlas, defineSfx, THEMES, plainMat, MODELS } from '@ningine/assets';
+MODELS.base = '../models/';
 const { THREE } = N;
 
 const LABEL = { characters: '角色', buildings: '建筑', nature: '自然', textures: '贴图', icons: '图标', fx: '特效', sfx: '音效', music: '音乐', ambience: '环境声', themes: '主题' };
@@ -32,8 +33,8 @@ function frame(obj) {
   obj.position.x -= c.x; obj.position.z -= c.z; obj.position.y -= box.min.y;
   const r = Math.max(size.x, size.y, size.z, 0.5); rig.goal.set(0, size.y * 0.5, 0); rig.goalDist = N.clamp(r * 3.4, rig.minDist, rig.maxDist); rig.snap();
 }
-function show(e) {
-  clear(); entry = e; let note = ''; if (e.category !== cat || !$('list').children.length) listCat(e.category);
+async function show(e) {
+  clear(); entry = e; if (e.load) { await e.load(); if (entry !== e) return; } let note = ''; if (e.category !== cat || !$('list').children.length) listCat(e.category);
   if (e.kind === 'model') { shown = e.make(ctx); shown.object.traverse((o) => { if (o.isMesh) o.castShadow = true; }); holder.add(shown.object); holder.rotation.y = 0.6; frame(shown.object); note = '拖动旋转 · 滚轮缩放'; }
   else if (e.kind === 'texture' || e.kind === 'icon') { const src = e.kind === 'texture' ? e.texture().image : e.draw(256), c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); c.style.width = c.style.height = 'min(56vmin, 512px)'; flat.appendChild(c); flat.style.display = 'flex'; note = `${src.width}×${src.height}`; }
   else if (e.kind === 'fx') { rig.goal.set(0, 1, 0); rig.goalDist = 22; fxT = 0; note = '循环播放 · 点击画面再放一次'; }
@@ -71,4 +72,4 @@ eng.add({
 eng.start();
 const first = CATALOG.find((x) => x.id === decodeURIComponent(location.hash.slice(1))) || CATALOG[0];
 show(first);
-window.__p = { eng, rig, atm, show, CATALOG, holder, audio };
+window.__p = { eng, rig, atm, show, CATALOG, holder, audio, disc, shown: () => shown };   // (for tools/test and the console)

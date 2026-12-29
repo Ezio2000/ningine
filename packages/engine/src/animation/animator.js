@@ -1,24 +1,28 @@
 // ningine/animation/animator — procedural skeletal animation: weighted clip blending with eased crossfades,
 // stride-synced locomotion phase, one-shot overlays, spring (jiggle) bones and impulse reactions.
+import { Vector3 } from 'three';
 import { damp, springStep, clamp, Ease } from '../core/math.js';
+const _s = new Vector3();
 
 /** Accumulating pose buffer. Clips call set()/root()/squash(); values are blended by the current weight. */
 export class Pose {
   constructor(skel) {
     this.skel = skel; this.n = skel.bones.length; this.idx = {}; skel.bones.forEach((b, i) => (this.idx[b.name] = i));
-    this.r = new Float32Array(this.n * 3); this.p = new Float32Array(3); this.s = 0; this.w = 1;
+    this.r = new Float32Array(this.n * 3); this.z = new Float32Array(this.n * 3); this.p = new Float32Array(3); this.s = 0; this.w = 1;
   }
-  reset() { this.r.fill(0); this.p.fill(0); this.s = 0; }
+  reset() { this.r.fill(0); this.z.fill(0); this.p.fill(0); this.s = 0; }
   /** add euler rotation (radians) to a bone, scaled by current weight */
   set(name, x = 0, y = 0, z = 0) { const i = this.idx[name]; if (i === undefined) return; const w = this.w, r = this.r; r[i * 3] += x * w; r[i * 3 + 1] += y * w; r[i * 3 + 2] += z * w; }
+  /** make a bone, and all that hangs on it, larger by (x, y, z) of its size (one number: all round): a throat that fills, a tail that is thrown out, a horn that is drawn in */
+  size(name, x = 0, y = x, z = x) { const i = this.idx[name]; if (i === undefined) return; const w = this.w, q = this.z; q[i * 3] += x * w; q[i * 3 + 1] += y * w; q[i * 3 + 2] += z * w; }
   root(x = 0, y = 0, z = 0) { const w = this.w; this.p[0] += x * w; this.p[1] += y * w; this.p[2] += z * w; }
   /** vertical squash/stretch amount (+ taller, − flatter), volume preserving */
   squash(v) { this.s += v * this.w; }
   apply() {
     const B = this.skel.bones, r = this.r;
-    for (let i = 0; i < this.n; i++) B[i].rotation.set(r[i * 3], r[i * 3 + 1], r[i * 3 + 2]);
+    const q = this.z; for (let i = 0; i < this.n; i++) { B[i].rotation.set(r[i * 3], r[i * 3 + 1], r[i * 3 + 2]); B[i].scale.set(Math.max(0.02, 1 + q[i * 3]), Math.max(0.02, 1 + q[i * 3 + 1]), Math.max(0.02, 1 + q[i * 3 + 2])); }
     const root = B[0], rest = root.userData.rest; root.position.set(rest.x + this.p[0], rest.y + this.p[1], rest.z + this.p[2]);
-    const sy = 1 + this.s, sx = 1 / Math.sqrt(Math.max(sy, 0.2)); root.scale.set(sx, sy, sx);
+    const sy = 1 + this.s, sx = 1 / Math.sqrt(Math.max(sy, 0.2)); root.scale.multiply(_s.set(sx, sy, sx));
   }
 }
 

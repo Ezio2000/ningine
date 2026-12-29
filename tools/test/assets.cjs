@@ -12,7 +12,7 @@ const srv = createServer((q, r) => { const u = q.url.split('?')[0], p = join(roo
   const ids = await pg.evaluate('__p.CATALOG.map((e) => [e.id, e.category])'); if (out) mkdirSync(out, { recursive: true });
   const seen = new Set();
   for (const [id, cat] of ids) {
-    at = id; const err = await pg.evaluate(`(() => { try { __p.show(__p.CATALOG.find((e) => e.id === ${JSON.stringify(id)})); __p.eng.stop(); for (let i = 0; i < 4; i++) __p.eng.step(1 / 30); return null; } catch (e) { return e.stack.slice(0, 400); } })()`);
+    at = id; const err = await pg.evaluate(`(async () => { try { await __p.show(__p.CATALOG.find((e) => e.id === ${JSON.stringify(id)})); __p.eng.stop(); for (let i = 0; i < 4; i++) __p.eng.step(1 / 30); return null; } catch (e) { return e.stack.slice(0, 400); } })()`);
     if (err) errs.push(`${id}: ${err}`);
     if (out && !seen.has(cat)) { seen.add(cat); await pg.evaluate('for (let i = 0; i < 20; i++) __p.eng.step(1 / 30)'); await pg.waitForTimeout(150); await pg.screenshot({ path: join(out, cat + '.png') }); }
   }

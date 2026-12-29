@@ -1,6 +1,6 @@
 // Catalog — every asset that can be looked at or listened to on its own, listed by category. Tools (tools/preview) read it; games never need to.
 // An entry is {id, category, …} plus the one thing its category can do:
-//   model    make(ctx) → {object, update?(dt, t)}     ctx: {atm}
+//   model    make(ctx) → {object, update?(dt, t)}     ctx: {atm}. load(): what has to be there first → a promise, for those that are fetched
 //   texture  texture() → THREE.Texture (its .image is a canvas)
 //   icon     draw(size) → canvas
 //   fx       fire(fx, x, y, z)                         fx: an FX instance
@@ -8,7 +8,7 @@
 //   music    score (pass to audio.startMusic)
 //   theme    theme
 import * as N from 'ningine';
-import { makeCreature } from './characters/creatures.js';
+import { makeCreature, loadCreatures, wearElement, CREATURES } from './characters/creatures.js';
 import { blockMesh, plankMesh, bastionMesh, gateMesh, bridgeMesh, pillarMesh } from './buildings/structures.js';
 import { coreMesh, seatMesh } from './buildings/cores.js';
 import { shrineMesh, deadCourtMesh, windmill, lantern, arch } from './buildings/landmarks.js';
@@ -31,10 +31,10 @@ const model = (category, id, make) => ({ id: category + '/' + id, category, kind
 const solid = (ctx, geo, mat) => { const m = new THREE.Mesh(geo, mat || plainMat(ctx, 'catalog', { rim: 0.3 })); N.addOutline(m); m.castShadow = true; return m; };
 const noise = new N.Noise(5);
 
-const creature = (kind) => model('characters', kind, (ctx) => {
-  const c = makeCreature(ctx.atm, kind, { scale: 1.6 }), walks = c.anim.clips ? !!c.anim.clips.walk : true; c.mat.uniforms.uDissolve.value = 0;
-  return { object: c.group, update: (dt) => { if (walks) c.anim.play(c.spec.baseClip === 'float' ? 'float' : 'walk', 0.3); c.anim.advance(dt * 0.9); c.anim.update(dt, { speed: 1, turn: 0, vx: 0, vz: 1 }); } };
-});
+const creature = (kind) => ({ ...model('characters', kind, (ctx) => {
+  const c = makeCreature(ctx.atm, kind), walks = !!c.anim.clips.walk;
+  return { object: c.group, creature: c, wear: (el) => wearElement(c, el), update: (dt) => { if (walks) c.anim.play('walk', 0.3); c.anim.advance(dt * 0.9); c.anim.update(dt, { speed: 1, turn: 0, vx: 0, vz: 1 }); } };
+}), load: () => loadCreatures([kind]) });
 const tree = (kind) => model('nature', 'tree-' + kind, (ctx) => {
   const t = makeTree(kind, 100), g = new THREE.Group();
   if (t.trunk) g.add(solid(ctx, t.trunk, plainMat(ctx, 'catalog-trunk', { rim: 0.2 })));
@@ -45,7 +45,7 @@ const tree = (kind) => model('nature', 'tree-' + kind, (ctx) => {
 
 export const CATALOG = [
   // ── characters ──
-  ...['nib', 'dash', 'brute', 'ray', 'shell', 'hex', 'fox', 'warden', 'straw', 'burr', 'sop', 'blow', 'bell', 'hop', 'coat', 'lode'].map(creature),
+  ...Object.keys(CREATURES).map(creature),
   // ── buildings ──
   model('buildings', 'block', (c) => blockMesh(c)), model('buildings', 'plank', (c) => plankMesh(c)), model('buildings', 'bastion', (c) => bastionMesh(c)),
   model('buildings', 'seat', (c) => seatMesh(c)),

@@ -7,12 +7,14 @@ export * from './core/jobs.js';
 export * from './core/engine.js';
 // Input — unified pointer gestures
 export * from './input/input.js';
-// Resources — the shared store for textures, materials, geometries
+// Resources — the shared store for textures, materials, geometries; models made elsewhere (glTF)
 export * from './resources/resources.js';
-// Render — atmosphere, the sun's shadows, toon shading, texture painting, particles, in-world interface marks, portraits, sky, post-processing
+export * from './resources/model.js';
+// Render — atmosphere, the sun's shadows, toon shading, eyes, texture painting, particles, in-world interface marks, portraits, sky, post-processing
 export * from './render/env.js';
 export * from './render/shadow.js';
 export * from './render/toon.js';
+export * from './render/eyes.js';
 export * from './render/textures.js';
 export * from './render/sky.js';
 export * from './render/post.js';
