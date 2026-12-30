@@ -201,7 +201,7 @@ void main(){
   if (cov.x + cov.y + cov.z + cov.w > 0.001) {
     base *= 1.0 - cov.x * vec3(0.44, 0.38, 0.30); pool = smoothstep(0.55, 0.95, cov.x * 0.75 + (nz.r - 0.5) * 0.9 - rise * 0.5) * cov.x;
     base = mix(base, vec3(0.30, 0.56, 0.20) * (0.85 + 0.5 * nz.b), cov.w * 0.62);
-    base = mix(base, mix(vec3(0.115, 0.095, 0.105), vec3(0.30, 0.26, 0.26), smoothstep(0.1, 0.45, rise + nz.b * 0.35)), cov.z * 0.90);
+    base = mix(base, mix(vec3(0.235, 0.165, 0.125), vec3(0.50, 0.39, 0.30), smoothstep(0.1, 0.45, rise + nz.b * 0.35)), cov.z * 0.84);
     base = mix(base, vec3(0.86, 0.93, 1.0) * (0.90 + 0.22 * smoothstep(0.45, 0.62, nz.b)), cov.y * (0.72 + 0.28 * smoothstep(-0.2, 0.3, rise)));
   }
   float l = min((dot(N, uSunDir) + rise * 0.34 * side) * 0.55 + 0.5, 1.0), ramp = smoothstep(0.42, 0.62, l);

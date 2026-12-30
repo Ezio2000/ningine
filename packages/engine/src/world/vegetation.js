@@ -38,7 +38,7 @@ void main(){
   float shadow = ninCloudShadow(wp) * ninSun(ninSunPos(aOffset.xyz + vec3(0.0, 0.12, 0.0), vec3(0.0, 1.0, 0.0)));
   vec3 body = mix(aColorRot.rgb, uTipColor, h * h * (0.26 + 0.34 * gust)) * (0.88 + 0.24 * aShade);
   vec3 base = mix(uRoot * (0.80 + 0.34 * h), body, smoothstep(0.05, 0.75, h)) * ninDrift(drift) * mix(uShadowColor * 0.82 + 0.06, vec3(1.0), light);
-  base = mix(base * (1.0 - 0.26 * cov.x), vec3(0.36, 0.72, 0.20) * (0.55 + 0.7 * h), cov.w * 0.5); base = mix(base, vec3(0.13, 0.10, 0.11), cov.z * 0.94); base = mix(base, vec3(0.88, 0.95, 1.0), cov.y * (0.40 + 0.55 * h));
+  base = mix(base * (1.0 - 0.26 * cov.x), vec3(0.36, 0.72, 0.20) * (0.55 + 0.7 * h), cov.w * 0.5); base = mix(base, vec3(0.30, 0.20, 0.14), cov.z * 0.86); base = mix(base, vec3(0.88, 0.95, 1.0), cov.y * (0.40 + 0.55 * h));
   vCol = ninFog(ninShade(base, vec3(0.0, 1.0, 0.0), shadow * (0.82 + 0.18 * h)), wp, cameraPosition);
 }`;
 const G_FRAG = /* glsl */ `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`;
