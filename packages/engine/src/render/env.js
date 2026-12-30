@@ -16,6 +16,7 @@ export class Atmosphere {
       uFogColor2: { value: new THREE.Color(0.95, 0.9, 0.8) },      // sun-side fog
       uFogParams: { value: new THREE.Vector4(60, 260, -6, 0.04) }, // near, far, heightBase, heightFalloff
       uWind: { value: new THREE.Vector4(1, 0, 0.6, 1) },           // dir.xz, strength, gust
+      uFront: { value: new THREE.Vector4(1, 0, 0, 0) },            // a gust that goes over the country as a line: which way (xz), how far it has got that way, how hard it is (0: there is none)
       uCloudTex: { value: null },
       uCloudParams: { value: new THREE.Vector4(0.012, 0.35, 0.02, 0.0) }, // scale, strength, speed, _
       uActorN: { value: 0 },
@@ -53,7 +54,7 @@ export class Atmosphere {
 export const GLSL_ENV = /* glsl */ `
 uniform float uTime;
 uniform vec3 uSunDir, uSunColor, uSkyColor, uGroundColor, uShadowColor, uFogColor, uFogColor2;
-uniform vec4 uFogParams, uWind, uCloudParams;
+uniform vec4 uFogParams, uWind, uCloudParams, uFront;
 uniform sampler2D uCloudTex;
 float ninHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float ninNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);

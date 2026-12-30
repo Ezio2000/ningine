@@ -26,6 +26,9 @@ void main(){
   float gust = sin(uTime * 0.9 - dot(aOffset.xz, uWind.xy) * 0.16 + sin(ph * 0.5) * 1.5) * 0.5 + 0.5;
   gust = gust * gust * (0.6 + 0.4 * sin(uTime * 0.37 + ph * 0.23));
   vec2 sway = uWind.xy * (sin(uTime * 2.1 + ph * 2.0 + aShade * 2.0) * 0.1 + gust * 0.42 * uWind.w + sin(uTime * 5.3 + ph * 7.0 + aShade * 5.0) * 0.025) * uWind.z;
+  // where a gust front goes through, all of it lies down before it, and gets up again behind
+  float lag = dot(aOffset.xz, uFront.xy) - uFront.z + sin(ph * 9.0) * 0.5, wave = uFront.w * (lag > 0.0 ? exp(-lag * lag * 0.7) : exp(lag * 0.42) * (0.72 + 0.28 * sin(lag * 3.2 + ph * 5.0)));
+  sway += uFront.xy * wave * 0.95; gust = max(gust, wave);
   // bend away from actors
   vec2 push = vec2(0.0);
   for (int i = 0; i < 8; i++) { if (i >= uActorN) break; vec3 d = aOffset.xyz - uActors[i].xyz; float r = uActors[i].w; float l = length(d.xz); float k = (1.0 - smoothstep(r * 0.4, r, l)) * step(abs(d.y), 1.6) * step(0.001, r); push += (d.xz / max(l, 0.05)) * k * 0.55; }

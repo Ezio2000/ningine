@@ -34,6 +34,7 @@ export * from './physics/physics.js';
 export * from './navigation/nav.js';
 // World — the shapes worlds are written in, terrain, what comes over it, water, vegetation systems, camera rig, crossings, stage assembly
 export * from './world/shape.js';
+export * from './world/shatter.js';
 export * from './world/ledge.js';
 export * from './world/fall.js';
 export * from './world/terrain.js';

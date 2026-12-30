@@ -7,6 +7,8 @@
 //   - it is one node of the exchange for what is let go of over it (it lays that out over its squares), and a field for contact (evolve/exchange.js)
 //   - where a liquid lies it bears no one — unless its matter says that what lies on it makes it firm (material.bears): then it is footing like any other, for what walks, rolls and
 //     falls, until that is gone. And what is icy is slick
+//   - it can be another ground than it was: a tide comes in over it or goes out, a piece of it falls away. Whoever moves the world says so (`survey`), and every square that is something else now
+//     becomes that — what lay on it lies on it still
 //   - what happens to many squares at once is one thing that happens: their meetings are told together, a few metres of ground at a time (what each of them leaves goes back into the
 //     world there and then, like any other)
 // A square that carries nothing but what it is made of costs nothing: only those that carry something are gone through (`live`).
@@ -41,10 +43,24 @@ export class Land {
    *   slick: how well what is icy holds what is on it, of 1, tell: {froze(square), broke(square), footing()}: a liquid bears there now, or no longer; where one can walk has changed}
    */
   constructor(world, matter, { x0, z0, w, d, cell = 0.8, kindAt, slick = 0.2, tell = {} }) {
-    const nx = Math.ceil(w / cell), nz = Math.ceil(d / cell), n = nx * nz; Object.assign(this, { world, matter, x0, z0, w, d, cell, nx, nz, n, slick, tell });
-    this.kind = new Array(n).fill(null); this.level = new Float32Array(n); this.afloat = new Uint8Array(n); this.firm = new Uint8Array(n); this.squares = new Array(n).fill(null); this.live = []; this.told = new Map(); this.pos = { x: 0, y: 0, z: 0 }; this.everywhere = true; this.dirty = false; this.wait = 0; this.turn = 0;
-    for (let k = 0; k < n; k++) { const q = kindAt(x0 + ((k % nx) + 0.5) * cell, z0 + (((k / nx) | 0) + 0.5) * cell); if (!q) continue; if (!matter[q.over]) throw new Error(`land: no matter ${q.over}`); this.kind[k] = q.over; this.level[k] = q.y; this.afloat[k] = q.afloat ? 1 : 0; this.firm[k] = !q.afloat || matter[q.over].firm(matter[q.over].made) || q.over === 'ice' ? 1 : 0; }
+    const nx = Math.ceil(w / cell), nz = Math.ceil(d / cell), n = nx * nz; Object.assign(this, { world, matter, x0, z0, w, d, cell, nx, nz, n, slick, tell, kindAt });
+    this.kind = new Array(n).fill(null); this.born = new Array(n).fill(null); this.level = new Float32Array(n); this.afloat = new Uint8Array(n); this.firm = new Uint8Array(n); this.squares = new Array(n).fill(null); this.live = []; this.told = new Map(); this.pos = { x: 0, y: 0, z: 0 }; this.everywhere = true; this.dirty = false; this.wait = 0; this.turn = 0;
+    for (let k = 0; k < n; k++) { const q = kindAt(x0 + ((k % nx) + 0.5) * cell, z0 + (((k / nx) | 0) + 0.5) * cell); if (!q) continue; this._set(k, q); }
     for (const m in matter) if (matter[m].source) world.exchange.sourceOf(matter[m]); world.exchange.add(this); if (world.stage) this._footing(world.stage);
+  }
+  _set(k, q) { const M = this.matter[q.over]; if (!M) throw new Error(`land: no matter ${q.over}`); this.kind[k] = this.born[k] = q.over; this.level[k] = q.y; this.afloat[k] = q.afloat ? 1 : 0; this.firm[k] = !q.afloat || M.firm(M.made) || q.over === 'ice' ? 1 : 0; }
+  /**
+   * The world has moved: a liquid stands higher or lower than it did, a piece of ground is gone. Every square is asked again what it is made of; where the answer is another one than it was the last time — whatever
+   * the elements have made of it since — it becomes that. What lay on it stays, as far as it will hold it; the rest goes back into the world.
+   * before(square, what it will be: a name, or null), after(square, what it was): whoever moved the world may have something to give it → how many have changed
+   */
+  survey(before = null, after = null) {
+    let n = 0; for (let k = 0; k < this.n; k++) {
+      const x = this.x0 + ((k % this.nx) + 0.5) * this.cell, z = this.z0 + (((k / this.nx) | 0) + 0.5) * this.cell, a = this.kindAt(x, z), was = this.born[k], now = a ? a.over : null; if (now === was) { if (a && this.level[k] !== a.y) { this.level[k] = a.y; const q = this.squares[k]; if (q) q.y = q.pos.y = a.y; } continue; }
+      n++; const q = was === null ? null : this._square(k); if (q && before) before(q, now); if (!a) { this.kind[k] = this.born[k] = null; if (q) { q._v = null; q.laid = {}; } continue; }
+      this._set(k, a); const s = this._square(k); s.over = a.over; s.y = s.pos.y = a.y; s.afloat = !!a.afloat; if (s._v) { const left = s._v.become(this.matter[a.over]); if (left.length) this.world.aftermath.shed(s, left); } if (after) after(s, was);
+    }
+    if (n) this.dirty = true; return n;
   }
   /** where a liquid bears is ground to everything that walks, rolls or is aimed there (the engine's Ground.crusts), and what is icy holds none of it well */
   _footing(st) {
@@ -97,7 +113,7 @@ export class Land {
   }
   update(dt) {
     const L = this.live, S = 3; this.turn = (this.turn + 1) % S;   // (each square every third step, three steps at a time: nothing on the ground is in that much of a hurry)
-    for (let i = L.length - 1; i >= 0; i--) { const q = L[i]; if (q.k % S !== this.turn) continue; const v = q.vessel; v.update(dt * S); this.footed(q); if (v.plain && (v.m.own === null ? v.bare && !this._worn(v) : v.full)) { q.on = false; q._v = null; q.laid = {}; L[i] = L[L.length - 1]; L.pop(); } }
+    for (let i = L.length - 1; i >= 0; i--) { const q = L[i]; if (this.kind[q.k] === null) { q.on = false; L[i] = L[L.length - 1]; L.pop(); continue; } if (q.k % S !== this.turn) continue; const v = q.vessel; v.update(dt * S); this.footed(q); if (v.plain && (v.m.own === null ? v.bare && !this._worn(v) : v.full)) { q.on = false; q._v = null; q.laid = {}; L[i] = L[L.length - 1]; L.pop(); } }
     this._tell(dt); if (this.dirty && (this.wait -= dt) <= 0) { this.dirty = false; this.wait = 0.4; if (this.tell.footing) this.tell.footing(); }
   }
   /** has it less in it than it was made with? (then it is not as it was: it has burnt there) */

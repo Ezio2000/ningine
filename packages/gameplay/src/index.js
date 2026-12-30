@@ -13,6 +13,8 @@ export * from './combat/chain.js';
 export * from './status/control.js';
 // Projectiles — how shots travel
 export * from './projectiles/projectiles.js';
+// Board — six-sided cells to set things down on
+export * from './control/site.js';
 // Force and character control — the one shove everything loose answers to; crowd separation, walking constrained to walkable ground, one step of a body's way through the world
 export * from './control/force.js';
 export * from './control/motor.js';

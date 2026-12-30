@@ -13,12 +13,13 @@ export const GROUND = {
   // turf is made of what is green, and it grows again
   turf: material('turf', { ...earth, own: 'flora', source: true, wells: 0.012, made: { flora: 1.3 }, store: { flora: 1.3, _: 0 }, hold: { ...LOOSE, fire: 1.4, volt: 0.7, _: 1.4 }, fade: { ...earth.fade, fire: 0.30 }, pass: { ...earth.pass, fire: 0.85 }, brim: { fire: 0.62 }, wear: { burning: 2.6 } }),
   moss: material('moss', { ...earth, own: 'flora', source: true, wells: 0.03, made: { flora: 0.7, }, store: { flora: 0.7, _: 0 }, hold: { ...LOOSE, fire: 0.8, _: 1.8 }, fade: { ...earth.fade, fire: 0.55, water: 0.02 }, brim: { fire: 0.7 }, wear: { burning: 1.6 } }),
+  tall: material('tall', { ...earth, own: 'flora', source: true, wells: 0.02, made: { flora: 3.6 }, store: { flora: 3.6, _: 0 }, hold: { ...LOOSE, fire: 2.6, volt: 0.7, _: 1.6 }, fade: { ...earth.fade, fire: 0.24 }, pass: { ...earth.pass, fire: 1.2 }, brim: { fire: 0.62 }, wear: { burning: 2.2 } }),   // high and dry: there is a great deal of it to burn
   soil: material('soil', { ...earth, hold: { ...LOOSE, fire: 0.7, volt: 0.5, _: 1.3 } }),
   sand: material('sand', { ...earth, hold: { ...LOOSE, fire: 0.6, volt: 0.5, _: 1.4 }, fade: { ...earth.fade, water: 0.012 } }),
   rock: material('rock', { ...earth, hold: { ...LOOSE, fire: 0.9, volt: 0.4, _: 0.9 }, fade: { ...earth.fade, fire: 0.34, water: 0.07 } }),
   snow: material('snow', { ...earth, own: 'ice', made: { ice: 1.2 }, store: { ice: 1.2, _: 0 }, hold: { ...LOOSE, fire: 0, water: 0.8, _: 1 }, pour: { fire: 1, _: 0 }, spent: 'soil' }),
   water: material('water', { own: 'water', source: true, wells: 1.2, made: { water: 2 }, hold: { ...LOOSE, fire: 0, volt: 2.6, _: 2 }, fade: { water: 0, frozen: 0.035, ice: 0.05, volt: 0.05, steam: 0.4, flora: 0.12, _: 0.3 }, pass: { water: 1.1, volt: 1.6, frozen: 0.12, steam: 0.3, _: 0.3 }, conduct: { volt: 3.2 }, bears: { frozen: 0.35, ice: 0.5 } }),
-  ice: material('ice', { own: 'ice', made: { ice: 5 }, store: { ice: 5, _: 0 }, hold: { ...LOOSE, fire: 0, water: 0.6, _: 1 }, fade: { water: 0.06, volt: 0.4, steam: 0.4, _: 0.2 }, pour: { fire: 1, _: 0 }, pass: { water: 0.2, volt: 0.5, _: 0.1 }, conduct: { volt: 1.6 }, spent: 'water' }),
+  ice: material('ice', { own: 'ice', made: { ice: 5 }, store: { ice: 5, _: 0 }, hold: { ...LOOSE, fire: 0, water: 0.6, _: 1 }, fade: { water: 0.06, volt: 0.4, steam: 0.4, _: 0.2 }, pour: { fire: 1, _: 0 }, pass: { water: 0.2, volt: 0.5, ice: 0.015, frozen: 0.015, _: 0.1 }, conduct: { volt: 1.6 }, spent: 'water' }),
   lava: material('lava', { own: 'fire', source: true, wells: 0.35, made: { fire: 3 }, hold: { ...LOOSE, water: 0, ice: 0, _: 3 }, fade: { fire: 0, steam: 0.4, _: 0.6 }, pass: { fire: 1.3, _: 0.2 }, bears: { fire: -0.5 } }),
 };
 

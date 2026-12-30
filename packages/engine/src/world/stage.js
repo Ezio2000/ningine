@@ -66,7 +66,8 @@ export class Stage {
       this.root.add(this.terrain);
     }
     for (const s of this.islands) {
-      const isl = s.isl, m = buildIslandMesh(this.terrainMat, s, { depth: isl.depth ?? 12, skirt: isl.skirt ?? 5, flatBottom: isl.flatBottom ?? 0, noise: this.noise, splatFn: (x, z, y, ny, o) => (isl.splat || def.splat)(x, z, y, ny, o, ctx), toneFn: tone, res: isl.fine ?? 0.6 });
+      const isl = s.isl; if (isl.bare) continue;   // (what it looks like is somebody else's affair: it is laid of slabs, say)
+      const m = buildIslandMesh(this.terrainMat, s, { depth: isl.depth ?? 12, skirt: isl.skirt ?? 5, flatBottom: isl.flatBottom ?? 0, noise: this.noise, splatFn: (x, z, y, ny, o) => (isl.splat || def.splat)(x, z, y, ny, o, ctx), toneFn: tone, res: isl.fine ?? 0.6 });
       this.root.add(m); s.mesh = m;
     }
     // ── water / lava ──
@@ -146,6 +147,8 @@ export class Stage {
   }
   /** raise or lower a liquid (`i`: which of def.water) by `off` from where it was defined: what is drawn and what is asked of it follow at once (the nav field is the caller's to rebuild) */
   setLiquidOffset(i, off) { const wo = this.waters[i]; wo.offset = off; wo.mesh.material.uniforms.uLevelOffset.value = off + wo.film; if (i === 0) this._shore(); }
+  /** a liquid that runs is in spate: white with foam, the more the nearer k is to 1 */
+  surge(i, k) { this.waters[i].mesh.material.uniforms.uSurge.value = k; }
   /** the ground beside a liquid knows how high it stands: a wet margin round a pool, stone lit by the melt (`wet` in its definition: how far up that is felt, in metres) */
   _shore() { const w = this.waters[0]; if (!w || typeof w.def.level === 'function') return; const lava = w.kind === 'lava'; this.terrainMat.uniforms.uShore.value.set(w.def.level + w.offset + w.film, w.def.wet ?? (lava ? 1.1 : 0.42), lava ? 2 : w.frozen ? 0 : 1, 0); if (lava && w.def.style) this.terrainMat.uniforms.uShoreCol.value.set(w.def.style.deep); }
   /** after the camera has moved: skip what it cannot see (grass cells, instanced copies) → the frustum, for whoever has more to cull */
@@ -226,7 +229,7 @@ export class Stage {
   }
   /** what stands on the ground by now, looked at from above (Cover) — but for whatever `loose` was said of (it is not from here, and may be gone tomorrow: see lay). What `turf` was said of is ground itself as far as its top is level with it: the face of a step */
   _survey() {
-    const pad = 8, C = (this.cover = new Cover({ x0: -this.W / 2 - pad, z0: -this.D / 2 - pad, w: this.W + pad * 2, d: this.D + pad * 2, groundAt: (x, z) => this.markAt(x, z) })), not = new Set([this.terrain, this.sky, ...this.islands.map((s) => s.mesh), ...this.waters.map((w) => w.mesh)]);
+    const pad = 8, C = (this.cover = new Cover({ x0: -this.W / 2 - pad, z0: -this.D / 2 - pad, w: this.W + pad * 2, d: this.D + pad * 2, groundAt: (x, z) => this.markAt(x, z) })), not = new Set([this.terrain, this.sky, ...this.islands.map((s) => s.mesh).filter(Boolean), ...this.waters.map((w) => w.mesh)]);
     const solid = (o) => o.isMesh && o.geometry && o.geometry.attributes.position && !o.material.transparent && o.material.side !== THREE.BackSide && o.name !== 'outline' && !(o.material.defines && o.material.defines.ALPHA_CUT);
     for (const c of this.root.children) { if (not.has(c) || c.userData.loose || c.userData.soft) continue; c.updateMatrixWorld(true); const I = c.userData.inst; if (I) { if (solid(c)) for (let i = 0; i < I.n; i++) C.add(c, I.mats.subarray(i * 16, i * 16 + 16), c.userData.turf ? 0.24 : undefined); continue; } c.traverseVisible((o) => { if (solid(o) && !o.isInstancedMesh) C.add(o, o.matrixWorld.elements); }); }
   }

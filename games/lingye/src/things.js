@@ -30,6 +30,8 @@ carries(Loose);
 
 // ── what may be found, and set down ──
 class Firebloom extends Thing { constructor(W, x, z) { super(W, { env: 'firebloom', mat: THING.firebloom, x, z, h: 0.5, reach: T.firebloom.reach }); this.pours(T.firebloom.every); } }
+/** a bowl of coals somebody keeps burning */
+class Brazier extends Thing { constructor(W, x, z) { super(W, { env: 'brazier', mat: THING.firebloom, x, z, h: 1.0, reach: T.brazier.reach, yaw: 0 }); this.height = 1.7; this.pours(T.brazier.every); this.body = W.stage.physics.add(new N.Body({ shape: 'box', half: [0.9, 0.7, 0.9], mass: 0, pos: [x, this.y + 0.7, z], user: { kind: 'thing', thing: this } })); } }
 class Spring extends Thing {
   constructor(W, x, z) { super(W, { env: 'spring', mat: THING.spring, x, z, h: 0.2, reach: T.spring.reach }); }
   tick(dt) { if (this.due(T.spring.every, dt) && this.vessel.on('water') > 0.4) this.source.release(this.x, this.y + 0.2, this.z, T.spring.r, 'water', T.spring.units, this, { skip: (n) => n === this }); }
@@ -46,10 +48,13 @@ class Windseed extends Thing {
   constructor(W, x, z) { super(W, { env: 'windseed', mat: THING.windseed, x, z, h: 0.7, reach: T.windseed.reach }); }
   tick(dt) { if (!this.due(T.windseed.every, dt)) return; const o = T.windseed, W = this.world; W.push(this.x, this.y, this.z, o.r, o.out, o.up); this.source.release(this.x, this.y + 0.5, this.z, o.r, 'wind', o.units, this, { skip: (n) => n === this }); W.tell('gust', { x: this.x, y: this.y + 0.6, z: this.z, r: o.r, el: 'wind', all: true }); }
 }
-class Bouncer extends Thing {
-  constructor(W, x, z, o = {}) { super(W, { env: 'bouncer', mat: THING.shroom, x, z, h: 0.3, reach: 0.4, look: o.look || 'bouncer', yaw: 0 }); this.r = o.r || T.bouncer.r; this.bent = 0; this.fixed = !!o.look; }
-  tick(dt) { this.bent = Math.max(0, this.bent - dt * 3); const W = this.world, o = T.bouncer; for (const b of W.beasts) if (b.alive && !b.airborne && !b.fly && !b.drive && Math.hypot(b.pos.x - this.x, b.pos.z - this.z) < this.r && b.mass < 12) { const k = Math.max(0.7, Math.sqrt(b.mass)); b.heave(Math.sin(b.yaw) * o.out * k, o.up * k, Math.cos(b.yaw) * o.out * k); this.bent = 1; W.tell('boing', { t: this, a: b }); } for (const q of W.stage.physics.bodies) if (q.invMass > 0 && q.vel.y < 1 && Math.hypot(q.pos.x - this.x, q.pos.z - this.z) < this.r && Math.abs(q.pos.y - this.y - 0.6) < q.radius + 0.4) { q.wake(); q.vel.y = 7; this.bent = 1; } }
+/** whoever treads on it is thrown up. lasts: so many seconds, and it is gone again (0: it stays) */
+export class Bouncer extends Thing {
+  constructor(W, x, z, o = {}) { super(W, { env: 'bouncer', mat: THING.shroom, x, z, h: 0.3, reach: 0.4, look: o.look || 'bouncer', yaw: 0 }); this.r = o.r || T.bouncer.r; this.bent = 0; this.lasts = o.lasts || 0; }
+  tick(dt) { if (this.lasts && this.t > this.lasts) { this.go('sunk'); return; } this.bent = Math.max(0, this.bent - dt * 3); const W = this.world, o = T.bouncer; for (const b of W.beasts) if (b.alive && !b.airborne && !b.fly && !b.drive && Math.hypot(b.pos.x - this.x, b.pos.z - this.z) < this.r && b.mass < 12) { const k = Math.max(0.7, Math.sqrt(b.mass)); b.heave(Math.sin(b.yaw) * o.out * k, o.up * k, Math.cos(b.yaw) * o.out * k); this.bent = 1; W.tell('boing', { t: this, a: b }); } for (const q of W.stage.physics.bodies) if (q.invMass > 0 && q.vel.y < 1 && Math.hypot(q.pos.x - this.x, q.pos.z - this.z) < this.r && Math.abs(q.pos.y - this.y - 0.6) < q.radius + 0.4) { q.wake(); q.vel.y = 7; this.bent = 1; } }
 }
+/** a stone somebody stood up long ago: nothing on the board is as high, and lightning knows it */
+class Menhir extends Thing { constructor(W, x, z) { super(W, { env: 'menhir', mat: THING.rock, x, z, h: 1.2, reach: 0.75, yaw: 0 }); this.height = 2.9; this.body = W.stage.physics.add(new N.Body({ shape: 'box', half: [0.65, 1.45, 0.65], mass: 0, pos: [x, this.y + 1.45, z], user: { kind: 'thing', thing: this } })); } }
 class Berrybush extends Thing {
   constructor(W, x, z) { super(W, { env: 'berrybush', mat: THING.berrybush, x, z, h: 0.4, reach: T.berrybush.reach }); }
   struck(f, by) { if (f > T.berrybush.breaks) this.blow(by); }
@@ -83,7 +88,7 @@ export class Pillar extends Standing {
   constructor(W, x, z, d, m, by) { const old = W.fixtures.filter((f) => f instanceof Pillar && !f.gone); if (old.length >= d.most) old[0].go('sunk'); super(W, { env: 'pillar', mat: THING.rock, x, z, h: 1.0, reach: T.pillar.reach, hp: d.hp * m, wide: 0.45, high: 2.2 }); this.until = d.stands; this.by = by; }
   tick() { if (this.t > this.until) this.go('sunk'); }
 }
-const KINDS = { firebloom: Firebloom, spring: Spring, frostbloom: Frostbloom, voltbloom: Voltbloom, windseed: Windseed, bouncer: Bouncer, berrybush: Berrybush };
+const KINDS = { firebloom: Firebloom, spring: Spring, frostbloom: Frostbloom, voltbloom: Voltbloom, windseed: Windseed, bouncer: Bouncer, berrybush: Berrybush, menhir: Menhir, brazier: Brazier };
 export function setDown(W, kind, x, z, o) { return kind === 'boulder' ? new Rock(W, x, z) : new KINDS[kind](W, x, z, o); }
 
 // ── what is on its way ──

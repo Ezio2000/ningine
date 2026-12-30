@@ -1,7 +1,7 @@
 // How whoever walks gets on with ground that steps: the same for everybody, however heavy and whatever state it is in. (plain node)
 import assert from 'node:assert/strict';
 import { Ground, Surface, THREE } from 'ningine';
-import { GRAVITY, LEDGE, fall, leap, stride } from '@ningine/gameplay';
+import { GRAVITY, LEDGE, Site, fall, leap, stride } from '@ningine/gameplay';
 
 let n = 0; const test = (what, fn) => { fn(); n++; console.log('ok    ' + what); };
 /** ground that is h higher left of x = 0 than right of it, and sheer there */
@@ -22,5 +22,13 @@ test('what is lower than that is no step: one goes over it either way without le
 });
 test('a jump comes down where it was meant to, up a step or down one, and never through it', () => {
   for (const [x, to] of [[1.2, -1.2], [-1.2, 1.4], [2, 4]]) for (const mass of [0.5, 12]) { const W = steps(1.05), a = agent(W, x, mass), y = W.G.heightOf(W.s, to, 0), t = leap(a, to, y, 0); let k = 0; for (; a.airborne && k < 300; k++) fall(a, W.G, 1 / 60, -20, out); assert.ok(Math.abs(a.pos.x - to) < 0.2 && Math.abs(a.pos.y - y) < 0.05, `${x} → ${to}: ${a.pos.x.toFixed(2)}, ${a.pos.y.toFixed(2)}`); assert.ok(Math.abs(k / 60 - t) < 0.06, 'and it takes as long as it said'); assert.ok(GRAVITY > 0); }
+});
+test('who is set down where there is no room for it stands right beside whatever is in the way, be that a rock, a brook or somebody else — and does not jump about while the hand hovers', () => {
+  const rock = (x, z, r) => Math.hypot(x, z) > 1.2 + r, brook = (x, z, r) => Math.abs(x) > 0.8 + r * 0.6, open = () => true, stands = [{ x: 0.2, z: 0, r: 0.9 }], zone = { x0: -5, x1: 5, z0: -5, z1: 5 };
+  for (const [what, bears, others] of [['a rock', rock, []], ['a brook', brook, []], ['somebody', open, stands]]) for (const r of [0.4, 1.1]) {
+    const S = new Site(bears), at = (x, z, last = null) => S.near(x, z, r, { others, zone, last }); assert.deepEqual(at(3.4, -2.2), { x: 3.4, z: -2.2 }, `${what}: where there is room it is exactly there`); let last = null;
+    for (let x = -2.4; x <= 2.4; x += 0.05) { const p = at(x, 0.3, last); assert.ok(p && S.free(p.x, p.z, r, others), `${what}, ${r} wide: there is always a place, and it is a place`); const d = Math.hypot(p.x - x, p.z - 0.3), e = 0.12, q = d > 0.01 && S.free(p.x + ((x - p.x) / d) * e, p.z + ((0.3 - p.z) / d) * e, r, others); assert.ok(!q, `${what}, ${r} wide: it is as near as it can be (${x.toFixed(2)})`); if (last && Math.hypot(p.x - last.x, p.z - last.z) > 0.9) last.jumps = (last.jumps || 0) + 1; p.jumps = (last && last.jumps) || 0; last = p; }
+    assert.ok(last.jumps <= 1, `${what}, ${r} wide: from one side of it to the other once, and no more (${last.jumps})`); assert.equal(new Site(() => false).near(0, 0, r, { zone }), null, 'where there is none there is none'); const far = at(40, 40); assert.ok(far.x <= 5 && far.z <= 5, 'and nobody is set down outside');
+  }
 });
 console.log(`motor: all ${n} tests passed`);

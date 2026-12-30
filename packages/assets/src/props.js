@@ -21,6 +21,10 @@ export const PROPS = {
   boulders: {}, boulder_low: {}, bank: {}, slab: {}, pebbles: {}, log: {}, bush: { ...leafy(0.03, 0.3), rooted: true }, tallgrass: { ...leafy(0.16, 0.12), rooted: true }, clover: { ...leafy(0.05, 0.05), rooted: true }, stairs: {},
   driftwood: {}, shells: {}, coral: { sway: { amp: 0.03, freq: 1.2, start: 0.1 } }, seagate: leafy(0.004, 2.4), bigroot: {}, carved: {}, bigleaf: { ...leafy(0.04, 0.3), rooted: true }, greattrunk: leafy(0.001, 6), snowrock: {}, pressure: {}, icefall: {}, plates: {}, hotspring: {}, obsidian: {}, colwall: {}, ropes: {},
   plaza: {}, pave: {}, balustrade: {}, dais: {}, basin: {}, drum: {}, shard: {},
+  // what somebody built out there who is not much taller than a creature is (blender/props/hamlet.py)
+  nest: {},
+  vanepole: {}, vanes_red: {}, vanes_blue: {}, streamer: { sway: { amp: 0.10, freq: 3.4, start: 2.2 } }, fence: {}, wheat: { ...leafy(0.13, 0.12), rooted: true }, sluice: {}, waterwheel: {}, lantern: {}, lantern_snow: {}, spout: {},
+  menhir: {}, boat: {}, hut: {}, hut_snow: {}, sledge: {}, skull: {}, tent: {}, cart: {}, banner: { sway: { amp: 0.05, freq: 2.2, start: 1.6 } }, gazebo: {},
 };
 export const loadProps = (names) => Promise.all([...new Set(names)].map((n) => N.loadModel(modelURL(n))));
 export const propModel = (name) => N.modelAt(modelURL(name));

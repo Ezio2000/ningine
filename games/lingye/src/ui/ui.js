@@ -30,6 +30,8 @@ export class UI {
   }
   /** one of one's own is in the hand: what one gets if it is let go down here (null: nobody is). here: it is held over that place */
   letGo(n, here = false) { const O = this.at.off; O.classList.toggle('on', n !== null); O.classList.toggle('here', here); if (n !== null) O.querySelector('b').textContent = '+' + n; }
+  /** it cannot be, and what there is too little of is shown: fruit, or room */
+  short(why) { const e = why === 'fruit' ? this.at.fruit : this.at.flag; e.classList.remove('no'); void e.offsetWidth; e.classList.add('no'); }
   /** three short lines beside somebody: what it is called and is of, what it is made of, what it does — and how far it has got with becoming something else. at(): where to (pixels) */
   facts(u, at = null) {
     const F = this.at.facts; this._at = at; if (!u) { F.classList.remove('on'); return; } const G = GIFTS[u.kind]; if (G) { F.innerHTML = `<b>${G.name}</b><p>${G.says}</p>`; F.classList.add('on'); return; }

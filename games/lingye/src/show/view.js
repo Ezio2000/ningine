@@ -7,11 +7,14 @@ import { BALANCE, THINGS } from '../balance.js';
 import { BEASTS } from '../bestiary.js';
 import { Battle } from '../battle.js';
 import { Bars } from './bars.js';
+import { Mark } from './mark.js';
+import { Doings } from './doings.js';
+import { Country } from '../country.js';
 const { THREE, COVER, SPR: S } = N, F = BALANCE.field, hash = (k) => { const s = Math.sin(k * 12.9898) * 43758.5453; return s - Math.floor(s); };
 Object.assign(N.Stage.prototype, dressing);
 
 /** what is shown of things, besides what a land has: loaded once, before anything is shown */
-export const THING_PROPS = ['seed', 'gem', 'bamboo', 'pillar', 'snowball', 'quill', 'firebloom', 'spring', 'frostbloom', 'voltbloom', 'windseed', 'boulder', 'bouncer', 'berrybush'];
+export const THING_PROPS = ['seed', 'gem', 'bamboo', 'pillar', 'snowball', 'quill', 'firebloom', 'spring', 'frostbloom', 'voltbloom', 'windseed', 'boulder', 'bouncer', 'berrybush', 'nest'];
 /** the names of all that is always there */
 export const THINGS_THERE = [...THING_PROPS, ...['fire', 'water', 'volt', 'ice', 'wind', 'stone', 'flora'].map((e) => 'growth_' + e)];
 export const loadThings = () => Promise.all([loadProps(THING_PROPS), Growths.load(), loadSkies()]);
@@ -21,35 +24,37 @@ const SOUND = { vaporize: 'hiss', melt: 'plip', overload: 'boom', charged: 'zap'
 
 /** somebody, as they are seen: a creature, and where it stands */
 class Figure {
-  constructor(view, unit, side) {
-    const B = BEASTS[unit.kind], T = BALANCE.tiers[(unit.tier || 1) - 1]; this.view = view; this.unit = unit; this.side = side; this.size = (B.size || BALANCE.size) * T.size; const el = unit.nature !== undefined ? unit.nature : B.el; this.c = new Creature(view.atm, unit.kind, { scale: this.size, element: el }); view.root.add(this.c.group);
-    this.grown = el ? 1 : 0; this.el = el; this.pos = new THREE.Vector3(unit.x || 0, 0, unit.z || 0); this.prev = this.pos.clone(); this.yaw = side ? -Math.PI / 2 : Math.PI / 2; this.wet = this.char = this.rime = 0; this.flash = 0; this.shift = new THREE.Vector3(); this.held = false; this.age = Math.random() * 9; this.fly = B.fly || 0; this.m = { ground: view.footAt, wind: [0, 0], look: null }; this.see = new THREE.Vector3(); this.c.body.onStep = (p, l, v) => view.step(this, p, v);
+  /** c: the creature it is, if there is one already (it comes off the ledge) */
+  constructor(view, unit, side, c = null) {
+    const B = BEASTS[unit.kind], T = BALANCE.tiers[(unit.tier || 1) - 1]; this.view = view; this.unit = unit; this.side = side; this.size = (B.size || BALANCE.size) * T.size; const el = unit.nature !== undefined ? unit.nature : B.el; this.c = c || new Creature(view.atm, unit.kind, { scale: this.size, element: el }); this.c.setScale(this.size); this.c.group.rotation.x = 0; view.root.add(this.c.group); this.poke = 0; this.trip = null; this.picked = false;   // (poke: it has just been touched; trip: it is on its way by itself, through the air)
+    this.grown = el ? 1 : 0; this.el = el; this.pos = new THREE.Vector3(unit.x || 0, 0, unit.z || 0); this.prev = this.pos.clone(); this.yaw = side || c ? 0 : Math.PI; this.wet = this.char = this.rime = 0; this.flash = 0; this.shift = new THREE.Vector3(); this.held = false; this.age = Math.random() * 9; this.fly = B.fly || 0; this.m = { ground: view.footAt, wind: [0, 0], look: null }; this.see = new THREE.Vector3(); this.c.body.onStep = (p, l, v) => view.step(this, p, v);
   }
   /** it has turned: what it had grown falls away, and the other comes */
   turn(el) { this.el = el; this.grown = 0; this.c.wear(el, this.view.eng.tweens, 0.9); }
   /** what a battle has done to it is over: it is whole, dry and on its feet */
-  fresh() { const B = BEASTS[this.unit.kind], T = BALANCE.tiers[(this.unit.tier || 1) - 1], U = this.c.mat.uniforms; this.a = null; this.gone = this.wet = this.char = this.rime = this.flash = 0; this.tongue = undefined; this.shed = this.sinks = false; if (this.c.bones.husk) this.c.bones.husk.scale.setScalar(1); U.uDissolve.value = U.uFrost.value = U.uFlash.value = 0; U.uSoak.value.set(0, 0, 0, 0); this.shift.set(0, 0, 0); this.size = (B.size || BALANCE.size) * T.size; this.c.setScale(this.size); this.c.group.visible = true; this.c.body.fresh(); this.c.play(this.mood || 'idle', 0); }
+  fresh() { const B = BEASTS[this.unit.kind], T = BALANCE.tiers[(this.unit.tier || 1) - 1], U = this.c.mat.uniforms; this.a = null; this.leaves = false; this.gone = this.wet = this.char = this.rime = this.flash = 0; this.tongue = undefined; this.shed = this.sinks = false; if (this.c.bones.husk) this.c.bones.husk.scale.setScalar(1); U.uDissolve.value = U.uFrost.value = U.uFlash.value = 0; U.uSoak.value.set(0, 0, 0, 0); this.shift.set(0, 0, 0); this.size = (B.size || BALANCE.size) * T.size; this.c.setScale(this.size); this.c.group.visible = true; this.c.body.fresh(); this.c.play(this.mood || 'idle', 0); }
   dispose() { this.c.dispose(); }
 }
 
 export class View {
   /** app: {eng, atm, post, particles, ribbons, icons, rig, audio, opt}; def: a land (lands.js: makeLand) */
   constructor(app, def) {
-    Object.assign(this, { app, def, eng: app.eng, atm: app.atm, rig: app.rig, audio: app.audio, fx: app.fx }); const th = def.theme, p = th.post || {}; app.post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, p.vignette ?? 0.3); app.post.mBright.uniforms.th.value = p.threshold ?? 0.84;
-    this.stage = new N.Stage(app, def, { groundTexture: groundTex, cloudBank }); this.root = this.stage.root; this.eng.scene.add(this.root); this.stage.setQuality(this.eng.quality); this.fx.wetAt = (x, z, y) => this.stage.liquidAt(x, z, y - 0.1)?.kind; this.atm.bend([]);
-    this.growths = new Growths(this.atm, this.root, { level: () => (this.eng.quality < 0.8 ? 2 : 1) }); this.bars = new Bars(this.root, this.atm); this.elbow = new ElbowRoom(this.stage, { solid: (a, b) => !b.sensor }); this.figures = new Map(); this.objects = new Map(); this.flying = new Map(); this.battle = null; this.running = false; this.painted = new Set(); this.scar = null; this.cry = 0; this.t = 0; this.decor = []; this.leaving = new Set(); this.hand = null;
-    for (const f of def.fixtures || []) { const { mesh } = makeProp(this.atm, f.look); this.stage.addProp(mesh, { x: f.x, z: f.z }); this.decor.push(mesh); }
+    Object.assign(this, { app, def, eng: app.eng, atm: app.atm, rig: app.rig, audio: app.audio, fx: app.fx }); const th = def.theme, p = th.post || {}; app.post.params.set(p.bloom ?? 0.7, p.saturation ?? 1.12, p.contrast ?? 1.06, (p.vignette ?? 0.3) + 0.16); app.post.mBright.uniforms.th.value = p.threshold ?? 0.84;   // (the corners a little darker: the board is what one looks at)
+    this.stage = new N.Stage(app, def, { groundTexture: groundTex, cloudBank }); this.root = this.stage.root; this.eng.scene.add(this.root); this.stage.setQuality(this.eng.quality); this.fx.wetAt = (x, z, y) => this.stage.liquidAt(x, z, y - 0.1)?.kind; this.fx.icyAt = (x, z) => { const L = this.battle && this.battle.land, k = L ? L.index(x, z) : -1; return k >= 0 && L.kind[k] === 'ice'; }; this.atm.bend([]);
+    this.growths = new Growths(this.atm, this.root, { level: () => (this.eng.quality < 0.8 ? 2 : 1) }); this.bars = new Bars(this.root, this.atm); this.elbow = new ElbowRoom(this.stage, { solid: (a, b) => !b.sensor }); this.mark = new Mark(this.stage, this.root); this.doings = new Doings(this); this.country = new Country(this.stage, def); this.figures = new Map(); this.objects = new Map(); this.flying = new Map(); this.battle = null; this.running = false; this.painted = new Set(); this.scar = null; this.cry = 0; this.t = 0; this.decor = []; this.leaving = new Set();
+    for (const f of def.fixtures || []) { const { mesh } = makeProp(this.atm, f.look, { scale: THINGS[f.look] && THINGS[f.look].r && f.look === 'boulder' ? THINGS.boulder.r : 1 }); this.stage.addProp(mesh, { x: f.x, z: f.z }); this.decor.push(mesh); }
+    for (const q of this.country.nests) { const { mesh } = makeProp(this.atm, 'nest'); this.stage.addProp(mesh, { x: q.x, z: q.z, rot: q.i * 2.1 }); this.decor.push(mesh); }   // (where one lies who sits it out)
     this.paint = new N.GroundPaint(this.atm, { x0: -F.w / 2 - F.margin, z0: -F.d / 2 - F.margin, nx: Math.ceil((F.w + 2 * F.margin) / F.cell), nz: Math.ceil((F.d + 2 * F.margin) / F.cell), cell: F.cell }); this.last = {};
   }
-  dispose() { for (const f of this.leaving) f.dispose(); this.leaving.clear(); this.clearBattle(); for (const f of this.figures.values()) f.dispose(); this.figures.clear(); this.growths.dispose(); this.bars.dispose(); this.paint.dispose(); this.app.words.clear(); this.app.particles.clear(); this.app.ribbons.clear(); this.stage.dispose(); }
+  dispose() { for (const f of this.leaving) f.dispose(); this.leaving.clear(); this.clearBattle(); for (const f of this.figures.values()) f.dispose(); this.figures.clear(); this.growths.dispose(); this.bars.dispose(); this.mark.dispose(); this.paint.dispose(); this.app.words.clear(); this.app.particles.clear(); this.app.ribbons.clear(); this.stage.dispose(); }
 
   // ── before a battle: who stands where ──
   yAt(x, z) { const y = this.stage.yAt(x, z), lq = this.stage.liquidAt(x, z, y); return lq && !lq.frozen ? Math.max(y, lq.level - 0.35) : y; }
   /** the herds as they are set out just now: [[units], [units]], and the things among them; each is known by its id */
   setOut(herds, gifts = [], hide = null) {
-    const keep = new Set(); herds.forEach((h, side) => h.forEach((u) => { keep.add(u.id); let f = this.figures.get(u.id); if (!f) { this.figures.set(u.id, (f = new Figure(this, u, side))); if (hide === u.id) { f.hidden = true; f.c.group.visible = false; } else f.c.fire('land'); f.pos.set(u.x, this.yAt(u.x, u.z) + f.fly, u.z); } if (!f.held && (f.pos.x !== u.x || f.pos.z !== u.z)) { f.pos.set(u.x, this.yAt(u.x, u.z) + f.fly, u.z); f.prev.copy(f.pos); } f.unit = u; f.mood = u.rest ? 'sleep' : null; f.look = u.rest ? 0.6 : undefined; const el = u.nature !== undefined ? u.nature : BEASTS[u.kind].el; if (el !== f.el) f.turn(el); }));
+    const keep = new Set(); herds.forEach((h, side) => h.forEach((u) => { keep.add(u.id); let f = this.figures.get(u.id); if (!f) { this.figures.set(u.id, (f = new Figure(this, u, side))); if (hide === u.id) { f.hidden = true; f.c.group.visible = false; } else f.c.fire('land'); f.pos.set(u.x, this.yAt(u.x, u.z) + f.fly, u.z); } if (!f.held && (f.pos.x !== u.x || f.pos.z !== u.z)) { f.pos.set(u.x, this.yAt(u.x, u.z) + f.fly, u.z); f.prev.copy(f.pos); } f.unit = u; f.mood = u.rest ? 'sleep' : null; f.look = u.rest ? 0.35 : undefined; const el = u.nature !== undefined ? u.nature : BEASTS[u.kind].el; if (el !== f.el) f.turn(el); }));
     for (const [id, f] of this.figures) if (!keep.has(id)) { f.dispose(); this.figures.delete(id); }
-    const have = new Set(gifts.map((g) => g.id)); for (const [id, o] of this.objects) if (!have.has(id)) { o.mesh.removeFromParent(); this.objects.delete(id); } for (const g of gifts) { let o = this.objects.get(g.id); if (!o) { const { mesh } = makeProp(this.atm, g.kind, { scale: g.kind === 'boulder' ? THINGS.boulder.r : 1 }); mesh.receiveShadow = false; this.root.add(mesh); this.objects.set(g.id, (o = { mesh, kind: g.kind })); } o.mesh.position.set(g.x, this.yAt(g.x, g.z), g.z); }
+    const have = new Set(gifts.map((g) => g.id)); for (const [id, o] of this.objects) if (!have.has(id)) { o.mesh.removeFromParent(); this.objects.delete(id); } for (const g of gifts) { let o = this.objects.get(g.id); if (!o) { const { mesh } = makeProp(this.atm, g.kind, { scale: g.kind === 'boulder' ? THINGS.boulder.r : 1 }); mesh.receiveShadow = false; this.root.add(mesh); this.objects.set(g.id, (o = { mesh, kind: g.kind, at: new THREE.Vector3() })); mesh.position.set(g.x, this.yAt(g.x, g.z), g.z); } o.at.set(g.x, this.yAt(g.x, g.z), g.z); }
   }
   /** how high the ground is under a foot (null: there is none) */
   footAt = (x, z) => { const y = this.stage.markAt(x, z); return y < -1e8 ? null : y; };
@@ -59,33 +64,53 @@ export class View {
     if (big) { fx.dust(p.x, p.y, p.z, 9, 0xd8ccb0, 1.1); this.shake(0.10); this.say('thud', p, 0.7, 0.55); } else if (v > 1 && r.next() < 0.25 + W * 0.06) fx.dust(p.x, p.y, p.z, 1, this.def.dust ?? 0xd8d0b8, 0.22 + W * 0.02);
   }
   figure(id) { return this.figures.get(id) || null; }
+  // ── in the hand ──
+  /** whoever stood on the ledge stands in the world now, at a point of it: that one, not another like it */
+  adopt(u, c, at) { const f = new Figure(this, { ...u, x: at.x, z: at.z }, 0, c); f.pos.set(at.x, at.y + 0.3, at.z); f.c.group.position.copy(f.pos); this.figures.set(u.id, f); return f; }
+  disown(f) { for (const [id, q] of this.figures) if (q === f) this.figures.delete(id); f.c.group.removeFromParent(); return f.c; }
+  rename(f, u) { this.disown(f); this.root.add(f.c.group); this.figures.set(u.id, f); f.unit = u; }
+  /** somebody, or some thing, is taken up (H: hand.js: {f} or {o}) */
+  lift(H) { const f = H.f; if (f) { f.held = true; f.trip = null; f.look = 0; } }
+  /** how many pixels a metre is, where the camera looks */
+  get metre() { return this.eng.height / (2 * this.rig.dist * Math.tan((this.rig.camera.fov * Math.PI) / 360)); }
+  /** how tall it is on the screen just now, in pixels */
+  tallOn(H) { return (H.f ? H.f.c.tall : 1) * this.metre * Math.cos(this.rig.pitch); }
+  spotOf(o, out = {}) { this.rig.project(this._v.copy(o.mesh.position).setY(o.mesh.position.y + 0.5), this.eng.width, this.eng.height, out); out.r = 26; return out; }
+  /** it hangs over a point of the ground, drawn a little toward the place that is meant */
+  carry(H, x, z, to) { const k = to ? 0.38 : 0, X = N.lerp(x, to ? to.x : x, k), Z = N.lerp(z, to ? to.z : z, k), y = Math.max(-0.6, this.yAt(X, Z)) + 0.75; if (H.f) H.f.pos.set(X, y + H.f.fly * 0.5, Z); else if (H.o) (H.o.to = H.o.to || new THREE.Vector3()).set(X, y, Z); this.over = to ? this._over.set(to.x, Math.max(-0.6, this.yAt(to.x, to.z)) + 1.2, to.z) : null; }
+  _over = new THREE.Vector3();
+  unhand(H) { if (H.f) H.f.held = false; if (H.o) H.o.to = null; this.over = null; }
+  /** it goes where it belongs by itself, from where it is: in a jump `high` metres high, or let fall */
+  hop(id, high = 1.1) { const f = this.figures.get(id), o = this.objects.get(id); if (f) { f.held = false; f.trip = { a: f.c.group.position.clone(), t: 0, T: high ? 0.20 + f.c.group.position.distanceTo(f.pos) * 0.020 : 0.10, high }; } else if (o) { o.to = null; o.hop = 1; } }
+  /** it has been given its place, and comes down on it with all it weighs */
+  settle(id, high = 0) { this.hop(id, high); }
+  /** it is down */
+  landed(f) { const P = f.pos; f.trip = null; f.c.fire('land'); f.c.body.thump(5, f.size); this.fx.dust(P.x, P.y - f.fly, P.z, 7, 0xe8e2d4, 0.7); this.say('thud', P, 1.45, 0.5); }
+  /** it goes its own way, toward whoever looks on, and is gone */
+  sendOff(f) { this.disown(f); this.root.add(f.c.group); this.leaving.add(f); f.held = false; f.look = 0; f.mood = 'air'; const a = f.c.group.position.clone(); this.eng.uiTweens.run(0.5, (k) => { f.pos.set(a.x, a.y + Math.sin(k * Math.PI * 0.8) * 1.1 - k * k * 2.6, a.z + k * 3.2); }, { ease: (u) => u, onDone: () => { this.leaving.delete(f); f.dispose(); } }); }
   /** the point of the ground under a pixel → {x, z, y} */
   ground(px, py) { const E = this.eng, o = this._o1, d = this._o2; this.rig.ray(px, py, E.width, E.height, o, d); let y = 0, x = 0, z = 0; for (let k = 0; k < 4; k++) { const t = d.y < -0.02 ? (y - o.y) / d.y : 60; x = o.x + d.x * t; z = o.z + d.z * t; const h = this.yAt(x, z); y = h > -5 ? h : 0; } return { x, y, z }; }
   _o1 = new THREE.Vector3(); _o2 = new THREE.Vector3();
   /** where a figure is on the screen: the middle of it, and how large (r) */
   spot(f, out = {}) { const E = this.eng, g = f.c.group.position, h = f.c.tall; this.rig.project(this._v.set(g.x, g.y + h * 0.5, g.z), E.width, E.height, out); const a = out.x, b = out.y; this.rig.project(this._v.set(g.x, g.y + h, g.z), E.width, E.height, out); out.r = Math.max(18, Math.abs(b - out.y) * 1.1); out.x = a; out.y = b; return out; }
-  /** who, or which thing, is under a pixel. mine: only one's own → {f} | {o, id} | null */
-  pick(px, py, mine = false) {
-    let best = null, bd = 1; const q = {}; for (const [id, f] of this.figures) { if ((mine && f.side) || (f.a && !f.a.alive)) continue; this.spot(f, q); const d = Math.hypot(px - q.x, (py - q.y) * 0.9) / Math.max(q.r * 1.15, 26); if (d < bd) { bd = d; best = { f, id }; } }
-    for (const [id, o] of this.objects) { if (typeof id !== 'string') continue; const p = o.mesh.position; this.rig.project(this._v.set(p.x, p.y + 0.5, p.z), this.eng.width, this.eng.height, q); const d = Math.hypot(px - q.x, py - q.y) / 34; if (d < bd) { bd = d; best = { o, id }; } } return best;
+  /** who, or which thing, is under a pixel. mine: only one's own; but: not that one; near: how close to its middle, of 1 → {f, id} | {o, id} | null */
+  pick(px, py, mine = false, but = null, near = 1) {
+    let best = null, bd = near; const q = {}; for (const [id, f] of this.figures) { if (id === but || (mine && f.side) || (f.a && !f.a.alive)) continue; this.spot(f, q); const d = Math.hypot(px - q.x, (py - q.y) * 0.9) / Math.max(q.r * 1.15, 26); if (d < bd) { bd = d; best = { f, id }; } }
+    for (const [id, o] of this.objects) { if (typeof id !== 'string' || id === but) continue; const p = o.mesh.position; this.rig.project(this._v.set(p.x, p.y + 0.5, p.z), this.eng.width, this.eng.height, q); const d = Math.hypot(px - q.x, py - q.y) / 34; if (d < bd) { bd = d; best = { o, id }; } } return best;
   }
-  /** somebody is held by the scruff over a point. ok: it may be set down there; at: where it will stand */
-  carry(id, x, z, ok, at = [x, z]) { const f = this.figures.get(id), o = this.objects.get(id); if (f) { f.held = true; f.pos.set(x, Math.max(-0.4, this.yAt(x, z)) + 1.15 + f.fly, z); this.hand = { x: at[0], z: at[1], r: Math.max(0.7, f.c.girth[0] * 0.8), ok }; } else if (o) { o.mesh.position.set(x, this.yAt(x, z) + 0.9, z); this.hand = { x: at[0], z: at[1], r: 0.8, ok }; } }
-  /** it is let go of */
-  settle(id) { const f = this.figures.get(id); this.hand = null; if (!f) { this.fx.dust(this.objects.get(id)?.mesh.position.x ?? 0, 0, this.objects.get(id)?.mesh.position.z ?? 0, 5); return; } f.held = false; f.c.fire('land'); f.c.body.thump(4, f.size); f.pos.set(f.unit.x, this.yAt(f.unit.x, f.unit.z) + f.fly, f.unit.z); this.fx.dust(f.pos.x, f.pos.y - f.fly, f.pos.z, 7, 0xe8e2d4, 0.7); this.say('thud', f.pos, 1.4, 0.5); }
-  /** three have become one: they run together, and there it stands */
+  /** three have become one: they run together, and there it stands. (Said before the three are taken out of the herds: it is they who run) */
   grow({ into, of }) {
-    const x = into.x, z = into.z, y = this.yAt(x, z), T = this.eng.uiTweens; for (const id of of) { const f = this.figures.get(id); if (!f) continue; this.figures.delete(id); this.leaving.add(f); const a = f.pos.clone(); f.look = Math.atan2(x - a.x, z - a.z); f.mood = 'walk'; T.run(0.42, (k) => { f.pos.set(N.lerp(a.x, x, k), N.lerp(a.y, y, k) + Math.sin(k * Math.PI) * 0.8, N.lerp(a.z, z, k)); }, { ease: N.Ease.cubicIn, onDone: () => { this.leaving.delete(f); f.dispose(); } }); }
-    const el = into.nature !== undefined ? into.nature : BEASTS[into.kind].el, c = EL[el || 'phys']; T.delay(0.4, () => { if (!this.figures.has(into.id)) return; const f = this.figures.get(into.id); f.c.group.visible = true; f.hidden = false; f.c.fire('grow'); this.fx.m({ pos: [x, y + 0.8, z], count: 18, frame: [S.star, S.petal], life: [0.6, 1.1], speed: [2, 5.5], ringOut: 0.7, drag: 1.6, size: [0.18, 0.36], color: c.hi, colorEnd: c.color, spin: 4 }); this.fx.dust(x, y, z, 12, 0xf0e8d8, 1); this.shake(0.25); this.say('grow', f.pos); this.say('cry_' + into.kind, f.pos, 0.86); });
+    const x = into.x, z = into.z, y = this.yAt(x, z), T = this.eng.uiTweens; for (const id of of) { const f = this.figures.get(id); if (!f) continue; this.figures.delete(id); this.leaving.add(f); const a = f.c.group.position.clone(); f.held = false; f.trip = null; f.look = Math.atan2(x - a.x, z - a.z); f.mood = 'walk'; T.run(0.34, (k) => { f.pos.set(N.lerp(a.x, x, k), N.lerp(a.y, y, k) + Math.sin(k * Math.PI) * 0.9, N.lerp(a.z, z, k)); }, { ease: N.Ease.cubicIn, onDone: () => { this.leaving.delete(f); f.dispose(); } }); }
+    const el = into.nature !== undefined ? into.nature : BEASTS[into.kind].el, c = EL[el || 'phys']; T.delay(0.33, () => { if (!this.figures.has(into.id)) return; const f = this.figures.get(into.id); f.c.group.visible = true; f.hidden = false; f.c.fire('grow'); f.c.body.thump(7, f.size); this.fx.m({ pos: [x, y + 0.8, z], count: 18, frame: [S.star, S.petal], life: [0.6, 1.1], speed: [2, 5.5], ringOut: 0.7, drag: 1.6, size: [0.18, 0.36], color: c.hi, colorEnd: c.color, spin: 4 }); this.fx.dust(x, y, z, 12, 0xf0e8d8, 1); this.shake(0.25); this.say('grow', f.pos); this.say('cry_' + into.kind, f.pos, 0.86); });
   }
 
   // ── a battle ──
-  /** setup: {seed, herds, gifts}; rest: units that only lie there. The figures that stand there already are the ones that fight */
+  /** setup: {seed, herds, gifts}; rest: those who sit it out: they trot off. The figures that stand there already are the ones that fight */
   begin(setup, rest = []) {
-    this.hand = null; this.setOut([[...setup.herds[0], ...rest], setup.herds[1]], []); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const d of this.decor) d.visible = false; this.eng.reset(); const n = this.paint.nx * this.paint.nz; this.scar = new Float32Array(n); this.painted.clear(); this.paint.clear();
-    this.battle = new Battle({ stage: this.stage, def: this.def, seed: setup.seed, herds: setup.herds, things: setup.gifts || [], tell: (what, d) => this.hear(what, d) }); for (const a of this.battle.beasts) { const f = this.figures.get(a.unit.id); a.fig = f; f.a = a; a.shift = f.shift; a.girth = f.c.girth; f.pos.copy(a.pos); f.prev.copy(a.pos); } this.running = true; return this.battle;
+    this.mark.hide(); this.setOut([[...setup.herds[0], ...rest], setup.herds[1]], []); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const d of this.decor) d.visible = false; this.eng.reset(); const n = this.paint.nx * this.paint.nz; this.scar = new Float32Array(n); this.painted.clear(); this.paint.clear();
+    this.battle = new Battle({ stage: this.stage, def: this.def, seed: setup.seed, herds: setup.herds, things: setup.gifts || [], tell: (what, d) => this.hear(what, d) }); for (const a of this.battle.beasts) { const f = this.figures.get(a.unit.id); a.fig = f; f.a = a; a.shift = f.shift; a.girth = f.c.girth; f.pos.copy(a.pos); f.prev.copy(a.pos); } for (const u of rest) { const f = this.figures.get(u.id); if (f) f.leaves = true; } this.running = true; return this.battle;
   }
-  clearBattle() { if (!this.battle) return; for (const o of this.flying.values()) this.unshow(o); this.flying.clear(); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const f of this.figures.values()) f.fresh(); this.battle.dispose(); this.battle = null; this.running = false; this.bars.clear(); this.app.words.clear(); this.app.particles.clear(); this.app.ribbons.clear(); for (const d of this.decor) d.visible = true; this.paint.clear(); }
+  clearBattle() { if (!this.battle) return; for (const o of this.flying.values()) this.unshow(o); this.flying.clear(); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const f of this.figures.values()) f.fresh(); this.battle.dispose(); this.battle = null; this.running = false; this.bars.clear(); this.app.words.clear(); this.app.particles.clear(); this.app.ribbons.clear(); for (const d of this.decor) d.visible = true; this.paint.clear(); this.doings.clear(); }
   fixed(h) { const B = this.battle; if (!B || !this.running) return; for (const f of this.figures.values()) f.prev.copy(f.pos); for (const o of this.objects.values()) if (o.prev) o.prev.copy(o.t.pos); B.step(h); for (const a of B.beasts) a.fig.pos.copy(a.pos); }
   say(name, p, pitch = 1, vol = 1) { if (!this.audio || this.silent) return; const o = this.rig.project(this._v.set(p.x, p.y ?? 0, p.z), 1, 1); this.audio.play(name, pitch, vol, N.clamp((o.x - 0.5) * 1.2, -0.8, 0.8)); }
   _v = new THREE.Vector3();
@@ -93,9 +118,9 @@ export class View {
 
   /** something has happened in the battle that may be worth showing */
   hear(what, d) {
-    if (this.silent) return this.unseen(what, d); if (this.app.onTell) this.app.onTell(what, d); const fx = this.fx, r = fx.rng;
+    if (this.silent) return this.unseen(what, d); if (this.app.onTell) this.app.onTell(what, d); if (this.doings.hear(what, d)) return; const fx = this.fx, r = fx.rng;
     switch (what) {
-      case 'react': { const { rx, at } = d, el = d.d.with === 'wind' || d.d.with === 'stone' ? d.d.el : d.d.with; if (rx === 'burning' && at.host && at.host.ground) { if (r.next() < 0.5) fx.reaction('burning', at.x, at.y, at.z); } else if (this.often(rx, at)) { /* (one flourish in one place is enough) */ } else if (rx === 'burst') { fx.hit('flora', at.x, at.y + 0.4, at.z, 1.3); fx.kick(at.x, at.y, at.z, 2.4, 0xb8d890); } else fx.reaction(rx, at.x, at.y, at.z, el); if (JOLT[rx]) this.shake(JOLT[rx]); if (SOUND[rx]) this.say(SOUND[rx], at, 1, rx === 'burning' ? 0.6 : 1); this.app.words.say(rx, at); break; }
+      case 'react': { const { rx, at } = d, el = d.d.with === 'wind' || d.d.with === 'stone' ? d.d.el : d.d.with; if (at.host && at.host.ground && !JOLT[rx]) { if (!this.often(rx, at)) { fx.stir(rx, at.x, at.y, at.z, el); if (SOUND[rx] && r.next() < 0.3) this.say(SOUND[rx], at, 1.1, 0.35); } break; } else if (this.often(rx, at)) { /* (one flourish in one place is enough) */ } else if (rx === 'burst') { fx.hit('flora', at.x, at.y + 0.4, at.z, 1.3); fx.kick(at.x, at.y, at.z, 2.4, 0xb8d890); } else fx.reaction(rx, at.x, at.y, at.z, el); if (JOLT[rx]) this.shake(JOLT[rx]); if (SOUND[rx]) this.say(SOUND[rx], at, 1, rx === 'burning' ? 0.6 : 1); this.app.words.say(rx, at); break; }
       case 'gush': { const now = this.t, k = N.clamp(d.units * 0.5, 0.35, 1.1); if (d.el === 'wind' && now - (this.last.wind || 0) < 0.04) break; this.last[d.el] = now; if (d.r > 2.4) { const n = Math.round(d.r * 3); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, q = d.r * (0.35 + 0.6 * r.next()); this.spit(d.el, d.x + Math.cos(a) * q, d.y, d.z + Math.sin(a) * q, k * 0.7); } fx.kick(d.x, d.y - 0.2, d.z, d.r, EL[d.el].hi); } else this.spit(d.el, d.x, d.y, d.z, k); if (d.from) for (let i = 1; i < 5; i++) this.spit(d.el, N.lerp(d.from[0], d.x, i / 5), N.lerp(d.from[1], d.y, i / 5), N.lerp(d.from[2], d.z, i / 5), 0.5); this.say('shot_' + d.el, d, 0.9 + r.next() * 0.2, 0.7); break; }
       case 'deed': { const f = d.a.fig, D = d.a.act.d; f.shot = f.c.fire('act', { dur: D.takes }); if (this.t - this.cry > 0.5 && r.next() < 0.6) { this.cry = this.t; this.say('cry_' + d.a.kind, d.a.pos, 1.16 - d.a.tier * 0.12); } break; }
       case 'mimic': { const f = d.a.fig, clip = f.c.anim.clips[CLIP[d.name] || d.name] ? CLIP[d.name] || d.name : null; if (clip) { f.c.anim.stop(f.shot, 0.1); f.shot = f.c.fire(clip, { dur: d.a.act.d.takes }); f.shot.t = d.a.act.t; } break; }
@@ -111,7 +136,6 @@ export class View {
       case 'rush': this.say('whoosh', d.a.pos, 0.8); break; case 'hop': this.say('whoosh', d.a.pos, 1.1, 0.7); fx.dust(d.a.pos.x, d.a.pos.y, d.a.pos.z, 5); break;
       case 'landed': d.a.fig.c.body.thump(d.vy, d.a.fig.size); if (d.vy > 4) { d.a.fig.c.fire('land'); fx.dust(d.a.pos.x, d.a.pos.y, d.a.pos.z, 4); if (d.vy > 7) this.say('thud', d.a.pos, 0.9, 0.7); } break;
       case 'gust': { const [ux, uz] = d.dir || [0, 0]; for (let i = 0; i < 22; i++) { const a = d.all ? r.next() * 6.283 : Math.atan2(uz, ux) + r.range(-0.55, 0.55), s = r.range(7, 14), q = r.range(0.2, 1.6); fx.p.emit({ pos: [d.x + Math.cos(a) * q, d.y + r.range(-0.4, 0.7), d.z + Math.sin(a) * q], count: 1, frame: [S.gust, S.leaf, S.gust, S.dust], blend: 'alpha', life: [0.35, 0.65], vel: [Math.cos(a) * s, r.range(0, 1.4), Math.sin(a) * s], drag: 1.8, size: [0.3, 0.75], color: d.el && d.el !== 'wind' ? EL[d.el].hi : 0xe4fff4, alpha: 0.75, spin: 6 }); } this.say('gust', d, 1, 1.3); break; }
-      case 'blow': { for (let i = 0; i < 18; i++) fx.p.emit({ pos: [d.x + r.range(-6, 6), 0.5 + r.next() * 2, d.z + r.range(-6, 6)], count: 1, frame: [S.gust, S.leaf], blend: 'alpha', life: [0.6, 1.0], vel: [d.dir[0] * (7 + 8 * d.k), 0.3, d.dir[1] * (7 + 8 * d.k)], size: [0.35, 0.8], color: 0xe8ffe8, alpha: 0.6, spin: 4 }); this.say('gust', d, 0.8, 0.8); break; }
       case 'whirl': this.say('gust', d.w.pos, 0.7, 1.2); break;
       case 'arc': this.app.ribbons.bolt(d.from, d.to, { width: d.big ? 0.3 : 0.2, color: 0xb48cff, life: 0.2, jag: 0.5 }); fx.forks(d.to[0], d.to[1], d.to[2], 2, 0xb088ff, 0.7, 0.4); this.say('zap', { x: d.to[0], y: d.to[1], z: d.to[2] }, 1.1, 0.7); break;
       case 'bolt': { const [x, y, z] = d.to, top = [x + r.range(-2, 2), y + (d.small ? 6 : 18), z + r.range(-2, 2)]; for (const [w, c] of [[d.small ? 0.35 : 0.6, 0xa070ff], [0.14, 0xffffff]]) this.app.ribbons.bolt(top, [x, y, z], { width: w, color: c, life: 0.24, jag: 0.9, forks: 2 }); if (!d.small) { fx.hit('volt', x, y + 0.6, z, 2); fx.kick(x, y, z, 2.6); this.shake(0.4); this.say('thunder', { x, y, z }, 1, 1); } break; }
@@ -148,7 +172,7 @@ export class View {
 
   // ── things ──
   show(t) {
-    const o = { t, prev: t.pos.clone ? t.pos.clone() : new THREE.Vector3(t.pos.x, t.pos.y, t.pos.z), age: 0 }; const own = t.look === 'gem', scale = t.look === 'boulder' ? t.reach : 1; const { mesh } = makeProp(this.atm, t.look, { scale, el: own ? t.el : undefined }); o.mesh = mesh; mesh.receiveShadow = false; this.root.add(mesh); o.loose = !!(t.body && t.body.invMass > 0); if (!o.loose) { mesh.position.set(t.x, t.y, t.z); mesh.rotation.y = t.yaw || 0; } if (t.look === 'pillar' || t.look === 'bamboo') { o.rise = t.look === 'pillar' ? 0.28 : 0.6; if (t.look === 'pillar' && !this.silent) { this.fx.kick(t.x, t.y, t.z, 1.8, 0xc8b898); this.say('rumble', t.pos, 1.7, 0.5); this.shake(0.25); } } this.objects.set(t, o);
+    const o = { t, prev: t.pos.clone ? t.pos.clone() : new THREE.Vector3(t.pos.x, t.pos.y, t.pos.z), age: 0 }; const own = t.look === 'gem', scale = t.look === 'boulder' ? t.reach : 1; const { mesh } = makeProp(this.atm, t.look, { scale, el: own ? t.el : undefined }); o.mesh = mesh; mesh.receiveShadow = false; this.root.add(mesh); o.loose = !!(t.body && t.body.invMass > 0); if (!o.loose) { mesh.position.set(t.x, t.y, t.z); mesh.rotation.y = t.yaw || 0; } if (t.look === 'pillar' || t.look === 'bamboo' || t.lasts) { o.rise = t.look === 'pillar' ? 0.28 : t.lasts ? 0.34 : 0.6; if (t.look === 'pillar' && !this.silent) { this.fx.kick(t.x, t.y, t.z, 1.8, 0xc8b898); this.say('rumble', t.pos, 1.7, 0.5); this.shake(0.25); } } this.objects.set(t, o);
   }
   drop(t, how) {
     const o = this.objects.get(t); if (!o) return; this.objects.delete(t); o.mesh.removeFromParent(); const P = t.pos, fx = this.fx; if (how === 'broke') { if (t.look === 'gem') { fx.spray(P.x, P.y, P.z, 10, S.facet, EL[t.el].hi, { speed: [2, 6], gravity: 14, size: [0.16, 0.34], spin: 9 }); this.say('shatter', P, 1.2, 0.8); } else { fx.spray(P.x, P.y, P.z, 14, t.look === 'bamboo' ? S.leaf : S.chunk, t.look === 'bamboo' ? 0x9acc48 : 0x9a8f98, { speed: [2, 6], gravity: 15, size: [0.2, 0.44], spin: 9 }); fx.dust(P.x, t.y, P.z, 9, 0xc8bca8, 0.8); this.say('break', P); } }
@@ -163,18 +187,17 @@ export class View {
 
   // ── a frame ──
   frame(dt, rdt) {
-    this.t += rdt; const B = this.battle, st = this.stage, k = B && this.running ? N.clamp(this.eng._acc / this.eng.fixedStep, 0, 1) : 1, busy = B && dt > 0; st.update(dt || rdt * 0.0001); creatureLod.level = this.eng.quality < 0.75 || this.rig.dist > 33 ? 1 : 0; if (busy) this.elbow.settle(B.beasts.filter((a) => a.alive || !a.gone), dt);
+    this.t += rdt; const B = this.battle, st = this.stage, k = B && this.running ? N.clamp(this.eng._acc / this.eng.fixedStep, 0, 1) : 1, busy = B && dt > 0; st.update(dt || rdt * 0.0001); creatureLod.level = this.eng.quality < 0.75 || this.metre < 46 ? 1 : 0; if (busy) this.elbow.settle(B.beasts.filter((a) => a.alive || !a.gone), dt);
     this.growths.begin(); this.bars.begin(this.eng.camera); const bend = []; { const U = this.atm.uniforms.uWind.value, k = U.z * (0.55 + 0.45 * Math.sin(this.t * 1.3) * Math.sin(this.t * 0.47 + 1)); this.gustX = U.x * k; this.gustZ = U.y * k; }
     for (const f of this.figures.values()) this.figureFrame(f, dt, rdt, k, bend); for (const f of this.leaving) this.figureFrame(f, dt, rdt, k, bend);
-    if (this.hand) { const H = this.hand, y = this.yAt(H.x, H.z), z = this.app.marks, n = 22; for (let i = 0; i < n; i++) if (i % 2 === 0) for (let j = 0; j < 3; j++) { const a = ((i + j * 0.34) / n) * 6.283 + this.t * 0.25; z.sprite('alpha', H.x + Math.cos(a) * H.r, y + 0.06, H.z + Math.sin(a) * H.r, 0.15, S.dot, H.ok ? [1, 1, 1] : [1, 0.55, 0.5], 0.95, 0, 1); } }
-    this.atm.bend(bend); if (B) { this.groundFrame(rdt); this.thingFrame(dt, rdt, k); this.tieFrame(); } else this.idleThings(rdt); this.paint.update(rdt); this.growths.end(); this.bars.end();
-    const tall = this.eng.width < this.eng.height; if (tall !== this.tall) { this.tall = tall; for (const b of this.stage.before || NONE) b.mesh.visible = b.from !== (tall ? 'left' : 'long'); }
+    this.mark.frame(rdt);
+    this.doings.frame(dt, rdt); this.atm.bend(bend); if (B) { this.groundFrame(rdt); this.thingFrame(dt, rdt, k); this.tieFrame(); } else this.idleThings(rdt); this.paint.update(rdt); this.growths.end(); this.bars.end();
     const th = this.def.theme; this.fx.ambient(th.ambient, rdt, this.rig.target); for (const v of this.stage.vents || NONE) this.fx.vent(v.kind, v.x, v.y, v.z, v.k, rdt); this.skyFrame(rdt);
   }
   /** what the sky is doing: how hard the wind leans on the grass, and what comes down */
   skyFrame(dt) {
     const B = this.battle, w = B ? B.exchange.wind : null, W0 = this.def.theme.atm.wind, U = this.atm.uniforms.uWind.value, v = w ? Math.hypot(w.x, w.z) : 0, on = v > 0.05, hard = on ? Math.max(1, 0.7 + v * 0.9) : 1; U.x = N.damp(U.x, on ? w.x / v : W0[0], 1.2, dt); U.y = N.damp(U.y, on ? w.z / v : W0[1], 1.2, dt); U.z = N.damp(U.z, W0[2] * hard, 1.2, dt);
-    const kind = FALLS[this.def.weather]; if (B && kind && this.running) this.fx.ambient(kind, dt * (0.25 + 1.6 * B.weather.fierce), this.rig.target);
+    if (B && this.running) { for (const w of B.weather.kinds) if (FALLS[w]) this.fx.ambient(FALLS[w], dt * (0.25 + 1.6 * B.weather.fierce), this.rig.target); }
   }
   figureFrame(f, dt, rdt, k, bend) {
     const a = f.a, c = f.c, g = c.group, now = a ? dt : rdt, M = f.m; let speed = 0, still = false; f.age += now; M.air = M.falling = M.down = M.hang = M.hard = M.calm = false; M.look = null; M.wind[0] = this.gustX; M.wind[1] = this.gustZ;
@@ -185,7 +208,13 @@ export class View {
       const o = a.vessel.out, U = c.mat.uniforms; f.wet = N.damp(f.wet, N.sat((o.water || 0) / 1.6), 4, dt); f.char = N.damp(f.char, a.alive ? N.sat((o.fire || 0) * 0.4) * (a.own === 'fire' ? 0 : 0.55) : 0.15, o.fire > 0.2 ? 1.2 : 0.35, dt); f.rime = N.damp(f.rime, still ? 1 : N.sat(((o.ice || 0) + (o.frozen || 0)) * 0.3), still ? 14 : 5, dt); U.uSoak.value.set(f.wet, f.char, 0, 0); U.uFrost.value = f.rime; f.flash = Math.max(0, f.flash - dt * 5); U.uFlash.value = f.flash * 0.75;
       if (a.alive) { if (o.fire > 0.3 && a.own !== 'fire') this.growths.on(c, 'fire', Math.min(1.1, 0.45 + o.fire * 0.4)); if (dt > 0 && this.fx.rng.next() < dt * 5) { const el = top(o, a.own); if (el) { const q = this.fx.rng.next() * 6.283, r = a.radius * 0.8; this.fx.cling(el, a.pos.x + Math.cos(q) * r, a.pos.y + a.height * (0.3 + 0.5 * this.fx.rng.next()), a.pos.z + Math.sin(q) * r); } } if (a.stunT > 0.05 && !still && this.fx.rng.next() < dt * 14) this.fx.forks(a.pos.x, a.pos.y + a.height * 0.8, a.pos.z, 1, 0xc0a0ff, 0.6, 0.3); /* (whoever is over the edge and under it has no line any more: nobody follows it down there) */ if (!(gy === null && a.pos.y < -0.6)) this.bars.put(g.position.x, g.position.y + c.tall + 0.28, g.position.z, a.hp / a.maxHp, SIDE[f.side], a.spec.giant ? 132 : 34 + a.tier * 12); if (a.brittleT > 0) U.uFlash.value = Math.max(U.uFlash.value, 0.10 + 0.08 * Math.sin(this.t * 14)); }
       if (f.tongue && (f.tongue.t -= dt) > 0) { const b = f.tongue.to, y = a.pos.y + a.height * 0.62, h = a.radius * 1.1; this.app.ribbons.beam([a.pos.x + Math.sin(a.yaw) * h, y, a.pos.z + Math.cos(a.yaw) * h], [b.pos.x, b.mid ?? b.pos.y + 0.3, b.pos.z], { width: 0.16, color: 0xf08aa0, life: 0.05 }); }
-    } else { if (f.held) { g.position.x = N.damp(g.position.x, f.pos.x, 26, rdt); g.position.y = N.damp(g.position.y, f.pos.y, 20, rdt); g.position.z = N.damp(g.position.z, f.pos.z, 26, rdt); } else g.position.lerp(f.pos, 1 - Math.exp(-18 * rdt)); g.rotation.y = f.yaw = N.dampAngle(f.yaw, f.look ?? (f.side ? -Math.PI / 2 : Math.PI / 2), 6, rdt); M.hang = !!f.held; M.calm = !f.mood || f.mood === 'idle'; if (this.hand && !f.held) M.look = f.see.set(this.hand.x, 1.2, this.hand.z); c.play(f.held ? 'held' : f.mood || 'idle', 0.2); g.visible = !f.hidden; }
+    } else {
+      if (f.leaves) { if (f.pos.z < F.d / 2 + 6) { f.pos.z += rdt * 4.4; f.pos.y = this.yAt(f.pos.x, f.pos.z) + f.fly; f.mood = 'walk'; f.look = 0; speed = 4.4; } else f.hidden = true; } else if (f.hidden && f.unit.rest) f.hidden = false;   // (it gets out of the way while the others are at it)
+      const K = f.trip, size = (BEASTS[f.unit.kind].size || BALANCE.size) * BALANCE.tiers[(f.unit.tier || 1) - 1].size * (f.unit.rest && !f.held ? 0.8 : 1); if (Math.abs(size - f.size) > 0.004) c.setScale((f.size = N.damp(f.size, size, 14, rdt)));
+      if (K) { const u = Math.min(1, (K.t += rdt) / K.T), e = K.high ? u : u * u; g.position.lerpVectors(K.a, f.pos, e); g.position.y += K.high * 4 * u * (1 - u); M.air = u < 1 && K.high > 0; if (u >= 1) this.landed(f); } else if (f.held) { g.position.lerp(f.pos, 1 - Math.exp(-52 * rdt)); } else g.position.lerp(f.pos, 1 - Math.exp(-26 * rdt));
+      if (f.poke > 0) { if (f.poke === 1) c.body.thump(3.2, f.size); f.poke = Math.max(0, f.poke - rdt * 6); }
+      g.rotation.y = f.yaw = N.dampAngle(f.yaw, f.look ?? (f.picked ? 0 : f.side ? -f.pos.x * 0.07 : Math.PI + (f.pos.x > 0.1 ? 0.62 : -0.62)), f.held ? 14 : 7, rdt); M.hang = !!f.held; M.calm = !f.picked && (!f.mood || f.mood === 'idle'); if (this.over && !f.held) M.look = f.see.copy(this.over); c.play(f.held ? 'held' : M.air ? 'air' : f.picked ? 'cheer' : f.mood || 'idle', 0.16); g.visible = !f.hidden;
+    }
     M.speed = speed; M.still = still; c.update(now, M); if (f.shed && c.bones.husk) c.bones.husk.scale.setScalar(0.02); f.grown = N.damp(f.grown, f.el && (!a || a.alive) ? 1 : 0, 3.5, now || rdt); if (f.el && f.grown > 0.04 && g.visible) { g.updateMatrixWorld(true); this.growths.on(c, f.el, f.grown * (0.85 + 0.15 * Math.sin(f.age * 3))); } else if (a && a.vessel.out.fire > 0.3) g.updateMatrixWorld(true);
     if (bend.length < 8 && g.visible && !f.fly) bend.push([g.position.x, g.position.y, g.position.z, (a ? a.radius : 0.7) * 1.5]);
   }
@@ -196,7 +225,7 @@ export class View {
       const o = q.vessel.out, k = q.k, m = q.vessel.m; seen.add(k); const fire = q.over === 'lava' ? 0 : o.fire || 0, ice = (o.ice || 0) + (o.frozen || 0), made = m.made.flora; let char = made ? N.sat(1 - (q.vessel.in.flora || 0) / made) : 0; if (fire > 0.3) scar[k] = Math.min(0.75, scar[k] + dt * 0.5); char = Math.max(char * 0.95, q.afloat ? 0 : scar[k]);
       P.set(k, COVER.wet, q.afloat ? 0 : N.sat((o.water || 0) / 1.0)); P.set(k, COVER.rime, q.over === 'ice' ? 0 : N.sat(ice / 0.9)); P.set(k, COVER.char, char); P.set(k, COVER.green, N.sat(((o.flora || 0) + (o.quicken || 0)) / 1.3)); P.set(k, COVER.heat, N.sat(fire)); P.set(k, COVER.charge, N.sat((o.volt || 0) * 0.8)); P.set(k, COVER.undone, q.afloat && ((this.def.water[0] && this.def.water[0].frozen && q.over === 'water' && ice < 0.3) || (q.over === 'lava' && q.solid)) ? 1 : 0);
       const h = hash(k), h2 = hash(k + 77); if (fire > 0.22) { fires++; const s = 0.7 + Math.min(1.3, fire) * 1.15; if (h > 0.22) G.at('fire', q.x + (h - 0.5) * 0.6, q.y - 0.05, q.z + (h2 - 0.5) * 0.6, s * (0.7 + 0.6 * h), h * 6.283 + this.t * 0.5, 0.9 + 0.3 * Math.sin(this.t * 9 + k)); if (h2 > 0.6) G.at('fire', q.x + (h2 - 0.5) * 0.9, q.y - 0.05, q.z - (h - 0.5) * 0.9, s * 0.6, h2 * 6.283, 0.85 + 0.35 * Math.sin(this.t * 11 + k * 2)); if (r.next() < dt * 0.7) fx.smoke(q.x, q.y + 0.9, q.z, 1, 0.9, 0x4a424c); if (r.next() < dt * 0.9) fx.embers(q.x, q.y + 0.5, q.z, 1, 0xffb050, 3); }
-      if (ice > 0.8 && h > 0.72 && q.over !== 'ice') G.at('ice', q.x + (h2 - 0.5) * 0.4, q.y - 0.03, q.z, 0.35 + Math.min(1, ice * 0.35) * 0.5, h2 * 6.283); if ((o.flora || 0) > 0.5 && h2 > 0.55) G.at('flora', q.x, q.y - 0.02, q.z + (h - 0.5) * 0.5, 0.5 + Math.min(1.4, o.flora) * 0.45, h * 6.283); if ((o.steam || 0) > 0.25 && r.next() < dt * 2.4) fx.steam(q.x, q.y + 0.3, q.z, 1, 1.1); if ((o.volt || 0) > 0.3 && r.next() < dt * 1.6) fx.crawl(q.x, q.y, q.z, 0.9, 1, 0xa070ff, 0.07);
+      if (ice > 0.8 && h > (q.afloat ? 0.93 : 0.76) && q.over !== 'ice') G.at('ice', q.x + (h2 - 0.5) * 0.4, q.y - 0.03, q.z, 0.35 + Math.min(1, ice * 0.35) * 0.5, h2 * 6.283); if ((o.flora || 0) > 0.5 && h2 > 0.55) G.at('flora', q.x, q.y - 0.02, q.z + (h - 0.5) * 0.5, 0.5 + Math.min(1.4, o.flora) * 0.45, h * 6.283); if ((o.steam || 0) > 0.25 && r.next() < dt * 2.4) fx.steam(q.x, q.y + 0.3, q.z, 1, 1.1); if ((o.volt || 0) > 0.3 && r.next() < dt * 1.6) fx.crawl(q.x, q.y, q.z, 0.9, 1, 0xa070ff, 0.07);
     }
     for (const k of this.painted) if (!seen.has(k)) for (let c = 0; c < 7; c++) P.set(k, c, c === COVER.char && scar[k] > 0 ? scar[k] : c === COVER.undone && L.kind[k] === 'water' && this.def.water && this.def.water[0].frozen ? 1 : 0); this.painted = seen; if (fires > 5 && this.t - (this.last.crackle || 0) > 1.4) { this.last.crackle = this.t; this.say('ignite', this.rig.target, 0.7, Math.min(0.7, fires / 40)); }
   }
@@ -211,12 +240,12 @@ export class View {
   /** what somebody holds over its head before it throws it */
   inHand(p, by) { const u = N.sat(by.act.t / by.act.d.takes / 0.35), P = by.pos; p.set(N.lerp(p.x, P.x, u), N.lerp(p.y, P.y + by.height * 1.15, u), N.lerp(p.z, P.z, u)); }
   tieFrame() { for (const t of this.battle.ties) { const a = t.a, b = t.b, p = [a.pos.x, a.mid ?? a.pos.y + 0.4, a.pos.z], q = [b.pos.x, b.mid ?? b.pos.y + 0.4, b.pos.z], slack = Math.max(0, t.long - Math.hypot(p[0] - q[0], p[2] - q[2])), live = (a.on?.('volt') || 0) + (b.on?.('volt') || 0) > 0.3; let was = p; for (let i = 1; i <= 6; i++) { const u = i / 6, c = [N.lerp(p[0], q[0], u), N.lerp(p[1], q[1], u) - Math.sin(u * Math.PI) * (0.15 + slack * 0.25), N.lerp(p[2], q[2], u)]; this.app.ribbons.beam(was, c, { width: live ? 0.13 : 0.08, color: live ? 0xc8a0ff : 0xfff4e4, life: 0.03 }); was = c; } } }
-  idleThings(dt) { for (const o of this.objects.values()) if (o.kind === 'windseed') o.mesh.rotation.y += dt * 0.6; }
+  idleThings(dt) { for (const o of this.objects.values()) { if (o.kind === 'windseed') o.mesh.rotation.y += dt * 0.6; const P = o.mesh.position, to = o.to || o.at; if (to) { if (o.hop > 0) o.hop = Math.max(0, o.hop - dt * 5); P.lerp(to, 1 - Math.exp(-(o.to ? 52 : 24) * dt)); if (o.hop > 0) P.y += Math.sin(o.hop * Math.PI) * 0.25; } } }
   /** nothing is shown and nothing is heard, while a battle that has been fought already is run to where it is wanted */
   quiet(on) { this.silent = on; }
 }
 /** what is seen in the air of each weather, more of it the worse it gets */
-const NONE = [], FALLS = { gale: 'leaves', storm: 'rain', damp: 'rain', cold: 'snow', cinders: 'embers' };
+const NONE = [], FALLS = { gale: 'leaves', storm: 'rain', sprout: 'motes', crack: 'snow', melt: 'embers' };
 const CLIP = { bubble: 'breath', frost: 'breath', gust: 'breath', spores: 'spray', plant: 'toss', throw: 'toss', snowball: 'scoop', pillar: 'stomp', thread: 'spin', magnet: 'pinch', echo: 'mimic', pound: 'pound', roar: 'roar' };
 const BALL = new THREE.IcosahedronGeometry(1, 4), _o = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), B_ENDED = (B) => B && B.ended && B.quiet > 0.4;
 const top = (o, own) => { let b = null, v = 0.3; for (const e in o) if (e !== own && o[e] > v) { v = o[e]; b = e; } return b; };

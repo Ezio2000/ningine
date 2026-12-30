@@ -17,7 +17,7 @@ const SPLASH = { water: [0xdff2ff, 0xe8f8ff, 0xffffff], lava: [0xffa038, 0xffc45
 
 export class FX {
   /** ctx: {particles, iconSprites, ribbons, shake(a)}. Set `wetAt(x, z, y) → 'water' | 'lava' | null` to tell it where something liquid lies, and what: nothing leaves a mark there, and what splashes up is that */
-  constructor(ctx) { this.ctx = ctx; this.p = ctx.particles; this.icons = ctx.iconSprites; this.rib = ctx.ribbons; this.rng = new N.RNG(9); this.ambT = {}; this.wetAt = null; }
+  constructor(ctx) { this.ctx = ctx; this.p = ctx.particles; this.icons = ctx.iconSprites; this.rib = ctx.ribbons; this.rng = new N.RNG(9); this.ambT = {}; this.wetAt = null; this.icyAt = null; }
   col(el) { return EL[el] || EL.phys; }
   bit(el) { return BIT[el] ?? S.dot; }
   /** matter: alpha-blended unless it says otherwise */
@@ -44,7 +44,7 @@ export class FX {
   /** matter thrown up and out, to fall back under its own weight */
   spray(x, y, z, n, frame, color, o = {}) { this.p.emit({ pos: [x, y, z], count: n, frame, blend: o.lit ? 'add' : 'alpha', radius: o.radius ?? 0.2, life: o.life ?? [0.45, 0.85], speed: o.speed ?? [1.5, 4.5], dir: [0, o.up ?? 1, 0], spread: o.spread ?? 0.9, gravity: o.gravity ?? 13, drag: o.drag ?? 0.6, size: o.size ?? [0.14, 0.3], grow: o.grow ?? 1, color, colorEnd: o.colorEnd, spin: o.spin ?? 7, stretch: o.stretch ?? 0, alpha: o.alpha ?? 1, delay: o.delay }); }
   /** a mark left on the ground (scorch, frost, a wet blot, cracks) */
-  decal(frame, x, y, z, size, color, life = 1.6, o = {}) { this.p.emit({ pos: [x, y + (o.lift ?? 0.1), z], count: 1, frame, blend: 'alpha', size: [size, size], grow: o.grow ?? 1, life: [life, life], color, alpha: o.alpha ?? 0.8, flat: true, rot: o.rot ?? this.rng.next() * 6, spin: o.spin ?? 0, fadeIn: o.fadeIn ?? 0.06, fadeOut: o.fadeOut ?? 0.6, sEase: 1, delay: o.delay ? [o.delay, o.delay] : undefined }); }
+  decal(frame, x, y, z, size, color, life = 1.6, o = {}) { if ((frame === S.crack || frame === S.scorch) && this.icyAt && this.icyAt(x, z)) color = frame === S.crack ? 0xf4fbff : 0xa8cfe6; this.p.emit({ pos: [x, y + (o.lift ?? 0.1), z], count: 1, frame, blend: 'alpha', size: [size, size], grow: o.grow ?? 1, life: [life, life], color, alpha: o.alpha ?? 0.8, flat: true, rot: o.rot ?? this.rng.next() * 6, spin: o.spin ?? 0, fadeIn: o.fadeIn ?? 0.06, fadeOut: o.fadeOut ?? 0.6, sEase: 1, delay: o.delay ? [o.delay, o.delay] : undefined }); }
   /** what an element leaves where it struck: the same ground, changed */
   stain(el, x, y, z, k = 1, life = 2.6) {
     const lq = this.wetAt && this.wetAt(x, z, y); if (lq) { this.decal(S.ripple, x, y, z, 0.5 * k, SPLASH[lq][2], 0.6, { grow: 2.4, alpha: 0.4 }); return; }   // what is liquid keeps no mark: it only stirs
@@ -126,6 +126,17 @@ export class FX {
   /** a small gold chevron over a target struck from above */
   highGround(x, y, z) { this.p.emit({ pos: [x, y + 0.5, z], count: 1, frame: S.chev, blend: 'alpha', life: [0.5, 0.5], vel: [0, -2.2, 0], drag: 3, size: [0.5, 0.5], color: 0xffe08a, rot: false, fadeIn: 0.1, fadeOut: 0.5 }); }
   iconPop(idx, x, y, z, size = 1.3) { this.icons.emit({ pos: [x, y, z], count: 1, frame: idx, blend: 'alpha', life: [1.0, 1.0], vel: [0, 1.5, 0], drag: 2.2, size: [size * 0.35, size * 0.35], grow: 1 / 0.35, sEase: 1, rot: false, fadeIn: 0.06, fadeOut: 0.3 }); }
+  /** the same meetings, where it is only the ground they happen on, and many of them: a stir of what met, no more */
+  stir(type, x, y, z, el) {
+    switch (type) {
+      case 'frozen': case 'melt': this.stain('ice', x, y, z, 0.8, 1.6); this.m({ pos: [x, y + 0.2, z], count: 3, frame: S.flake, radius: 0.5, life: [0.5, 0.9], speed: [0.4, 1.4], drag: 2, size: [0.12, 0.22], color: 0xf4fbff, spin: 3 }); break;
+      case 'vaporize': case 'condense': this.steam(x, y + 0.2, z, 3, 0.8); break;
+      case 'charged': case 'superconduct': case 'quicken': case 'aggravate': this.crawl(x, y, z, 0.9, 2, 0x9a68ff, 0.07); this.sparks(x, y + 0.3, z, 3, 0xc0a0ff, 4, 3); break;
+      case 'burning': this.flames(x, y + 0.1, z, 3, 0.7, 0xffd060, 0xb02808, { spread: 0.7 }); this.embers(x, y + 0.2, z, 2); break;
+      case 'bloom': case 'burst': this.spray(x, y + 0.2, z, 4, [S.leaf, S.petal], 0xb4e060, { speed: [0.8, 2.2], gravity: 3, drag: 1.5, size: [0.12, 0.24], spin: 6, colorEnd: 0x6aa830 }); break;
+      default: this.m({ pos: [x, y + 0.3, z], count: 4, frame: this.bit(el), radius: 0.4, life: [0.4, 0.7], speed: [1.2, 3], drag: 2, size: [0.12, 0.22], color: this.col(el).color, spin: 5 });
+    }
+  }
   /**
    * Reaction flourish — built from the two things that met, turning into what they leave: the cause can be read off the picture.
    * `el`: the other element, for the reactions that take one (swirl, crystal)

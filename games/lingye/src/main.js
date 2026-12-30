@@ -1,6 +1,6 @@
 // 《灵野》— the page: an engine, one land on stage at a time, a camera, a ledge, an interface, and somebody who leads through it all (flow.js).
 import * as N from 'ningine';
-import { Creature, loadCreatures, keepModels, FX, iconAtlas, defineSfx, defineVoices, MUSIC } from '@ningine/assets';
+import { Creature, loadCreatures, loadProps, makeProp, keepModels, FX, iconAtlas, defineSfx, defineVoices, MUSIC } from '@ningine/assets';
 import { View, loadThings, THINGS_THERE } from './show/view.js';
 import { Words } from './show/words.js';
 import { Shots } from './show/shots.js';
@@ -11,13 +11,14 @@ import { Flow } from './flow.js';
 import { makeLand, loadLand, LANDS } from './lands.js';
 import { BEASTS, KINDS } from './bestiary.js';
 import { Battle } from './battle.js';
+import { SORT } from './weather.js';
 const store = { get(k, d) { try { return { ...d, ...JSON.parse(localStorage.getItem('lingye.' + k) || '{}') }; } catch { return d; } }, set(k, v) { try { localStorage.setItem('lingye.' + k, JSON.stringify(v)); } catch { /* (it is only a setting) */ } } };
 
 class App {
   constructor() {
     const canvas = document.getElementById('gl'), root = document.getElementById('ui'), eng = (this.eng = new N.Engine({ canvas, maxPixelRatio: 2, screenDepth: false })); this.atm = new N.Atmosphere(); this.atm.attach(eng); this.atm.uniforms.uCloudTex.value = N.sharedNoise(); this.post = eng.post = new N.PostFX(eng.renderer, {}); eng.resize(); this.opt = store.get('opt', { music: true, sound: true, shake: true, quick: false }); eng.autoQuality = true;
     this.particles = new N.Particles(this.atm, N.sharedAtlas()); this.marks = new N.Particles(this.atm, N.sharedAtlas(), { maxAdd: 8, maxAlpha: 160, order: 8 }); this.icons = new N.Particles(this.atm, iconAtlas(), { maxAdd: 8, maxAlpha: 8, texMix: 1, order: 9 }); this.ribbons = new N.Ribbons(); eng.scene.add(this.particles.group, this.marks.group, this.ribbons.mesh);
-    this.rig = new N.TopDownRig(eng.camera, { dist: 23, pitch: 25, fov: 44, minDist: 5, maxDist: 70 }); this.shots = new Shots(this); this.fx = new FX({ atm: this.atm, particles: this.particles, iconSprites: this.icons, ribbons: this.ribbons, shake: (k) => this.view && this.view.shake(k) }); this.audio = new N.Audio(); defineSfx(this.audio); defineVoices(this.audio); this.audio.prepare(); this.view = null; this.mood = null; this.hover = null;
+    this.rig = new N.TopDownRig(eng.camera, { dist: 28, pitch: 48, fov: 30, minDist: 5, maxDist: 110 }); this.shots = new Shots(this); this.fx = new FX({ atm: this.atm, particles: this.particles, iconSprites: this.icons, ribbons: this.ribbons, shake: (k) => this.view && this.view.shake(k) }); this.audio = new N.Audio(); defineSfx(this.audio); defineVoices(this.audio); this.audio.prepare(); this.view = null; this.mood = null; this.hover = null;
     this.words = new Words(root, this.rig, eng); this.ui = new UI(root, this); this.ledge = new Ledge(this); this.flow = new Flow(this);
     const inp = (this.input = new N.Input(canvas)), F = this.flow; inp.on('down', (p) => F.down(p)); inp.on('move', (p, dx, dy) => F.move(p, dx, dy)); inp.on('up', (p) => F.up(p)); inp.on('tap', (p) => F.tap(p)); inp.on('pinch', (f) => { if (this.ui.root.dataset.mode === 'fight') this.shots.zoom(f); }); addEventListener('pointermove', (e) => { this.hover = e.pointerType === 'mouse' || e.buttons ? { x: e.clientX, y: e.clientY } : null; }, { passive: true });
     eng.add({
@@ -30,7 +31,7 @@ class App {
     eng.events.on('quality', (q) => { if (this.view) this.view.stage.setQuality(q); }); eng.events.on('resize', () => { this.ledge.layout(); if (this.view && !this.shots.move) { this.shots.aim(0, true); this.rig.snap(); } }); addEventListener('resize', () => eng.resize());
     document.addEventListener('visibilitychange', () => { this.audio.setHidden(document.hidden); eng.paused = document.hidden || this.ui.at.sheet.classList.contains('on'); });
     // (lab: what tools take hold of; with ?lab the page stands there with nothing on it)
-    window.__g = this; this.lab = { N, View, LANDS, BEASTS, KINDS, Battle, Creature, makeLand, loadLand, loadThings, loadCreatures }; eng.start(); if (!new URLSearchParams(location.search).has('lab')) this.flow.home();
+    window.__g = this; this.lab = { N, View, LANDS, BEASTS, KINDS, Battle, Creature, makeLand, loadLand, loadThings, loadCreatures, loadProps, makeProp }; eng.start(); if (!new URLSearchParams(location.search).has('lab')) this.flow.home();
   }
   /** another land comes on stage, and what only the last one needed is let go of. kinds: the creatures that come along */
   async open(key, seed, kinds = []) {
@@ -53,6 +54,6 @@ class App {
   // ── what the battle says (show/view.js) ──
   onTell(what, d) { this.flow.heard(what, d); }
   onEnd(d) { this.flow.ended(d); }
-  onWeather() { const L = this.view.def; this.ui.note(LANDS[L.key].turns, ICON[{ gale: 'wind', rocks: 'stone', storm: 'volt', damp: 'flora', cold: 'ice', cinders: 'fire', heaven: 'wind' }[L.weather]]); }
+  onWeather() { const L = this.view.def; this.ui.note(LANDS[L.key].turns, ICON[SORT[[].concat(L.weather).pop()]]); }
 }
 new App();

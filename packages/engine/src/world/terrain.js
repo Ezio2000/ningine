@@ -7,7 +7,7 @@ const NONE = -1e9;
 
 /**
  * A walkable surface: uniform height grid with optional mask (floating islands / platforms).
- * heightFn(x,z) → y ; maskFn(x,z) → signed distance (negative inside) or omitted for full rect.
+ * heightFn(x,z) → y ; maskFn(x,z) → signed distance (negative inside) or omitted for full rect. It may lose ground later (what maskFn says is asked anew every time), but it wins none.
  */
 export class Surface {
   constructor({ id = 0, x0, z0, w, d, res = 1, heightFn, maskFn = null, thickness = Infinity }) {

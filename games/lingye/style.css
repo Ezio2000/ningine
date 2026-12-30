@@ -66,3 +66,6 @@ i, em { font-style: normal; } u, s { text-decoration: none; }
 }
 @media (max-height: 480px) { .mid { top: 15%; } .mid h1 { font-size: 34px; } .mid p { margin-top: .3em; } .tale { margin-top: .5em; } .row { margin-top: .8em; } .says { bottom: 9%; } }
 @media (prefers-reduced-motion: reduce) { .btn, .flag svg, .title span, .ln { animation: none !important; } }
+
+/* there is too little of it */
+.no { animation: no .42s; } .fruit.no, .flag.no em { color: #ffb0a0; } @keyframes no { 20%, 60% { transform: translateX(-.35em); } 40%, 80% { transform: translateX(.35em); } }

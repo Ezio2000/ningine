@@ -10,7 +10,7 @@ export class Input extends Emitter {
       // a release the browser never delivered (system gesture, app switch, lost capture) would leave a ghost finger behind,
       // and every later one-finger drag would be read as a pinch against it. A primary pointer starts a fresh gesture: nothing else can still be down.
       if (e.isPrimary !== false || e.pointerType === 'mouse') this.cancelAll();
-      const ptr = { id: e.pointerId, x: p.x, y: p.y, sx: p.x, sy: p.y, t: performance.now(), moved: 0, target: e.target, data: null, alt: e.button === 2 };
+      const ptr = { id: e.pointerId, x: p.x, y: p.y, sx: p.x, sy: p.y, t: performance.now(), moved: 0, target: e.target, data: null, alt: e.button === 2, touch: e.pointerType !== 'mouse' };
       this.pointers.set(e.pointerId, ptr);
       if (this.pointers.size === 2) { this._pinch = this._dist(); this._ang = this._angle(); this.emit('pinchstart'); for (const q of this.pointers.values()) q.pinched = true; }
       this.emit('down', ptr, e); e.preventDefault();

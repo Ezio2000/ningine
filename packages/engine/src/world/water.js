@@ -27,7 +27,7 @@ ${GLSL_PAINT}
 ${GLSL_SKY}
 #endif
 uniform vec3 uShallow, uDeep, uFoam, uSpark;
-uniform vec4 uWParams, uBake; uniform float uMirror; // depthRange, foamWidth, flowSpeed, emissive; how much of a mirror it is
+uniform vec4 uWParams, uBake; uniform float uMirror, uSurge; // depthRange, foamWidth, flowSpeed, emissive; how much of a mirror it is
 uniform sampler2D uBed, uShape, uRipple;
 /* a sheet of ice as it looks from above: white with frost along the shore, clear over deep water, cracked (d: how deep it is under it) */
 vec3 iceOf(vec2 uv, float d, float shadow, float ao, float glint){
@@ -70,7 +70,7 @@ void main(){
     #else
       vec2 cu = uv * 0.09 + drift * 2.4;
     #endif
-    vec4 q0 = texture2D(uCloudTex, cu), q1 = texture2D(uCloudTex, cu * 2.3 + 0.4); float deep_ = smoothstep(0.04, 0.55, d), skin = q0.r * 0.50 + q0.g * 0.30 + q1.g * 0.20 + (0.62 - deep_) * 0.30, crust = smoothstep(0.50, 0.575, skin), seam = smoothstep(0.035, 0.0, abs(skin - 0.535));
+    vec4 q0 = texture2D(uCloudTex, cu), q1 = texture2D(uCloudTex, cu * 2.3 + 0.4); float deep_ = smoothstep(0.04, 0.55, d), skin = q0.r * 0.50 + q0.g * 0.30 + q1.g * 0.20 + (0.62 - deep_) * 0.30 - uSurge * 0.26, crust = smoothstep(0.50, 0.575, skin), seam = smoothstep(0.035, 0.0, abs(skin - 0.535));
     float cold = smoothstep(0.35, 0.75, cv2.y), beat = 0.94 + 0.06 * sin(uTime * 1.4 + skin * 22.0), hot = 0.18 + 1.05 * (q0.b * 0.55 + q1.r * 0.45) + deep_ * 0.22;
     vec3 run_ = mix(uDeep * 0.82, uShallow, smoothstep(0.62, 1.12, hot)) * beat, plate = vec3(0.24, 0.10, 0.11) * (0.7 + 0.6 * q1.b) * (0.6 + 0.55 * shadow);
     vec3 col = mix(run_, plate, max(crust * 0.90, cold * 0.97)); col = mix(col, uSpark, seam * 0.55 * (1.0 - cold)); col = mix(col, mix(uDeep, uShallow, 0.4), edge * 0.7 * (1.0 - cold)); col *= mix(0.78, 1.0, ao) * (1.0 + uWParams.w * 0.35 * (1.0 - crust));
@@ -88,7 +88,7 @@ void main(){
     #else
       vec3 col = deepC * (0.90 + 0.10 * b.g + 0.12 * n) + uSpark * rib * mix(0.12, 0.035, dk) * smoothstep(0.02, 0.2, d) * (1.0 - 0.85 * uMirror) / (1.0 + max(far_ - 24.0, 0.0) * 0.04);
       col = mix(col * uShadowColor * 1.15, col, shadow) * mix(0.72, 1.0, ao); col = mix(col, mirror, shine); col += uSunColor * glint * 0.42 / (1.0 + max(far_ - 26.0, 0.0) * 0.05);
-      float lapT = fract(uTime * 0.16 + a.b * 0.35), lap = smoothstep(ew * 0.42, 0.0, abs(d - ew * (1.7 + 3.2 * lapT) + wob * 1.6)) * (1.0 - lapT) * 0.5 * smoothstep(0.02, 0.10, slope), streak = smoothstep(0.60, 0.72, a.r * 0.7 + a.b * 0.3) * run * 0.42 * smoothstep(0.25, 0.8, d) * smoothstep(0.42, 0.10, b.b);   // (foam on a current is a net with holes in it)
+      float lapT = fract(uTime * 0.16 + a.b * 0.35), lap = smoothstep(ew * 0.42, 0.0, abs(d - ew * (1.7 + 3.2 * lapT) + wob * 1.6)) * (1.0 - lapT) * 0.5 * smoothstep(0.02, 0.10, slope), streak = smoothstep(0.60 - 0.26 * uSurge, 0.72 - 0.18 * uSurge, a.r * 0.7 + a.b * 0.3) * run * (0.42 + 0.90 * uSurge) * smoothstep(0.25 - 0.2 * uSurge, 0.8 - 0.6 * uSurge, d) * smoothstep(0.42 + 0.5 * uSurge, 0.10, b.b);   // (foam on a current is a net with holes in it; in spate the holes close)
      
       float foam = max(max(edge * (0.70 + 0.30 * lace), lap * (0.35 + 0.65 * lace)), streak * 0.7) * mix(0.55, 0.85, run); col = mix(col, uFoam * (0.72 + 0.24 * shadow), foam * 0.85);
       col += col * uWParams.w; float alpha = max(mix(0.42, 0.95, smoothstep(0.0, uWParams.x * 0.8, d)), max(foam, shine * 0.9)) * smoothstep(0.0, 0.035, d);
@@ -140,7 +140,7 @@ export function buildWater(atm, { x0, z0, w, d, res = 1, levelFn, groundFn, flow
       uShallow: { value: new THREE.Color(style.shallow ?? 0x5fd8d0) }, uDeep: { value: new THREE.Color(style.deep ?? 0x2a7fc0) },
       uFoam: { value: new THREE.Color(style.foam ?? 0xffffff) }, uSpark: { value: new THREE.Color(style.spark ?? 0xffffff) },
       uWParams: { value: new THREE.Vector4(style.depthRange ?? 1.6, style.foamWidth ?? 0.35, style.speed ?? 1, style.emissive ?? 0) },
-      uMirror: { value: style.mirror ?? 0.15 }, uTimeW: atm.uniforms.uTime, uWave: { value: style.wave ?? 0.04 }, uLevelOffset: { value: 0 },
+      uMirror: { value: style.mirror ?? 0.15 }, uTimeW: atm.uniforms.uTime, uWave: { value: style.wave ?? 0.04 }, uLevelOffset: { value: 0 }, uSurge: { value: 0 },
       uBed: { value: map ? map.bed : null }, uShape: { value: map ? map.shapeTex : null }, uRipple: { value: sharedRipple() }, uBake: { value: map ? map.rect : new THREE.Vector4(0, 0, 0, 0) },
     }),
     defines, vertexShader: W_VERT, fragmentShader: W_FRAG, transparent: true, depthWrite: false,
