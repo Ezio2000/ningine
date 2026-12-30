@@ -35,6 +35,7 @@ export class Physique {
    *   gaits: [{upTo: how fast, in lengths of its own leg (√(speed² / leg·g)), on: [when each leg comes down, of a round], duty: how much of a round it stays down, lift, long?: its stride, of the usual one,
    *     body(P, ph, k, ctx): what the rest of it does over a round, as a clip would say it (k: how briskly, 0…1)}, …] from slow to fast
    *   loose: [{bones: [names, from the root of it to its end], …Strand}], reach(name) → how far, and which way, what is on a bone extends from it (for the last of a string)
+   *   soft: how soft all of it is (1: as flesh is; 0: stone): it gives under its own weight, sways on after it has stopped, and takes its time coming back; big: {bone: how much larger than it was made} — a head, as a rule
    *   mid: how high the middle of it is when it stands, thick: how high when it lies, long: how far it reaches ahead and behind; supple: how quickly parts of it follow: {name: [turns a second, damping]} besides the usual
    */
   constructor(sk, o) {
@@ -44,7 +45,7 @@ export class Physique {
     this.legs = (o.legs || []).map((l) => new Leg(this, l)); this.leg = this.legs.length ? this.legs.reduce((s, l) => s + l.long, 0) / this.legs.length : 0.4; this.gaits = o.gaits || null; this.g = 0; this.stride = o.stride ?? 1; this.duty = 0.6; this.lift = 0.1; if (this.gaits) this.legs.forEach((l, i) => (l.on = this.gaits[0].on[i] ?? 0));
     this.strands = (o.loose || []).map(({ bones: names, ...s }) => new Strand(names.map((name, k) => { const i = id[name], nx = names[k + 1], d = nx ? V().subVectors(this.of[id[nx]].rest, this.of[i].rest) : V().set(...(o.reach ? o.reach(name) : [0, 0.2, 0])); return { i, len: Math.max(0.04, d.length()), axis: d.normalize() }; }), s));
     this.mid = o.mid ?? (this.of[0].rest.y || 0.5); this.thick = o.thick ?? 0.3; this.long = o.long ?? 0.45; const s = id.spine !== undefined ? this.of[id.spine].rest : this.of[0].rest; this.heart = V().set(0, this.mid, (this.of[0].rest.z + s.z) / 2);
-    this.q = Q(); this.w = V(); this.last = { x: 0, y: 0, z: 0, yaw: 0 }; this.vel = V(); this.acc = V(); this.turn = 0; this.grip = 1; this.gone = 0; this.slope = [0, 0]; this.look = [0, 0]; this.eyes = [0, 0]; this.there = false; this.spun = 0; this.side = 1; this.dead = false; this.ctx = { speed: 0, u: 0, turn: 0, ax: 0, az: 0, air: false }; this.onStep = null;
+    this.q = Q(); this.w = V(); this.last = { x: 0, y: 0, z: 0, yaw: 0 }; this.vel = V(); this.acc = V(); this.turn = 0; this.grip = 1; this.gone = 0; this.slope = [0, 0]; this.look = [0, 0]; this.eyes = [0, 0]; this.there = false; this.spun = 0; this.side = 1; this.dead = false; this.ctx = { speed: 0, u: 0, turn: 0, ax: 0, az: 0, air: false }; this.onStep = null; this.soft = o.soft ?? 1; this.big = o.big || null; this.jelly = [0, 0]; this.jv = [0, 0];   // (jelly: how far the top of it hangs behind the foot of it, of its height)
   }
   play(name, fade) { this.anim.play(name, fade); }
   fire(name, o) { return this.anim.fire(name, o); }
@@ -53,9 +54,9 @@ export class Physique {
   /** nothing that has happened to it has happened */
   fresh() { this.q.identity(); this.w.set(0, 0, 0); this.dead = false; this.gone = 0; this.spun = 0; this.v.fill(0); this.pv.fill(0); this.grip = 1; this.there = false; }
   /** something has hit it, and pushed it toward (x, z) (in the world): it gives, and comes back. k: about 1 for a cuff */
-  kick(x, z, k = 1) { const c = Math.cos(this.last.yaw), s = Math.sin(this.last.yaw), l = Math.hypot(x, z) || 1, a = ((x * c - z * s) / l) * k, b = ((x * s + z * c) / l) * k, v = this.v, id = this.id, by = (n, p, y, r) => { const i = id[n]; if (i !== undefined && this.kind[i] >= 0) { v[i * 3] += p; v[i * 3 + 1] += y; v[i * 3 + 2] += r; } }; by('root', b * 3.2, a * 1.2, -a * 3.4); by('spine', b * 3.4, a * 2.0, -a * 2.6); by('neck', b * 2.4, a * 2, -a * 2); by('head', -b * 3.2, -a * 3, a * 3.4); this.pv[0] += a * 1.1; this.pv[2] += b * 1.1; this.pv[3] -= 1.1 * k; }
+  kick(x, z, k = 1) { { const l0 = Math.hypot(x, z) || 1; this.jv[0] += (x / l0) * k * 2.4 * this.soft; this.jv[1] += (z / l0) * k * 2.4 * this.soft; } const c = Math.cos(this.last.yaw), s = Math.sin(this.last.yaw), l = Math.hypot(x, z) || 1, a = ((x * c - z * s) / l) * k, b = ((x * s + z * c) / l) * k, v = this.v, id = this.id, by = (n, p, y, r) => { const i = id[n]; if (i !== undefined && this.kind[i] >= 0) { v[i * 3] += p; v[i * 3 + 1] += y; v[i * 3 + 2] += r; } }; by('root', b * 3.2, a * 1.2, -a * 3.4); by('spine', b * 3.4, a * 2.0, -a * 2.6); by('neck', b * 2.4, a * 2, -a * 2); by('head', -b * 3.2, -a * 3, a * 3.4); this.pv[0] += a * 1.1; this.pv[2] += b * 1.1; this.pv[3] -= 1.1 * k; }
   /** it has come down at v metres a second: its legs take that */
-  thump(v, s = 1) { this.pv[1] -= Math.min(4.2, (v * 0.34) / s); this.pv[3] -= Math.min(2.6, v * 0.20); }
+  thump(v, s = 1) { const k = 0.7 + 0.5 * this.soft; this.pv[1] -= Math.min(4.2, (v * 0.34) / s) * k; this.pv[3] -= Math.min(2.6, v * 0.20) * k; }
   /** it is thrown, and flies off at (x, y, z) m/s (in the world); air: how long it will be up. Thrown hard it goes head over heels; `hard`: it will not come down on its feet */
   toss(x, y, z, air, hard = false) {
     const c = Math.cos(this.last.yaw), s = Math.sin(this.last.yaw), lx = x * c - z * s, lz = x * s + z * c, h = Math.hypot(lx, lz), v = Math.hypot(h, y * 0.7), n = Math.round(clamp((v - 5.5) / 5, 0, 2)); if (h > 0.3) this.w.set(lz / h, 0, -lx / h); else this.w.set(this.side, 0, 0.4 * this.side).normalize();
@@ -76,7 +77,8 @@ export class Physique {
     // how it is carried
     const inv = 1 / dt, ox = this.vel.x, oz = this.vel.z, V0 = this.vel, A = this.acc; V0.x = damp(V0.x, (at.x - L.x) * inv, 22, dt); V0.y = damp(V0.y, (at.y - L.y) * inv, 22, dt); V0.z = damp(V0.z, (at.z - L.z) * inv, 22, dt); A.x = damp(A.x, clamp((V0.x - ox) * inv, -70, 70), 11, dt); A.z = damp(A.z, clamp((V0.z - oz) * inv, -70, 70), 11, dt); this.turn = damp(this.turn, clamp(angleDelta(L.yaw, at.yaw) * inv, -14, 14), 14, dt); L.x = at.x; L.y = at.y; L.z = at.z; L.yaw = at.yaw;
     const cy = Math.cos(at.yaw), sy = Math.sin(at.yaw), ax = A.x * cy - A.z * sy, az = A.x * sy + A.z * cy, lz = V0.x * sy + V0.z * cy, will = m.speed ?? 0, C = this.ctx; C.speed = will; C.turn = this.turn; C.ax = ax; C.az = az; C.air = !!m.air; C.u = will / Math.sqrt(GRAVITY * this.leg * at.s); _yaw.setFromAxisAngle(UP, at.yaw); _back.copy(_yaw).invert();
-    if (!m.still) { this._pace(dt, at, will); const P = this.anim.compose(dt, C); this._carry(dt, at, m, P, ax, az, lz); this._give(dt, P); this._face(P); }
+    { const J = this.jelly, W = this.jv, S = this.soft, w = 15.5, z = 0.2, h = Math.min(dt, 0.034); for (const [i, a] of [[0, A.x], [1, A.z]]) { W[i] += (-w * w * J[i] - 2 * z * w * W[i] - a * 1.15 * S * (m.still ? 0 : 1)) * h; J[i] = clamp(J[i] + W[i] * h, -0.3, 0.3); } }   // (what is soft does not stop when its feet do)
+    if (!m.still) { this._pace(dt, at, will); const P = this.anim.compose(dt, C); if (this.big) { P.w = 1; for (const n in this.big) P.size(n, this.big[n]); } this._carry(dt, at, m, P, ax, az, lz); this._give(dt, P); this._face(P); }
     this._tumble(dt, at, m, ax, az); if (m.still) { this._stiff(at); this.grip = 0; } else { this._pose(); this._over(at); if (this.legs.length) { this._feet(dt, at, m, will); this._stand(at); } this._hang(dt, at, m); } this._write();
   }
   // ── how it gets about ──
@@ -97,7 +99,7 @@ export class Physique {
   /** what is wanted is not there at once: every bone gets to it as something of its weight would, and a little past it */
   _give(dt, P) {
     for (const k of this.kinds) springOf(k.c[0], k.c[1], dt, k.m); const { x, v, kind } = this, r = P.r; for (let i = 0; i < kind.length; i++) { const k = kind[i]; for (let q = i * 3; q < i * 3 + 3; q++) { if (k < 0) { x[q] = r[q]; continue; } const m = this.kinds[k].m, d = x[q] - r[q], w = v[q]; x[q] = r[q] + m[0] * d + m[1] * w; v[q] = m[2] * d + m[3] * w; } }
-    const m = springOf(5.2, 0.52, dt, _c4), t = [P.p[0], P.p[1], P.p[2], P.s]; for (let q = 0; q < 4; q++) { const d = this.px[q] - t[q], w = this.pv[q]; this.px[q] = t[q] + m[0] * d + m[1] * w; this.pv[q] = m[2] * d + m[3] * w; } this.px[1] = Math.max(this.px[1], -0.62 * this.mid); this.gone = damp(this.gone, sat(P.u), 26, dt);
+    const S = this.soft, m = springOf(5.2 / (1 + 0.32 * S), 0.52 / (1 + 0.55 * S), dt, _c4), t = [P.p[0], P.p[1], P.p[2], P.s]; for (let q = 0; q < 4; q++) { const d = this.px[q] - t[q], w = this.pv[q]; this.px[q] = t[q] + m[0] * d + m[1] * w; this.pv[q] = m[2] * d + m[3] * w; } this.px[1] = Math.max(this.px[1], -0.62 * this.mid); this.gone = damp(this.gone, sat(P.u), 26, dt);
   }
   _face(P) { this.face = P.f; }
   // ── off its feet ──

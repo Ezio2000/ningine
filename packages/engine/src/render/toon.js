@@ -39,6 +39,9 @@ attribute float aGlow;
 #endif
 uniform float uOutline, uPx; uniform vec4 uBody; uniform vec2 uLens;
 uniform vec4 uSway; // amp, freq, heightStart, _
+#ifdef JELLY
+  uniform vec4 uJelly;   // how far its top hangs to one side (x, z, in metres), where its foot is, one over how tall it is
+#endif
 uniform bool receiveShadow;
 ${VARY}
 void main(){
@@ -71,6 +74,9 @@ void main(){
     mat4 at = modelMatrix;
   #endif
   wp = at * wp;
+  #ifdef JELLY   // it is soft: the higher up, the later it follows
+    { float hj = clamp((wp.y - uJelly.z) * uJelly.w, 0.0, 1.35); wp.xz += uJelly.xy * hj * hj; }
+  #endif
   #ifdef BODY   // how far it is from being in the way of whoever looks: the same for all of it, so that it goes as one and shows nothing of its inside
     vNear = uLens.y > 0.0 ? (distance((at * vec4(uBody.xyz, 1.0)).xyz, cameraPosition) - uBody.w * length(at[1].xyz) - uLens.x) / (uLens.y - uLens.x) : 1.0;
   #endif
@@ -108,12 +114,12 @@ vec3 ninSurface(vec3 col, vec3 base, vec4 s, vec3 N, vec3 V, float lit){
   float nv = max(dot(N, V), 0.0), fr = 1.0 - nv, nl = dot(N, uSunDir); vec3 H = normalize(uSunDir + V), R = reflect(-V, N); float nh = max(dot(N, H), 0.0);
   if (s.w > 0.0) {   // wool and fur: light sinks in and comes out again all round, so the edge between light and shade is wide, and the outline is pale with it
     float w = smoothstep(-0.55, 0.75, nl + (ninNoise(vObjPos.xy * 21.0 + vObjPos.z * 17.0) - 0.5) * 0.35) * (0.35 + 0.65 * lit); vec3 soft = mix(ninShade(base, N, w), base * vec3(0.84, 0.80, 0.88), 0.45 * (1.0 - w));
-    col = mix(col, soft, s.w * 0.65) + (base * 0.45 + 0.10) * uSunColor * fr * fr * s.w * (0.35 + 0.45 * lit);
+    col = mix(col, soft, s.w * 0.65) + (base * 0.42 + 0.05) * uSunColor * fr * fr * fr * s.w * (0.30 + 0.30 * lit);
   }
   if (s.z > 0.0) {   // jelly: deep in its middle, bright where it is thin; what light enters on one side gathers on the other
     vec3 deep = base * mix(vec3(0.72, 0.78, 0.92), vec3(1.0), lit) * 0.92, thin = mix(base, vec3(1.0), 0.62) * mix(uSkyColor, vec3(1.0), 0.6); float far = smoothstep(0.15, 0.95, dot(N, normalize(vec3(-uSunDir.x, -uSunDir.y * 0.8, -uSunDir.z))));
     vec3 j = mix(deep, thin, pow(fr, 1.7) * 0.85) + base * uSunColor * (far * 0.42 * (0.4 + 0.6 * fr)) + thin * smoothstep(0.35, 0.95, N.y) * 0.12;
-    j += vec3(0.95) * smoothstep(0.955, 0.975, nh) * lit * 0.85 + vec3(0.8) * smoothstep(0.90, 0.93, dot(N, normalize(V + vec3(-0.35, 0.75, 0.0)))) * 0.35; col = mix(col, j, s.z);
+    j += vec3(0.95) * smoothstep(0.86, 0.99, nh) * lit * 0.34 + vec3(0.8) * smoothstep(0.82, 0.97, dot(N, normalize(V + vec3(-0.35, 0.75, 0.0)))) * 0.14; col = mix(col, j, s.z);
   }
   if (s.y > 0.0) {   // metal: it has no light and shade of its own, only bands of what is round it: ground, haze, sky
     float t = R.y * 0.5 + 0.5 + (ninNoise(vObjPos.xz * 9.0 + vObjPos.y * 7.0) - 0.5) * 0.05; vec3 dark = base * base * vec3(0.55, 0.42, 0.46), pale = mix(base, vec3(1.0, 0.98, 0.90), 0.72);
@@ -121,7 +127,7 @@ vec3 ninSurface(vec3 col, vec3 base, vec4 s, vec3 N, vec3 V, float lit){
     g *= mix(uShadowColor * 1.15 + 0.1, vec3(1.04), 0.45 + 0.55 * lit); g += vec3(1.0, 0.97, 0.86) * smoothstep(0.93, 0.96, nh) * lit * 0.8; col = mix(col, g, s.y);
   }
   if (s.x > 0.0) {   // gloss: a hard small sun and a soft window of sky
-    col += uSkyColor * (smoothstep(0.35, 0.95, R.y) * (0.10 + 0.55 * fr * fr) * s.x * (0.4 + 0.6 * lit)); col = mix(col, vec3(1.0, 0.99, 0.96), smoothstep(0.945, 0.965, nh) * lit * s.x * 0.85);
+    col += uSkyColor * (smoothstep(0.35, 0.95, R.y) * (0.06 + 0.30 * fr * fr) * s.x * (0.4 + 0.6 * lit)); col = mix(col, vec3(1.0, 0.99, 0.96), smoothstep(0.84, 0.985, nh) * lit * s.x * 0.36);   // (a soft sheen: nothing here is hard enough to mirror the sun)
   }
   return col;
 }`;
@@ -159,7 +165,7 @@ void main(){
       #ifdef MASKED
         vec4 el = texture2D(uMask, vUv2, 3.0); of = mix(of, ninTone(el.g), el.r);
       #endif
-      ink = mix(ink, mix(of * of, of, 0.45) * vec3(0.50, 0.38, 0.47) + ink * 0.18, uInk);
+      ink = mix(ink, mix(of * of, of, 0.55) * vec3(0.66, 0.52, 0.58) + ink * 0.08, uInk);   // (a soft line: the colour of what it goes round, a little deeper)
     #endif
     gl_FragColor = vec4(mix(ink, vAir.rgb, vAir.a), 1.0);
   #else
@@ -205,8 +211,9 @@ void main(){
   vec3 col = ninShade(base, N, ramp);
   float fr = 1.0 - max(dot(N, V), 0.0);
   #ifdef SURFACED
-    col = mix(col, base * vec3(0.82, 0.77, 0.86), 0.40 * (1.0 - ramp)); col = ninSurface(col, base, surf, N, V, ramp);   // (the shade on it keeps its own colour: the place it stands in only tints it)
-    float edge = smoothstep(0.62, 0.80, fr) * smoothstep(-0.35, 0.55, dot(N, normalize(vec3(uSunDir.x, 0.35, uSunDir.z)))); col += (uRimColor * 0.30 + base * 0.45) * (edge * uRim * (0.35 + 0.65 * ramp));   // the light from behind draws one clean line down the side the sun is on
+    { float wide = smoothstep(0.24, 0.78, dot(N, uSunDir) * 0.5 + 0.5) * (0.35 + 0.65 * shadow); ramp = mix(ramp, wide, 0.72); col = ninShade(base, N, ramp); }   // (what is modelled is soft: light turns into shade over half of it, not along a line)
+    col = mix(col, base * vec3(0.92, 0.86, 0.95), 0.58 * (1.0 - ramp)); col = ninSurface(col, base, surf, N, V, ramp);   // (the shade on it keeps its own colour, and is pale: the place it stands in only tints it)
+    float edge = smoothstep(0.38, 0.98, fr) * smoothstep(-0.35, 0.55, dot(N, normalize(vec3(uSunDir.x, 0.35, uSunDir.z)))); col += (uRimColor * 0.10 + base * 0.34) * (edge * edge * uRim * (0.35 + 0.65 * ramp));   // the light from behind is a soft glow down the side the sun is on
   #else
     col += uRimColor * (fr * fr * fr * uRim * (0.25 + 0.75 * ramp));
   #endif
@@ -255,7 +262,7 @@ export function createToonMaterial(atm, opts = {}) {
   if (opts.surface) defines.SURFACED = 1;
   if (opts.mask) defines.MASKED = 1;
   if (opts.eyes) defines.EYES = 1;
-  if (opts.body) defines.BODY = 1;
+  if (opts.body) defines.BODY = 1; if (opts.jelly) defines.JELLY = 1;
   const uniforms = Object.assign({}, atm.uniforms, {
     uColor: { value: new THREE.Color(opts.color ?? 0xffffff) }, uMap: { value: opts.map || null }, uMask: { value: opts.mask || null }, uTriScale: { value: opts.triplanar || 1 },
     uEmissive: { value: new THREE.Color(opts.emissive ?? 0x000000) }, uGlowAll: { value: opts.glowAll ?? 0 },
@@ -264,7 +271,7 @@ export function createToonMaterial(atm, opts = {}) {
     uTint: { value: new THREE.Color(0xffffff) }, uTintAmt: { value: 0 },
     uDissolve: { value: 0 }, uDissolveColor: { value: new THREE.Color(opts.dissolveColor ?? 0xffc070) },
     uOpacity: { value: opts.opacity ?? 1 }, uOutline: { value: opts.outline || 0 }, uOutlineColor: { value: new THREE.Color(opts.outlineColor ?? 0x2a2233) }, uInk: { value: opts.ink ?? 0 },
-    uSway: { value: new THREE.Vector4(opts.sway?.amp ?? 0, opts.sway?.freq ?? 1.5, opts.sway?.start ?? 0, 0) },
+    uJelly: { value: new THREE.Vector4(0, 0, 0, 1) }, uSway: { value: new THREE.Vector4(opts.sway?.amp ?? 0, opts.sway?.freq ?? 1.5, opts.sway?.start ?? 0, 0) },
     uTone: { value: (opts.tones || TONES).map((c) => new THREE.Color(c)) }, uBody: { value: opts.body ? new THREE.Vector4(...opts.body.center, opts.body.radius * 0.6) : new THREE.Vector4() },   // (a body fills some six tenths of the sphere that is drawn round it)
     uEye: { value: new THREE.Vector4(0, 0, 0, 0) }, uSoak: { value: new THREE.Vector4(0, 0, 0, 0) },
   });
@@ -273,7 +280,7 @@ export function createToonMaterial(atm, opts = {}) {
     vertexColors: !!opts.vertexColors, side: opts.side ?? THREE.FrontSide, transparent: !!opts.transparent, depthWrite: opts.depthWrite ?? true,
   });
   if (opts.outline) {   // (its ink knows nothing of textures, unless it is to be mixed from them: every outline that moves alike is one shader)
-    const ink = { OUTLINE: 1 }; for (const k of ['BODY', 'DISSOLVE', 'SWAY', 'ROOTED', ...(opts.ink ? ['USE_UVMAP', 'MASKED'] : [])]) if (defines[k]) ink[k] = 1;
+    const ink = { OUTLINE: 1 }; for (const k of ['BODY', 'JELLY', 'DISSOLVE', 'SWAY', 'ROOTED', ...(opts.ink ? ['USE_UVMAP', 'MASKED'] : [])]) if (defines[k]) ink[k] = 1;
     mat.outlineMaterial = new THREE.ShaderMaterial({ uniforms, defines: ink, vertexShader: VERT, fragmentShader: FRAG(''), side: THREE.BackSide });
   }
   return mat;
