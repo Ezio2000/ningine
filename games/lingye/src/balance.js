@@ -2,7 +2,7 @@
 export const BALANCE = {
   // metres. All of a land that is in the picture is there to be walked on. mine, theirs: between which two z's either side is set down; edge: how near the ends of the field; margin: how far beyond it the ground still takes elements; nests: where those lie who sit it out, and how far apart
   field: { w: 28, d: 19, cell: 0.8, edge: 1.0, margin: 2.4, mine: [1.3, 6.5], theirs: [-8.4, -1.3], nests: { z: 7.9, every: 2.05 } },
-  size: 1.62, pace: 1.35,                                                             // how large a small creature stands (its model is about a metre); how much quicker they are than bestiary.js says, now that they have this much country to cross
+  size: 1.16, pace: 1.35,                                                             // how large a small creature stands (its model is about a metre) — small against the land: a land is some twenty-four of them across; how much quicker they are than bestiary.js says, now that they have this much country to cross
   run: {
     stops: 8, giants: [3, 7], leaves: 3, fruit: [7, 6, 7, 7, 8, 8, 9, 9], room: [3, 4, 5, 5, 6, 7, 7, 8], nests: 8,   // (stops are counted from 0)
     guests: 5, price: 2, again: 1, back: 1, choices: 3, gifts: 3, foes: [2, 3, 4, 2, 5, 6, 7, 3], bigger: [0, 0.05, 0.15, 0.2, 0.3, 0.4, 0.55, 0.4], might: [0.7, 0.85, 0.95, 0.9, 1.0, 1.0, 1.05, 0.9],
@@ -14,7 +14,7 @@ export const BALANCE = {
     mend: 7, full: 0.9, brittle: 1.6, freeze: { least: 0.6, wane: 0.72, floor: 0.2, mend: 0.06, grace: 1.4 },
   },
   nature: { at: 5, seep: 0.10, pour: 0.22, store: 8, wells: 0.35 },
-  blow: { land: [7, 5.5], fall: [5.4, 0.12, 0.35, 1.2], drown: 0.75, sink: [1.5, 0.3], bump: [3.5, 2.2], drag: 0.62, shoulder: 7 },              // land: from what speed down a landing hurts, and by how much for each metre a second more; fall: from what speed down it does not land on its feet, how much longer it lies there for each metre a second more, and how long at the least and at the most; sink: how long somebody of unit weight keeps above deep water, and how long at the least; bump: the same for whatever runs into it; shoulder: how quickly two that stand in one place are two places apart
+  blow: { land: [7, 5.5], fall: [5.4, 0.12, 0.35, 1.2], drown: 1.05, sink: [1.5, 0.3], bump: [3.5, 2.2], drag: 0.62, shoulder: 7 },              // land: from what speed down a landing hurts, and by how much for each metre a second more; fall: from what speed down it does not land on its feet, how much longer it lies there for each metre a second more, and how long at the least and at the most; sink: how long somebody of unit weight keeps above deep water, and how long at the least; bump: the same for whatever runs into it; shoulder: how quickly two that stand in one place are two places apart
   exchange: { period: 0.4, drift: 2.4, carried: { fire: 1, steam: 0.8, flora: 0.5, water: 0.25, ice: 0.3, volt: 0 }, sinks: { water: 1, fire: -0.8, steam: -1 } },
   // where somebody goes when it is not at what it does (creature.js): every: how often it thinks again, stray: how much further off than the nearest somebody may be whom it goes for next, all the same; the rest is how much each of these is worth to it, in metres it would go for it: feed: ground that feeds it, need: how much more that is once it is hurt,
   // harm: a hit point it would cost it to stand there, brink: a drop a pace away, crowd: somebody else as near as that, whim: anything at all; look: how far round it looks for a place, and how far once it is hurt, far: what a metre of the way there costs, roam: how much of its reach it keeps between itself and them, slow: how fast it goes there
@@ -62,7 +62,7 @@ export const DEEDS = {
 export const THINGS = {
   firebloom: { every: 1.0, reach: 1.0 }, brazier: { every: 1.0, reach: 1.5 }, spring: { every: 1.3, r: 2.48, units: 0.55, reach: 0.9 }, frostbloom: { every: 1.2, r: 2.92, units: 0.4, reach: 0.8 }, voltbloom: { every: 2.6, r: 4.97, units: 1.7, reach: 0.8 },
   windseed: { every: 3.2, r: 4.1, out: 6.05, up: 1.6, units: 1.1, reach: 0.6 }, bouncer: { r: 1.24, up: 9.5, out: 3.85 }, berrybush: { breaks: 6, r: 3.24, force: 20, out: 7.15, up: 4.5, reach: 0.75 },
-  boulder: { r: 0.66, mass: 5 }, pebble: { r: 0.37, mass: 1.4 }, bamboo: { hp: 70, reach: 0.6 }, pillar: { reach: 0.6 },
+  boulder: { r: 0.47, mass: 5 }, pebble: { r: 0.27, mass: 1.4 }, bamboo: { hp: 70, reach: 0.6 }, pillar: { reach: 0.6 },
 };
 /**
  * what each land does of itself (weather.js). Two numbers: how it is in calm, and at its worst. first: how soon it happens the first time, every: how long from one to the next, warn: how long one sees it coming.
