@@ -2,13 +2,13 @@
 export const BALANCE = {
   // metres. All of a land that is in the picture is there to be walked on. mine, theirs: between which two z's either side is set down; edge: how near the ends of the field; margin: how far beyond it the ground still takes elements; nests: where those lie who sit it out, and how far apart
   field: { w: 28, d: 19, cell: 0.8, edge: 1.0, margin: 2.4, mine: [1.3, 6.5], theirs: [-8.4, -1.3], nests: { z: 7.9, every: 2.05 } },
-  size: 1.62,                                                                         // how large a small creature stands (its model is about a metre)
+  size: 1.62, pace: 1.35,                                                             // how large a small creature stands (its model is about a metre); how much quicker they are than bestiary.js says, now that they have this much country to cross
   run: {
     stops: 8, giants: [3, 7], leaves: 3, fruit: [7, 6, 7, 7, 8, 8, 9, 9], room: [3, 4, 5, 5, 6, 7, 7, 8], bench: 8,   // (stops are counted from 0)
     guests: 5, price: 2, again: 1, back: 1, choices: 3, gifts: 3, foes: [2, 3, 4, 2, 5, 6, 7, 3], bigger: [0, 0.05, 0.2, 0.2, 0.4, 0.55, 0.75, 0.6], might: [0.8, 0.9, 1.0, 1.0, 1.1, 1.2, 1.3, 1.3],
   },
   tiers: [{ hp: 1, size: 1, mass: 1, more: 1 }, { hp: 1.9, size: 1.22, mass: 1.8, more: 1.45 }, { hp: 3.5, size: 1.46, mass: 3.2, more: 2 }],   // more: how much more of everything it does
-  fight: { calm: 25, fierce: 13, over: 72, lead: 0.9, rest: [0.2, 1.4] }, leap: { after: 0.45, far: 5, over: 0.55 },            // seconds: when the weather turns, how long until it is at its worst, when it is called off, before anybody moves; how long the first deed waits. leap: how long somebody stands where no way leads on before it jumps, how far, and how high over it
+  fight: { calm: 25, fierce: 13, over: 72, sore: 0.9, lead: 0.9, rest: [0.2, 1.4] }, leap: { after: 0.45, far: 5, over: 0.55 },            // seconds: when the weather turns, how long until it is at its worst, when it is called off; sore: how much more everything hurts at its worst, and by then nothing heals any more; lead: before anybody moves; how long the first deed waits. leap: how long somebody stands where no way leads on before it jumps, how far, and how high over it
   pain: {
     reach: { fire: 7, volt: 6, ice: 4, water: 0.8, steam: 3, flora: 2, stone: 2 }, meet: { vaporize: 11, melt: 11, superconduct: 7 }, wear: { charged: 11, burning: 10 },
     mend: 7, full: 0.9, brittle: 1.6, freeze: { least: 0.6, wane: 0.72, floor: 0.2, mend: 0.06, grace: 1.4 },
@@ -16,9 +16,9 @@ export const BALANCE = {
   nature: { at: 5, seep: 0.10, pour: 0.22, store: 8, wells: 0.35 },
   blow: { land: [7, 5.5], fall: [5.4, 0.12, 0.35, 1.2], drown: 0.75, sink: [1.5, 0.3], bump: [3.5, 2.2], drag: 0.62, shoulder: 7 },              // land: from what speed down a landing hurts, and by how much for each metre a second more; fall: from what speed down it does not land on its feet, how much longer it lies there for each metre a second more, and how long at the least and at the most; sink: how long somebody of unit weight keeps above deep water, and how long at the least; bump: the same for whatever runs into it; shoulder: how quickly two that stand in one place are two places apart
   exchange: { period: 0.4, drift: 2.4, carried: { fire: 1, steam: 0.8, flora: 0.5, water: 0.25, ice: 0.3, volt: 0 }, sinks: { water: 1, fire: -0.8, steam: -1 } },
-  // where somebody goes when it is not at what it does (creature.js): every: how often it thinks again; all the rest is how much each of these is worth to it, in metres it would go for it: feed: ground that feeds it, need: how much more that is once it is hurt,
-  // harm: a hit point it would cost it to stand there, brink: a drop a pace away, crowd: somebody else as near as that, whim: anything at all; look: how far round it looks for a place, roam: how far off its best distance it will still wander, slow: how fast it goes there
-  will: { every: [0.7, 1.5], feed: 2.2, need: 9, harm: 0.7, brink: 2.6, crowd: 2.4, whim: 2.6, look: 8.5, roam: 0.35, slow: 0.72 },
+  // where somebody goes when it is not at what it does (creature.js): every: how often it thinks again, stray: how much further off than the nearest somebody may be whom it goes for next, all the same; the rest is how much each of these is worth to it, in metres it would go for it: feed: ground that feeds it, need: how much more that is once it is hurt,
+  // harm: a hit point it would cost it to stand there, brink: a drop a pace away, crowd: somebody else as near as that, whim: anything at all; look: how far round it looks for a place, and how far once it is hurt, far: what a metre of the way there costs, roam: how much of its reach it keeps between itself and them, slow: how fast it goes there
+  will: { every: [0.8, 1.7], stray: 0.9, feed: 2.2, need: 12, harm: 0.7, brink: 2.6, crowd: 3.2, whim: 4.5, look: [10, 18], far: 0.12, roam: 0.58, slow: 0.85 },
   least: 0.22,                                                                        // a meeting of less than this is no event
   // what each reaction does to whatever stands round it (rows.js). It strikes, it throws, it leaves things frail — it makes no element: what flies is what the two left
   rows: {

@@ -119,9 +119,9 @@ export class FX {
   /** a blast: fire for a moment, then what it threw — rubble, soot, a pall of smoke — and the ground it left */
   explosion(x, y, z, r, color = 0xff8840, hi = 0xfff0b0) {
     this.flames(x, y + 0.3, z, 14, 1.2 + r * 0.25, hi, color, { radius: r * 0.25, spread: 1, life: [0.25, 0.6] });
-    this.smoke(x, y + 0.5, z, 7, 0.9 + r * 0.25, 0x2e2830); this.spray(x, y + 0.3, z, 10, S.chunk, 0x5a4a40, { speed: [r * 2, r * 5], gravity: 18, size: [0.14, 0.34], spin: 10 });
+    this.smoke(x, y + 0.5, z, 4, 0.9 + r * 0.25, 0x7c6e76); this.spray(x, y + 0.3, z, 10, S.chunk, 0x5a4a40, { speed: [r * 2, r * 5], gravity: 18, size: [0.14, 0.34], spin: 10 });
     this.sparks(x, y + 0.3, z, 12, hi, r * 5.5, 14); this.embers(x, y + 0.4, z, 8, hi, r * 3.2); this.kick(x, y, z, r * 1.5, 0xc8b8a0);
-    this.decal(S.scorch, x, y, z, r * 2.1, 0x140e0c, 3.6, { alpha: 0.62 }); this.decal(S.crack, x, y, z, r * 1.7, 0x1c1210, 3, { alpha: 0.5, lift: 0.12 });
+    this.decal(S.scorch, x, y, z, r * 1.7, 0x2a201c, 2.4, { alpha: 0.42 }); this.decal(S.crack, x, y, z, r * 1.5, 0x2c201c, 2.2, { alpha: 0.42, lift: 0.12 });
   }
   /** a small gold chevron over a target struck from above */
   highGround(x, y, z) { this.p.emit({ pos: [x, y + 0.5, z], count: 1, frame: S.chev, blend: 'alpha', life: [0.5, 0.5], vel: [0, -2.2, 0], drag: 3, size: [0.5, 0.5], color: 0xffe08a, rot: false, fadeIn: 0.1, fadeOut: 0.5 }); }
@@ -152,7 +152,7 @@ export class FX {
         this.steam(x, y + 0.5, z, 5, 0.8); this.stain('water', x, y, z, 1.3, 3); break;
       case 'overload': // fire meets lightning: a blast that throws everything outward
         this.explosion(x, y, z, 2.4, 0xff3050, 0xff9ad8); this.arcs(x, my, z, 3.2, 5, 0xa050ff, 0.16, 0.18); this.forks(x, my, z, 4, 0xc080ff, 1.4, 1.3); this.kick(x, y, z, 3.6, 0xb8a8b8);
-        this.smoke(x, y + 0.6, z, 3, 1.5, 0x3a2838); g.shake(0.55); break;
+        this.smoke(x, y + 0.6, z, 2, 1.4, 0x8a7480); g.shake(0.55); break;
       case 'superconduct': // ice meets lightning: the current runs through the frost and leaves it brittle
         this.spikes(x, y, z, 1.1, 5, 0xd8d0ff, { h: 0.9, colorEnd: 0x7a58ff }); this.spikes(x, y, z, 2.1, 6, 0xc8ecff, { h: 0.55, delay: 0.1, colorEnd: 0x8a68ff });
         this.crawl(x, y, z, 3, 5, 0x9070ff); this.forks(x, my, z, 3, 0xa880ff, 1.1, 1.2);

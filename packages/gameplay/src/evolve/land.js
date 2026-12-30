@@ -51,14 +51,15 @@ export class Land {
   _set(k, q) { const M = this.matter[q.over]; if (!M) throw new Error(`land: no matter ${q.over}`); this.kind[k] = this.born[k] = q.over; this.level[k] = q.y; this.afloat[k] = q.afloat ? 1 : 0; this.firm[k] = !q.afloat || M.firm(M.made) || q.over === 'ice' ? 1 : 0; }
   /**
    * The world has moved: a liquid stands higher or lower than it did, a piece of ground is gone. Every square is asked again what it is made of; where the answer is another one than it was the last time — whatever
-   * the elements have made of it since — it becomes that. What lay on it stays, as far as it will hold it; the rest goes back into the world.
+   * the elements have made of it since — it becomes that. What lay on it stays, as far as it will hold it; the rest goes back into the world. A liquid that comes is as full of what it is as it is anywhere, and
+   * takes that away with it again when it goes.
    * before(square, what it will be: a name, or null), after(square, what it was): whoever moved the world may have something to give it → how many have changed
    */
   survey(before = null, after = null) {
     let n = 0; for (let k = 0; k < this.n; k++) {
       const x = this.x0 + ((k % this.nx) + 0.5) * this.cell, z = this.z0 + (((k / this.nx) | 0) + 0.5) * this.cell, a = this.kindAt(x, z), was = this.born[k], now = a ? a.over : null; if (now === was) { if (a && this.level[k] !== a.y) { this.level[k] = a.y; const q = this.squares[k]; if (q) q.y = q.pos.y = a.y; } continue; }
       n++; const q = was === null ? null : this._square(k); if (q && before) before(q, now); if (!a) { this.kind[k] = this.born[k] = null; if (q) { q._v = null; q.laid = {}; } continue; }
-      this._set(k, a); const s = this._square(k); s.over = a.over; s.y = s.pos.y = a.y; s.afloat = !!a.afloat; if (s._v) { const left = s._v.become(this.matter[a.over]); if (left.length) this.world.aftermath.shed(s, left); } if (after) after(s, was);
+      this._set(k, a); const s = this._square(k); s.over = a.over; s.y = s.pos.y = a.y; const V = s._v, M = this.matter[a.over]; if (V) { if (s.afloat && V.m.own) V.in[V.m.own] = V.out[V.m.own] = 0; const left = V.become(M); if (left.length) this.world.aftermath.shed(s, left); if (a.afloat) V.renew(); } s.afloat = !!a.afloat; if (after) after(s, was);
     }
     if (n) this.dirty = true; return n;
   }

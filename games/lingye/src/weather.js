@@ -43,7 +43,7 @@ class Tide {
     const p = this.phase, u = p === 1 ? 1 - this.t / o.rise : p === 2 ? 1 : p === 3 ? this.t / o.fall : 0; this.k = u * u * (3 - 2 * u);
     if (Math.abs(this.k - this.was) > 1e-4) { this.was = this.k; W.stage.setLiquidOffset(d.water || 0, d.high * this.k); this.wait = Math.max(this.wait, 0.01); }
     if (this.wait > 0 && (this.wait -= dt) <= 0) { this.wait = Math.abs(this.was - (p === 2 || p === 1 ? 1 : 0)) > 1e-3 ? 0.15 : 0; const over = this.el === 'fire' ? 'lava' : 'water', give = (q, u) => W.chain.in(this.e, () => this.src.give(q, this.el, u, this.e)); W.land.survey((q, now) => { if (now === over) give(q, o.units); }, (q, was) => { if (was === over) give(q, o.leaves); }); }
-    if (d.runs && this.k > 0.2) for (const b of W.beasts) { if (!b.alive || b.airborne || !b.wade || b.fly) continue; const v = d.runs(b.pos.x, b.pos.z); if (!v) continue; const f = o.runs * this.k * yields(b.mass) * dt; b.vel.x += v[0] * f; b.vel.z += v[1] * f; if (!b.stunT && Math.hypot(b.vel.x, b.vel.z) > 3.2) { b.act = b.drive = null; } }
+    if (d.runs && this.k > 0.2) for (const b of W.beasts) { if (!b.alive || b.airborne || !b.wade || b.fly) continue; const v = d.runs(b.pos.x, b.pos.z); if (!v) continue; const f = o.runs * this.k * yields(b.mass) * dt; b.vel.x += v[0] * f; b.vel.z += v[1] * f; if (Math.hypot(b.vel.x, b.vel.z) > 3.2 && (b.act || b.drive)) { b.act = b.drive = null; b.cool = Math.max(b.cool, 0.7); } }
   }
 }
 /** 惊雷: rain, and lightning that picks out whatever stands highest */

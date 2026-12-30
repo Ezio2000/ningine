@@ -7,7 +7,7 @@ const F = BALANCE.field, RAD = Math.PI / 180, _r = new THREE.Vector3(), _u = new
 /** how each kind of picture is taken, on a wide screen and on a tall one: pitch in degrees; what share of the screen is spoken for, [above, below, at either side]; how near it may stand; how quickly it follows (1/s) */
 const SETUPS = {
   camp: { pitch: [48, 52], room: [[0.085, 0.215, 0.0], [0.13, 0.255, 0.0]], near: 14, follow: 6 }, fight: { pitch: [47, 51], room: [[0.10, 0.05, 0.05], [0.14, 0.12, 0.03]], near: 21, follow: 1.7 },
-  end: { pitch: [40, 46], room: [[0.50, 0.05, 0.14], [0.46, 0.12, 0.05]], near: 14, follow: 2.4 }, close: { pitch: [40, 46], room: [[0.2, 0.18, 0.2], [0.25, 0.25, 0.08]], near: 13, follow: 2.6 }, home: { pitch: [25, 27], room: [[0.40, 0.03, 0.05], [0.38, 0.14, 0.02]], near: 9, follow: 3 },
+  end: { pitch: [40, 46], room: [[0.50, 0.05, 0.14], [0.46, 0.12, 0.05]], near: 14, follow: 2.4 }, close: { pitch: [40, 46], room: [[0.2, 0.18, 0.2], [0.25, 0.25, 0.08]], near: 13, follow: 2.6 }, home: { pitch: [25, 27], room: [[0.40, 0.09, 0.09], [0.38, 0.17, 0.08]], near: 9, follow: 3 },
 };
 /** how many pixels a metre is at the least, on a screen so many pixels high */
 const least = (h) => Math.max(25, h * 0.034);

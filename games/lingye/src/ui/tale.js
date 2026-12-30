@@ -5,7 +5,7 @@ const HOW = { fell: '掉下去了', sank: '沉下去了', burnt: '烧没了', me
 export function word(e) {
   const d = e.data || {}; switch (e.what) {
     case 'deed': return { text: name(e.who), ink: EL_INK[d.el] || '#ffffff', deed: true }; case 'turn': return { text: d.el ? `${name(e.who)} 成了${EL_NAME[d.el]}` : `${name(e.who)} 变回来了`, ink: EL_INK[d.el] || '#ffffff' };
-    case 'down': return { text: `${name(e.who)} ${HOW[d.how] || '倒下'}`, ink: '#ffffff' }; case 'pop': return { text: e.who && e.who.kind ? `${name(e.who)} 炸壳` : `${GIFTS.berrybush.name} 炸了`, ink: '#ffb27c' }; case 'strike': return { text: '落雷', ink: EL_INK.volt }; case 'cinder': return { text: '火星', ink: EL_INK.fire }; case 'shut': return { text: `裹住 ${name(e.who)}`, ink: EL_INK.water };
+    case 'down': return { text: `${name(e.who)} ${HOW[d.how] || '倒下'}`, ink: '#ffffff' }; case 'pop': return { text: e.who && e.who.kind ? `${name(e.who)} 炸壳` : `${GIFTS.berrybush.name} 炸了`, ink: '#ffb27c' }; case 'strike': return { text: '落雷', ink: EL_INK.volt }; case 'tide': return d.el === 'fire' ? { text: '熔岩漫上来', ink: EL_INK.fire } : { text: '水漫上来', ink: EL_INK.water }; case 'sprout': return { text: '地里冒菇', ink: EL_INK.flora }; case 'crack': return { text: '冰裂了', ink: EL_INK.ice }; case 'shut': return { text: `裹住 ${name(e.who)}`, ink: EL_INK.water };
     default: return RX_NAME[e.what] ? { text: RX_NAME[e.what], ink: RX_INK[e.what] || '#ffffff' } : null;
   }
 }

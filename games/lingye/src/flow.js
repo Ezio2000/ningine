@@ -23,7 +23,7 @@ export class Flow {
   // ── the first page ──
   async home() {
     const { app, ui } = this; this.reset(); app.pace(); ui.mode('none'); ui.veil(true); app.ledge.clear(); await app.open('fengqi', 7, ['liaowei', 'paoni', 'pugui', 'leimian', 'purong', 'hewa']); const tall = app.shots.tall, u = (kind, x, z) => ({ id: 'h' + kind, kind, tier: 1, x: tall ? x * 0.62 : x, z: tall ? z * 1.3 : z });
-    this.view.setOut([[u('liaowei', 3.0, 1.6), u('paoni', -2.6, 2.6), u('pugui', 5.0, -2.0), u('leimian', -4.8, -1.0), u('purong', 5.2, 3.4), u('hewa', -1.6, -2.6)], []]); for (const f of this.view.figures.values()) { const d = f.unit; f.look = { liaowei: -0.5, paoni: 0.5, pugui: -0.6, leimian: 0.5, purong: -0.5, hewa: 0.2 }[d.kind]; f.mood = { leimian: 'sleep' }[d.kind] || 'idle'; f.yaw = f.look; }
+    this.view.setOut([[u('liaowei', 3.4, 1.7), u('paoni', -0.6, 0.1), u('pugui', 5.6, -2.2), u('leimian', -5.2, -0.8), u('purong', 6.6, 2.4), u('hewa', -2.2, -3.2)], []]); for (const f of this.view.figures.values()) { const d = f.unit; f.look = { liaowei: -0.5, paoni: 0.5, pugui: -0.6, leimian: 0.5, purong: -0.5, hewa: 0.2 }[d.kind]; f.mood = { leimian: 'sleep' }[d.kind] || 'idle'; f.yaw = f.look; }
     app.shots.show('home', () => this.stood(), true); app.score('home'); ui.veil(false); ui.mode('home'); const old = KEEP.get(); ui.home([...(old ? [{ text: '接着走', main: true, go: () => this.start(old) }] : []), { text: old ? '重新开始' : '出发', main: !old, go: () => this.start(Run.fresh()) }]);
   }
   start(S) { this.run = new Run(S); this.keep(); this.next(); }

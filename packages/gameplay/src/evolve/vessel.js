@@ -46,6 +46,8 @@ export class Vessel {
     this.host = host; this.m = material; this.out = {}; this.in = {}; this.level = 1; this._turned = null; this._gone = false;
     const lies = material.deep ? this.in : this.out; for (const e in material.made) { lies[e] = material.made[e]; Vessel.born += material.made[e]; }   // (in the heart of it — or open, if it has none)
   }
+  /** it is as full of what it is made of as if it had only just been made */
+  renew() { const l = this.m.deep ? this.in : this.out; for (const e in this.m.made) { const u = this.m.made[e] - (l[e] || 0); if (u > 0) { l[e] = this.m.made[e]; Vessel.born += u; } } return this; }
   /** how much of `el` clings to its surface / lies inside it */
   on(el) { return this.out[el] || 0; }
   inside(el) { return this.in[el] || 0; }

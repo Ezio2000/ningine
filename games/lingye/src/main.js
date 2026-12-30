@@ -12,6 +12,8 @@ import { makeLand, loadLand, LANDS } from './lands.js';
 import { BEASTS, KINDS } from './bestiary.js';
 import { Battle } from './battle.js';
 import { SORT } from './weather.js';
+import { Run } from './run.js';
+import { tell } from './ui/tale.js';
 const store = { get(k, d) { try { return { ...d, ...JSON.parse(localStorage.getItem('lingye.' + k) || '{}') }; } catch { return d; } }, set(k, v) { try { localStorage.setItem('lingye.' + k, JSON.stringify(v)); } catch { /* (it is only a setting) */ } } };
 
 class App {
@@ -31,7 +33,7 @@ class App {
     eng.events.on('quality', (q) => { if (this.view) this.view.stage.setQuality(q); }); eng.events.on('resize', () => { this.ledge.layout(); if (this.view && !this.shots.move) { this.shots.aim(0, true); this.rig.snap(); } }); addEventListener('resize', () => eng.resize());
     document.addEventListener('visibilitychange', () => { this.audio.setHidden(document.hidden); eng.paused = document.hidden || this.ui.at.sheet.classList.contains('on'); });
     // (lab: what tools take hold of; with ?lab the page stands there with nothing on it)
-    window.__g = this; this.lab = { N, View, LANDS, BEASTS, KINDS, Battle, Creature, makeLand, loadLand, loadThings, loadCreatures, loadProps, makeProp }; eng.start(); if (!new URLSearchParams(location.search).has('lab')) this.flow.home();
+    window.__g = this; this.lab = { N, View, LANDS, BEASTS, KINDS, Battle, Creature, makeLand, loadLand, loadThings, loadCreatures, loadProps, makeProp, Run, tell }; eng.start(); if (!new URLSearchParams(location.search).has('lab')) this.flow.home();
   }
   /** another land comes on stage, and what only the last one needed is let go of. kinds: the creatures that come along */
   async open(key, seed, kinds = []) {
