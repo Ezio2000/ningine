@@ -28,7 +28,7 @@ export class Pose {
   squash(v) { this.s += v * this.w; }
 }
 
-/** clips: { name: { fn(P, t, ctx), base?: true, cycle?: true (t is the phase of its stride), dur? } } — base clips cross-fade exclusively; others are overlays fired as one-shots, t running from 0 to 1 */
+/** clips: { name: { fn(P, t, ctx), always?: true (it is on all the time, over whatever else the body does: how it feels, say), base?: true, cycle?: true (t is the phase of its stride), dur? } } — base clips cross-fade exclusively; others are overlays fired as one-shots, t running from 0 to 1 */
 export class Animator {
   constructor(skel, clips) {
     this.skel = skel; this.pose = new Pose(skel); this.clips = clips; this.time = Math.random() * 10; this.phase = Math.random(); this.w = {}; this.tw = {}; this.fadeK = {}; for (const k in clips) { this.w[k] = 0; this.tw[k] = 0; this.fadeK[k] = 8; }
@@ -44,6 +44,7 @@ export class Animator {
   compose(dt, ctx) {
     const P = this.pose; this.time += dt; P.reset();
     for (const k in this.clips) { const cl = this.clips[k]; if (!cl.base) continue; this.w[k] = damp(this.w[k], this.tw[k], this.fadeK[k], dt); const w = this.w[k]; if (w < 0.002) continue; P.w = w; cl.fn(P, cl.cycle ? this.phase : this.time, ctx); }
+    for (const k in this.clips) { const cl = this.clips[k]; if (cl.always) { P.w = 1; cl.fn(P, this.time, ctx); } }
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i]; s.t += dt; let u = s.t / s.dur; if (u >= 1) { if (s.hold) u = 1; else { this.shots.splice(i, 1); if (s.onDone) s.onDone(); continue; } }
       P.w = s.weight * Ease.quadInOut(clamp(Math.min(1, s.t / s.fadeIn) * (s.hold ? 1 : Math.min(1, (s.dur - s.t) / s.fadeOut)), 0, 1)); this.clips[s.name].fn(P, u, ctx);
