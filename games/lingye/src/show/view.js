@@ -9,7 +9,7 @@ import { Battle } from '../battle.js';
 import { Bars } from './bars.js';
 import { Mark } from './mark.js';
 import { Doings } from './doings.js';
-import { Country } from '../country.js';
+import { Country, wide } from '../country.js';
 const { THREE, COVER, SPR: S } = N, F = BALANCE.field, hash = (k) => { const s = Math.sin(k * 12.9898) * 43758.5453; return s - Math.floor(s); };
 Object.assign(N.Stage.prototype, dressing);
 
@@ -43,7 +43,7 @@ export class View {
     this.stage = new N.Stage(app, def, { groundTexture: groundTex, cloudBank }); this.root = this.stage.root; this.eng.scene.add(this.root); this.stage.setQuality(this.eng.quality); this.fx.wetAt = (x, z, y) => this.stage.liquidAt(x, z, y - 0.1)?.kind; this.fx.icyAt = (x, z) => { const L = this.battle && this.battle.land, k = L ? L.index(x, z) : -1; return k >= 0 && L.kind[k] === 'ice'; }; this.atm.bend([]);
     this.growths = new Growths(this.atm, this.root, { level: () => (this.eng.quality < 0.8 ? 2 : 1) }); this.bars = new Bars(this.root, this.atm); this.elbow = new ElbowRoom(this.stage, { solid: (a, b) => !b.sensor }); this.mark = new Mark(this.stage, this.root); this.doings = new Doings(this); this.country = new Country(this.stage, def); this.figures = new Map(); this.objects = new Map(); this.flying = new Map(); this.battle = null; this.running = false; this.painted = new Set(); this.scar = null; this.cry = 0; this.t = 0; this.decor = []; this.leaving = new Set();
     for (const f of def.fixtures || []) { const { mesh } = makeProp(this.atm, f.look, { scale: THINGS[f.look] && THINGS[f.look].r && f.look === 'boulder' ? THINGS.boulder.r : 1 }); this.stage.addProp(mesh, { x: f.x, z: f.z }); this.decor.push(mesh); }
-    for (const q of this.country.nests) { const { mesh } = makeProp(this.atm, 'nest'); this.stage.addProp(mesh, { x: q.x, z: q.z, rot: q.i * 2.1 }); this.decor.push(mesh); }   // (where one lies who sits it out)
+    this.beds = this.country.nests.map((q) => { const { mesh } = makeProp(this.atm, 'nest', { lod: () => 1 }); mesh.userData.loose = true; mesh.visible = false; this.stage.addProp(mesh, { x: q.x, z: q.z, rot: q.i * 2.1 }); return { mesh, q, y: mesh.position.y, k: 0, v: 0, fit: 1 }; }); this.offered = false;   // (see bedsFrame)
     this.paint = new N.GroundPaint(this.atm, { x0: -F.w / 2 - F.margin, z0: -F.d / 2 - F.margin, nx: Math.ceil((F.w + 2 * F.margin) / F.cell), nz: Math.ceil((F.d + 2 * F.margin) / F.cell), cell: F.cell }); this.last = {};
   }
   dispose() { for (const f of this.leaving) f.dispose(); this.leaving.clear(); this.clearBattle(); for (const f of this.figures.values()) f.dispose(); this.figures.clear(); this.growths.dispose(); this.bars.dispose(); this.mark.dispose(); this.paint.dispose(); this.app.words.clear(); this.app.particles.clear(); this.app.ribbons.clear(); this.stage.dispose(); }
@@ -70,7 +70,7 @@ export class View {
   disown(f) { for (const [id, q] of this.figures) if (q === f) this.figures.delete(id); f.c.group.removeFromParent(); return f.c; }
   rename(f, u) { this.disown(f); this.root.add(f.c.group); this.figures.set(u.id, f); f.unit = u; }
   /** somebody, or some thing, is taken up (H: hand.js: {f} or {o}) */
-  lift(H) { const f = H.f; if (f) { f.held = true; f.trip = null; f.look = 0; } }
+  lift(H) { const f = H.f; if (f) { f.held = true; f.trip = null; f.look = 0; this.offered = true; } }
   /** how many pixels a metre is, where the camera looks */
   get metre() { return this.eng.height / (2 * this.rig.dist * Math.tan((this.rig.camera.fov * Math.PI) / 360)); }
   /** how tall it is on the screen just now, in pixels */
@@ -79,7 +79,12 @@ export class View {
   /** it hangs over a point of the ground, drawn a little toward the place that is meant */
   carry(H, x, z, to) { const k = to ? 0.38 : 0, X = N.lerp(x, to ? to.x : x, k), Z = N.lerp(z, to ? to.z : z, k), y = Math.max(-0.6, this.yAt(X, Z)) + 0.75; if (H.f) H.f.pos.set(X, y + H.f.fly * 0.5, Z); else if (H.o) (H.o.to = H.o.to || new THREE.Vector3()).set(X, y, Z); this.over = to ? this._over.set(to.x, Math.max(-0.6, this.yAt(to.x, to.z)) + 1.2, to.z) : null; }
   _over = new THREE.Vector3();
-  unhand(H) { if (H.f) H.f.held = false; if (H.o) H.o.to = null; this.over = null; }
+  unhand(H) { if (H.f) H.f.held = false; if (H.o) H.o.to = null; this.over = null; this.offered = false; }
+  /** a nest is only there while somebody lies in it, or somebody is in the hand who might (offered): it comes up out of the grass, the blades make way for it, it is as wide as whoever lies in it needs, and once it is gone there is nothing but grass again */
+  bedsFrame(dt) {
+    const used = new Map(); if (!this.battle) for (const f of this.figures.values()) if (f.unit.rest && !f.side) used.set(f.unit.nest, f.unit);
+    for (const b of this.beds) { const u = used.get(b.q.nest), want = !this.battle && (this.offered || !!u), m = b.mesh; if (want !== m.visible) { if (want) { m.visible = true; b.k = b.v = 0; this.stage.lay(b, b.q.x, b.q.z, 0.78); } else if (b.k < 0.05) { m.visible = false; this.stage.lay(b); } } if (!m.visible) continue; b.v += (((want ? 1 : 0) - b.k) * 340 - b.v * 24) * dt; b.k += b.v * dt; b.fit = N.damp(b.fit, u ? N.clamp(wide(u) * 1.5, 1, 1.3) : 1, 9, dt); m.scale.setScalar(Math.max(0.05, 0.3 + 0.7 * b.k) * 0.86 * b.fit); m.position.y = b.y - 0.3 * (1 - b.k); }
+  }
   /** it goes where it belongs by itself, from where it is: in a jump `high` metres high, or let fall */
   hop(id, high = 1.1) { const f = this.figures.get(id), o = this.objects.get(id); if (f) { f.held = false; f.trip = { a: f.c.group.position.clone(), t: 0, T: high ? 0.20 + f.c.group.position.distanceTo(f.pos) * 0.020 : 0.10, high }; } else if (o) { o.to = null; o.hop = 1; } }
   /** it has been given its place, and comes down on it with all it weighs */
@@ -107,7 +112,7 @@ export class View {
   // ── a battle ──
   /** setup: {seed, herds, gifts}; rest: those who sit it out: they trot off. The figures that stand there already are the ones that fight */
   begin(setup, rest = []) {
-    this.mark.hide(); this.setOut([[...setup.herds[0], ...rest], setup.herds[1]], []); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const d of this.decor) d.visible = false; this.eng.reset(); const n = this.paint.nx * this.paint.nz; this.scar = new Float32Array(n); this.painted.clear(); this.paint.clear();
+    this.mark.hide(); this.offered = false; this.setOut([[...setup.herds[0], ...rest], setup.herds[1]], []); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const d of this.decor) d.visible = false; this.eng.reset(); const n = this.paint.nx * this.paint.nz; this.scar = new Float32Array(n); this.painted.clear(); this.paint.clear();
     this.battle = new Battle({ stage: this.stage, def: this.def, seed: setup.seed, herds: setup.herds, things: setup.gifts || [], tell: (what, d) => this.hear(what, d) }); for (const a of this.battle.beasts) { const f = this.figures.get(a.unit.id); a.fig = f; f.a = a; a.shift = f.shift; a.girth = f.c.girth; f.pos.copy(a.pos); f.prev.copy(a.pos); } for (const u of rest) { const f = this.figures.get(u.id); if (f) f.leaves = true; } this.running = true; return this.battle;
   }
   clearBattle() { if (!this.battle) return; for (const o of this.flying.values()) this.unshow(o); this.flying.clear(); for (const o of this.objects.values()) o.mesh.removeFromParent(); this.objects.clear(); for (const f of this.figures.values()) f.fresh(); this.battle.dispose(); this.battle = null; this.running = false; this.bars.clear(); this.app.words.clear(); this.app.particles.clear(); this.app.ribbons.clear(); for (const d of this.decor) d.visible = true; this.paint.clear(); this.doings.clear(); }
@@ -124,7 +129,7 @@ export class View {
       case 'gush': { const now = this.t, k = N.clamp(d.units * 0.5, 0.35, 1.1); if (d.el === 'wind' && now - (this.last.wind || 0) < 0.04) break; this.last[d.el] = now; if (d.r > 2.4) { const n = Math.round(d.r * 3); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, q = d.r * (0.35 + 0.6 * r.next()); this.spit(d.el, d.x + Math.cos(a) * q, d.y, d.z + Math.sin(a) * q, k * 0.7); } fx.kick(d.x, d.y - 0.2, d.z, d.r, EL[d.el].hi); } else this.spit(d.el, d.x, d.y, d.z, k); if (d.from) for (let i = 1; i < 5; i++) this.spit(d.el, N.lerp(d.from[0], d.x, i / 5), N.lerp(d.from[1], d.y, i / 5), N.lerp(d.from[2], d.z, i / 5), 0.5); this.say('shot_' + d.el, d, 0.9 + r.next() * 0.2, 0.7); break; }
       case 'deed': { const f = d.a.fig, D = d.a.act.d; f.shot = f.c.fire('act', { dur: D.takes }); if (this.t - this.cry > 0.5 && r.next() < 0.6) { this.cry = this.t; this.say('cry_' + d.a.kind, d.a.pos, 1.16 - d.a.tier * 0.12); } break; }
       case 'mimic': { const f = d.a.fig, clip = f.c.anim.clips[CLIP[d.name] || d.name] ? CLIP[d.name] || d.name : null; if (clip) { f.c.anim.stop(f.shot, 0.1); f.shot = f.c.fire(clip, { dur: d.a.act.d.takes }); f.shot.t = d.a.act.t; } break; }
-      case 'thrown': { const a = d.a, v = a.vel, g = this.footAt(a.pos.x, a.pos.z), h = g === null ? 3 : Math.max(0, a.pos.y - g), down = Math.sqrt(Math.max(0, v.y * v.y + 48 * h)); a.fig.hard = !a.fly && down > BALANCE.blow.fall[0]; a.fig.c.body.toss(v.x, v.y, v.z, (v.y + down) / 24, a.fig.hard); break; }
+      case 'borne': case 'thrown': { const a = d.a, v = a.vel; if (what === 'borne') { fx.whirl(a.pos.x, a.pos.y - 0.8, a.pos.z, 1.3 + (a.radius || 0.4), 18, 0xf4fbff, { speed: 7, h: 2.4, rise: 9 }); fx.puff(a.pos.x, a.pos.y - 0.4, a.pos.z, 7, 1.4, 0xffffff, 0.5, 0.9); this.say('gust', a.pos, 1.25, 0.8); if (!a.fig) break; } const g = this.footAt(a.pos.x, a.pos.z), h = g === null ? 3 : Math.max(0, a.pos.y - g), down = Math.sqrt(Math.max(0, v.y * v.y + 48 * h)); a.fig.hard = !a.fly && down > BALANCE.blow.fall[0]; a.fig.c.body.toss(v.x, v.y, v.z, (v.y + down) / 24, a.fig.hard); break; }
       case 'hurt': { const f = d.a.fig; if (!f) break; f.flash = Math.max(f.flash, Math.min(0.85, d.n / 16)); { const by = d.how.by && d.how.by.pos, P = d.a.pos, q = r.next() * 6.283; if (d.n > 2.5) f.c.body.kick(by ? P.x - by.x : Math.cos(q), by ? P.z - by.z : Math.sin(q), Math.min(1.5, 0.25 + d.n / 16)); } if (d.n > 7 && !f.c.anim.has('hurt')) { f.c.fire('hurt'); this.say('thud', d.a.pos, 1.1, Math.min(1, d.n / 22)); } if (d.how.by && d.n > 4) fx.sparks(d.a.pos.x, d.a.mid, d.a.pos.z, 4, 0xfff0d0, 5); break; }
       case 'mend': if (r.next() < 0.35) fx.m({ pos: [d.a.pos.x, d.a.mid, d.a.pos.z], count: 1, frame: S.star, radius: d.a.radius, life: [0.6, 0.9], vel: [0, 1.2, 0], size: [0.14, 0.24], color: EL[d.a.own] ? EL[d.a.own].hi : 0xffffff, alpha: 0.9 }); break;
       case 'turned': { const P = d.a.pos, f = d.a.fig; f.turn(d.el); if (d.el) { fx.turn(d.el, P.x, d.a.mid, P.z, d.a.radius * 2.2, P.y); this.say('nature', P); this.app.words.name(d.el, d.a); f.c.fire('grow'); } else fx.spent(d.was, P.x, d.a.mid, P.z, P.y); break; }
@@ -190,7 +195,7 @@ export class View {
     this.t += rdt; const B = this.battle, st = this.stage, k = B && this.running ? N.clamp(this.eng._acc / this.eng.fixedStep, 0, 1) : 1, busy = B && dt > 0; st.update(dt || rdt * 0.0001); creatureLod.level = this.eng.quality < 0.75 || this.metre < 46 ? 1 : 0; if (busy) this.elbow.settle(B.beasts.filter((a) => a.alive || !a.gone), dt);
     this.growths.begin(); this.bars.begin(this.eng.camera); const bend = []; { const U = this.atm.uniforms.uWind.value, k = U.z * (0.55 + 0.45 * Math.sin(this.t * 1.3) * Math.sin(this.t * 0.47 + 1)); this.gustX = U.x * k; this.gustZ = U.y * k; }
     for (const f of this.figures.values()) this.figureFrame(f, dt, rdt, k, bend); for (const f of this.leaving) this.figureFrame(f, dt, rdt, k, bend);
-    this.mark.frame(rdt);
+    this.mark.frame(rdt); this.bedsFrame(Math.min(rdt, 0.05));
     this.doings.frame(dt, rdt); this.atm.bend(bend); if (B) { this.groundFrame(rdt); this.thingFrame(dt, rdt, k); this.tieFrame(); } else this.idleThings(rdt); this.paint.update(rdt); this.growths.end(); this.bars.end();
     const th = this.def.theme; this.fx.ambient(th.ambient, rdt, this.rig.target); for (const v of this.stage.vents || NONE) this.fx.vent(v.kind, v.x, v.y, v.z, v.k, rdt); this.skyFrame(rdt);
   }

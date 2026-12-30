@@ -39,7 +39,7 @@ npm run preview                    # 打包素材预览 → dist/preview/
 npm test                           # 全部测试（需要 playwright 的 Chromium）
 node tools/test/engine.mjs         # 引擎里省下的计算与原式逐位等价（纯 node）
 node tools/test/evolve.mjs         # 框架的元素规则（纯 node）
-node tools/test/motor.mjs          # 走、摔、撞、跳，对轻的重的冻着的一视同仁（纯 node）
+node tools/test/motor.mjs          # 走、摔、撞、跳、放下，对轻的重的冻着的一视同仁（纯 node）
 node tools/test/elbow.mjs          # 单位画在哪儿（纯 node）
 node tools/test/matter.mjs         # 表现守则（纯 node）
 node tools/test/lingye.cjs         # 《灵野》：不读阵营、同种子同一场仗、每方野地都走得通（先 npm run build -- lingye）

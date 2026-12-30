@@ -49,6 +49,8 @@ const HIDES = {
 };
 const N = BALANCE.nature, NEVER = new Set(['snow', 'slush', 'hill']);
 export const HIDE = Object.fromEntries(Object.entries(HIDES).map(([k, d]) => { const { hard, at, ...rest } = d, m = material(k, { ...hide, ...rest, hard, at }); return [k, NEVER.has(k) ? m : impressionable(m, ELS, { at: N.at, seep: N.seep, pour: N.pour })]; }));
+/** what a hide is glad of, if whoever is in it is of no element: where it goes to rest, and to mend */
+export const WANTS = { slime: 'water', wetskin: 'water', snow: 'ice', husk: 'flora', fungus: 'flora', hill: 'flora' };
 export const NATURES = { store: N.store, wells: N.wells };
 
 // ── things ──

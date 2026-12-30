@@ -81,7 +81,7 @@ export class Hand {
     const f = q.f; if (m === 'camp' && !f.side && this.on) this.choose({ id: q.id, f }); else this.choose(null); app.sfx('cry_' + f.unit.kind, 1.05, 0.7); const u = f.a ? { ...f.unit, ...f.a.keeps } : f.unit; app.ui.facts(u, () => (view.figures.get(q.id) === f ? view.spot(f) : null));
   }
   /** somebody has been pointed at: from now on the next tap says where to */
-  choose(c) { if (this.chosen && this.chosen.f) this.chosen.f.picked = false; if (this.chosen && this.chosen.it) this.chosen.it.picked = false; this.chosen = c; if (!this.view) return; if (!c) { if (!this.held) this.view.mark.hide(); return; } if (!this.on) return; if (c.f) c.f.picked = true; if (c.it) c.it.picked = true; this.view.mark.show(1); }
+  choose(c) { if (this.chosen && this.chosen.f) this.chosen.f.picked = false; if (this.chosen && this.chosen.it) this.chosen.it.picked = false; this.chosen = c; if (!this.view) return; if (!c) { if (!this.held) { this.view.mark.hide(); this.view.offered = false; } return; } if (!this.on) return; if (c.f) c.f.picked = true; if (c.it) c.it.picked = true; this.view.mark.show(1); this.view.offered = !(c.it ? c.it.kind in GIFTS : c.o); }
   /** a visitor is bidden to come along, to there or wherever it likes: it jumps by itself */
   bid(it, to) {
     if (!this.on) return; const r = this.run.take(it.i, to); if (!r || r.no) { if (r) this.refuse(r.no); return; } this.app.ui.facts(null); const from = this.view.ground(it.x, it.y - 10), f = this.view.adopt({ id: 'hand', kind: it.kind, tier: 1 }, this.ledge.give(it), from); this.app.sfx('pick'); this.came({ it, f }, r, 2.2);

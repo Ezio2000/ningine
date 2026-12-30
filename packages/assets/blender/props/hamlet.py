@@ -11,14 +11,21 @@ def pole(m, a, b, r0, r1=None, seg=9, name='wood', **k): m.put(tube('pole', [a, 
 
 # ── everywhere ──
 def make_nest():
-    """草窝: a ring of straw somebody has turned round in a few times. Straw-pale, to be tinted as the land is"""
-    m = _new('nest', 512, 1.2, (1500, 420)); R = np.random.RandomState(5)
-    for k in range(64):
-        a = R.rand() * TAU; r = .60 + R.rand() * .20; h = .05 + R.rand() * .20; l = .45 + R.rand() * .40; pts = []
-        for i in range(5): u = (i / 4 - .5) * l / r; q = r + (R.rand() - .5) * .06 + abs(u) * .10; pts.append([sin(a + u) * q, h + .03 * sin(i * 2 + k) + abs(u) * .06, cos(a + u) * q])
-        m.put(tube('s', pts, [.030, .040, .042, .038, .018], 5), c=0xc8a860, to=0xf0dc9c, along=(tuple(pts[0]), tuple(pts[-1])), far=1 if k % 3 else 0)
-    m.put(lathe([(.86, -.06), (.88, .08), (.76, .20), (.62, .14), (.46, .09), (.24, .08), (0, .08)], 24), c=0xa8854a, to=0xe0c47e, along=((0, 0, 0), (0, .2, 0)), name='bed')
-    for k in range(14): a = R.rand() * TAU; r = R.rand() * .5; q = R.rand() * TAU; m.put(tube('s', [[sin(a) * r, .10, cos(a) * r], [sin(a) * r + sin(q) * .16, .125, cos(a) * r + cos(q) * .16], [sin(a) * r + sin(q) * .3, .10, cos(a) * r + cos(q) * .3]], [.022, .028, .012], 4), c=0xd8bc74, to=0xf4e4ac, far=1)
+    """草窝: a thick ring of straw somebody has plaited and turned round in, deep in the middle and lined with down; a leaf, a twig and a daisy have come along with it. Reference: b8_nest.webp"""
+    m = _new('nest', 512, .5, (1600, 420)); R = np.random.RandomState(5)
+    def on(a, q, k=1.0): q = np.radians(q); r = .745 + cos(q) * .185 * k; return np.array([sin(a) * r, .225 + sin(q) * .215 * k, cos(a) * r])   # a: how far round, q: how far over the rim (0 its outside, 90 the top of it, 180 its inside)
+    m.put(lathe([(.80, -.12), (.89, .05), (.925, .22), (.87, .36), (.745, .42), (.62, .36), (.54, .22), (.42, .10), (.26, .065), (0, .055)], 30), c=0x74481f, to=0xcf9434, along=((0, .04, 0), (0, .42, 0)), name='bed')
+    for k in range(24):
+        s = 1 if k % 2 else -1; a = k / 24 * TAU + R.rand() * .06; l = .85 + R.rand() * .30; n = k % 3
+        for j in (-1, 1): P = [on(a + s * l * (u - .5) + j * .050, -46 + 208 * u, 1.02 + .13 * sin(u * pi) + .02 * j) for u in np.linspace(0, 1, 6)]; m.put(tube('s', P, [.024, .060, .068, .068, .058, .018], 5), c=(0xb87828, 0xc98a30, 0xa86c24)[n], to=(0xf4cc62, 0xfce08a, 0xeabc52)[n], along=((0, .02, 0), (0, .46, 0)), sharp=2.4, far=2 if j > 0 else 1)
+    for k in range(12): a = R.rand() * TAU; q = R.uniform(-15, 125); p = on(a, q, 1.05); d = unit(np.array([sin(a) * cos(np.radians(q)) + R.uniform(-.6, .6), .55 + R.rand() * .5, cos(a) * cos(np.radians(q)) + R.uniform(-.6, .6)])); l = R.uniform(.13, .24); m.put(tube('s', [p, p + d * l * .55, p + d * l + np.array([0, -.02, 0])], [.022, .022, .008], 4), c=0xd8a03c, to=0xffe694, sharp=2.4, far=1)
+    for k in range(12): a = R.rand() * TAU; r = R.rand() ** .6 * .44; q = R.rand() * TAU; h = .085 + r * .12; m.put(tube('s', [[sin(a) * r, h, cos(a) * r], [sin(a) * r + sin(q) * .12, h + .03, cos(a) * r + cos(q) * .12], [sin(a) * r + sin(q) * .24, h, cos(a) * r + cos(q) * .24]], [.018, .022, .010], 3), c=0x9a6c2c, to=0xd8ac54, far=1)
+    for k in range(15): a = k / 15 * TAU + R.uniform(-.1, .1); r = .40 + R.uniform(-.04, .02); o = np.array([sin(a), 0, cos(a)]); m.put(move(leaf(R.uniform(.30, .40), R.uniform(.24, .30), cup=.40, curl=.30, point=1.2, belly=.5, thick=.05, nu=3, nv=4), o * r + [0, .07, 0], o * .75 + [R.uniform(-.25, .25), 1, R.uniform(-.25, .25)], -o), c=0xc4a896, to=0xfffaf2, sharp=2.4, along=(o * r + [0, .07, 0], o * (r + .16) + [0, .36, 0]))
+    for a, q, t, l in ((.55, 22, .55, .44), (2.25, 34, -.5, .40), (3.95, 20, .6, .44), (5.35, 30, -.55, .42)): o = np.array([sin(a), .35, cos(a)]); g = np.array([cos(a), 0, -sin(a)]); m.put(move(leaf(l, l * .62, cup=.12, curl=.30, point=1.5, belly=.42, thick=.02, nu=4, nv=5), on(a, q, 1.42), g * np.sign(t) + [0, abs(t), 0], o), c=0x3c8a34, to=0x92d45c, sharp=2.0, along=(on(a, q, 1.4), on(a, q, 1.4) + (g * np.sign(t) + [0, abs(t), 0]) * l))
+    for a, l in ((1.45, .62), (3.25, -.55), (4.85, .58)): P = [on(a + l * u, -30 + 150 * u, 1.22 + .20 * u) for u in (0, .35, .7, 1)]; m.put(tube('t', P, [.026, .026, .022, .012], 6), c=0x46302a, to=0x86624c); m.put(tube('t', [P[2], P[2] + unit(P[3] - P[1]) * .10 + [0, .09, 0]], [.017, .009], 5), c=0x46302a, to=0x86624c)
+    for a, q in ((6.05, 18), (6.24, 46), (2.95, 26)):
+        p = on(a, q, 1.34); n = unit(on(a, q, 1.6) - on(a, q, .4)); x, y, z = basis(n); m.put(orb(p + n * .022, (.028, .028, .028), None, 6), c=0xf0a828, to=0xffe06a)
+        for j in range(5): b = j / 5 * TAU; d = x * cos(b) + y * sin(b); m.put(move(leaf(.078, .060, cup=.1, curl=-.12, point=1.6, belly=.6, thick=.012, nu=2, nv=2), p + n * .012 + d * .012, d + n * .20, n), c=0xf2e6ee, to=0xffffff, far=1)
     return m
 # ── 风起原: what tells which way it blows ──
 def make_vanepole():

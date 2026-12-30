@@ -53,7 +53,7 @@ export class Bouncer extends Thing {
   constructor(W, x, z, o = {}) { super(W, { env: 'bouncer', mat: THING.shroom, x, z, h: 0.3, reach: 0.4, look: o.look || 'bouncer', yaw: 0 }); this.r = o.r || T.bouncer.r; this.bent = 0; this.lasts = o.lasts || 0; }
   tick(dt) { if (this.lasts && this.t > this.lasts) { this.go('sunk'); return; } this.bent = Math.max(0, this.bent - dt * 3); const W = this.world, o = T.bouncer; for (const b of W.beasts) if (b.alive && !b.airborne && !b.fly && !b.drive && Math.hypot(b.pos.x - this.x, b.pos.z - this.z) < this.r && b.mass < 12) { const k = Math.max(0.7, Math.sqrt(b.mass)); b.heave(Math.sin(b.yaw) * o.out * k, o.up * k, Math.cos(b.yaw) * o.out * k); this.bent = 1; W.tell('boing', { t: this, a: b }); } for (const q of W.stage.physics.bodies) if (q.invMass > 0 && q.vel.y < 1 && Math.hypot(q.pos.x - this.x, q.pos.z - this.z) < this.r && Math.abs(q.pos.y - this.y - 0.6) < q.radius + 0.4) { q.wake(); q.vel.y = 7; this.bent = 1; } }
 }
-/** a stone somebody stood up long ago: nothing on the board is as high, and lightning knows it */
+/** a stone somebody stood up long ago: nothing else there is as high, and lightning knows it */
 class Menhir extends Thing { constructor(W, x, z) { super(W, { env: 'menhir', mat: THING.rock, x, z, h: 1.2, reach: 0.75, yaw: 0 }); this.height = 2.9; this.body = W.stage.physics.add(new N.Body({ shape: 'box', half: [0.65, 1.45, 0.65], mass: 0, pos: [x, this.y + 1.45, z], user: { kind: 'thing', thing: this } })); } }
 class Berrybush extends Thing {
   constructor(W, x, z) { super(W, { env: 'berrybush', mat: THING.berrybush, x, z, h: 0.4, reach: T.berrybush.reach }); }

@@ -4,8 +4,8 @@ export const BALANCE = {
   field: { w: 28, d: 19, cell: 0.8, edge: 1.0, margin: 2.4, mine: [1.3, 6.5], theirs: [-8.4, -1.3], nests: { z: 7.9, every: 2.05 } },
   size: 1.62, pace: 1.35,                                                             // how large a small creature stands (its model is about a metre); how much quicker they are than bestiary.js says, now that they have this much country to cross
   run: {
-    stops: 8, giants: [3, 7], leaves: 3, fruit: [7, 6, 7, 7, 8, 8, 9, 9], room: [3, 4, 5, 5, 6, 7, 7, 8], bench: 8,   // (stops are counted from 0)
-    guests: 5, price: 2, again: 1, back: 1, choices: 3, gifts: 3, foes: [2, 3, 4, 2, 5, 6, 7, 3], bigger: [0, 0.05, 0.2, 0.2, 0.4, 0.55, 0.75, 0.6], might: [0.8, 0.9, 1.0, 1.0, 1.1, 1.2, 1.3, 1.3],
+    stops: 8, giants: [3, 7], leaves: 3, fruit: [7, 6, 7, 7, 8, 8, 9, 9], room: [3, 4, 5, 5, 6, 7, 7, 8], nests: 8,   // (stops are counted from 0)
+    guests: 5, price: 2, again: 1, back: 1, choices: 3, gifts: 3, foes: [2, 3, 4, 2, 5, 6, 7, 3], bigger: [0, 0.05, 0.15, 0.2, 0.3, 0.4, 0.55, 0.4], might: [0.7, 0.85, 0.95, 0.9, 1.0, 1.0, 1.05, 0.9],
   },
   tiers: [{ hp: 1, size: 1, mass: 1, more: 1 }, { hp: 1.9, size: 1.22, mass: 1.8, more: 1.45 }, { hp: 3.5, size: 1.46, mass: 3.2, more: 2 }],   // more: how much more of everything it does
   fight: { calm: 25, fierce: 13, over: 72, sore: 0.9, lead: 0.9, rest: [0.2, 1.4] }, leap: { after: 0.45, far: 5, over: 0.55 },            // seconds: when the weather turns, how long until it is at its worst, when it is called off; sore: how much more everything hurts at its worst, and by then nothing heals any more; lead: before anybody moves; how long the first deed waits. leap: how long somebody stands where no way leads on before it jumps, how far, and how high over it
@@ -54,7 +54,7 @@ export const DEEDS = {
   echo: { every: 3.4, takes: 1.3, near: 6.32, r: 3.36, force: 5 },
   snowball: { every: 2.8, takes: 1.1, near: 9.2, pace: 14.04, force: 11, units: 1.3, r: 1.46 },
   pound: { every: 4.6, takes: 2.0, near: 4.14, r: 5.82, force: 30, up: 7.5, out: 3.85, units: 2.2, rocks: 3 },
-  roar: { every: 4.4, takes: 2.2, near: 9.2, far: 13.8, puffs: 12, units: 1.5, force: 5, out: 4.4 },
+  roar: { every: 4.4, takes: 2.2, near: 9.2, far: 13.8, puffs: 12, units: 1.5, force: 5, out: 1.6, up: 0.5 },
 };
 /** what may be set down, and what some deeds leave standing (things.js) */
 export const THINGS = {
@@ -76,4 +76,5 @@ export const WEATHER = {
   sprout: { mist: [0.12, 0.3], first: 2.4, every: [2.4, 1.0], warn: 1.0, r: 1.15, out: 4, up: 11.5, units: 1.0, lasts: 16, most: 9 },
   crack: { cold: [0.22, 0.8], first: 4.0, every: [6.5, 2.6], warn: 1.3, wide: 0.8, heals: 0.05 },
   crumble: { first: 4.5, every: [4.2, 1.9], warn: 1.5, many: 2 },
+  lift: { deep: 2.6, bears: 6.5, home: 0.66, far: 9, over: 3.4 },                        // deep: how far under the edge it blows; bears: what is heavier than that it does not carry; home: how much nearer to the middle it sets down what it carries; over: how high over the isle that goes
 };

@@ -25,8 +25,8 @@ export const BEASTS = {
   zhizhu: { name: '织蛛', made: '绒', does: '吐一根丝，把两样东西拴在一起', hide: 'wool', el: null, deed: 'thread', hp: 122, mass: 1.3, pace: 2.6, r: 0.55 },
   xueshe: { name: '学舌', made: '羽，飞着', does: '照做它看见的上一件事', hide: 'plume', el: null, deed: 'echo', hp: 104, mass: 0.7, pace: 3.2, r: 0.45, fly: 1.0 },
   xuetu: { name: '雪兔', made: '雪', does: '抠下一团自己，扔出去', hide: 'snow', el: null, deed: 'snowball', hp: 124, mass: 1.4, pace: 2.6, r: 0.5 },
-  fushan: { name: '负山', made: '山石，背上是草皮', does: '抡拳砸地', hide: 'hill', el: null, deed: 'pound', hp: 1050, mass: 40, pace: 1.35, r: 1.9, size: 1.7, giant: true },
-  shenlong: { name: '蜃龙', made: '一沾就变，装得多', does: '长长地吐息', hide: 'scale', el: null, deed: 'roar', hp: 1500, mass: 30, pace: 2.6, r: 1.7, size: 1.35, fly: 2.0, giant: true },
+  fushan: { name: '负山', made: '山石，背上是草皮', does: '抡拳砸地', hide: 'hill', el: null, deed: 'pound', hp: 900, mass: 40, pace: 1.35, r: 1.9, size: 1.7, giant: true },
+  shenlong: { name: '蜃龙', made: '一沾就变，装得多', does: '长长地吐息', hide: 'scale', el: null, deed: 'roar', hp: 660, mass: 30, pace: 2.6, r: 1.7, size: 1.35, fly: 2.0, giant: true },
 };
 export const KINDS = Object.keys(BEASTS).filter((k) => !BEASTS[k].giant);
 /** what an element is called, and what may be found and set down */

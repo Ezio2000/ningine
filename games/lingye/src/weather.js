@@ -3,7 +3,7 @@
 // an element, or it makes the ground another ground — what that comes to is what it would come to anywhere. Each is a source, declared like any other (framework: Exchange.source), and what it brings is written
 // down against it. After a while it turns, and goes on getting worse — for everybody alike, so that no battle ever stands still.
 import { clamp, lerp, smoothstep } from 'ningine';
-import { yields } from '@ningine/gameplay';
+import { GRAVITY, Site, leap, yields } from '@ningine/gameplay';
 import { BALANCE as B, WEATHER as K } from './balance.js';
 import { Bouncer } from './things.js';
 const F = B.field;
@@ -86,6 +86,18 @@ class Crumble {
     for (let i = this.on.length - 1; i >= 0; i--) { const q = this.on[i]; if ((q.t -= dt) > 0) continue; this.on.splice(i, 1); P.fallen.add(q.c.id); W.land.survey(); W.footing(); for (const f of W.fixtures) if (!f.gone && !f.body && P.at(f.pos.x, f.pos.z) === q.c) f.go('fell'); for (const b of W.stage.physics.bodies) if (b.invMass > 0) b.wake(); W.tell('fell', { c: q.c }); }
   }
 }
+/**
+ * 托: under the isle the wind goes up, along its side and in over the edge. Whatever has gone over that edge falls into it, and if it is light enough it is borne straight up again, and in, and comes down hard on what is
+ * left of the isle; what is heavier falls through. (So it is a trade: what is light is soon over the edge and soon back, what is heavy is hard to move, and gone if it goes)
+ */
+class Lift {
+  constructor(W, C, o) { const st = W.stage; Object.assign(this, { W, o, on: new Set(), left: new Site((x, z) => { const s = st.surfAt(x, z); return !!s && st.walkCost(s, x, z) > 0; }, { step: 0.6, turns: 16 }) }); }
+  step() { const { W } = this; for (const b of W.beasts) if (b.alive && !b.bubble && !b.grip) this.bear(b); for (const b of W.stage.physics.bodies) if (b.invMass > 0) this.bear(b); }
+  bear(t) {
+    const { W, o, on } = this, P = t.pos, V = t.vel; if (P.y < -o.deep && V.y <= 0 && t.mass <= o.bears) { leap(t, P.x, 0, P.z, o.over); if (t.shoved) t.tossed = true; on.add(t); W.tell('borne', { a: t }); }
+    else if (P.y > 0.3 && on.delete(t)) { const q = this.left.near(P.x * o.home, P.z * o.home, 0, { far: o.far }); if (q) { const T = (V.y + Math.sqrt(Math.max(0, V.y * V.y + 2 * GRAVITY * P.y))) / GRAVITY; V.x = (q.x - P.x) / T; V.z = (q.z - P.z) / T; } }
+  }
+}
 /** what sort of thing each of them is, for whoever has to say so with a sign */
-export const SORT = { gale: 'wind', breeze: 'wind', sluice: 'water', surf: 'water', melt: 'fire', storm: 'volt', sprout: 'flora', crack: 'ice', crumble: 'wind' };
-const KINDS = { gale: Gale, breeze: Gale, sluice: Tide, surf: Tide, melt: Tide, storm: Storm, sprout: Sprout, crack: Crack, crumble: Crumble };
+export const SORT = { gale: 'wind', breeze: 'wind', sluice: 'water', surf: 'water', melt: 'fire', storm: 'volt', sprout: 'flora', crack: 'ice', crumble: 'wind', lift: 'wind' };
+const KINDS = { gale: Gale, breeze: Gale, sluice: Tide, surf: Tide, melt: Tide, storm: Storm, sprout: Sprout, crack: Crack, crumble: Crumble, lift: Lift };

@@ -209,7 +209,7 @@ export const LANDS = {
     },
   },
   tianque: {
-    name: '天阙', says: '云上的断台，边上一块块往下掉', turns: '台子撑不住了', folk: ['wuhe', 'xueshe', 'purong', 'shishi', 'tingyou', 'yupeng', 'shuanghu'], native: ['wind', 'volt'], weather: ['crumble', 'breeze'],
+    name: '天阙', says: '云上的断台，边上一块块往下掉', turns: '台子撑不住了', folk: ['wuhe', 'xueshe', 'purong', 'shishi', 'tingyou', 'yupeng', 'shuanghu'], native: ['wind', 'volt'], weather: ['crumble', 'lift', 'breeze'],
     props: ['skyarch', 'skycolumn', 'islet', 'birch', 'oak', 'banner', 'gazebo', 'drum', 'shard', 'balustrade', 'pave', 'bush', 'clover', 'dandelion', 'voltbloom'],
     make(rng, n) {
       // one isle, bitten into by the sky on every side and with a hole in it; it lies in pieces already, and only those in the middle hold
@@ -236,5 +236,5 @@ export const ORDER = Object.keys(LANDS).filter((k) => k !== 'tianque');
 export const loadLand = (key) => loadProps(LANDS[key].props.filter((p) => PROPS[p]));
 /** a land, from a seed: what the engine's Stage is built from, and what a battle has to know of it */
 export function makeLand(key, seed) {
-  const L = LANDS[key], at = seed % 9973 + 1, m = L.make(new N.RNG(seed * 101 + 17), new N.Noise(at)); return { key, name: L.name, weather: L.weather, native: L.native, folk: L.folk, size: [F.w + 2, F.d + 2], seed: at, meshRes: 0.3, vista: 120, maxWade: 0.8, maxSlope: 0.9, fixtures: [], ...m, decorate: (st) => { for (let i = 0; i < BALANCE.run.bench; i++) st.keep((i - (BALANCE.run.bench - 1) / 2) * F.nests.every, F.nests.z, 0.8); for (const f of m.fixtures || []) st.keep(f.x, f.z, (f.r || 0.8) + 0.3); m.decorate(new Dresser(st, seed, { field: [F.w, F.d], front }), st, st.ctx); } };   // (where the nests are nothing else lies)
+  const L = LANDS[key], at = seed % 9973 + 1, m = L.make(new N.RNG(seed * 101 + 17), new N.Noise(at)); return { key, name: L.name, weather: L.weather, native: L.native, folk: L.folk, size: [F.w + 2, F.d + 2], seed: at, meshRes: 0.3, vista: 120, maxWade: 0.8, maxSlope: 0.9, fixtures: [], ...m, decorate: (st) => { for (let i = 0; i < BALANCE.run.nests; i++) st.keep((i - (BALANCE.run.nests - 1) / 2) * F.nests.every, F.nests.z, 0.8); for (const f of m.fixtures || []) st.keep(f.x, f.z, (f.r || 0.8) + 0.3); m.decorate(new Dresser(st, seed, { field: [F.w, F.d], front }), st, st.ctx); } };   // (where the nests are nothing else lies)
 }
