@@ -16,33 +16,34 @@ export const TONES = {
 };
 
 /** el: the element it is of by birth; build, deeds: how it moves (motion.js); hang: how something of it hangs, where that is not as usual; stride: how many metres one round of its legs takes it; fly: how high it keeps itself */
-const K = (el, build, deeds, o = {}) => ({ el, build, clips: motions(build, ...deeds), hang: o.hang, stride: o.stride ?? 1, fly: o.fly ?? 0, outline: o.outline });
+/** soft: how soft it is (1: flesh and fur; less: stone, shell; more: jelly, wool, down); big: which of its bones are larger than it was made, and by how much — heads, as a rule: they are young things */
+const K = (el, build, deeds, o = {}) => ({ el, build, clips: motions(build, ...deeds), hang: o.hang, stride: o.stride ?? 1, fly: o.fly ?? 0, outline: o.outline, soft: o.soft ?? 1, big: o.big ?? { head: 0.13 } });
 export const CREATURES = {
   liaowei: K('fire', B.four({ high: 0.5, thick: 0.30, long: 0.42, bob: 1.1 }), ['sweep'], { stride: 1.25 }),
-  rongxi: K('fire', B.four({ high: 0.53, thick: 0.40, long: 0.62, bob: 0.55, lift: 0.9 }), ['charge'], { stride: 1.2 }),
-  paoni: K('water', B.four({ high: 0.30, thick: 0.24, long: 0.40, bob: 1.1, lift: 0.9 }), ['breath'], { stride: 0.78 }),
-  yupeng: K('water', B.afloat({ high: 1.15, thick: 0.35, bell: true }), ['shower'], { fly: 0.5 }),
-  leimian: K('volt', B.four({ high: 0.60, thick: 0.44, long: 0.46, bob: 1.0 }), ['pulse'], { stride: 1.0 }),
+  rongxi: K('fire', B.four({ high: 0.53, thick: 0.40, long: 0.62, bob: 0.55, lift: 0.9 }), ['charge'], { stride: 1.2 , soft: 0.7 }),
+  paoni: K('water', B.four({ high: 0.30, thick: 0.24, long: 0.40, bob: 1.1, lift: 0.9 }), ['breath'], { stride: 0.78 , soft: 1.6 }),
+  yupeng: K('water', B.afloat({ high: 1.15, thick: 0.35, bell: true }), ['shower'], { fly: 0.5 , soft: 1.7 }),
+  leimian: K('volt', B.four({ high: 0.60, thick: 0.44, long: 0.46, bob: 1.0 }), ['pulse'], { stride: 1.0 , soft: 1.5 }),
   tingyou: K('volt', B.four({ high: 0.52, thick: 0.18, long: 0.50, bob: 1.15 }), ['dart'], { stride: 1.5 }),
   shuanghu: K('ice', B.four({ high: 0.60, thick: 0.20, long: 0.42, bob: 0.9 }), ['breath'], { stride: 1.5 }),
-  liue: K('ice', B.two({ high: 0.40, thick: 0.36, waddle: 0.22 }), ['slide'], { stride: 0.55 }),
-  purong: K('wind', B.two({ high: 0.20, thick: 0.30, waddle: 0.13 }), ['breath'], { stride: 0.42 }),
+  liue: K('ice', B.two({ high: 0.40, thick: 0.36, waddle: 0.22 }), ['slide'], { stride: 0.55 , soft: 1.3 }),
+  purong: K('wind', B.two({ high: 0.20, thick: 0.30, waddle: 0.13 }), ['breath'], { stride: 0.42 , soft: 1.6 }),
   wuhe: K('wind', B.wader(), ['whirl'], { stride: 1.35 }),
-  pugui: K('stone', B.four({ high: 0.47, thick: 0.46, long: 0.66, bob: 0.4, lift: 0.9, fidgets: ['sniff', 'stretch', 'behind'] }), ['stomp'], { stride: 0.95 }),
-  shishi: K('stone', B.four({ high: 0.52, thick: 0.30, long: 0.50, bob: 0.8 }), ['stomp'], { stride: 1.15 }),
+  pugui: K('stone', B.four({ high: 0.47, thick: 0.46, long: 0.66, bob: 0.4, lift: 0.9, fidgets: ['sniff', 'stretch', 'behind'] }), ['stomp'], { stride: 0.95 , soft: 0.45 }),
+  shishi: K('stone', B.four({ high: 0.52, thick: 0.30, long: 0.50, bob: 0.8 }), ['stomp'], { stride: 1.15 , soft: 0.5 }),
   sunxiong: K('flora', B.four({ high: 0.53, thick: 0.38, long: 0.48, bob: 0.8 }), ['toss'], { stride: 1.15 }),
-  xunling: K('flora', B.two({ high: 0.24, thick: 0.24, waddle: 0.17, arms: 0.2 }), ['spray'], { stride: 0.46 }),
-  gutun: K(null, B.afloat({ high: 0.62, thick: 0.45 }), ['gulp'], { fly: 0.35 }),
+  xunling: K('flora', B.two({ high: 0.24, thick: 0.24, waddle: 0.17, arms: 0.2 }), ['spray'], { stride: 0.46 , soft: 1.4 }),
+  gutun: K(null, B.afloat({ high: 0.62, thick: 0.45 }), ['gulp'], { fly: 0.35 , soft: 1.7 }),
   huanxi: K(null, B.four({ high: 0.40, thick: 0.20, long: 0.38, bob: 0.6, fidgets: ['behind', 'tilt', 'sniff'] }), ['lash'], { stride: 0.95, hang: { tail1: { freq: 3.4, most: 0.5 } } }),
   zhiyuan: K(null, B.ape(), ['toss'], { stride: 1.15 }),
-  tuanjia: K(null, B.four({ high: 0.38, thick: 0.34, long: 0.42, bob: 0.9 }), ['roll'], { stride: 0.85, hang: { tail1: { freq: 3.6, most: 0.5 } } }),
-  hewa: K(null, B.hopper({ high: 0.36, thick: 0.40, hop: 0.36, fidgets: ['croak', 'hop', 'behind', 'tilt'] }), ['leap'], { stride: 1.35 }),
-  liwei: K(null, B.four({ high: 0.30, thick: 0.34, long: 0.34, bob: 0.9 }), ['curl'], { stride: 0.62 }),
-  cixie: K(null, B.crawler(3, { high: 0.34, thick: 0.28, long: 0.34 }), ['pinch'], { stride: 0.62 }),
-  zhizhu: K(null, B.crawler(4, { high: 0.30, thick: 0.34, long: 0.34 }), ['spin'], { stride: 0.55 }),
+  tuanjia: K(null, B.four({ high: 0.38, thick: 0.34, long: 0.42, bob: 0.9 }), ['roll'], { stride: 0.85, hang: { tail1: { freq: 3.6, most: 0.5 } }, soft: 0.75 }),
+  hewa: K(null, B.hopper({ high: 0.36, thick: 0.40, hop: 0.36, fidgets: ['croak', 'hop', 'behind', 'tilt'] }), ['leap'], { stride: 1.35 , soft: 1.5 }),
+  liwei: K(null, B.four({ high: 0.30, thick: 0.34, long: 0.34, bob: 0.9 }), ['curl'], { stride: 0.62 , soft: 1.1 }),
+  cixie: K(null, B.crawler(3, { high: 0.34, thick: 0.28, long: 0.34 }), ['pinch'], { stride: 0.62 , soft: 0.55 }),
+  zhizhu: K(null, B.crawler(4, { high: 0.30, thick: 0.34, long: 0.34 }), ['spin'], { stride: 0.55 , soft: 1.3 }),
   xueshe: K(null, B.flier(), ['mimic', 'sweep', 'charge', 'breath', 'pulse', 'dart', 'whirl', 'stomp', 'toss', 'spray', 'curl', 'shower', 'roll', 'leap', 'slide', 'lash', 'gulp', 'pinch', 'spin', 'scoop'], { fly: 0.9 }),
-  xuetu: K(null, B.hopper({ high: 0.28, thick: 0.34, hop: 0.26, free: true }), ['scoop'], { stride: 0.95, hang: { earL: { freq: 2.6, most: 1.1 }, earR: { freq: 2.6, most: 1.1 } } }),
-  fushan: K(null, B.giant(), ['pound', 'shudder'], { stride: 1.9, outline: 0.014 }),
+  xuetu: K(null, B.hopper({ high: 0.28, thick: 0.34, hop: 0.26, free: true }), ['scoop'], { stride: 0.95, hang: { earL: { freq: 2.6, most: 1.1 }, earR: { freq: 2.6, most: 1.1 } }, soft: 1.4 }),
+  fushan: K(null, B.giant(), ['pound', 'shudder'], { stride: 1.9, outline: 0.014 , soft: 0.35 }),
   shenlong: K(null, B.serpent(), ['roar', 'sweep'], { fly: 1.5, outline: 0.012 }),
 };
 
@@ -59,10 +60,10 @@ export class Creature {
   constructor(atm, kind, o = {}) {
     const spec = (this.spec = CREATURES[kind]), model = (this.model = N.modelAt(modelURL(kind))); if (!model) throw new Error(`creature ${kind}: not loaded (loadCreatures)`);
     const sk = model.makeSkeleton(), geo = model.geo, el = 'element' in o ? o.element : spec.el; this.kind = kind; this.element = el;
-    const mat = (this.mat = N.toon(atm, { map: model.map, mask: model.mask, surface: true, body: geo.boundingSphere, eyes: eyesOf(model), tones: TONES[el || 'none'], outline: spec.outline ?? 0.0095, ink: 0.85, outlineColor: 0x2a1c30, dissolve: true, rim: 0.55, rimColor: 0xfff0dc, dissolveColor: 0xfff0c0 }));
+    const mat = (this.mat = N.toon(atm, { map: model.map, mask: model.mask, surface: true, body: geo.boundingSphere, eyes: eyesOf(model), tones: TONES[el || 'none'], outline: spec.outline ?? 0.0072, ink: 0.94, outlineColor: 0x2a1c30, dissolve: true, jelly: true, rim: 0.55, rimColor: 0xfff0dc, dissolveColor: 0xfff0c0 }));
     const mesh = (this.mesh = new THREE.SkinnedMesh(geo, mat)); mesh.add(sk.root); mesh.bind(sk.skeleton); mesh.castShadow = true; mesh.receiveShadow = false; if (!geo.userData.reach) geo.userData.reach = new THREE.Sphere(geo.boundingSphere.center.clone(), geo.boundingSphere.radius * 1.5); mesh.boundingSphere = geo.userData.reach;   // (one for all of a kind, wide enough for whatever pose it takes)
     N.addOutline(mesh); N.useLod(mesh, () => creatureLod.level, 2); this.group = new THREE.Group(); this.group.add(mesh); this.bones = sk.byName;
-    const skin = skinOf(model), at = (n) => model.bones.find((b) => b.name === n)?.at; this.body = new N.Physique(sk, { ...spec.build, clips: spec.clips, legs: (spec.build.legs || []).map((l) => ({ end: skin.sole[l.flat || l.knee] && !l.flat ? skin.sole[l.knee] : l.flat ? [...at(l.flat)] : undefined, ...l })), loose: hanging(model.bones, spec.hang), stride: spec.stride, reach: (n) => skin.reach[n] || [0, 0.2, 0], mid: spec.build.legs?.length || spec.fly ? (at('root')[1] + (at('spine') || at('root'))[1]) / 2 || spec.build.mid : spec.build.mid }); this.anim = this.body.anim; this.at = { x: 0, y: 0, z: 0, yaw: 0, s: 1 }; this.body.play('idle', 0.01); this.half = girthOf(geo); this.high = geo.boundingBox.max.y; this.blinkT = 1 + Math.random() * 3; this.blink = 0; this.idleT = 2 + Math.random() * 7; this.glanceT = 0; this.glance = null; this.eye = [0, 0]; this.setScale(o.scale ?? 1);
+    const skin = skinOf(model), at = (n) => model.bones.find((b) => b.name === n)?.at; this.body = new N.Physique(sk, { ...spec.build, clips: spec.clips, legs: (spec.build.legs || []).map((l) => ({ end: skin.sole[l.flat || l.knee] && !l.flat ? skin.sole[l.knee] : l.flat ? [...at(l.flat)] : undefined, ...l })), loose: hanging(model.bones, spec.hang), stride: spec.stride, soft: spec.soft, big: spec.big, reach: (n) => skin.reach[n] || [0, 0.2, 0], mid: spec.build.legs?.length || spec.fly ? (at('root')[1] + (at('spine') || at('root'))[1]) / 2 || spec.build.mid : spec.build.mid }); this.anim = this.body.anim; this.at = { x: 0, y: 0, z: 0, yaw: 0, s: 1 }; this.body.play('idle', 0.01); this.half = girthOf(geo); this.high = geo.boundingBox.max.y; this.blinkT = 1 + Math.random() * 3; this.blink = 0; this.idleT = 2 + Math.random() * 7; this.glanceT = 0; this.glance = null; this.eye = [0, 0]; this.setScale(o.scale ?? 1);
     this.anchors = (model.extras.growth || []).map((g) => { const b = model.bones.find((q) => q.name === g.bone), q = new THREE.Quaternion().setFromUnitVectors(UP, _v.set(...g.n).normalize()); return { bone: this.bones[g.bone], m: new THREE.Matrix4().compose(new THREE.Vector3(g.at[0] - b.at[0], g.at[1] - b.at[1], g.at[2] - b.at[2]), q, new THREE.Vector3(g.s, g.s, g.s)) }; });
   }
   setScale(s) { this.scale = s; this.mesh.scale.setScalar(s); this.girth = this.half.map((v) => v * s); this.tall = this.high * s; }
@@ -74,7 +75,7 @@ export class Creature {
     const B = this.body, g = this.group, at = this.at, u = this.mat.uniforms.uEye.value; at.x = g.position.x; at.y = g.position.y; at.z = g.position.z; at.yaw = g.rotation.y; at.s = this.scale; const calm = m.calm && !m.still && this.anim.base === 'idle'; let to = m.look || null;
     if (look) to = this._point(Math.atan2(look[0] * 1.5, 1.3) - 0, look[1] * 0.75, true); else if (!to && calm) { if ((this.glanceT -= dt) < 0) { this.glanceT = 0.9 + Math.random() * 3.2; this.glance = Math.random() < 0.3 ? null : [(Math.random() - 0.5) * 2.2, (Math.random() - 0.45) * 0.7]; } if (this.glance) to = this._point(this.glance[0], this.glance[1]); }
     if (calm && (this.idleT -= dt) < 0) { this.idleT = 3.5 + Math.random() * 8; const F = this.spec.build.fidgets; if (F && F.length && !this.anim.shots.length) this.body.fire(F[Math.floor(Math.random() * F.length)]); }
-    B.update(dt, at, to === m.look ? m : { ...m, look: to }); if (m.still) return; const f = this.anim.pose.f, e = this.eye;
+    B.update(dt, at, to === m.look ? m : { ...m, look: to }); { const k = this.tall * 0.62; this.mat.uniforms.uJelly.value.set(B.jelly[0] * k, B.jelly[1] * k, at.y, 1 / this.tall); } if (m.still) return; const f = this.anim.pose.f, e = this.eye;
     if ((this.blinkT -= dt) < 0) { this.blinkT = Math.random() < 0.18 ? 0.22 : 1.6 + Math.random() * 3.6; this.blink = 1; } this.blink = Math.max(0, this.blink - dt * 6.5); const shut = Math.sin(this.blink * Math.PI); for (const i of [0, 1]) e[i] = N.damp(e[i], B.eyes[i], 16, dt); u.set(N.clamp(Math.max(shut, f[0]), 0, 1), N.clamp(f[1] + e[0], -1, 1), N.clamp(f[2] + e[1], -1, 1), N.clamp(f[3], -1, 1));
   }
   /** a point two metres off, that far round and up from where it faces (or from where whoever looks at it stands: `front`) */

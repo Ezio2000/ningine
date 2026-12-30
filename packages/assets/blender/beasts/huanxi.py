@@ -4,7 +4,7 @@ PEARL, SHADE = 0xe6dbe8, 0xcdbfd4
 SPIRAL = [(0, .50 + sin(a) * r, -.80 - cos(a) * r) for a, r in ((lerp(-1.75, 1.30 * TAU, k), lerp(.265, .030, k ** .9)) for k in np.linspace(0, 1, 40))]
 
 def make():
-    m = Model('huanxi', voxel=.028, faces=5400); J = dict(gloss=.35)
+    m = Model('huanxi', voxel=.028, faces=5400); m.plump = 1.24; J = dict(gloss=.10)
     m.four((.44, -.20), (.47, .16), (.56, .30), (.64, .40), .15, .20, -.20, .22, xf=.15, tail=[(.38, -.38), (.26, -.66), (.42, -1.02), (.72, -.92), (.62, -.66)]); m.bone('crest', 'head', (0, .80, .26)); m.bone('jaw', 'head', (0, .58, .44))
     m.chain([(0, .50, .28), (0, .50, .08), (0, .46, -.16), (0, .36, -.40)], [.130, .150, .130, .092], ['spine', 'root', 'tail1'], c=PEARL, **J).chain([(0, .36, -.40), (0, .27, -.58), SPIRAL[0]], [.092, .080, .066], ['tail1', 'tail2'], c=PEARL, **J).fuse(6)
     m.put(tube('spring', SPIRAL, np.linspace(.069, .019, 40), 12), ['tail2', 'tail3', 'tail4', 'tail5'], f=lambda P, N: rgb(PEARL), el=None, name='spring', **J)
@@ -19,7 +19,7 @@ def make():
     def f(u, v): a = lerp(-.34, 1.36, u); rib = .5 + .5 * cos(u * 4 * TAU); L = (.42 + .30 * sin(min(u * 1.25, 1) * pi * .75)) * (1 - .13 * (1 - rib) - .0 * u); l = lerp(.05, L, v); s = v ** 1.5; return ((rib - .5) * .05 * v, .74 + cos(a) * l - .05 * u * v, .36 - sin(a) * l - .26 * u * .6 - .12 * s * v)
     m.put(sheet(f, 24, 9, .030), 'crest', c=0xe9ddf0, gloss=.25, name='crest')
     for i in range(8): z = lerp(.16, -.42, i / 7); a, n = m.on((0, 2, z), (0, -1, 0), .008); m.put(move(orb((0, .012, 0), (.018, .034, .028), None, 10), a, n), 'spine' if z > 0 else 'root' if z > -.3 else 'tail1', el=.55, elTo=.85, along=(a, a + [0, .05, 0]), gloss=.4, far=1)
-    a = np.array([.175, .715, .44]); n = unit((.78, .06, .62)); m.eye(a + n * .1065, n, (.074, .074), el=(.18, .72), size=1.06, lid=.10, slant=.35, slit=True, lash=0x4a3438, white=0xfff0c8)
+    a = np.array([.175, .715, .44]); n = unit((.78, .06, .62)); m.eye(a + n * .1065, n, (.074, .074), el=(.18, .72), size=1.06, lid=.06, slant=.0, slit=False, lash=0x4a3438, white=0xfff0c8)
     for p, b, k in (((0, 2, .10), 'spine', .9), ((0, 2, -.14), 'root', .9), ((.07, 2, .0), 'root', .7)): a, n = m.on((p[0], .8, p[2]), (0, -1, 0)); m.growth(b, a, n, k, mirror=p[0] > 0)
     m.brush = brush; return m
 

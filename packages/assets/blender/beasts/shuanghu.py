@@ -3,7 +3,7 @@ from forge import *
 SNOW, LILAC, BLUE = 0xf3f3fc, 0xcfd3f0, 0x86a4ea
 
 def make():
-    m = Model('shuanghu', voxel=.025, faces=5600); m.four((.70, -.22), (.66, .16), (.86, .34), (1.05, .44), .085, .32, -.28, .34, ear=(.085, 1.20, .42), tail=[(.76, -.36), (.80, -.56), (.86, -.80)]); F = dict(c=SNOW, fuzz=.5)
+    m = Model('shuanghu', voxel=.025, faces=5600); m.plump = 1.26; m.four((.70, -.22), (.66, .16), (.86, .34), (1.05, .44), .085, .32, -.28, .34, ear=(.085, 1.20, .42), tail=[(.76, -.36), (.80, -.56), (.86, -.80)]); F = dict(c=SNOW, fuzz=.5)
     m.ball((0, .64, .27), (.150, .195, .19), 'spine', **F).ball((0, .69, -.21), (.140, .145, .17), 'root', **F).limb((0, .66, .24), (0, .71, -.18), .130, .108, 'spine', 'root', **F).chain([(0, .74, .30), (0, .90, .36), (0, 1.04, .42)], [.150, .125, .095], ['spine', 'neck', 'head'], **F).ball((0, .84, .36), (.185, .20, .17), 'neck', **F).fuse(8)
     m.limb((.085, .56, .29), (.095, .32, .32), .078, .048, 'legFL', 'footFL', mirror=True, **F).limb((.095, .32, .32), (.10, .05, .37), .046, .038, 'footFL', mirror=True, c=SNOW, to=BLUE, ease=2.2, fuzz=.3).ball((.102, .036, .41), (.048, .036, .072), 'footFL', mirror=True, c=BLUE)
     m.limb((.08, .68, -.24), (.105, .44, -.22), .125, .072, 'legBL', 'footBL', mirror=True, **F).limb((.105, .44, -.22), (.105, .24, -.42), .064, .040, 'footBL', mirror=True, c=SNOW, to=LILAC, fuzz=.3).limb((.105, .24, -.42), (.105, .05, -.39), .040, .036, 'footBL', mirror=True, c=LILAC, to=BLUE).ball((.107, .036, -.35), (.048, .036, .072), 'footBL', mirror=True, c=BLUE).fuse(3)

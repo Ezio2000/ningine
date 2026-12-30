@@ -3,12 +3,12 @@ wing, which is the right one: it lies flat, its hinge at the origin, and reaches
 from forge import *
 from lands import _new
 
-def _flat(l, w, way, y=0, **k): return move(leaf(l, w, cup=.02, curl=.02, point=1.15, belly=.52, thick=.008, nu=4, nv=5), (0, y, 0), (1, 0, way), (0, 1, 0))
+def _flat(l, w, way, y=0, **k): return move(leaf(l, w, cup=.02, curl=.02, point=.75, belly=.58, thick=.008, nu=8, nv=10), (0, y, 0), (1, 0, way), (0, 1, 0))
 def make_moth_wing():
     """pale, to be tinted; its edge is dark whatever colour it is given"""
     m = _new('moth_wing', 128, .3, (200, 60))
     m.put(_flat(.25, .22, .42), c=0xfff2d8, to=0xffffff, along=((0, 0, 0), (.22, 0, .1))); m.put(_flat(.19, .19, -.62), c=0xfff2d8, to=0xffffff, along=((0, 0, 0), (.16, 0, -.1)))
-    m.put(_flat(.285, .27, .42, -.006), c=0x3a2620, to=0x3a2620); m.put(_flat(.22, .235, -.62, -.006), c=0x3a2620, to=0x3a2620)
+    m.put(_flat(.268, .245, .42, -.006), c=0x6a4a40, to=0x6a4a40); m.put(_flat(.205, .212, -.62, -.006), c=0x6a4a40, to=0x6a4a40)
     m.put(orb((.185, .008, .085), (.022, .004, .022), None, 6), c=0xffffff, to=0xffffff, glow=.2); return m
 def make_moth_body():
     m = _new('moth_body', 64, .3, (120, 40)); m.put(tube('b', [(0, 0, -.10), (0, .004, -.02), (0, .006, .07)], [.012, .024, .020], 6), c=0x5a4034, to=0x8a6a54, along=((0, 0, -.1), (0, 0, .08))); m.put(orb((0, .008, .095), (.024, .022, .024), None, 6), c=0x4a342c, to=0x6a5044)

@@ -5,9 +5,9 @@ SKIN, BACK, CREAM, TOE = 0xa8c687, 0x3f7d68, 0xfaf0e0, 0xd9e29a
 def hat(a, r):
     w = cos(a * 5 + .8) * .055 * r ** 3 + cos(a * 3) * .03 * r ** 3; k = r * (.47 + .03 * cos(a * 5 + .8)); p = np.array([sin(a) * k, .045 * (1 - r ** 2) + w - .10 * r ** 4, cos(a) * k]); t = -.30; return np.array([p[0], 1.105 + p[1] * cos(t) - p[2] * sin(t), -.04 + p[1] * sin(t) + p[2] * cos(t)])
 def make():
-    m = Model('hewa', voxel=.029, faces=6400); J = dict(gloss=.30)
+    m = Model('hewa', voxel=.029, faces=6400); J = dict(gloss=.10)
     m.bone('root', None, (0, .36, -.18)).bone('spine', 'root', (0, .52, .08)).bone('head', 'spine', (0, .74, .20)).bone('jaw', 'head', (0, .70, .24)).bone('hat', 'head', (0, 1.02, -.02)); m.pair('legF', 'spine', (.20, .54, .20)).pair('footF', 'legFL', (.26, .26, .28)).pair('legB', 'root', (.26, .36, -.20)).pair('shin', 'legBL', (.40, .30, .10)).pair('footB', 'shinL', (.38, .08, -.22))
-    m.ball((0, .40, -.12), (.325, .325, .40), 'root', turn=(-.55, 0, 0), c=SKIN, **J).ball((0, .56, .10), (.29, .27, .28), 'spine', c=SKIN, **J).ball((0, .40, .06), (.255, .315, .275), 'spine', c=CREAM, ck=.02, **J).fuse(10)
+    m.ball((0, .40, -.12), (.325, .325, .40), 'root', turn=(-.55, 0, 0), c=SKIN, **J).ball((0, .53, .10), (.315, .27, .30), 'spine', c=SKIN, **J).ball((0, .40, .06), (.255, .315, .275), 'spine', c=CREAM, ck=.02, **J).fuse(10)
     # forelegs: straight down, its weight on them
     m.limb((.20, .56, .20), (.265, .28, .29), .088, .070, 'legFL', 'footFL', mirror=True, c=SKIN, **J).limb((.265, .28, .29), (.27, .05, .34), .068, .052, 'footFL', mirror=True, c=SKIN, to=TOE, **J).ball((.272, .034, .37), (.066, .034, .075), 'footFL', mirror=True, c=TOE, **J)
     m.toes('footFL', (.272, .045, .37), ((-.75, .17), (-.05, .21), (.70, .17)), (.030, .022, .040), c=TOE, to=0xeef0b8, **J)
@@ -17,9 +17,9 @@ def make():
     m.fuse(2)
     m.ball((0, .875, .22), (.350, .170, .280), 'head', c=SKIN, **J).ball((0, .850, .40), (.285, .105, .175), 'head', c=SKIN, **J).ball((.225, .985, .30), (.125, .125, .125), 'head', mirror=True, c=SKIN, **J).fuse(5); m.ball((0, .690, .25), (.325, .125, .265), 'jaw', turn=(.10, 0, 0), c=CREAM, ck=.012, **J).fuse(2)
     m.ball((0, .765, .52), (.268, .052, .235), 'head', turn=(.10, 0, 0), cut=True).fuse(0)
-    m.put(ball_mesh('tongue', (0, .732, .40), (.165, .026, .150), seg=14), 'jaw', c=0xe58a90, gloss=.4)
+    m.put(ball_mesh('tongue', (0, .724, .37), (.135, .022, .115), seg=14), 'jaw', c=0xf09aa0, gloss=.1)
     top = lambda u, v: hat(u * TAU, .02 + .98 * v); low = lambda u, v: hat(u * TAU, .02 + .97 * v) - [0, .026 + .015 * sin(v * pi), 0]
-    m.put(sheet(top, 50, 9, .02), 'hat', c=0x3e8246, to=0x6cae54, along=((0, 1.2, -.3), (0, 1.1, .4)), gloss=.25, name='hat').put(sheet(low, 50, 6, .014), 'hat', c=0x2f6440).put(tube('rim', [hat(a, 1.0) for a in np.linspace(0, TAU, 81)], np.full(81, .013), 6), 'hat', c=0xa4d052)
+    m.put(sheet(top, 50, 9, .02), 'hat', c=0x3e8246, to=0x6cae54, along=((0, 1.2, -.3), (0, 1.1, .4)), gloss=.08, name='hat').put(sheet(low, 50, 6, .014), 'hat', c=0x2f6440).put(tube('rim', [hat(a, 1.0) for a in np.linspace(0, TAU, 81)], np.full(81, .013), 6), 'hat', c=0xa4d052)
     m.put(tube('stem', curve([(0, 1.11, -.04), (.01, 1.18, -.07), (.045, 1.26, -.10)], 5), [.030, .026, .025, .024, .024, .024, .024, .025, .027, .031, .034], 10), 'hat', c=0x5c9c48, to=0x86bc56)
     a = np.array([.225, .992, .30]); n = unit((.34, .10, 1)); m.eye(a + n * .1235, n, (.088, .088), iris=(0x6a4204, 0xffdc58), size=.98, lid=.02, slant=0, lash=0x2c3a26, white=0xfff2b0)
     for p, b, k in (((0, 2, -.30), 'root', 1), ((.12, 2, -.22), 'root', .9), ((0, 2, -.12), 'spine', 1)): q, n = m.on((p[0], .80, p[2] - .04), (0, -1, -.1)); m.growth(b, q, n, k, mirror=p[0] > 0)

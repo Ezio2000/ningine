@@ -1,6 +1,6 @@
 """石狮 — a guardian lion, still a cub: stone that has got up, its mane in coils round hearts of amber. Reference: design/s06_shishi_sunxiong.webp"""
 from forge import *
-ROCK, LOW, LINE = 0xb4aeb6, 0x5a4e58, 0x776a76
+ROCK, LOW, LINE = 0xcdbfb0, 0x7a6a66, 0x8a7a76
 
 def coil(c, n, r, turns=1.7):
     """a curl of the mane: how its groove runs"""
@@ -12,8 +12,8 @@ def make():
     m.ball((0, 1.02, .42), (.285, .245, .25), 'head', **R).ball((0, .965, .60), (.215, .105, .17), 'head', **R).ball((.125, .955, .655), (.100, .088, .10), 'head', mirror=True, **R).ball((.21, .86, .46), (.075, .13, .12), 'head', mirror=True, **R).fuse(6)
     m.ball((0, .685, .53), (.200, .080, .185), 'jaw', turn=(.10, 0, 0), **R).ball((0, .665, .655), (.135, .062, .075), 'jaw', **R).ball((0, 1.005, .735), (.088, .052, .058), 'head', c=0xa39ba4).fuse(2)
     for s in (1, -1): m.chain([(s * .030, 1.120, .695), (s * .105, 1.175, .665), (s * .195, 1.175, .580), (s * .235, 1.135, .52)], [.034, .056, .056, .024], 'head', **R)
-    m.fuse(1); m.ball((0, .805, .66), (.175, .072, .22), 'head', cut=True).ball((.10, .805, .60), (.105, .058, .17), 'head', mirror=True, cut=True).fuse(0)
-    m.put(ball_mesh('maw', (0, .800, .52), (.180, .085, .155), seg=16), 'head', c=0x5e2a30); m.put(ball_mesh('tongue', (0, .742, .585), (.105, .030, .125), seg=14), 'jaw', c=0xb8606a, gloss=.4)
+    m.fuse(1); m.ball((0, .805, .68), (.150, .050, .17), 'head', cut=True).ball((.09, .812, .63), (.085, .040, .13), 'head', mirror=True, cut=True).fuse(0)   # (a grin, not a gape)
+    m.put(ball_mesh('maw', (0, .800, .54), (.160, .060, .135), seg=16), 'head', c=0x8a4a50); m.put(ball_mesh('tongue', (0, .742, .585), (.105, .030, .125), seg=14), 'jaw', c=0xb8606a, gloss=.4)
     for x, z, h, y, b in ((.135, .690, .078, .885, 'head'), (.055, .745, .036, .882, 'head'), (.125, .660, -.072, .735, 'jaw'), (.045, .705, -.036, .728, 'jaw')): m.put(spike([(x, y, z), (x, y - h * .5, z + .003), (x, y - h, z)], .026, .026, up=(0, 0, 1), root=1, belly=.02, seg=6), b, mirror=True, c=0xf6efe2, gloss=.4, far=1)
     m.put(move(ear(.17, .17, deep=.42, lean=.05, thick=.05), (.235, 1.17, .42), (.72, 1, -.1), (.35, 0, 1)), 'head', mirror=True, c=0xb4a6a4, to=0xc6bab6, gloss=.1)
     # the mane

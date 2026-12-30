@@ -12,7 +12,7 @@ def make():
     m.fuse(0); m.ball((0, .74, .04), (.272, .215, .255), 'head', **S).fuse(0)
     m.ball((0, .315, -.36), (.125, .125, .12), 'tail1', **S).ball((.145, .075, .265), (.095, .072, .095), 'footFL', mirror=True, **S).ball((.255, .070, -.10), (.085, .068, .090), 'footBL', mirror=True, **S).ball((.06, .36, -.42), .07, 'tail1', **S).ball((-.05, .27, -.43), .075, 'tail1', **S).ball((-.03, .40, -.36), .07, 'tail1', **S).fuse(0)
     m.put(move(leaf(.50, .185, cup=.24, curl=.34, point=1.5, belly=.42, thick=.026, nu=8, nv=12), (.070, .905, .03), (.42, 1, -.10), (.30, .1, 1)), 'earL', mirror=True, c=0x4c9434, to=0x9ac84c, along=((.08, .92, 0), (.26, 1.36, 0)), gloss=.35, name='ear')
-    for x in (.115,): a, n = m.on((x, .775, 3), (0, 0, -1), .012); m.put(orb(a, (.046, .046, .040), None, 18), 'head', mirror=True, c=0xc8202c, gloss=.95, name='berry')
+    for x in (.115,): a, n = m.on((x, .775, 3), (0, 0, -1), .012); m.put(orb(a, (.034, .038, .028), None, 18), 'head', mirror=True, c=0xb82838, to=0xe85060, gloss=.5, name='berry')
     a, n = m.on((0, .705, 3), (0, 0, -1), .004); m.put(move(lathe([(0, -.030), (.018, -.022), (.026, 0), (.022, .016), (0, .036)], 14), a, (0, 1, .1)), 'head', c=0x9a6238, to=0x6e4426, gloss=.4)
     # the one thing on it that is not soft
     a, n = m.on((0, .395, 3), (0, 0, -1), .010); m.put(move(lathe([(.082, -.020), (.082, .008), (.060, .026), (0, .030)], 6), a, n), 'root', el=.55, elTo=.85, along=(a - [.06, .06, 0], a + [.06, .06, 0]), gloss=.95, sharp=.3, name='star')

@@ -4,7 +4,7 @@ import * as N from 'ningine';
 import { modelURL, TONES } from './characters/creatures.js';
 const { THREE } = N;
 
-const leafy = (amp = 0.012, start = 1.5) => ({ sway: { amp, freq: 1.1, start } });
+const leafy = (amp = 0.012, start = 1.5) => ({ sway: { amp: amp * 1.7, freq: 1.1, start: start * 0.8 } });   // (what has leaves is never still: it is soft all the way down)
 /** name → how it is drawn, where that is not plain: line: it has an outline (what takes part in play has one, what only stands there has none), el: its element's parts wear these tones, sway, rooted: what comes over the ground comes over it (render/toon) */
 export const PROPS = {
   growth_fire: { line: 0.008, sway: { amp: 0.22, freq: 5, start: 0.05 } }, growth_water: { line: 0.008, sway: { amp: 0.10, freq: 2.4, start: 0.1 } }, growth_volt: { line: 0.009 }, growth_ice: { line: 0.008 }, growth_wind: { line: 0.008, sway: { amp: 0.14, freq: 2, start: 0.1 } }, growth_stone: { line: 0.009 }, growth_flora: { line: 0.008, sway: { amp: 0.06, freq: 1.8, start: 0.1 } },
@@ -35,7 +35,7 @@ const mats = new WeakMap();
 export function propMaterial(atm, name, opts = {}) {
   let m = mats.get(atm); if (!m) mats.set(atm, (m = new Map())); const key = name + '|' + (opts.el || ''); if (!opts.own && m.has(key)) return m.get(key);
   const p = PROPS[name] || {}, q = propModel(name); if (!q) throw new Error(`prop ${name}: not loaded`); const both = !!q.extras.leafy;
-  const mat = N.toon(atm, { map: q.map, mask: q.mask, surface: true, tones: TONES[opts.el || 'none'], outline: p.line || 0, ink: 0.85, outlineColor: 0x2a1c30, sway: p.sway, rooted: p.rooted, rim: 0.3, rimColor: 0xfff0dc, ...(opts.own || p.line ? { dissolve: true, body: q.geo.boundingSphere } : {}), ...(both ? { side: THREE.DoubleSide, soft: true } : {}) });
+  const mat = N.toon(atm, { map: q.map, mask: q.mask, surface: true, tones: TONES[opts.el || 'none'], outline: (p.line || 0) * 0.8, ink: 0.94, outlineColor: 0x2a1c30, sway: p.sway, rooted: p.rooted, rim: 0.3, rimColor: 0xfff0dc, ...(opts.own || p.line ? { dissolve: true, body: q.geo.boundingSphere } : {}), ...(both ? { side: THREE.DoubleSide, soft: true } : {}) });
   if (!opts.own) m.set(key, mat); return mat;
 }
 /** of everything that was modelled — creatures, things, scenery — only these (names) are needed from now on: the rest is let go of. Nothing that is on stage may be among it */

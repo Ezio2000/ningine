@@ -3,7 +3,7 @@ from forge import *
 PINK, SKY, PALE = 0xeebfd2, 0x6fa6ee, 0xf8dfe8
 
 def make():
-    m = Model('paoni', voxel=.028, faces=6000); J = dict(gel=.35, gloss=.3); m.four((.34, -.22), (.35, .14), (.48, .36), (.62, .50), .20, .20, -.24, .14, tail=[(.31, -.46), (.24, -.74), (.18, -.98)])
+    m = Model('paoni', voxel=.028, faces=6000); J = dict(gel=.35, gloss=.1); m.four((.34, -.22), (.35, .14), (.48, .36), (.62, .50), .20, .20, -.24, .14, tail=[(.31, -.46), (.24, -.74), (.18, -.98)])
     m.ball((0, .34, .10), (.215, .205, .26), 'spine', c=PINK, **J).ball((0, .33, -.20), (.205, .19, .26), 'root', c=PINK, **J).limb((0, .40, .24), (0, .56, .42), .19, .20, 'spine', 'neck', c=PINK, **J).fuse(9)
     m.chain([(0, .33, -.34), (0, .27, -.62), (0, .20, -.90), (0, .20, -1.12), (0, .25, -1.24)], [.17, .125, .075, .035, .008], ['root', 'tail1', 'tail2', 'tail3'], c=PINK, to=0x7cc6f6, **J).fuse(6)
     for n, z, dz in (('F', .19, .05), ('B', -.24, .04)):
@@ -16,8 +16,8 @@ def make():
         d = unit(d); a = np.array([.27 if i else .22, y, z]); side = unit(np.cross(d, (.3, .2, 1)))
         for k, (s, q, r) in enumerate(((0, 1, 1), (.62, .80, .85), (-.62, .72, .8))): e = unit(d + side * s); j = a + d * l * (.30 if k else 0); P = curve([j, j + (d * .45 + e * .55) * l * q * .42, j + e * l * q * (.86 if k else 1) + [0, .03, 0]], 5); R = np.interp(np.linspace(0, 1, len(P)), [0, .35, .8, 1], np.array([.050, .034, .042, .046]) * r); m.put(tube('gill', P, R, 9), 'head', mirror=True, along=(P[0], P[-1]), **G, far=2 if k == 0 else 1)
     # the fin: one wave from its nape to the end of its tail
-    def fin(u, v): z = lerp(.24, -1.20, u); base = np.interp(u, [0, .35, .6, .85, 1], [.50, .49, .37, .245, .25]); h = np.interp(u, [0, .12, .30, .42, .55, .68, .80, .92, 1], [.02, .20, .40, .36, .42, .33, .30, .14, .01]); return (sin(u * 15) * .045 * v ** 1.4 * (1 - u * .4), base + h * v, z - h * v * .30)
-    m.put(sheet(fin, 40, 7, .020), ['spine', 'root', 'tail1', 'tail2', 'tail3'], el=.34, elTo=.86, along=((0, .30, 0), (0, .92, 0)), gel=.9, gloss=.45, name='fin', glow=.04)
+    def fin(u, v): z = lerp(.24, -1.20, u); base = np.interp(u, [0, .35, .6, .85, 1], [.50, .49, .37, .245, .25]); h = np.interp(u, [0, .12, .30, .42, .55, .68, .80, .92, 1], [.02, .20, .40, .36, .42, .33, .30, .14, .01]); return (sin(u * 13) * .095 * v ** 1.2 * (1 - u * .3), base + h * v * (1 + .10 * sin(u * 26)), z - h * v * .30)   # (a frill: it waves from side to side all the way down)
+    m.put(sheet(fin, 40, 7, .020), ['spine', 'root', 'tail1', 'tail2', 'tail3'], el=.34, elTo=.86, along=((0, .30, 0), (0, .92, 0)), gel=.9, gloss=.15, name='fin', glow=.04)
     gold = dict(c=0xf2c65c, metal=.92, far=1)
     for s in (1, -1): m.put(tube('trim', curve([(s * .20, .36, .30), (s * .155, .49, .22), (s * .07, .535, .10), (s * .03, .525, -.10), (s * .02, .47, -.28), (0, .40, -.46)], 6), np.interp(np.linspace(0, 1, 31), [0, .1, .6, 1], [.004, .022, .017, .004]), 7), ['spine', 'root', 'tail1'], **gold)
     for x, y, z, l in ((.155, .50, .20, .10), (.07, .54, .08, .09), (.035, .53, -.12, .075)): m.put(spike([(x, y, z), (x * 1.25, y - .03, z - l * .5), (x * 1.6, y - .075, z - l * .6)], .020, .014), 'spine', mirror=True, **gold)

@@ -20,7 +20,7 @@ const spread = (P, k) => { for (const s of 'LR') { P.set('legF' + s, -0.95 * k);
 const tail = (P, x, y = 0, lag = 0) => { for (let i = 1; i <= 5; i++) P.set('tail' + i, x, y * (1 + lag * i)); for (const q of 'AB') for (let i = 1; i <= 3; i++) P.set('tail' + q + i, x, y * (1 + lag * i)); };
 const wag = (P, t, a, up = 0.25) => { const k = a * (0.55 + 0.45 * sin(t * 0.29)); for (let i = 1; i <= 5; i++) P.set('tail' + i, sin(t * 0.9 - i * 0.5) * k * up, sin(t * 1.7 - i * 0.55) * k); for (const [q, o] of [['A', 0], ['B', 1.3]]) for (let i = 1; i <= 3; i++) P.set('tail' + q + i, sin(t * 1.0 - i * 0.6 + o) * k * 0.8, sin(t * 0.8 - i * 0.6 + o) * k); };
 const flick = (P, t) => { const a = max(0, sin(t * 0.63) - 0.93) * 9, b = max(0, sin(t * 0.47 + 2) - 0.94) * 9; P.set('earL', 0, 0, -a * abs(sin(t * 24))); P.set('earR', 0, 0, b * abs(sin(t * 24))); };
-const breathe = (P, t, k = 0.012) => { const b = sin(t * 1.9); P.squash(b * k); P.size('spine', b * 0.008); return b; };
+const breathe = (P, t, k = 0.012) => { const b = sin(t * 1.9); P.squash(b * k * 1.7); P.size('spine', b * 0.016); P.size('head', -b * 0.008); return b; };   // (all of it goes up and down with its breath: it is soft)
 
 // ── what every body does, whatever its build ──
 const COMMON = {
@@ -220,7 +220,7 @@ const HANGS = [
 ];
 /** bones → the strings of them that hang: a bone goes on from the one it grows out of, if that hangs in the same way */
 export function hanging(bones, over = {}) {
-  const how = (n) => HANGS.find(([re]) => re.test(n)), out = [], of = new Map(); bones.forEach((b) => { const h = how(b.name); if (!h) return; const up = b.parent >= 0 ? bones[b.parent].name : '', s = how(up) === h && of.get(up); if (s && s.bones[s.bones.length - 1] === up) { s.bones.push(b.name); of.set(b.name, s); return; } const n = { bones: [b.name], ...h[1], ...(over[b.name] || {}) }; out.push(n); of.set(b.name, n); }); return out;
+  const how = (n) => HANGS.find(([re]) => re.test(n)), out = [], of = new Map(); bones.forEach((b) => { const h = how(b.name); if (!h) return; const up = b.parent >= 0 ? bones[b.parent].name : '', s = how(up) === h && of.get(up); if (s && s.bones[s.bones.length - 1] === up) { s.bones.push(b.name); of.set(b.name, s); return; } const n = { bones: [b.name], ...h[1], freq: h[1].freq * 0.8, damp: h[1].damp * 0.8, ...(over[b.name] || {}) }; out.push(n);   /* (what hangs on them is soft too: it flops, and takes its time) */ of.set(b.name, n); }); return out;
 }
 /** all that a body of one build (made by one of BUILDS) can do, with one deed or several (names out of ACTS; the first is also `act`) */
 export function motions(build, ...acts) { const out = { ...COMMON, ...LIVING, ready: ready(build.clips.idle.fn, build.mid), ...FIDGETS, ...(build.more || {}), ...build.clips }; for (const a of acts) out[a] = ACTS[a]; if (acts.length) out.act = ACTS[acts[0]]; return out; }

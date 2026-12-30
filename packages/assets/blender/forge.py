@@ -122,10 +122,10 @@ def fan(length, a0, a1, folds=5, deep=0.03, ragged=0.12, inner=0.06, thick=0.016
     def f(u, v): a = lerp(a0, a1, u); rib = cos(u * folds * TAU) * 0.5 + 0.5; l = lerp(inner, L(u) * (1 - ragged * (1 - rib)), v); return ((rib - 0.5) * deep * 2 * v + bend * v * v, cos(a) * l, -sin(a) * l)
     return sheet(f, folds * 4, nv, thick)
 def stone(h, seed=1, bevel=0.3, rough=0.08, cuts=0, flat=False):
-    """a hewn block, half sizes h: bevelled, its corners not quite where they should be"""
+    """a block worn round, half sizes h: a pebble more than a brick, its corners not quite where they should be (flat: hewn, for what must stay square)"""
     bpy.ops.mesh.primitive_cube_add(size=2); o = bpy.context.object; rng = np.random.RandomState(seed)
     for v in o.data.vertices: q = np.array([v.co.x, v.co.z, -v.co.y]) * (1 + rng.uniform(-1, 1, 3) * rough * 2.2) * np.asarray(h, float); v.co = V(q)
-    m = min(h); bake(o, ('BEVEL', dict(width=m * bevel * 1.6, segments=2 if not flat else 1, limit_method='NONE', profile=0.6, material=1)), *([('SUBSURF', dict(levels=1, render_levels=1))] if cuts and not flat else [])); return o
+    m = min(h); bake(o, ('BEVEL', dict(width=m * (min(bevel * 2.7, .94) if not flat else bevel * 1.6), segments=4 if not flat else 1, limit_method='NONE', profile=0.5, material=1)), *([('SUBSURF', dict(levels=1, render_levels=1))] if cuts and not flat else [])); return o
 def plate(w, l, h, seed=1, sides=6, bevel=0.22, taper=0.82, rough=0.16, dome=0.12):
     """a slab of rock with an uneven outline, lying in the plane y = 0 and h thick: w, l: half its width and length; its rim is hewn off"""
     rng = np.random.RandomState(seed); a = (np.arange(sides) + rng.uniform(-.25, .25, sides)) / sides * TAU; k = 1 + rng.uniform(-rough, rough, sides); ring = np.stack([np.cos(a) * w * k, np.zeros(sides), np.sin(a) * l * k], 1); lo, hi = ring * 1.0, ring * taper + rng.uniform(-1, 1, (sides, 3)) * [0, h * .10, 0]; hi[:, 1] += h; lo[:, 1] -= h * .4
@@ -214,10 +214,11 @@ class Soft:
         if s.kind == 'ball': c, r, e = s.a; d = d_ball(P, c, r, e); return d, np.clip(((P - np.asarray(c, float)) @ np.array([0, -1, 0.])) / (2 * np.max(r)) + 0.5, 0, 1)
         return d_line(P, s.a[0], s.a[1])
 
+PLUMP = 1.07   # everything soft is a little fuller than it was drawn at first: nothing about these creatures is lean
 class Model:
     """voxel: how finely the skin is fused; size: of its sheet, in texels; faces: how many triangles the skin has close up (hard parts keep all of theirs). A model without bones is a thing that stands.
     even: how often its skin is smoothed; shade, aoDist: how much and how far it shades itself; least: how few triangles it may come down to in the middle distance, and far away"""
-    def __init__(s, name, voxel=0.03, size=1024, faces=6000): s.name = name; s.voxel = voxel; s.size = size; s.faces = faces; s.bones = []; s.soft = []; s.cuts = []; s.groups = []; s._from = 0; s._cut = 0; s.hard = []; s.eyes = []; s.grow = []; s.brush = None; s.extras = {}; s.shade = 0.7; s.aoDist = 0.45; s.even = 3; s.least = (4200, 1500)
+    def __init__(s, name, voxel=0.03, size=1024, faces=6000): s.name = name; s.voxel = voxel; s.size = size; s.faces = faces; s.bones = []; s.soft = []; s.cuts = []; s.groups = []; s._from = 0; s._cut = 0; s.hard = []; s.eyes = []; s.grow = []; s.brush = None; s.extras = {}; s.shade = 0.6; s.aoDist = 0.45; s.even = 5; s.plump = PLUMP; s.least = (4200, 1500)
     # bones: parents first; where each turns
     def bone(s, name, parent, at): s.bones.append((name, parent, tuple(at))); return s
     def pair(s, name, parent, at): s.bone(name + 'L', parent, at); s.bone(name + 'R', swap(parent) if parent and parent[-1] in 'LR' and len(parent) > 1 and parent[-1] == 'L' else parent, flip(at)); return s
@@ -236,7 +237,8 @@ class Model:
         return s
     def leg(s, n, top, knee, end, r, c, to, foot=None, claws=0, claw=0xf0c04a, long=.5, bend=.45, side='L', **paint):
         """one leg (and the one across): from inside the body over its knee to the ground. r: [thick at the top, at the ankle, its paw]; n: 'F', 'B' or '' (of two)"""
-        a, b, e = np.asarray(top, float), np.asarray(knee, float), np.asarray(end, float); up, lo = f'leg{n}{side}', f'foot{n}{side}'; mid = rgb(c) + (rgb(to) - rgb(c)) * bend; q = r[2]
+        a, b, e = np.asarray(top, float), np.asarray(knee, float), np.asarray(end, float); up, lo = f'leg{n}{side}', f'foot{n}{side}'; r = (r[0] * 1.06, r[1] * 1.22, r[2] * 1.12);   # (a leg is a soft thing too: thick at the ankle, and its paw is round)
+        mid = rgb(c) + (rgb(to) - rgb(c)) * bend; q = r[2]
         s.limb(a, b, r[0], (r[0] + r[1]) / 2, up, lo, mirror=True, c=c, to=mid, **paint).limb(b, e + [0, q * .7, 0], (r[0] + r[1]) / 2, r[1], lo, mirror=True, c=mid, to=to, **paint); f = foot or (1.12, .72, 1 + long * .55); s.ball(e + [0, q * f[1] * .96, q * long * .75], (q * f[0], q * f[1], q * f[2]), lo, mirror=True, c=to, **paint)
         for i in range(claws): g = (i - (claws - 1) / 2) * .52; d = np.array([sin(g), 0, cos(g)]); o = e + [0, q * .55, q * long * .75]; w = lambda k: o + d * [q * f[0] * k, 0, q * f[2] * k]; s.put(spike([w(.82), w(1.14) - [0, q * .08, 0], w(1.36) - [0, q * .46, 0]], q * .20, q * .22, root=.8, belly=.2, seg=6, sub=3), lo, mirror=True, c=claw, metal=.9 if claw == 0xf0c04a else 0, gloss=.4, far=1)
         return s
@@ -249,11 +251,11 @@ class Model:
             if pt.get('f'): g = pt['f']; pt['f'] = lambda P, N: g(P * [-1, 1, 1], N * [-1, 1, 1])
             (s.cuts if cut else s.soft).append(Soft(kind, b, [swap(n) for n in bone] if isinstance(bone, (list, tuple)) else swap(bone), swap(bone2), Paint(**pt)))
         return s
-    def ball(s, at, r, bone=None, turn=None, mirror=False, cut=False, **paint): return s._soft('ball', (tuple(at), tuple(np.broadcast_to(np.asarray(r, float), 3)), turn), bone, None, mirror, cut, paint)
-    def limb(s, a, b, ra, rb, bone=None, bone2=None, mirror=False, cut=False, **paint): return s._soft('line', ([tuple(a), tuple(b)], [ra, rb]), bone, bone2, mirror, cut, paint)
+    def ball(s, at, r, bone=None, turn=None, mirror=False, cut=False, **paint): return s._soft('ball', (tuple(at), tuple(np.broadcast_to(np.asarray(r, float), 3) * (1 if cut else s.plump)), turn), bone, None, mirror, cut, paint)
+    def limb(s, a, b, ra, rb, bone=None, bone2=None, mirror=False, cut=False, **paint): k = 1 if cut else s.plump; return s._soft('line', ([tuple(a), tuple(b)], [ra * k, rb * k]), bone, bone2, mirror, cut, paint)
     def chain(s, pts, r, bone=None, bone2=None, mirror=False, cut=False, sub=5, **paint):
         """a limb through several points, r: one thickness for each of them. bone: one, or several it is handed on along"""
-        Q = curve([(*p, q) for p, q in zip(pts, r)], sub); return s._soft('line', ([tuple(q[:3]) for q in Q], [float(q[3]) for q in Q]), bone, bone2, mirror, cut, paint)
+        Q = curve([(*p, q) for p, q in zip(pts, r)], sub); k = 1 if cut else s.plump; return s._soft('line', ([tuple(q[:3]) for q in Q], [float(q[3]) * k for q in Q]), bone, bone2, mirror, cut, paint)
     def fuse(s, fillet=8): s.groups.append((s.soft[s._from:], s.cuts[s._cut:], fillet)); s._from = len(s.soft); s._cut = len(s.cuts); return s
     # hard parts: an object in place; mirror: and its other half
     def put(s, o, bone=None, bone2=None, mirror=False, sharp=None, name=None, far=2, **paint):
@@ -269,6 +271,7 @@ class Model:
         return s
     def eye(s, at, n, r, iris=None, el=None, white=0xffffff, lash=0x2a1c2c, up=(0, 1, 0), slant=0.0, lid=0.12, size=0.9, slit=False, bead=False, mirror=True):
         """an eye is not modelled: the engine paints it on the skin (render/eyes), so that it can look about and blink. r: half its width and height; iris: (deep, light) or el: (tone, tone)"""
+        r = (r[0] * 1.14, max(r[1] * 1.14, r[0] * .92)); slant *= .4; lid = min(lid, .10)   # (they look at one openly: large, round, with nothing fierce in the set of them)
         s.eyes.append(dict(at=list(at), n=list(n), r=list(r), iris=list(iris) if iris else None, el=list(el) if el else None, white=white, lash=lash, up=list(up), slant=slant, lid=lid, size=size, slit=slit, bead=bead, mirror=mirror)); return s
     def on(s, p, d, sink=0.0):
         """where a line from p, looking along d, meets the body as it is so far (its soft parts) → the place there, and which way is outward. sink: that far under the skin"""
@@ -285,7 +288,7 @@ class Model:
         a, n = s.on((x, y, 3), (0, 0, -1)); return s.eye(a, unit(n * [1, .5, 1] + np.asarray(tilt, float)), r, **k)
     def tufts(s, bone, roots, w, h=None, **k):
         """fur that stands out in points: roots: [(where, which way, how long, bend?), …]"""
-        mir = k.pop('mirror', True); sharp = k.pop('blunt', 1.15); belly = k.pop('belly', .22); up = k.pop('up', None); root = k.pop('root', .75)
+        mir = k.pop('mirror', True); sharp = k.pop('blunt', 1.15) * 1.55; belly = k.pop('belly', .22) * 1.3; up = k.pop('up', None); root = k.pop('root', .75); w = w * 1.22; h = (h or w * .5) * 1.25   # (fur is soft: a tuft is plump, and its point is round)
         for r in roots:
             p, d, l = np.asarray(r[0], float), unit(r[1]), r[2]; b = np.asarray(r[3], float) if len(r) > 3 and r[3] is not None else np.array([0, -.25, 0]); q = r[4] if len(r) > 4 else 1; s.put(spike([p - d * l * .18, p + d * l * .45 + b * l * .12, p + d * l + b * l * .5], w * q, (h or w * .5) * q, up=up or ((0, 0, 1) if abs(d[2]) < .8 else (0, 1, 0)), root=root, belly=belly, blunt=sharp, seg=7, sub=4), bone, mirror=mir and abs(p[0]) > 1e-3, **k)
         return s
