@@ -31,10 +31,10 @@ export function move(a, stage, nav, dt, want, o) {
   const s = a.surf, gy = G.heightOf(s, P.x, P.z), lq = s === stage.groundSurf && gy > -1e8 ? stage.liquidAt(P.x, P.z, gy) : null; a.foot = gy;
   if (lq && lq.depth > a.height * o.drown) { o.sunk(a, lq); return 0; } a.wade = lq && lq.depth > 0.12 ? lq.kind : null; let pace = want.pace * (a.wade ? o.drag : 1);
   if (pace > 0 && (wx || wz)) { G.normalOf(s, P.x, P.z, _n); const grade = -(_n.x * wx + _n.z * wz) / Math.max(0.4, _n.y), c = o.climb; pace *= Math.max(c[1], Math.min(c[2], 1 - grade * c[0])); }
-  if (pace > 0 && (want.x || want.z)) pace *= 0.12 + 0.88 * sat(0.25 + 0.75 * Math.cos(angleDelta(a.yaw, Math.atan2(want.x, want.z))));   // (it goes where it faces: first it turns, then it is off)
+  if (pace > 0 && (want.x || want.z)) pace *= 0.06 + 0.94 * sat(Math.cos(angleDelta(a.yaw, Math.atan2(want.x, want.z))) * 1.25);   // (it goes where it faces: first it turns, then it is off)
   stride(a, G, nav, dt, wx, wz, pace, want.stiff, _out); if (a.dead) return 0;
   _hit.a = a; _hit.o = o; contacts(a, stage.physics, nav, dt, P.y + Math.min(a.height * 0.45, a.radius + 0.2), _hit);
-  if (want.pace > 0 && (want.x || want.z)) a.yaw = dampAngle(a.yaw, Math.atan2(want.x, want.z), o.turn ?? 7, dt); return Math.hypot(_out.x, _out.z);
+  if (want.pace > 0 && (want.x || want.z)) a.yaw = dampAngle(a.yaw, Math.atan2(want.x, want.z), o.turn ?? 9, dt); return Math.hypot(_out.x, _out.z);
 }
 const _hit = { a: null, o: null, skip(b) { return this.o.skip ? this.o.skip(this.a, b) : false; }, shove(b, vx, vy, vz) { this.o.shoulder(b, vx, vy, vz); }, struck(b, closing, nrm) { this.o.struck(this.a, b, closing, nrm); } };
 

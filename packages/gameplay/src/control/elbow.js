@@ -5,8 +5,8 @@
 // An agent is what the motor's is, and besides: girth: [half its length, half its breadth], shift: a Vector3.
 import { damp, widest } from 'ningine';
 
-/** how far from where it is a body may be shown at most (m); how soon it goes back when nothing keeps it (1/s); how soon it is where there is room (1/s), but never faster than a quick step aside (m/s); how much air two of them keep between them (m); from what height on a step up is a leap (m) */
-const MOST = 2, BACK = 2.2, EASE = 10, PACE = 3.4, GAP = 0.06, LEAP = 0.6;
+/** how far from where it is a body may be shown at most (m); how soon it goes back when nothing keeps it (1/s); how soon it is where there is room (1/s), but never faster than a shuffle aside (m/s): a body that is carried faster than that is seen to slide, sideways, on legs that are walking somewhere else; how much air two of them keep between them (m); from what height on a step up is a leap (m) */
+const MOST = 1.4, BACK = 2.2, EASE = 3.5, PACE = 0.9, GAP = 0.06, LEAP = 0.6;
 /** in the air: how far off one may be shown (m), how gently it gets there (1/s, m/s); how much air it leaves over what it flies over, how far ahead it looks, how far up it goes for that (m); how thick it is, for the one above it; how far off the ground one lies that has come down (m) */
 const SKY = 3.6, GLIDE = 3, WING = 2.6, AIR = 1, AHEAD = [1.7, 3.4], RISE = 8, THICK = 1.05, LIE = 0.1;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
