@@ -141,7 +141,8 @@ ${GLSL_SUN}
 uniform vec3 uColor, uEmissive, uRimColor, uFlashColor, uOutlineColor, uDissolveColor, uTint;
 uniform float uRim, uSpec, uFlash, uDissolve, uFrost, uOpacity, uGlowAll, uTriScale, uTintAmt, uInk;
 uniform sampler2D uMap, uMask; uniform bool receiveShadow;
-uniform vec3 uTone[3]; uniform vec4 uEye, uSoak;   // uSoak: how wet it is, how charred, how grown over, how pale with fright (0…1 each)
+uniform vec3 uTone[3]; uniform vec4 uEye, uSoak, uMouth;   // uMouth: how far open, how its corners go (-1 … 1), how sad the eyes are (render/eyes)
+//   // uSoak: how wet it is, how charred, how grown over, how pale with fright (0…1 each)
 ${VARY}
 vec3 ninTone(float t){ return t < 0.5 ? mix(uTone[0], uTone[1], t * 2.0) : mix(uTone[1], uTone[2], t * 2.0 - 1.0); }
 #if defined(SURFACED) && !defined(OUTLINE)
@@ -274,7 +275,7 @@ export function createToonMaterial(atm, opts = {}) {
     uOpacity: { value: opts.opacity ?? 1 }, uOutline: { value: opts.outline || 0 }, uOutlineColor: { value: new THREE.Color(opts.outlineColor ?? 0x2a2233) }, uInk: { value: opts.ink ?? 0 },
     uJelly: { value: new THREE.Vector4(0, 0, 0, 1) }, uSway: { value: new THREE.Vector4(opts.sway?.amp ?? 0, opts.sway?.freq ?? 1.5, opts.sway?.start ?? 0, 0) },
     uTone: { value: (opts.tones || TONES).map((c) => new THREE.Color(c)) }, uBody: { value: opts.body ? new THREE.Vector4(...opts.body.center, opts.body.radius * 0.6) : new THREE.Vector4() },   // (a body fills some six tenths of the sphere that is drawn round it)
-    uEye: { value: new THREE.Vector4(0, 0, 0, 0) }, uSoak: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uEye: { value: new THREE.Vector4(0, 0, 0, 0) }, uMouth: { value: new THREE.Vector4(0, 0.45, 0, 0) }, uSoak: { value: new THREE.Vector4(0, 0, 0, 0) },
   });
   const frag = FRAG(opts.eyes || ''), mat = new THREE.ShaderMaterial({
     uniforms, defines, vertexShader: VERT, fragmentShader: frag,

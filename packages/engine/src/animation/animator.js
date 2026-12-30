@@ -6,7 +6,7 @@ import { damp, clamp, Ease } from '../core/math.js';
 export class Pose {
   constructor(skel) {
     this.skel = skel; this.n = skel.bones.length; this.idx = {}; skel.bones.forEach((b, i) => (this.idx[b.name] = i));
-    this.r = new Float32Array(this.n * 3); this.z = new Float32Array(this.n * 3); this.p = new Float32Array(3); this.f = new Float32Array(4); this.t = new Float32Array(6); this.free = new Float32Array(this.n); this.s = 0; this.u = 0; this.w = 1;
+    this.r = new Float32Array(this.n * 3); this.z = new Float32Array(this.n * 3); this.p = new Float32Array(3); this.f = new Float32Array(7); this.t = new Float32Array(6); this.free = new Float32Array(this.n); this.s = 0; this.u = 0; this.w = 1;
   }
   reset() { this.r.fill(0); this.z.fill(0); this.p.fill(0); this.f.fill(0); this.t.fill(0); this.free.fill(0); this.s = this.u = 0; }
   has(name) { return this.idx[name] !== undefined; }
@@ -23,6 +23,8 @@ export class Pose {
   off(k = 1) { this.u += k * this.w; }
   let(name, k = 1) { const i = this.idx[name]; if (i !== undefined) this.free[i] += k * this.w; }
   /** its face: how far its eyes are shut, where they look (x, y), what mood it is in (−1 cross … 1 glad). Painted, not posed: whoever draws it hands `f` to the material (render/eyes: uEye) */
+  /** its mouth: how far open (0 … 1), how its corners go (-1 down … 1 up); sad: how far the outer corners of its eyes hang (0 … 1) */
+  lip(open = 0, curve = 0, sad = 0) { const w = this.w, f = this.f; f[4] += open * w; f[5] += curve * w; f[6] += sad * w; }
   face(shut = 0, x = 0, y = 0, mood = 0) { const w = this.w, f = this.f; f[0] += shut * w; f[1] += x * w; f[2] += y * w; f[3] += mood * w; }
   /** vertical squash/stretch amount (+ taller, − flatter), volume preserving */
   squash(v) { this.s += v * this.w; }
