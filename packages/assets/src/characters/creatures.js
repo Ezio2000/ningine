@@ -17,7 +17,7 @@ export const TONES = {
 
 /** el: the element it is of by birth; build, deeds: how it moves (motion.js); hang: how something of it hangs, where that is not as usual; stride: how many metres one round of its legs takes it; fly: how high it keeps itself */
 /** what is done where one stands, and ends when one goes */
-const SPOT = new Set(['wallow', 'graze', 'call', 'bow', 'sit', 'pant', 'shiver', 'sniff', 'groom', 'stretch']);
+const SPOT = new Set(['wallow', 'graze', 'call', 'bow', 'sit', 'pant', 'shiver', 'sniff', 'groom', 'stretch', 'huff', 'yawn', 'cower']);
 /** soft: how soft it is (1: flesh and fur; less: stone, shell; more: jelly, wool, down); big: which of its bones are larger than it was made, and by how much — heads, as a rule: they are young things */
 const K = (el, build, deeds, o = {}) => ({ el, build, clips: motions(build, ...deeds), hang: o.hang, stride: o.stride ?? 1, fly: o.fly ?? 0, outline: o.outline, soft: o.soft ?? 1, big: o.big ?? { head: 0.13 } });
 export const CREATURES = {
