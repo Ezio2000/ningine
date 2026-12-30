@@ -16,6 +16,8 @@ export const TONES = {
 };
 
 /** el: the element it is of by birth; build, deeds: how it moves (motion.js); hang: how something of it hangs, where that is not as usual; stride: how many metres one round of its legs takes it; fly: how high it keeps itself */
+/** what is done where one stands, and ends when one goes */
+const SPOT = new Set(['wallow', 'graze', 'call', 'bow', 'sit', 'pant', 'shiver', 'sniff', 'groom', 'stretch']);
 /** soft: how soft it is (1: flesh and fur; less: stone, shell; more: jelly, wool, down); big: which of its bones are larger than it was made, and by how much — heads, as a rule: they are young things */
 const K = (el, build, deeds, o = {}) => ({ el, build, clips: motions(build, ...deeds), hang: o.hang, stride: o.stride ?? 1, fly: o.fly ?? 0, outline: o.outline, soft: o.soft ?? 1, big: o.big ?? { head: 0.13 } });
 export const CREATURES = {
@@ -75,6 +77,7 @@ export class Creature {
     const B = this.body, g = this.group, at = this.at, u = this.mat.uniforms.uEye.value; at.x = g.position.x; at.y = g.position.y; at.z = g.position.z; at.yaw = g.rotation.y; at.s = this.scale; const calm = m.calm && !m.still && this.anim.base === 'idle'; let to = m.look || null;
     if (look) to = this._point(Math.atan2(look[0] * 1.5, 1.3) - 0, look[1] * 0.75, true); else if (!to && calm) { if ((this.glanceT -= dt) < 0) { this.glanceT = 0.9 + Math.random() * 3.2; this.glance = Math.random() < 0.3 ? null : [(Math.random() - 0.5) * 2.2, (Math.random() - 0.45) * 0.7]; } if (this.glance) to = this._point(this.glance[0], this.glance[1]); }
     if (calm && (this.idleT -= dt) < 0) { this.idleT = 3.5 + Math.random() * 8; const F = this.spec.build.fidgets; if (F && F.length && !this.anim.shots.length) this.body.fire(F[Math.floor(Math.random() * F.length)]); }
+    if (m.speed > 0.5 || m.air || m.hang) for (const s of this.anim.shots) if (SPOT.has(s.name) && s.t < s.dur - 0.15) this.anim.stop(s, 0.12);   // (what is done on the spot — a roll in the grass, grazing, a call — is over the moment it is off somewhere: nobody travels on its back)
     B.update(dt, at, to === m.look ? m : { ...m, look: to }); { const k = this.tall * 0.62; this.mat.uniforms.uJelly.value.set(B.jelly[0] * k, B.jelly[1] * k, at.y, 1 / this.tall); } if (m.still) return; const f = this.anim.pose.f, e = this.eye;
     if ((this.blinkT -= dt) < 0) { this.blinkT = Math.random() < 0.18 ? 0.22 : 1.6 + Math.random() * 3.6; this.blink = 1; } this.blink = Math.max(0, this.blink - dt * 6.5); const shut = Math.sin(this.blink * Math.PI); for (const i of [0, 1]) e[i] = N.damp(e[i], B.eyes[i], 16, dt); u.set(N.clamp(Math.max(shut, f[0]), 0, 1), N.clamp(f[1] + e[0], -1, 1), N.clamp(f[2] + e[1], -1, 1), N.clamp(f[3], -1, 1));
   }
