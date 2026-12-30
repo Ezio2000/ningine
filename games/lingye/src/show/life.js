@@ -37,7 +37,7 @@ export class Life {
   }
   /** a step toward where it is going: over ground that carries it, and not through anybody */
   step(f, L, x, z, pace, dt, but = null) {
-    const V = this.view, P = f.pos, dx = x - P.x, dz = z - P.z, l = Math.hypot(dx, dz) || 1, k = Math.min(l, pace * dt), nx = P.x + (dx / l) * k, nz = P.z + (dz / l) * k, r = wide(f.unit); f.look = Math.atan2(dx, dz);
+    const V = this.view, P = f.pos, dx = x - P.x, dz = z - P.z, l = Math.hypot(dx, dz) || 1, k = Math.min(l, pace * dt), nx = P.x + (dx / l) * k, r = wide(f.unit); f.look = Math.atan2(dx, dz); { const off = Math.abs(Math.atan2(Math.sin(f.look - f.yaw), Math.cos(f.look - f.yaw))); if (off > 0.6) { f.pace = 0; f.mood = null; return; } }   /* (it goes where it faces: first it turns, then it is off) */ const nz = P.z + (dz / l) * k;
     if (!f.fly && !V.country.carries(nx, nz, 0.3)) { L.stuck = 9; return; } for (const o of V.figures.values()) { if (o === f || o === but || o.hidden || o.held) continue; const d = Math.hypot(o.pos.x - nx, o.pos.z - nz), R = (r + wide(o.unit)) * 0.8; if (d < R && d < Math.hypot(o.pos.x - P.x, o.pos.z - P.z)) { L.stuck += dt; f.pace = 0; f.mood = null; return; } }
     L.stuck = 0; P.x = nx; P.z = nz; P.y = V.yAt(nx, nz) + f.fly; f.pace = pace; f.mood = 'walk';
   }
