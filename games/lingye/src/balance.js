@@ -25,7 +25,7 @@ export const BALANCE = {
     overload: { r: 3.36, force: 20, out: 8.25, up: 5.5 }, charged: { r: 4.03, volt: 0.6, most: 2 }, superconduct: { r: 3.14, frail: 6 }, swirl: { r: 3.36, draw: -3.2, up: 1.2 }, shatter: { r: 2.69, force: 9 },
     aggravate: { r: 1.79, force: 18 }, spread: { r: 2.91, force: 13 }, bloom: { r: 2.69, force: 15 }, burgeon: { r: 3.81, force: 24, out: 6.6, up: 4 }, hyperbloom: { force: 26, reach: 13.2, pace: 13 },
   },
-  crystal: { least: 0.35, most: 14, breaks: 7 }, seed: { least: 0.3, most: 18, fuse: 4.2 },
+  crystal: { least: 0.35, most: 8, breaks: 7 }, seed: { least: 0.3, most: 12, fuse: 4.2 },
 };
 /** how much each deed does (habits.js): every: seconds from one to the next; takes: how long it is about it; near: how close it wants to be to whom it means */
 export const DEEDS = {
@@ -40,7 +40,7 @@ export const DEEDS = {
   gust: { every: 3.4, takes: 1.1, near: 5.98, far: 8.05, half: 0.62, force: 4, out: 9.9, up: 3.2, units: 1.4, kick: 5.5 },
   whirl: { every: 5.0, takes: 1.5, near: 6.32, pace: 2.81, lasts: 4.6, r: 2.8, draw: -3.4, up: 3.4, force: 4.5, units: 0.55 },
   stomp: { every: 4.4, takes: 1.5, near: 2.53, r: 4.14, force: 15, up: 5.6, out: 2.2, units: 1.6 },
-  pillar: { every: 5.0, takes: 1.3, near: 8.05, force: 14, up: 10.5, units: 1.2, stands: 13, most: 5, hp: 90 },
+  pillar: { every: 5.0, takes: 1.3, near: 8.05, force: 14, up: 10.5, units: 1.2, stands: 9, most: 3, hp: 90 },
   plant: { every: 4.8, takes: 1.4, near: 9.77, force: 8, r: 1.79, units: 1.8, most: 6 },
   spores: { every: 4.2, takes: 1.3, near: 7.47, r: 3.02, puffs: 7, units: 0.85 },
   gulp: { every: 3.8, takes: 1.8, near: 5.29, r: 3.81, most: 6, far: 6.9, force: 5, out: 6.6 },
@@ -53,14 +53,14 @@ export const DEEDS = {
   thread: { every: 4.6, takes: 1.1, near: 7.47, reach: 9.2, lasts: 7, slack: 2.64, pull: 9.9, force: 5 },
   echo: { every: 3.4, takes: 1.3, near: 6.32, r: 3.36, force: 5 },
   snowball: { every: 2.8, takes: 1.1, near: 9.2, pace: 14.04, force: 11, units: 1.3, r: 1.46 },
-  pound: { every: 4.6, takes: 2.0, near: 4.14, r: 5.82, force: 30, up: 7.5, out: 3.85, units: 2.2, rocks: 3 },
+  pound: { every: 4.6, takes: 2.0, near: 4.14, r: 5.82, force: 30, up: 7.5, out: 3.85, units: 2.2, rocks: 2, lasts: 9 },                              // rocks: how many it knocks loose each time, lasts: how long one of them lies there before it falls to pieces
   roar: { every: 4.4, takes: 2.2, near: 9.2, far: 13.8, puffs: 12, units: 1.5, force: 5, out: 1.6, up: 0.5 },
 };
 /** what may be set down, and what some deeds leave standing (things.js) */
 export const THINGS = {
   firebloom: { every: 1.0, reach: 1.0 }, brazier: { every: 1.0, reach: 1.5 }, spring: { every: 1.3, r: 2.48, units: 0.55, reach: 0.9 }, frostbloom: { every: 1.2, r: 2.92, units: 0.4, reach: 0.8 }, voltbloom: { every: 2.6, r: 4.97, units: 1.7, reach: 0.8 },
   windseed: { every: 3.2, r: 4.1, out: 6.05, up: 1.6, units: 1.1, reach: 0.6 }, bouncer: { r: 1.24, up: 9.5, out: 3.85 }, berrybush: { breaks: 6, r: 3.24, force: 20, out: 7.15, up: 4.5, reach: 0.75 },
-  boulder: { r: 0.86, mass: 7 }, pebble: { r: 0.37, mass: 1.4 }, bamboo: { hp: 70, reach: 0.6 }, pillar: { reach: 0.6 },
+  boulder: { r: 0.66, mass: 5 }, pebble: { r: 0.37, mass: 1.4 }, bamboo: { hp: 70, reach: 0.6 }, pillar: { reach: 0.6 },
 };
 /**
  * what each land does of itself (weather.js). Two numbers: how it is in calm, and at its worst. first: how soon it happens the first time, every: how long from one to the next, warn: how long one sees it coming.

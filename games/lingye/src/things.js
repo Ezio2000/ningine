@@ -24,7 +24,7 @@ class Loose extends Thing {
   get z() { return this.body ? this.body.pos.z : this._z; } set z(v) { this._z = v; }
   get foot() { return this.pos.y - this.reach; }
   /** what it runs into feels it (Battle.moves.struck); and once it has been thrown it comes down on somebody or something */
-  tick() { if (this.thrown && this.body.grounded && this.t > 0.2) { const by = this.thrown; this.thrown = null; this.world.within(by, 'thrown', () => { this.world.strike(this.pos.x, this.pos.y, this.pos.z, this.reach + 0.9, 12, { by, but: by }); this.world.tell('knock', { x: this.pos.x, y: this.pos.y, z: this.pos.z, k: 1.2 }); }); } if (this.wake) this.wake(); }
+  tick() { if (this.thrown && this.body.grounded && this.t > 0.2) { const by = this.thrown; this.thrown = null; this.world.within(by, 'thrown', () => { this.world.strike(this.pos.x, this.pos.y, this.pos.z, this.reach + 0.9, 12, { by, but: by }); this.world.tell('knock', { x: this.pos.x, y: this.pos.y, z: this.pos.z, k: 1.2 }); }); } if (this.lasts && this.t > this.lasts) { this.go('crumbled'); return; } if (this.wake) this.wake(); }   // (lasts: what a deed has knocked loose does not lie about for ever)
 }
 carries(Loose);
 
@@ -62,7 +62,7 @@ class Berrybush extends Thing {
   blow(by) { if (this.gone) return; const o = T.berrybush, W = this.world, e = W.chain.note('pop', this, null, this.laid.fire, by && by.cause); this.cause = e; W.chain.in(e, () => { this.go('pop'); W.strike(this.x, this.y + 0.4, this.z, o.r, o.force, { by: this }); W.push(this.x, this.y, this.z, o.r, o.out, o.up); }); }
 }
 /** a boulder, or a pebble — or anything else that is only a stone */
-export class Rock extends Loose { constructor(W, x, z, size = 'boulder', at = null) { const o = T[size]; super(W, { env: 'boulder', look: 'boulder', mat: THING.rock, x, z, r: o.r, mass: o.mass, at, roll: 0.35 }); } }
+export class Rock extends Loose { constructor(W, x, z, size = 'boulder', at = null, lasts = 0) { const o = T[size]; super(W, { env: 'boulder', look: 'boulder', mat: THING.rock, x, z, r: o.r, mass: o.mass, at, roll: 0.35 }); this.lasts = lasts; } }
 
 // ── what a meeting leaves ──
 /** what is green, and has drunk: it lies there a while and bursts. With fire in it, it goes off at once, and worse; with a charge in it, it flies at somebody */
