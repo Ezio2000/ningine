@@ -31,7 +31,7 @@ def brush(t):
     # tail: gold from where it turns over
     q = P[:, 1:]; t.mark(np.where((P[:, 2] < -.44) & (P[:, 1] > .80), -(P[:, 2] + .79) - .25 * (P[:, 1] - 1.02), 1), el=.45, elTo=.78, along=((0, 1.1, -.8), (0, .9, -.56)), soft=.02)
     # a grin
-    d = both(d_ball(M, f(0, .930), (.088, .052, .08)), d_over(M, (0, -1, .0), -.930)); t.mark(d - .005, c=0x6a3a30); t.mark(d, c=0xffffff); t.mark(np.where(d < 0, np.abs(((M[:, 0] / .022) + .5) % 1 - .5) * .022 - .0018, 1), c=0xd8c4bc); t.mark(d_line(M, [f(.084, .930), f(.100, .948)], [.004, .002]), c=0x6a3a30)
+    pass   # (its mouth is painted alive: assets, characters/creatures)
     # what is painted on its shoulders, its back, its great hands
     s = on((2, .73, .09), (-1, 0, 0)); t.mark(d_swirl(M, s[0], s[1], .105, 1.2, .017, 1, 2.2), **e); b = lambda x, y: on((x, y, -3), (0, 0, 1))[0]
     for L in ((b(.03, .80), b(.075, .74), b(.055, .66), b(.10, .60)), (b(.12, .82), b(.13, .74), b(.16, .68))): t.mark(d_line(M, curve(L, 5), [.004, .020, .016, .003]), **e)

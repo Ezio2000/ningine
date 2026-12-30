@@ -29,4 +29,4 @@ def make():
 
 def brush(t):
     P, M = t.P, t.M; q = P - B; k = t.on('yarn'); a = np.arctan2(q @ unit((.6, .5, .6)), q @ unit((-.6, .8, -.1))); s = np.abs(((np.arcsin(np.clip(q @ unit((.3, .2, -.9)) / RB, -1, 1)) * 14) % 1) - .5); t.mark(np.where(k, s * .05 - .006, 1), c=0xdccbe6, on='yarn', k=.7)
-    f = lambda x, y: t.m.on((x, y, 3), (0, 0, -1))[0]; t.mark(d_line(M, [f(0, .335), f(.016, .322), f(.034, .330)], [.004, .004, .002]), c=0x8a6a94)
+    f = lambda x, y: t.m.on((x, y, 3), (0, 0, -1))[0]; None

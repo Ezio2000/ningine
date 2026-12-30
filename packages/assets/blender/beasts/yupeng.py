@@ -31,4 +31,4 @@ def brush(t):
     # veins of gold: from the stem to the rim, parting once on the way
     q = (a * 7 / TAU) % 1 - .5; d = np.abs(q) * TAU / 7 * r * .6; fork = np.abs(np.abs(q) - np.clip((r - .42) * .42, 0, .5)) * TAU / 7 * r * .6; w = .0105 - .005 * r; t.mark(np.minimum(d - w, np.where(r > .42, fork - w * .8, 1)), c=0xf4d488, on='leaf'); t.mark(np.abs(r - .02) * .6 - .03, c=0xf4d488, on='leaf')
     t.mark(np.where(np.abs(((a * 10 / TAU) % 1) - .5) * 2 < smooth(.92, 1.02, P[:, 1]) * 1.4 - .12, 1, -1) * .008 + np.where(P[:, 1] < 1.04, 0, 1), c=0xe4faff, k=.8)   # a scalloped hem of light on its bell
-    t.mark(d_line(M, curve([f(0, 1.02), f(.02, 1.017), f(.036, 1.028)], 4), [.004, .004, .002]), c=0x4a5cb0); t.mark(d_ball(M, f(.17, 1.03), (.026, .015, .03)), c=0xf0a8d0, soft=.012, k=.55)
+    None; t.mark(d_ball(M, f(.17, 1.03), (.026, .015, .03)), c=0xf0a8d0, soft=.012, k=.55)

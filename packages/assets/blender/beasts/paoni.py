@@ -32,7 +32,7 @@ def brush(t):
     M, P = t.M, t.P; on = t.m.on; f = lambda x, y: on((x, y, 3), (0, 0, -1))[0]; s = lambda y, z: on((2, y, z), (-1, 0, 0))[0]
     t.mark(d_ball(M, (0, .20, 0), (.16, .10, .5)), c=PALE, soft=.03); t.mark(d_ball(M, f(.25, .60), (.055, .032, .05)), c=0xf6a8bc, soft=.02, k=.7)   # a blush
     # a wide open smile
-    d = both(d_ball(M, f(0, .600), (.105, .075, .10)), d_over(M, (0, -1, 0), -.612)); t.mark(d - .007, c=0x9a4a62); t.mark(d, c=0xc4546c); t.mark(both(d, d_ball(M, f(0, .545), (.075, .035, .10))), c=0xf79aa6); t.mark(d_line(M, curve([f(.09, .612), f(.125, .622), f(.145, .640)], 4), [.006, .006, .003]), c=0x9a4a62)
+    pass   # (its mouth is painted alive: assets, characters/creatures)
     for a, w in (((0, .33, .455), 0), ((.055, .37, .44), .6), ((.10, .41, .41), 1.0)): p = np.array(f(a[0], a[1])); t.mark(d_line(M, [p - [w * .03, .055, 0], p + [w * .02, .03, 0]], [.004, .026 - w * .006]), el=.5)
     for y, z, r in ((.44, -.24, .036), (.36, -.32, .026), (.43, .10, .028), (.30, .22, .030), (.40, -.42, .022)): t.mark(d_ball(M, s(y, z), (r * 1.6, r * 1.25, r)), c=0xffffff, k=.85)
     t.mark(d_ball(M, on((.16, 2, .50), (0, -1, 0))[0], (.05, .04, .026)), c=0xffffff, k=.85); h = P[:, 1] - np.interp(-P[:, 2], [-.24, .28, .62, .98, 1.2], [.50, .49, .37, .245, .25])   # veins of light in the fin

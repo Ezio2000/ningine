@@ -48,7 +48,7 @@ def brush(t):
     # the face: a mask of cream, a stroke of rust under each eye, a brow
     t.mark(d_ball(M, (0, .905, .52), (.165, .112, .17)), c=CREAM, rough=.006); t.mark(d_ball(M, (.25, .935, .36), (.14, .14, .20), (0, .5, .25)), c=CREAM, rough=.012); t.mark(d_ball(M, (.15, 1.165, .47), (.085, .036, .12), (.2, .3, .35)), c=CREAM, rough=.006)
     t.mark(d_line(M, [(.105, .965, .57), (.165, .905, .53), (.235, .84, .45)], [.012, .038, .02]), c=0x9c3c2c, rough=.006); t.mark(d_line(M, [(.0, 1.13, .57), (.0, 1.0, .62)], [.055, .018]), c=RUST, soft=.02)
-    z = lambda x, y: t.m.on((x, y, 3), (0, 0, -1))[0]; t.mark(d_line(M, [z(0, .94), z(0, .905)], .005), c=0x5a2c2c); t.mark(d_line(M, [z(0, .903), z(.035, .885), z(.068, .898), z(.082, .914)], [.0065, .0065, .003]), c=0x5a2c2c)
+    z = lambda x, y: t.m.on((x, y, 3), (0, 0, -1))[0]; t.mark(d_line(M, [z(0, .94), z(0, .915)], .005), c=0x5a2c2c)
     # fire drawn on it: at its brow and over its shoulders
     e = dict(el=.5, glow=.12); S = lambda pts, r: t.mark(d_line(M, curve([z(*p) for p in pts], 4), r), **e); S([(.035, 1.225), (.08, 1.205), (.105, 1.235), (.16, 1.245)], [.012, .028, .003]); S([(.05, 1.175), (.10, 1.155), (.13, 1.14)], [.016, .018, .003])
     s = lambda y, zz: t.m.on((1.5, y, zz), (-1, 0, 0))[0]; o = lambda x, zz: t.m.on((x, 1.2 if zz < -.12 else .84, zz), (0, -1, 0))[0]; Q = lambda pts, r: t.mark(d_line(M, curve(pts, 5), r), **e)
