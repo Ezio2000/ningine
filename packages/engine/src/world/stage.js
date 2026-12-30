@@ -20,6 +20,8 @@ const _pv = new THREE.Matrix4(), _sixteen = new Float32Array(16), _tint = new TH
 /** what a level's height, splat and mask functions are given */
 export const levelCtx = (def, noise) => { const [W, D] = def.size; return { noise, W, D, def, border: (x, z) => Math.hypot(Math.max(Math.abs(x) - W / 2, 0), Math.max(Math.abs(z) - D / 2, 0)) }; };
 const NEAR = [[0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]];   // (so far that no two places side by side on the grid, one up and one down, are both to be walked on)
+/** how high a step may be that is still stepped up, or over: ground that rises more than that at once is a wall, and so is anything that stands higher than that on it (Cover) */
+const STEP = 0.5;
 export class Stage {
   /**
    * host: whoever owns the stage, at least {eng, atm}. opts.groundTexture(kind, palette, seed) → texture, for the four terrain layers of `def.theme.tex`.
@@ -90,6 +92,8 @@ export class Stage {
     this.tmat = toon(atm, { vertexColors: true, rim: 0.2 });
     this.rockMat = toon(atm, { vertexColors: true, map: texs[1], triplanar: 0.45, rim: 0.25 });
     this.sown = []; this.bare = []; if (def.decorate) def.decorate(this, ctx);
+    // ── what stands in the way: read off all that has been set down, once. Nobody walks into it (walkCost), and whatever rolls or is thrown comes up against it (a box for each piece of it)
+    this._survey(); for (const b of this.cover.boxes()) { const h = Math.max(0.3, (b.y1 - b.y0) / 2); this.staticBodies.push(new Body({ shape: 'box', half: [b.hx, h, b.hz], mass: 0, pos: [b.x, b.y0 + h, b.z], user: { kind: 'scenery' } })); }
     // ── navigation ──
     this.nav = new NavField(this.walkSurfaces, { cell: 1, walkFn: (s, x, z) => this.walkCost(s, x, z) });
     // ── physics ──
@@ -121,11 +125,12 @@ export class Stage {
       const lq = wet ? this.liquidAt(x, z, bed) : null; if (lq) { if (lq.depth > (lq.kind === 'lava' ? 0.05 : def.maxWade ?? 0.95)) return 0; if (lq.depth > 0.12) cost += 1.4; }
     }
     for (const b of this.blockers) if ((b.s === s || !b.s) && (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + 0.3) * (b.r + 0.3)) return 0;
+    if (this.cover.inWay(x, z, 0.3)) return 0;
     if (def.walkMod) cost = def.walkMod(s, x, z, cost);
     return cost;
   }
   /** does the ground step up or down within half a pace of there, further than anybody steps? */
-  _sheer(s, x, z, y) { for (const [a, b] of NEAR) if (Math.abs(s.rawHeight(x + a, z + b) - y) > 0.5) return true; return false; }
+  _sheer(s, x, z, y) { for (const [a, b] of NEAR) if (Math.abs(s.rawHeight(x + a, z + b) - y) > STEP) return true; return false; }
   /** topmost standable height at (x,z), a sheet of ice included (ground extends beyond the surface rect) */
   yAt(x, z) { let y = -1e9, surf = null; for (const s of this.islands) { const h = s.heightAt(x, z); if (h > y) { y = h; surf = s; } } if (this.def.ground !== false || this.def.groundMesh !== false) { const h = this.ground.crusts.length ? Math.max(this.heightFn(x, z), this.ground.crustAt(x, z)) : this.heightFn(x, z); if (h > y) { y = h; surf = this.groundSurf; } } this._surf = surf; return y; }
   /** the same, off the sampled ground (which is the ground that is drawn): a few additions instead of the world's whole formula. For marks laid on it, many a frame; nothing a battle hangs on asks here */
@@ -219,7 +224,7 @@ export class Stage {
    * drifts, taller here and shorter there; nothing comes up through a floor
    */
   _settle() {
-    const mean = this.texs[0].userData.mean, open = (x, z) => !this.floored(x, z), grown = []; this._inst = []; this.root.traverse((q) => { if (q.userData.inst) this._inst.push(q); }); this._survey();
+    const mean = this.texs[0].userData.mean, open = (x, z) => !this.floored(x, z), grown = []; this._inst = []; this.root.traverse((q) => { if (q.userData.inst) this._inst.push(q); });
     for (const { items, o } of this.sown) {
       const up = items.filter((it) => open(it.x, it.z)); for (const it of up) { it.s *= 0.82 + 0.34 * sat(this.noise.n2(it.x * 0.17 + 31, it.z * 0.17) * 0.9 + 0.5); if (this.map) it.light = this.map.lightAt(it.x, it.z); }
       const m = buildGrass(this.atm, up, { tipColor: o.tip ?? 0xdaf58c, root: mean, height: o.height ?? 0.5, hang: !!o.hang }); this.root.add(m); grown.push(...m.children);
@@ -229,10 +234,11 @@ export class Stage {
   }
   /** what stands on the ground by now, looked at from above (Cover) — but for whatever `loose` was said of (it is not from here, and may be gone tomorrow: see lay). What `turf` was said of is ground itself as far as its top is level with it: the face of a step */
   _survey() {
-    const pad = 8, C = (this.cover = new Cover({ x0: -this.W / 2 - pad, z0: -this.D / 2 - pad, w: this.W + pad * 2, d: this.D + pad * 2, groundAt: (x, z) => this.markAt(x, z) })), not = new Set([this.terrain, this.sky, ...this.islands.map((s) => s.mesh).filter(Boolean), ...this.waters.map((w) => w.mesh)]);
-    const solid = (o) => o.isMesh && o.geometry && o.geometry.attributes.position && !o.material.transparent && o.material.side !== THREE.BackSide && o.name !== 'outline' && !(o.material.defines && o.material.defines.ALPHA_CUT);
-    for (const c of this.root.children) { if (not.has(c) || c.userData.loose || c.userData.soft) continue; c.updateMatrixWorld(true); const I = c.userData.inst; if (I) { if (solid(c)) for (let i = 0; i < I.n; i++) C.add(c, I.mats.subarray(i * 16, i * 16 + 16), c.userData.turf ? 0.24 : undefined); continue; } c.traverseVisible((o) => { if (solid(o) && !o.isInstancedMesh) C.add(o, o.matrixWorld.elements); }); }
+    const pad = 8, C = (this.cover = new Cover({ x0: -this.W / 2 - pad, z0: -this.D / 2 - pad, w: this.W + pad * 2, d: this.D + pad * 2, groundAt: (x, z) => this.markAt(x, z), body: [STEP + 0.05, 1.5] })), not = new Set([this.terrain, this.sky, ...this.islands.map((s) => s.mesh).filter(Boolean), ...this.waters.map((w) => w.mesh)]);
+    const solid = this._solid;
+    for (const c of this.root.children) { if (not.has(c) || c.userData.loose || c.userData.soft) continue; c.updateMatrixWorld(true); const I = c.userData.inst; if (I) { if (solid(c)) for (let i = 0; i < I.n; i++) C.add(c, I.mats.subarray(i * 16, i * 16 + 16), c.userData.turf ? 0.24 : undefined, c.userData.coarse ? c.userData.coarse.geo : null); continue; } c.traverseVisible((o) => { if (solid(o) && !o.isInstancedMesh) C.add(o, o.matrixWorld.elements); }); }
   }
+  _solid = (o) => o.isMesh && o.geometry && o.geometry.attributes.position && !o.material.transparent && o.material.side !== THREE.BackSide && o.name !== 'outline' && !(o.material.defines && o.material.defines.ALPHA_CUT);
   /** the height of the tallest thing that stands from the start within r of (x, z), as high as it is drawn (−1e9: there is none, or nothing has been looked at yet) */
   overhead(x, z, r) { return this.cover ? this.cover.over(x, z, r) : -1e9; }
   /** something stands at (x, z), about r wide at its foot: the ground round it is a little darker */
@@ -247,7 +253,7 @@ export class Stage {
   }
   /** add an arbitrary static mesh with optional box collider + nav blocker. feet: [[x, z, r], …] what it stands on, in its own frame, and how wide that is (else: its middle) */
   addProp(mesh, { x, z, y, rot = 0, collider = null, block = 0, surf = null, feet = null } = {}) {
-    const on = feet && feet.map(([a, b, r]) => [x + a * Math.cos(rot) + b * Math.sin(rot), z - a * Math.sin(rot) + b * Math.cos(rot), r]), yy = y ?? (on ? this.footing(on) : this.yAt(x, z)); if (on) for (const [a, b, r] of on) this.keep(a, b, r); mesh.position.set(x, yy, z); mesh.rotation.y = rot; mesh.updateMatrixWorld(true); this.root.add(mesh);
+    const on = feet && feet.map(([a, b, r]) => [x + a * Math.cos(rot) + b * Math.sin(rot), z - a * Math.sin(rot) + b * Math.cos(rot), r]), yy = y ?? (on ? this.footing(on) : this.yAt(x, z)); if (on) for (const [a, b, r] of on) this.keep(a, b, r); mesh.position.set(x, yy, z); mesh.rotation.y = rot; mesh.updateMatrixWorld(true); this.root.add(mesh); if (this.cover && !mesh.userData.loose) mesh.traverse((o) => { if (this._solid(o) && !o.isInstancedMesh) this.cover.add(o, o.matrixWorld.elements, 0, null, false); });   // (what comes once the stage stands keeps the turf down under it, but is in nobody's way: whoever set it down knows what it is)
     mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     if (collider) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot); const one = !Array.isArray(collider[0]), stand = one && mesh.userData.stand ? mesh.userData.stand : 0; for (const c0 of one ? [collider] : collider) { const c = stand ? [c0[0], stand / 2, c0[2]] : c0, off = new THREE.Vector3(c[3] || 0, c[4] ?? c[1], c[5] || 0).applyQuaternion(q); this.staticBodies.push(new Body({ shape: 'box', half: [c[0], c[1], c[2]], mass: 0, pos: [x + off.x, yy + off.y, z + off.z], quat: q, user: { kind: 'prop', stand: stand ? yy + stand : 0 } })); } }
     if (block) { this.blockers.push({ x, z, r: block, s: surf }); this.foot(x, z, block * 1.15); this.keep(x, z, block * 1.15); }

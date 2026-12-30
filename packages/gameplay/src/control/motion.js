@@ -2,7 +2,7 @@
 // wing it keeps its height over what is below it; on the ground a liquid that nearly covers it carries it off, one it can stand in drags at it, and it strides — walking is kept to
 // walkable ground, a shove is not. What it wants comes in, what the world does to it comes back in its own words; what a landing or a blow means to it is not known here.
 import { angleDelta, damp, dampAngle, sat } from 'ningine';
-import { contacts, fall, separation, stride } from './motor.js';
+import { bump, contacts, fall, separation, stride } from './motor.js';
 
 const _land = { vy: 0, y: 0 }, _out = { x: 0, z: 0 }, _sep = { x: 0, z: 0 }, _n = { x: 0, y: 1, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; } };
 
@@ -19,12 +19,13 @@ export function move(a, stage, nav, dt, want, o) {
   const P = a.pos, G = stage.ground; let flies = a.fly > 0 && !want.stiff, over = a.fly * (a.aloft ?? 1);
   if (a.swims && !flies && !a.airborne) { const lq = stage.liquidAt(P.x, P.z); if (lq && !lq.frozen && lq.depth > a.height * o.drown) { flies = true; over = -0.4 * a.height; } }   // (who can swim keeps to the top of deep water, as a flier keeps to its height)
   if (a.airborne || (a.fly > 0 && want.stiff)) {
-    const how = fall(a, G, dt, o.floor, _land); a.wade = null; a.goX = a.goZ = 0; if (how > 0) { a.foot = _land.y; o.landed(a, _land.vy, _land.y); } else if (how < 0) o.lost(a); return 0;
+    const how = fall(a, G, dt, o.floor, _land); a.wade = null; a.goX = a.goZ = 0; if (!how) { _hit.a = a; _hit.o = o; bump(a, stage.physics, P.y + a.height * 0.4, _hit); } if (how > 0) { a.foot = _land.y; o.landed(a, _land.vy, _land.y); } else if (how < 0) o.lost(a); return 0;
   }
   separation(a, o.others, _sep); let wx = want.x + (want.pace > 0 ? _sep.x : _sep.x * 0.6), wz = want.z + (want.pace > 0 ? _sep.z : _sep.z * 0.6); const l = Math.hypot(wx, wz); if (l > 1) { wx /= l; wz /= l; }
   if (flies) {
     const dr = Math.exp(-3 * dt); a.goX = damp(a.goX ?? 0, wx * want.pace, 3.4, dt); a.goZ = damp(a.goZ ?? 0, wz * want.pace, 3.4, dt); const x = P.x + a.goX * dt, z = P.z + a.goZ * dt; a.vel.x *= dr; a.vel.z *= dr; a.vel.y *= dr; P.x = x + a.vel.x * dt; P.z = z + a.vel.z * dt; let gy = stage.yAt(P.x, P.z); a.wade = null;
     if (gy < -1e8) { if (o.edge) o.edge(a); gy = a.foot ?? 0; } else { const lq = stage.liquidAt(P.x, P.z, gy); if (lq) gy = lq.level; } a.foot = gy; if (stage._surf) a.surf = stage._surf; P.y = damp(P.y, gy + over, 3, dt) + a.vel.y * dt;
+    _hit.a = a; _hit.o = o; bump(a, stage.physics, P.y + a.height * 0.4, _hit);   // (a tree is in the way of whoever flies no higher than it stands)
     if (Math.hypot(wx, wz) > 0.05 && want.pace > 0) a.yaw = dampAngle(a.yaw, Math.atan2(wx, wz), o.turn ?? 6, dt); return Math.hypot(a.goX, a.goZ);
   }
   const s = a.surf, gy = G.heightOf(s, P.x, P.z), lq = s === stage.groundSurf && gy > -1e8 ? stage.liquidAt(P.x, P.z, gy) : null; a.foot = gy;

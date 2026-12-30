@@ -104,7 +104,20 @@ export function contacts(a, physics, nav, dt, cy, o) {
     }
     if (nl > 0.05 && _nrm[1] < 0.75) { nx /= nl; nz /= nl; const heavy = a.mass >= 4 && b.invMass > 0;
       if (heavy) { o.shove(b, -nx * 40 * dt, 0, -nz * 40 * dt); P.x += nx * pen * 0.3; P.z += nz * pen * 0.3; }
-      else { const tx = P.x + nx * pen, tz = P.z + nz * pen; if (a.fly || nav.walkable(a.surf, tx, tz)) { P.x = tx; P.z = tz; } }
+      else { const tx = P.x + nx * pen, tz = P.z + nz * pen; if (a.fly || nav.walkable(a.surf, tx, tz) || !nav.walkable(a.surf, P.x, P.z)) { P.x = tx; P.z = tz; } }   // (whoever has got into something gets out of it, wherever that takes it)
     }
+  }
+}
+/**
+ * An agent that is in the air, or keeps to it, comes up against what stands (bodies that do not move): it does not go through. It is stopped, and comes down along it; what it struck is told as in
+ * `contacts` (o.struck: closing: how fast it ran into it). cy: the height of its middle
+ */
+export function bump(a, physics, cy, o) {
+  const P = a.pos, V = a.vel, r = a.radius * 0.8, B = physics.bodies, hard = o.hard ?? 2.2;
+  for (let i = 0; i < B.length; i++) {
+    const b = B[i]; if (b.invMass > 0 || b.sensor || o.skip(b)) continue; const rr = r + b.radius, dx = P.x - b.pos.x, dy = cy - b.pos.y, dz = P.z - b.pos.z; if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+    const d = physics.pointDist(b, P.x, cy, P.z, _nrm); if (d > r) continue; let nx = _nrm[0], nz = _nrm[2], nl = Math.hypot(nx, nz), pen = r - d;
+    if (nl < 0.3) { if (d > 0) continue; nx = dx; nz = dz; nl = Math.hypot(nx, nz) || 1; pen = Math.min(pen, 0.12); }   // (over it, or under it: that is not in its way — but right inside it, it makes for the nearest way out)
+    nx /= nl; nz /= nl; P.x += nx * pen; P.z += nz * pen; const into = -(V.x * nx + V.z * nz); if (into > 0) { V.x += nx * into * 1.15; V.z += nz * into * 1.15; if (into > hard) o.struck(b, into, _nrm, d); }
   }
 }

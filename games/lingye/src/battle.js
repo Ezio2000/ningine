@@ -29,7 +29,7 @@ export class Battle {
     this.moves = {
       others: this.beasts, floor: def.floor ?? -14, drown: B.blow.drown, drag: B.blow.drag, climb: [1.2, 0.55, 1.15], turn: 8,
       landed: (a, vy) => a.landed(vy), lost: (a) => a.lost('fell'), sunk: (a, lq) => a.founder(lq),
-      struck: (a, b, closing) => { const by = b.user && b.user.thing; this.within(by, 'thrown', () => { const f = Math.max(0, closing - B.blow.bump[0]) * B.blow.bump[1] * Math.sqrt(b.mass); if (f > 1) { a.strike(Math.min(60, f), { by }); this.tell('knock', { x: a.pos.x, y: a.pos.y + 0.5, z: a.pos.z, k: Math.min(1.5, f / 14) }); } if (by) this.exchange.touch(by, a); }); },
+      struck: (a, b, closing) => { const by = b.user && b.user.thing; this.within(by, 'thrown', () => { const f = Math.max(0, closing - B.blow.bump[0]) * B.blow.bump[1] * Math.sqrt(b.invMass > 0 ? b.mass : a.mass);   /* (what runs into it — or, if that stands still, what it ran into it with: itself) */ if (f > 1) { a.strike(Math.min(60, f), { by }); this.tell('knock', { x: a.pos.x, y: a.pos.y + 0.5, z: a.pos.z, k: Math.min(1.5, f / 14) }); } if (by) this.exchange.touch(by, a); }); },
       skip: (a, b) => b.user && b.user.thing && b.user.thing.grip === a, shoulder: (b, vx, vy, vz) => { b.wake(); b.applyImpulse(vx, vy, vz, b.pos.x, b.pos.y, b.pos.z); },
     };
     stage.physics.onImpact = (a, b, jn) => { for (const [q, o] of [[a, b], [b, a]]) { const t = q && q.user && q.user.thing; if (t && t.struck && jn / Math.max(0.5, q.mass || 4) > 2.2) t.struck((jn / Math.max(0.5, q.mass || 4)) * 1.4, o && o.user && o.user.thing); } };
