@@ -19,6 +19,7 @@ export class Atmosphere {
       uFront: { value: new THREE.Vector4(1, 0, 0, 0) },            // a gust that goes over the country as a line: which way (xz), how far it has got that way, how hard it is (0: there is none)
       uCloudTex: { value: null },
       uCloudParams: { value: new THREE.Vector4(0.012, 0.35, 0.02, 0.0) }, // scale, strength, speed, _
+      uThumps: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },   // what has come down hard on the ground of late: x, z, when, how hard (0: nothing)
       uActorN: { value: 0 },
       uActors: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, // xyz + radius: grass benders
       uSunMap: { value: null }, uStillMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uSunP: { value: new THREE.Vector4(1 / 1024, 0.06, 0.0005, 1) }, // the shadow maps (render/shadow): all of it, and only what stands still; world → map; texel, offset along the normal, bias, strength
@@ -32,6 +33,8 @@ export class Atmosphere {
   }
   /** hang this atmosphere's sun over an engine: its shadows are drawn before each frame */
   attach(eng) { eng.sun = this.shadow; }
+  /** something has come down hard at (x, z), k hard (about 0.3 a footfall of something heavy … 2 a blast): a ring goes out from there over the ground, and whatever is soft and stands on it — grass, and all that sways (render/toon) — is shaken as it passes. The last four are remembered */
+  thump(x, z, k = 1) { const T = this.uniforms.uThumps.value, i = (this._thump = ((this._thump || 0) + 1) % T.length); T[i].set(x, z, this.uniforms.uTime.value, k); }
   /** what bends the grass this frame: up to eight [x, y, z, radius] (none: it stands) */
   bend(list) { const A = this.uniforms.uActors.value, n = Math.min(list ? list.length : 0, A.length); for (let i = 0; i < n; i++) A[i].set(list[i][0], list[i][1], list[i][2], list[i][3]); this.uniforms.uActorN.value = n; for (let i = n; i < A.length; i++) A[i].set(0, -999, 0, 0); }
   /** copy a palette (plain object) onto uniforms */
@@ -53,6 +56,13 @@ export class Atmosphere {
 /** GLSL shared by all ningine shaders (declared uniforms mirror Atmosphere.uniforms). */
 export const GLSL_ENV = /* glsl */ `
 uniform float uTime;
+uniform vec4 uThumps[4];
+// how far what stands at p (xz) is pushed, just now, by what has come down on the ground of late: outward as the ring reaches it, back as it passes
+vec2 ninThump(vec2 p) {
+  vec2 o = vec2(0.0);
+  for (int i = 0; i < 4; i++) { vec4 T = uThumps[i]; float age = uTime - T.z; if (T.w <= 0.0 || age < 0.0 || age > 1.8) continue; vec2 d = p - T.xy; float l = length(d), reach = 3.0 + T.w * 5.0, front = age * 11.0; if (l > reach) continue; o += (d / max(l, 0.3)) * (sin((front - l) * 2.4) * T.w * exp(-age * 3.0) * (1.0 - l / reach) * smoothstep(front + 0.8, front - 0.8, l)); }
+  return o;
+}
 uniform vec3 uSunDir, uSunColor, uSkyColor, uGroundColor, uShadowColor, uFogColor, uFogColor2;
 uniform vec4 uFogParams, uWind, uCloudParams, uFront;
 uniform sampler2D uCloudTex;

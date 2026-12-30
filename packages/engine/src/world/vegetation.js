@@ -32,6 +32,7 @@ void main(){
   // bend away from actors
   vec2 push = vec2(0.0);
   for (int i = 0; i < 8; i++) { if (i >= uActorN) break; vec3 d = aOffset.xyz - uActors[i].xyz; float r = uActors[i].w; float l = length(d.xz); float k = (1.0 - smoothstep(r * 0.4, r, l)) * step(abs(d.y), 1.6) * step(0.001, r); push += (d.xz / max(l, 0.05)) * k * 0.55; }
+  push += ninThump(aOffset.xz) * 0.85;   // (and what comes down hard on the ground goes through it as a ring)
   wp.xz += (sway + push) * h * h * aOffset.w; wp.y -= (dot(push, push) * 0.5 + dot(sway, sway) * 0.6) * h * aOffset.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   float drift = textureLod(uCloudTex, aOffset.xz * 0.045, 0.0).r;

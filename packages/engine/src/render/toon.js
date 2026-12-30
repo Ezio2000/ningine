@@ -84,6 +84,7 @@ void main(){
     float sw = max(position.y - uSway.z, 0.0) * uSway.x;
     float ph = wp.x * 0.35 + wp.z * 0.27;
     wp.x += sin(uTime * uSway.y + ph) * sw; wp.z += cos(uTime * uSway.y * 0.8 + ph * 1.3) * sw * 0.7;
+    wp.xz += ninThump(at[3].xz) * min(max(position.y - uSway.z * 0.4, 0.0) * 0.22, 0.6);   // (and it is shaken by what comes down on the ground near it: all of it at once, from its root)
   #endif
   vec3 nw = normalize(inverseTransformDirection(transformedNormal, viewMatrix));
   vec4 vp = viewMatrix * wp;
