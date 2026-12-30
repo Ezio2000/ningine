@@ -1,7 +1,7 @@
 // How whoever walks gets on with ground that steps: the same for everybody, however heavy and whatever state it is in. (plain node)
 import assert from 'node:assert/strict';
-import { Ground, Surface, THREE } from 'ningine';
-import { GRAVITY, LEDGE, Site, fall, leap, stride } from '@ningine/gameplay';
+import { Body, Ground, PhysicsWorld, Surface, THREE } from 'ningine';
+import { GRAVITY, LEDGE, Site, bump, fall, leap, stride } from '@ningine/gameplay';
 
 let n = 0; const test = (what, fn) => { fn(); n++; console.log('ok    ' + what); };
 /** ground that is h higher left of x = 0 than right of it, and sheer there */
@@ -30,5 +30,10 @@ test('who is set down where there is no room for it stands right beside whatever
     for (let x = -2.4; x <= 2.4; x += 0.05) { const p = at(x, 0.3, last); assert.ok(p && S.free(p.x, p.z, r, others), `${what}, ${r} wide: there is always a place, and it is a place`); const d = Math.hypot(p.x - x, p.z - 0.3), e = 0.12, q = d > 0.01 && S.free(p.x + ((x - p.x) / d) * e, p.z + ((0.3 - p.z) / d) * e, r, others); assert.ok(!q, `${what}, ${r} wide: it is as near as it can be (${x.toFixed(2)})`); if (last && Math.hypot(p.x - last.x, p.z - last.z) > 0.9) last.jumps = (last.jumps || 0) + 1; p.jumps = (last && last.jumps) || 0; last = p; }
     assert.ok(last.jumps <= 1, `${what}, ${r} wide: from one side of it to the other once, and no more (${last.jumps})`); assert.equal(new Site(() => false).near(0, 0, r, { zone }), null, 'where there is none there is none'); const far = at(40, 40); assert.ok(far.x <= 5 && far.z <= 5, 'and nobody is set down outside');
   }
+});
+test('what stands is in the way of whoever is thrown at it, light or heavy, and of whoever flies no higher than it stands — and of nobody who goes over it', () => {
+  const W = steps(0), P = new PhysicsWorld({ ground: W.G }); P.add(new Body({ shape: 'box', half: [0.4, 1.0, 3], mass: 0, pos: [3, 1.0, 0] })); const hit = [], o = { skip: () => false, struck: (b, v) => hit.push(v) };
+  for (const [name, mass] of [['light', 0.5], ['heavy', 12]]) { const a = agent(W, 0, mass); a.airborne = true; a.pos.y = 0.4; a.vel.set(9, 3.2, 0); hit.length = 0; for (let i = 0; i < 90 && a.airborne; i++) { if (!fall(a, W.G, 1 / 60, -20, out)) bump(a, P, a.pos.y + 0.5, o); } assert.ok(a.pos.x < 2.6, `${name}: thrown at it, it comes down this side of it (${a.pos.x.toFixed(2)})`); assert.ok(hit.length && hit[0] > 5, `${name}: and has felt it`); }
+  const low = agent(W, 0, 1), high = agent(W, 0, 1); for (const [a, y] of [[low, 1.0], [high, 3.2]]) { a.pos.y = y; for (let i = 0; i < 120; i++) { a.pos.x += 5 / 60; a.vel.x = 5; bump(a, P, a.pos.y + 0.5, o); } } assert.ok(low.pos.x < 2.6, `flying low, it is stopped (${low.pos.x.toFixed(2)})`); assert.ok(high.pos.x > 9, `flying over it, it is not (${high.pos.x.toFixed(2)})`);
 });
 console.log(`motor: all ${n} tests passed`);

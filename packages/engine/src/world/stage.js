@@ -93,7 +93,7 @@ export class Stage {
     this.rockMat = toon(atm, { vertexColors: true, map: texs[1], triplanar: 0.45, rim: 0.25 });
     this.sown = []; this.bare = []; if (def.decorate) def.decorate(this, ctx);
     // ── what stands in the way: read off all that has been set down, once. Nobody walks into it (walkCost), and whatever rolls or is thrown comes up against it (a box for each piece of it)
-    this._survey(); for (const b of this.cover.boxes()) { const h = Math.max(0.3, (b.y1 - b.y0) / 2); this.staticBodies.push(new Body({ shape: 'box', half: [b.hx, h, b.hz], mass: 0, pos: [b.x, b.y0 + h, b.z], user: { kind: 'scenery' } })); }
+    this._survey(); this.cover.close(); for (const b of this.cover.boxes()) { const h = Math.max(0.3, (b.y1 - b.y0) / 2); this.staticBodies.push(new Body({ shape: 'box', half: [b.hx, h, b.hz], mass: 0, pos: [b.x, b.y0 + h, b.z], user: { kind: 'scenery' } })); }
     // ── navigation ──
     this.nav = new NavField(this.walkSurfaces, { cell: 1, walkFn: (s, x, z) => this.walkCost(s, x, z) });
     // ── physics ──

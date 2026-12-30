@@ -5,6 +5,8 @@ import { Noise, RNG, smoothstep, polyDist, polyFar } from '../../packages/engine
 import { Jobs } from '../../packages/engine/src/core/jobs.js';
 import { mesa, channel, vista } from '../../packages/engine/src/world/shape.js';
 import { GroundMap, Surface } from '../../packages/engine/src/world/terrain.js';
+import { Cover } from '../../packages/engine/src/world/cover.js';
+import * as THREE from 'three';
 import { blob, lathe, occlude } from '../../packages/engine/src/mesh/geom.js';
 import { SDFModel } from '../../packages/engine/src/mesh/sdf.js';
 
@@ -56,4 +58,10 @@ test('jobs are done in turn, those somebody waits for first, and any of them at 
   const slow = J.add(job('e', 3)), last = J.add(() => 7); assert.equal(J.finish(last), 7); assert.equal(J.list.length, 1); assert.equal(J.finish(slow), 'e'); assert.equal(J.list.length, 0);
 });
 
+test('what stands at the height of a body is in the way, whatever it is — and a slab one steps over, a bough overhead and what sways in the wind are not', () => {
+  const C = new Cover({ x0: -8, z0: -8, w: 16, d: 16, groundAt: () => 0, body: [0.55, 1.5] }), box = (x, y0, y1, o = {}) => { const g = new THREE.BoxGeometry(0.8, y1 - y0, 0.8); g.translate(x, (y0 + y1) / 2, 0); return { geometry: g, material: { defines: o.sway !== undefined ? { SWAY: 1 } : {}, uniforms: { uSway: { value: { z: o.sway ?? 0 } } } } }; }, I = new THREE.Matrix4().elements;
+  C.add(box(-4, 0, 2), I); C.add(box(-2, 0, 0.4), I); C.add(box(0, 2.2, 3), I); C.add(box(2, 0, 2, { sway: 0.1 }), I); C.add(box(4, 0, 4, { sway: 3 }), I); C.add(box(6, 0, 2), I, 0, null, false); C.close();
+  assert.deepEqual([-4, -2, 0, 2, 4, 6].map((x) => C.inWay(x, 0, 0.1)), [true, false, false, false, true, false], 'a post, a slab, a bough, a bush, a tree, something that came later'); assert.ok(!C.inWay(-4, 1.2, 0.3) && C.inWay(-4, 0.7, 0.3), 'and it is as wide as it is');
+  const B = C.boxes(); assert.ok(B.length >= 2 && B.length <= 6 && B.every((b) => b.hx < 0.61 && b.hz < 0.61 && b.y0 === 0 && (Math.abs(b.x + 4) < 0.6 || Math.abs(b.x - 4) < 0.6)), 'and boxes stand where they stand, and nowhere else');
+});
 console.log(`engine: all ${n} tests passed`);

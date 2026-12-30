@@ -21,6 +21,12 @@ export class Cover {
   }
   /** is something in the way within r of (x, z)? */
   inWay(x, z, r = 0) { const c = this.cell, i0 = Math.max(0, Math.floor((x - r - this.x0) / c)), i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / c)), j0 = Math.max(0, Math.floor((z - r - this.z0) / c)), j1 = Math.min(this.nz - 1, Math.floor((z + r - this.z0) / c)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (this.way[j * this.nx + i]) { const dx = Math.max(0, Math.abs(this.x0 + (i + 0.5) * c - x) - c / 2), dz = Math.max(0, Math.abs(this.z0 + (j + 0.5) * c - z) - c / 2); if (dx * dx + dz * dz <= r * r) return true; } return false; }
+  /** once everything has been taken in: what is shut in on all sides by what stands is in the way too — the inside of a hut, the middle of a rock taller than anybody (of those only the sides were ever at the height of a body) */
+  close() {
+    const nx = this.nx, nz = this.nz, W = this.way, out = new Uint8Array(W.length), Q = new Int32Array(W.length); let n = 0; const put = (k) => { if (!W[k] && !out[k]) { out[k] = 1; Q[n++] = k; } };
+    for (let i = 0; i < nx; i++) { put(i); put((nz - 1) * nx + i); } for (let j = 0; j < nz; j++) { put(j * nx); put(j * nx + nx - 1); } for (let h = 0; h < n; h++) { const k = Q[h], i = k % nx; if (i > 0) put(k - 1); if (i < nx - 1) put(k + 1); if (k >= nx) put(k - nx); if (k < W.length - nx) put(k + nx); }
+    for (let k = 0; k < W.length; k++) if (!W[k] && !out[k]) { W[k] = 1; let g = this.gy[k]; if (g !== g) g = this.gy[k] = this.groundAt(this.x0 + ((k % nx) + 0.5) * this.cell, this.z0 + (((k / nx) | 0) + 0.5) * this.cell); this.high[k] = g + this.body[1]; }
+  }
   /** all that is in the way, as boxes standing on the ground: [{x, z, hx, hz: half its sides, y0, y1: from where to where it stands}, …] — rows of cells run together, and rows that are alike */
   boxes() {
     const out = [], open = new Map(), c = this.cell; for (let j = 0; j <= this.nz; j++) { const now = new Map(); if (j < this.nz) for (let i = 0; i < this.nx; i++) { if (!this.way[j * this.nx + i]) continue; let k = i; while (k + 1 < this.nx && this.way[j * this.nx + k + 1]) k++; const key = i * 4096 + k, b = open.get(key) || { i0: i, i1: k, j0: j, y0: 1e9, y1: -1e9 }; b.j1 = j; for (let q = i; q <= k; q++) { const t = j * this.nx + q; if (this.gy[t] < b.y0) b.y0 = this.gy[t]; if (this.high[t] > b.y1) b.y1 = this.high[t]; } now.set(key, b); open.delete(key); i = k; }

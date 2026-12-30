@@ -20,7 +20,7 @@ export const BALANCE = {
   // harm: a hit point it would cost it to stand there, brink: a drop a pace away, crowd: somebody else as near as that, whim: anything at all; look: how far round it looks for a place, and how far once it is hurt, far: what a metre of the way there costs, roam: how much of its reach it keeps between itself and them, slow: how fast it goes there
   will: { every: [0.8, 1.7], stray: 0.9, feed: 2.2, need: 12, harm: 0.7, brink: 2.6, crowd: 3.2, whim: 4.5, look: [10, 18], far: 0.12, roam: 0.58, slow: 0.85 },
   // what they do when nothing is asked of them (show/life.js): every: how long one thing is from the next; roam: how far from its place one of one's own goes, and one that is at home here; well: how much further for a drink; walk, trot: metres a second for something a metre large; mates: how near somebody has to be to be played with; does: how often each of these comes up
-  life: { every: [1.5, 6], roam: [1.1, 2.8], well: 3, walk: 0.62, trot: 1.9, mates: 4.4, does: { stroll: 2.4, graze: 2.6, sit: 1.8, nap: 1.1, visit: 2.0, play: 1.9, call: 1.0, wallow: 0.9 } },
+  life: { every: [1.5, 6], roam: [1.1, 2.8], well: 3, walk: 0.62, trot: 1.9, mates: 4.4, does: { stroll: 2.4, graze: 2.6, sit: 1.8, nap: 1.1, visit: 2.0, play: 1.9, call: 1.0, wallow: 0.9, gaze: 1.6 } },
   least: 0.22,                                                                        // a meeting of less than this is no event
   // what each reaction does to whatever stands round it (rows.js). It strikes, it throws, it leaves things frail — it makes no element: what flies is what the two left
   rows: {

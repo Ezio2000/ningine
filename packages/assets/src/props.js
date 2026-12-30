@@ -24,6 +24,7 @@ export const PROPS = {
   // what somebody built out there who is not much taller than a creature is (blender/props/hamlet.py)
   nest: {},
   vanepole: {}, vanes_red: {}, vanes_blue: {}, streamer: { sway: { amp: 0.10, freq: 3.4, start: 2.2 } }, fence: {}, wheat: { ...leafy(0.13, 0.12), rooted: true }, sluice: {}, waterwheel: {}, lantern: {}, lantern_snow: {}, spout: {},
+  moth_wing: {}, moth_body: {}, bird_body: {}, bird_wing: {}, minnow: {},   // small things that live there (blender/props/fauna.py; nature/fauna.js moves them)
   menhir: {}, boat: {}, hut: {}, hut_snow: {}, sledge: {}, skull: {}, tent: {}, cart: {}, banner: { sway: { amp: 0.05, freq: 2.2, start: 1.6 } }, gazebo: {},
 };
 export const loadProps = (names) => Promise.all([...new Set(names)].map((n) => N.loadModel(modelURL(n))));

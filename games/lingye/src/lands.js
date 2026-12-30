@@ -4,7 +4,7 @@
 //
 // x goes to the right, z toward whoever looks on: one's own half is the near one. It is looked down on (show/shots.js), so nothing tall stands on the near side, nor in the middle, where it would hide somebody.
 import * as N from 'ningine';
-import { THEMES, MUSIC, AMBIENCE, PROPS, Dresser, loadProps } from '@ningine/assets';
+import { THEMES, MUSIC, AMBIENCE, PROPS, FAUNA_PROPS, Dresser, loadProps } from '@ningine/assets';
 import { BALANCE } from './balance.js';
 import { bed } from './country.js';
 const { smoothstep: ss, clamp, lerp } = N, F = BALANCE.field, W2 = F.w / 2, D2 = F.d / 2;
@@ -54,7 +54,7 @@ const mill = (D, st, x, z, s, rot) => { const m = D.one('windmill', x, z, { s, r
 
 export const LANDS = {
   fengqi: {
-    name: '风起原', says: '大风一阵一阵地过', turns: '起大风了', folk: ['purong', 'liaowei', 'wuhe', 'xueshe', 'paoni', 'zhiyuan', 'tuanjia'], native: ['wind', 'flora'], weather: 'gale',
+    name: '风起原', fauna: { moths: 9, birds: 6, fish: true }, says: '大风一阵一阵地过', turns: '起大风了', folk: ['purong', 'liaowei', 'wuhe', 'xueshe', 'paoni', 'zhiyuan', 'tuanjia'], native: ['wind', 'flora'], weather: 'gale',
     props: ['oak', 'birch', 'windmill', 'windmill_sails', 'arch', 'rock', 'dandelion', ...kit('ledge'), 'bank', 'boulders', 'boulder_low', 'slab', 'pebbles', 'log', 'bush', 'tallgrass', 'clover', 'fern', 'vanepole', 'vanes_red', 'vanes_blue', 'streamer', 'fence', 'wheat', 'windseed'],
     make(rng, n) {
       const j = (k = 1) => rng.range(-k, k), a = j(0.6), b = j(0.6), FALL = -11.6, brook = smoothLine([[-5.0, FALL - 1], [-5.2, -9.8], [-3.6 + a, -6.8], [-5.0 + b, -3.9], [-2.4, -1.2 + a * 0.6], [1.4, 0.5 + b * 0.6], [3.4 + a, 3.2], [6.8, 5.6 + b * 0.5], [9.6, 8.6], [11, 12], [13, 26]]), bed = (x, z) => N.pdist(brook, x, z).d, water = (x, z) => bed(x, z) - 0.98 + n.n2(x * 0.5, z * 0.5) * 0.26;
@@ -82,7 +82,7 @@ export const LANDS = {
     },
   },
   liujin: {
-    name: '流金谷', says: '一道石渠从谷里穿过，渠头有闸', turns: '闸门关不住了', folk: ['pugui', 'shishi', 'hewa', 'zhiyuan', 'cixie', 'paoni', 'liaowei'], native: ['stone', 'water'], weather: 'sluice',
+    name: '流金谷', fauna: { moths: 5, birds: 5, fish: true, tints: [0xffc040, 0xfff0a0, 0xff9060] }, says: '一道石渠从谷里穿过，渠头有闸', turns: '闸门关不住了', folk: ['pugui', 'shishi', 'hewa', 'zhiyuan', 'cixie', 'paoni', 'liaowei'], native: ['stone', 'water'], weather: 'sluice',
     props: ['ginkgo', 'maplebush', 'karst', 'pavilion', 'amber', 'rock', ...kit('tier'), 'stairs', 'boulders', 'boulder_low', 'tallgrass', 'slab', 'pebbles', 'sluice', 'waterwheel', 'spout', 'lantern', 'boulder', 'spring'],
     make(rng, n) {
       // the valley comes down in three steps, toward whoever looks on; and the race goes down all three of them, from the sluice at the upper left to a deep pool at the lower right
@@ -110,7 +110,7 @@ export const LANDS = {
     },
   },
   minglei: {
-    name: '鸣雷滩', says: '潮来潮去，礁石上立着老石头', turns: '雷压下来了', folk: ['leimian', 'tingyou', 'yupeng', 'cixie', 'hewa', 'paoni', 'zhizhu'], native: ['volt', 'water'], weather: ['surf', 'storm'],
+    name: '鸣雷滩', fauna: { moths: 3, birds: 5, fish: true, tints: [0xc8a8ff, 0xa0d8ff], bird: 0xe8ecf4 }, says: '潮来潮去，礁石上立着老石头', turns: '雷压下来了', folk: ['leimian', 'tingyou', 'yupeng', 'cixie', 'hewa', 'paoni', 'zhizhu'], native: ['volt', 'water'], weather: ['surf', 'storm'],
     props: ['sakura', 'reef', 'jetty', 'stack', ...kit('slab'), ...kit('earthbank', 'ab'), 'driftwood', 'shells', 'coral', 'seagate', 'pebbles', 'tallgrass', 'bush', 'menhir', 'boat', 'hut', 'lantern', 'voltbloom', 'boulder_low'],
     make(rng, n) {
       const j = (k = 1) => rng.range(-k, k), a = j(0.7), b = j(0.7), edge = { round: 0.35, wob: 0.3, f: 0.6 };
@@ -137,7 +137,7 @@ export const LANDS = {
     },
   },
   xunyu: {
-    name: '蕈雨林', says: '地里会冒菇，菇会弹人', turns: '草木疯长', folk: ['xunling', 'sunxiong', 'hewa', 'huanxi', 'zhizhu', 'yupeng', 'gutun'], native: ['flora', 'water'], weather: 'sprout',
+    name: '蕈雨林', fauna: { moths: 11, birds: 0, fish: true, tints: [0x80e0d0, 0xa0c0ff, 0xd0ff90] }, says: '地里会冒菇，菇会弹人', turns: '草木疯长', folk: ['xunling', 'sunxiong', 'hewa', 'huanxi', 'zhizhu', 'yupeng', 'gutun'], native: ['flora', 'water'], weather: 'sprout',
     props: ['shroom_teal', 'shroom_ember', 'shroom_small', 'rootarch', 'fern', 'lotus', 'shrine', 'bouncer', ...kit('rootbank'), 'stairs', 'bigroot', 'carved', 'bigleaf', 'greattrunk', 'boulders', 'boulder_low', 'clover', 'bush', 'log', 'pebbles', 'berrybush', 'arch'],
     make(rng, n) {
       const j = (k = 1) => rng.range(-k, k), a = j(0.7), b = j(0.7), PX = 0.2 + a * 0.4, PZ = -7.4, FALL = -13.6, brook = smoothLine([[PX + 2.8, PZ + 1.4], [5.6, -4.2 + b * 0.4], [8.8, -2.8], [11.2 + a * 0.3, -0.4], [10.6 + a * 0.4, 3.2], [12.2, 6.4], [13.0, 10], [15, 22]]), spring = smoothLine([[-0.6, FALL], [-1.2, FALL + 2.4], [0.2, -10.4], [PX, PZ - 1]]);
@@ -163,7 +163,7 @@ export const LANDS = {
     },
   },
   shuangjing: {
-    name: '镜霜湖', says: '冰面，底下是深水', turns: '白毛风来了', folk: ['shuanghu', 'liue', 'xuetu', 'leimian', 'liwei', 'gutun', 'rongxi'], native: ['ice'], weather: 'crack',
+    name: '镜霜湖', fauna: { moths: 0, birds: 6, bird: 0xf4f8ff }, says: '冰面，底下是深水', turns: '白毛风来了', folk: ['shuanghu', 'liue', 'xuetu', 'leimian', 'liwei', 'gutun', 'rongxi'], native: ['ice'], weather: 'crack',
     props: ['snowpine', 'brazier', 'icespire', 'winterberry', 'snowdrift', ...kit('snowledge'), 'snowrock', 'pressure', 'icefall', 'hut_snow', 'sledge', 'lantern_snow', 'fence', 'frostbloom'],
     make(rng, n) {
       const j = (k = 1) => rng.range(-k, k), a = j(0.8), b = j(0.7), bars = [[-6.6 + a * 0.6, 1.2 + b, 2.1], [6.4 + b * 0.6, 2.2 + a * 0.5, 1.9], [0.6 + a, -3.4 + b * 0.5, 1.6], [-0.8 + b, 5.0, 1.3]], CL = -12.4;
@@ -186,7 +186,7 @@ export const LANDS = {
     },
   },
   rongxin: {
-    name: '熔心崖', says: '一条熔岩河，低处会漫', turns: '火山醒了', folk: ['rongxi', 'liaowei', 'tuanjia', 'liwei', 'huanxi', 'gutun', 'pugui'], native: ['fire', 'stone'], weather: 'melt',
+    name: '熔心崖', fauna: { moths: 5, birds: 0, tints: [0xff6030, 0xffa040] }, says: '一条熔岩河，低处会漫', turns: '火山醒了', folk: ['rongxi', 'liaowei', 'tuanjia', 'liwei', 'huanxi', 'gutun', 'pugui'], native: ['fire', 'stone'], weather: 'melt',
     props: ['basalt', 'ruby', 'skull', 'bones', 'fireplant', ...kit('crust'), 'plates', 'obsidian', 'colwall', 'ropes', 'hotspring', 'tent', 'cart', 'lantern', 'firebloom', 'boulder_low'],
     make(rng, n) {
       // the melt has a cut of its own, right through the country, and what has cooled over it carries in two places. Shallow gullies lead off from it to either side: as a rule they are only warm
@@ -210,7 +210,7 @@ export const LANDS = {
     },
   },
   tianque: {
-    name: '天阙', says: '云上的断台，边上一块块往下掉', turns: '台子撑不住了', folk: ['wuhe', 'xueshe', 'purong', 'shishi', 'tingyou', 'yupeng', 'shuanghu'], native: ['wind', 'volt'], weather: ['crumble', 'lift', 'breeze'],
+    name: '天阙', fauna: { moths: 5, birds: 7, tints: [0xffffff, 0xffe0f0, 0xc0e0ff] }, says: '云上的断台，边上一块块往下掉', turns: '台子撑不住了', folk: ['wuhe', 'xueshe', 'purong', 'shishi', 'tingyou', 'yupeng', 'shuanghu'], native: ['wind', 'volt'], weather: ['crumble', 'lift', 'breeze'],
     props: ['skyarch', 'skycolumn', 'islet', 'birch', 'oak', 'banner', 'gazebo', 'drum', 'shard', 'balustrade', 'pave', 'bush', 'clover', 'dandelion', 'voltbloom'],
     make(rng, n) {
       // one isle, bitten into by the sky on every side and with a hole in it; it lies in pieces already, and only those in the middle hold
@@ -234,8 +234,8 @@ export const LANDS = {
 };
 export const ORDER = Object.keys(LANDS).filter((k) => k !== 'tianque');
 /** everything a land's scenery is modelled as: to be loaded before it is built */
-export const loadLand = (key) => loadProps(LANDS[key].props.filter((p) => PROPS[p]));
+export const loadLand = (key) => loadProps([...LANDS[key].props, ...FAUNA_PROPS].filter((p) => PROPS[p]));
 /** a land, from a seed: what the engine's Stage is built from, and what a battle has to know of it */
 export function makeLand(key, seed) {
-  const L = LANDS[key], at = seed % 9973 + 1, m = L.make(new N.RNG(seed * 101 + 17), new N.Noise(at)); return { key, name: L.name, weather: L.weather, native: L.native, folk: L.folk, size: [F.w + 2, F.d + 2], seed: at, meshRes: 0.3, vista: 120, maxWade: 0.8, maxSlope: 0.9, fixtures: [], ...m, decorate: (st) => { for (let i = 0; i < BALANCE.run.nests; i++) st.keep(...bed(i), 0.9); for (const f of m.fixtures || []) st.keep(f.x, f.z, (f.r || 0.8) + 0.3); m.decorate(new Dresser(st, seed, { field: [F.w, F.d], front }), st, st.ctx); } };   // (where the nests are nothing else lies)
+  const L = LANDS[key], at = seed % 9973 + 1, m = L.make(new N.RNG(seed * 101 + 17), new N.Noise(at)); return { key, name: L.name, fauna: L.fauna, weather: L.weather, native: L.native, folk: L.folk, size: [F.w + 2, F.d + 2], seed: at, meshRes: 0.3, vista: 120, maxWade: 0.8, maxSlope: 0.9, fixtures: [], ...m, decorate: (st) => { for (let i = 0; i < BALANCE.run.nests; i++) st.keep(...bed(i), 0.9); for (const f of m.fixtures || []) st.keep(f.x, f.z, (f.r || 0.8) + 0.3); m.decorate(new Dresser(st, seed, { field: [F.w, F.d], front }), st, st.ctx); } };   // (where the nests are nothing else lies)
 }
